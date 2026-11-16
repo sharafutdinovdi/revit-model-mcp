@@ -4,8 +4,8 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 89 tools, about 27,079 tokens.
-The `core,read` selection contains 22 tools, about 6,545 tokens.
+The default tool list contains 89 tools, about 27,060 tokens.
+The `core,read` selection contains 22 tools, about 6,526 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 
 confirm_token is a two-step handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog. The token does not prove human approval.
@@ -64,7 +64,7 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 
 | Toolset | Tools | Bytes | About tokens |
 | --- | --- | --- | --- |
-| `core` | 9 | 7,291 | 1,822 |
+| `core` | 9 | 7,217 | 1,804 |
 | `read` | 13 | 18,890 | 4,722 |
 | `actions` | 9 | 11,103 | 2,775 |
 | `documents` | 6 | 4,879 | 1,219 |
@@ -75,20 +75,20 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 | `export` | 4 | 7,480 | 1,870 |
 | `batch` | 7 | 8,100 | 2,025 |
 | `code` | 7 | 6,253 | 1,563 |
-| `all` (default) | 89 | 108,316 | 27,079 |
-| `core,read` | 22 | 26,181 | 6,545 |
+| `all` (default) | 89 | 108,242 | 27,060 |
+| `core,read` | 22 | 26,107 | 6,526 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 89 | 108,316 | 27,079 | 108,473 |
-| `core,read` | 22 | 26,181 | 6,545 | 26,271 |
-| `preset:audit` | 28 | 31,060 | 7,765 | 31,156 |
-| `preset:edit` | 59 | 67,936 | 16,984 | 68,063 |
-| `preset:families` | 40 | 46,087 | 11,521 | 46,195 |
-| `preset:sheets` | 54 | 64,313 | 16,078 | 64,435 |
-| `preset:batch` | 46 | 52,893 | 13,223 | 53,007 |
+| `all` | 89 | 108,242 | 27,060 | 108,399 |
+| `core,read` | 22 | 26,107 | 6,526 | 26,197 |
+| `preset:audit` | 28 | 30,986 | 7,746 | 31,082 |
+| `preset:edit` | 59 | 67,862 | 16,965 | 67,989 |
+| `preset:families` | 40 | 46,013 | 11,503 | 46,121 |
+| `preset:sheets` | 54 | 64,239 | 16,059 | 64,361 |
+| `preset:batch` | 46 | 52,819 | 13,204 | 52,933 |
 
 `cd server && uv run --with pytest pytest -q -s tests/test_toolsets.py -k documented_schema_sizes` prints the measured rows and checks this table exactly, without Revit.
 The schema-size test permits no drift; schema changes require updated measured values.
