@@ -12,27 +12,32 @@ confirm_token is a two-step handshake with the AI app. The AI app is expected to
 
 ## Toolsets
 
-`tools/list` costs context in every MCP client that does not load tools on demand. Set `REVIT_MCP_TOOLSETS` (or start the server with `--toolsets`) to a comma-separated list to expose only some tools. `core` is always included, `all` exposes everything, and an unknown name stops the server with the list of valid names. A hidden tool cannot be called; the tools stay registered in [tool-manifest.json](tool-manifest.json), which lists each tool's `toolset`.
+`tools/list` costs context in every MCP client that does not load tools on demand. Set `REVIT_MCP_TOOLSETS` (or start the server with `--toolsets`) to a comma-separated list to expose only some tools. `core` is included except for `preset:local` alone, `all` exposes everything, and an unknown name stops the server with the list of valid names. A hidden tool cannot be called; the tools stay registered in [tool-manifest.json](tool-manifest.json), which lists each tool's `toolset`.
 
 Toolsets limit visibility only. They are not a permission: read-only mode, confirmation tokens and the add-in's own checks apply to every listed tool.
 
 Session tools `revit_activate_view`, `revit_activate_document`, `revit_select`, `revit_show`, `revit_isolate` (temporary view state) and `revit_close_views` do not change the model. Their MCP annotations are `readOnlyHint=true` and `destructiveHint=false`. Model-changing tools retain their action annotations. These hints describe model access; workstation locks and policy checks still apply.
 
 The default is `all`; existing setups retain every tool.
-Task presets expand to the toolsets below, with `core` always included.
+Task presets expand to the toolsets below, with `core` included except for `preset:local` alone.
 The server discovery instructions recommend a preset for each task.
 Set `REVIT_MCP_TOOLSETS=preset:audit` in the client's server environment, or pass `--toolsets preset:audit`, then restart the server connection.
 Switching requires a restart; a hidden tool cannot be called in the current connection.
 Comma-separated selections combine by union, for example `preset:families,views-sheets`; `all` restores full discovery.
 Presets limit discovery, not permissions: even `preset:audit` includes document lifecycle actions.
+`preset:local` alone exposes an explicit inspection allowlist without Revit model edits or session actions.
+Combining `preset:local` with another preset or toolset uses the union including `core`; `all` still exposes every tool.
+The preset does not make the file system read-only and does not replace the workstation read-only lock.
+`revit_model_health` and `revit_model_audit` retain `readOnlyHint=false` for their optional report and history writes.
 
-| Preset | Included toolsets besides `core` | Supported task |
+| Preset | Included toolsets or allowlist | Supported task |
 | --- | --- | --- |
 | `preset:audit` | `read,documents` | Open or select models, inspect elements, parameters and warnings, collect snapshots, then close. |
 | `preset:edit` | `read,actions,documents,views-sheets` | Inspect and select existing elements, change parameters, transform or delete elements, inspect views, then save or sync and close. |
 | `preset:families` | `read,family,documents,code` | Create or open documents, inspect family types, audit, load, place and edit families, use API lookup and C# for family changes, then save and close. |
 | `preset:sheets` | `read,views-sheets,documents,export` | Inspect views and title blocks, create views, schedules and sheets, place views, export, then save and close. |
 | `preset:batch` | `read,batch,documents,code,export` | Start, monitor, cancel and fetch collection runs, build reports, or process models with C# steps, exports and saves. |
+| `preset:local` | Explicit allowlist, no automatic `core` | Experimental [local-model inspection](guides/local-models.md), with sheets and views; no model edits or session actions. |
 
 Tasks outside a preset's documented scope require another preset, additional toolsets, or `all`.
 For example, creating model geometry requires `cad-mep`; editing elements is not a geometry-creation preset.
@@ -89,6 +94,7 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 | `preset:families` | 40 | 46,009 | 11,502 | 46,117 |
 | `preset:sheets` | 54 | 64,241 | 16,060 | 64,363 |
 | `preset:batch` | 46 | 52,825 | 13,206 | 52,939 |
+| `preset:local` | 20 | 24,843 | 6,210 | 24,931 |
 
 `cd server && uv run --with pytest pytest -q -s tests/test_toolsets.py -k documented_schema_sizes` prints the measured rows and checks this table exactly, without Revit.
 The schema-size test permits no drift; schema changes require updated measured values.
