@@ -48,7 +48,7 @@ The preset does not make the file system read-only and does not replace the [wor
 
 - Keep per-call approval enabled in the client and review the tool and arguments before approval.
 - Never allow all tools globally.
-- Raise the client tool timeout above 90 seconds and use the [product's own timeouts](../tools.md#toolsets) for long operations.
+- Raise the client tool timeout above the tool's `timeout_seconds` (default 120 seconds) and use the [product's own timeouts](../tools.md#toolsets) for long operations.
 
 No additional system instruction is suggested: the extra instruction tested in the measurement reduced Qwen3 14B's full-intent score from 21/45 to 12/45.
 
@@ -65,7 +65,7 @@ No generated call was executed against Revit.
 | Qwen3 8B | 9/45 | 9/45 |
 
 Mean first-call latency for Qwen3 14B with the local selection was about 1.7 seconds.
-A 27B model did not fit the intended interactive workload in 24 GB and timed out without returning a tool call.
+A separate 27B trial used a 32k context and a 300-second request timeout; it did not fit the intended interactive workload in 24 GB and timed out without returning a tool call.
 These numbers describe the first tool call only, not completed Revit tasks or a general success probability.
 The 14B gain came from newly available sheet and unplaced-view retrieval; shared-capability prompts showed no full-intent improvement over audit.
 
