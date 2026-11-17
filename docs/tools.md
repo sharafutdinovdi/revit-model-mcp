@@ -4,7 +4,7 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 89 tools, about 27,059 tokens.
+The default tool list contains 89 tools, about 27,061 tokens.
 The `core,read` selection contains 22 tools, about 6,525 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 
@@ -68,27 +68,27 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 | `read` | 13 | 18,890 | 4,722 |
 | `actions` | 9 | 11,103 | 2,775 |
 | `documents` | 6 | 4,879 | 1,219 |
-| `views-sheets` | 22 | 25,773 | 6,443 |
+| `views-sheets` | 22 | 25,769 | 6,442 |
 | `family` | 5 | 8,774 | 2,193 |
 | `links` | 3 | 4,053 | 1,013 |
 | `cad-mep` | 4 | 5,720 | 1,430 |
-| `export` | 4 | 7,480 | 1,870 |
+| `export` | 4 | 7,490 | 1,872 |
 | `batch` | 7 | 8,100 | 2,025 |
 | `code` | 7 | 6,253 | 1,563 |
-| `all` (default) | 89 | 108,238 | 27,059 |
+| `all` (default) | 89 | 108,244 | 27,061 |
 | `core,read` | 22 | 26,103 | 6,525 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 89 | 108,238 | 27,059 | 108,395 |
+| `all` | 89 | 108,244 | 27,061 | 108,401 |
 | `core,read` | 22 | 26,103 | 6,525 | 26,193 |
 | `preset:audit` | 28 | 30,982 | 7,745 | 31,078 |
-| `preset:edit` | 59 | 67,858 | 16,964 | 67,985 |
+| `preset:edit` | 59 | 67,854 | 16,963 | 67,981 |
 | `preset:families` | 40 | 46,009 | 11,502 | 46,117 |
-| `preset:sheets` | 54 | 64,235 | 16,058 | 64,357 |
-| `preset:batch` | 46 | 52,815 | 13,203 | 52,929 |
+| `preset:sheets` | 54 | 64,241 | 16,060 | 64,363 |
+| `preset:batch` | 46 | 52,825 | 13,206 | 52,939 |
 
 `cd server && uv run --with pytest pytest -q -s tests/test_toolsets.py -k documented_schema_sizes` prints the measured rows and checks this table exactly, without Revit.
 The schema-size test permits no drift; schema changes require updated measured values.
