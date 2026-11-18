@@ -136,59 +136,6 @@ def test_presets_combine_with_groups_and_other_presets():
         parse_toolsets("preset:missing")
 
 
-@pytest.mark.parametrize("selection", ["preset:local", " PRESET:LOCAL, preset:local "])
-def test_local_preset_lists_exact_inspection_tools(selection, monkeypatch):
-    server = revit_server.mcp
-    monkeypatch.setattr(server._tool_manager, "_tools", server._tool_manager._tools.copy())
-    apply_toolsets(server, selection)
-    tools = asyncio.run(server.list_tools())
-    assert {tool.name for tool in tools} == {
-        "revit_documents",
-        "revit_document_info",
-        "revit_aggregate_elements",
-        "revit_query_elements",
-        "revit_list_warnings",
-        "revit_model_health",
-        "revit_list_sheets",
-        "revit_list_views",
-        "revit_links_status",
-        "revit_element_details",
-        "revit_list_catalog",
-        "revit_parameter_fill_check",
-        "revit_ping",
-        "revit_list_instances",
-        "revit_ui_state",
-        "revit_model_snapshot",
-        "revit_shared_coordinates",
-        "revit_list_relations",
-        "revit_model_audit",
-        "revit_schedule_data",
-    }
-    assert {tool.name for tool in tools if tool.annotations.read_only_hint is not True} == {
-        "revit_model_health",
-        "revit_model_audit",
-    }
-    assert all(tool.annotations.destructive_hint is False for tool in tools)
-    assert parse_toolsets(selection) == ["preset:local"]
-
-
-@pytest.mark.parametrize(
-    "other", [name for name in (*TOOLSETS, *PRESETS) if name != "preset:local"]
-)
-def test_local_preset_combinations_preserve_union_and_core(other):
-    expected = select_tools("preset:local") | select_tools(other)
-    for value in (f"preset:local,{other}", f"{other},preset:local"):
-        assert select_tools(value) == expected
-        assert parse_toolsets(value)[0] == "core"
-    assert select_tools("preset:local,all") == _registered()
-
-
-@pytest.mark.parametrize("value", ["preset:local,nope", "preset:missing,preset:local"])
-def test_local_preset_keeps_unknown_name_errors(value):
-    with pytest.raises(ValueError, match="Unknown toolset .*Valid toolsets: all, core"):
-        parse_toolsets(value)
-
-
 def test_server_recommends_presets_and_switching():
     instructions = revit_server.mcp.instructions
     for preset in PRESETS:

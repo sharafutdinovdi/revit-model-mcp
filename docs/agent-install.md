@@ -92,9 +92,8 @@ Set the server environment variable `REVIT_MCP_TOOLSETS` in the client's MCP con
 Merge this property into the existing server entry and retain its executable, arguments and other environment settings.
 The server also accepts `--toolsets preset:families`; this argument overrides the environment variable.
 Discovery instructions recommend `preset:audit` for reading and auditing, `preset:edit` for existing-element changes, `preset:families` for family work, `preset:sheets` for sheets and exports, and `preset:batch` for collection and processing.
-For experimental local-model inspection, use [`preset:local`](guides/local-models.md) alone; it omits automatic `core`, model edits and session actions.
 Restart the server connection after changing the selection.
-Combining `preset:local` with another preset or toolset uses the union including `core`; `all` restores every tool.
+Comma-separated presets and toolsets combine; `all` restores every tool.
 Hidden tools require a new selection before use.
 
 ## Verify

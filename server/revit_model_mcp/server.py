@@ -361,8 +361,7 @@ mcp = RevitMCPServer(
         "Recommended task selections: preset:audit for reading and auditing models, preset:edit "
         "for editing existing elements, preset:families for family audit/load/place/edit, "
         "preset:sheets for views/schedules/sheets/export, and preset:batch for batch collection "
-        "and processing. preset:local provides compact model inspection. "
-        "Set REVIT_MCP_TOOLSETS or --toolsets to the preset and restart the "
+        "and processing. Set REVIT_MCP_TOOLSETS or --toolsets to the preset and restart the "
         "server connection to switch; combine presets and toolsets with commas, or use all "
         "for unrestricted discovery. Hidden tools require switching before they can be called. "
         "The workstation read-only lock disables actions without hiding them. "
@@ -1838,7 +1837,7 @@ def main() -> None:
         help=(
             "Comma-separated toolsets whose tools are listed: all (default), "
             f"{', '.join(TOOLSETS)}, {', '.join(PRESETS)}. "
-            f"core is included except for preset:local alone; overrides {ENVIRONMENT_VARIABLE}."
+            f"core is always included; overrides {ENVIRONMENT_VARIABLE}."
         ),
     )
     parser.add_argument(

@@ -21,7 +21,6 @@ Install Model MCP for Revit from https://github.com/sharafutdinovdi/revit-model-
 
 - [Connect Claude to Revit](guides/connect-claude-to-revit.md)
 - [Connect ChatGPT, Codex, Cursor or VS Code to Revit](guides/connect-chatgpt-codex-cursor-vscode-to-revit.md)
-- [Use Model MCP with a local model](guides/local-models.md)
 - [Revit MCP servers compared](guides/revit-mcp-servers-compared.md)
 - [AI model coordination in Revit](guides/ai-model-coordination-in-revit.md)
 - [Build a BIM model in Revit with AI](guides/build-bim-model-in-revit-with-ai.md)

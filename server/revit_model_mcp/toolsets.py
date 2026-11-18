@@ -128,28 +128,6 @@ PRESETS: dict[str, tuple[str, ...]] = {
     "preset:families": ("read", "family", "documents", "code"),
     "preset:sheets": ("read", "views-sheets", "documents", "export"),
     "preset:batch": ("read", "batch", "documents", "code", "export"),
-    "preset:local": (
-        "revit_documents",
-        "revit_document_info",
-        "revit_aggregate_elements",
-        "revit_query_elements",
-        "revit_list_warnings",
-        "revit_model_health",
-        "revit_list_sheets",
-        "revit_list_views",
-        "revit_links_status",
-        "revit_element_details",
-        "revit_list_catalog",
-        "revit_parameter_fill_check",
-        "revit_ping",
-        "revit_list_instances",
-        "revit_ui_state",
-        "revit_model_snapshot",
-        "revit_shared_coordinates",
-        "revit_list_relations",
-        "revit_model_audit",
-        "revit_schedule_data",
-    ),
 }
 
 ALL = "all"
@@ -158,7 +136,7 @@ ENVIRONMENT_VARIABLE = "REVIT_MCP_TOOLSETS"
 
 
 def parse_toolsets(value: str | None) -> list[str]:
-    """Return selected toolsets or explicit presets; an empty list exposes every tool."""
+    """Return the selected toolset names, or an empty list when every tool stays listed."""
     names = [name.strip().lower() for name in (value or ALL).split(",") if name.strip()]
     if not names or ALL in names:
         return []
@@ -168,14 +146,7 @@ def parse_toolsets(value: str | None) -> list[str]:
             f"Unknown toolset {', '.join(unknown)}. "
             f"Valid toolsets: {ALL}, {', '.join(TOOLSETS)}, {', '.join(PRESETS)}."
         )
-    # Local alone uses an explicit allowlist, without core's session actions.
-    if set(names) == {"preset:local"}:
-        return ["preset:local"]
-    expanded = [
-        group
-        for name in names
-        for group in (PRESETS.get(name, (name,)) if name != "preset:local" else (name,))
-    ]
+    expanded = [group for name in names for group in PRESETS.get(name, (name,))]
     return list(dict.fromkeys([ALWAYS_ON, *expanded]))
 
 
@@ -184,9 +155,7 @@ def select_tools(value: str | None) -> set[str]:
     names = parse_toolsets(value)
     if not names:
         return {tool for members in TOOLSETS.values() for tool in members}
-    return {
-        tool for name in names for tool in (TOOLSETS[name] if name in TOOLSETS else PRESETS[name])
-    }
+    return {tool for name in names for tool in TOOLSETS[name]}
 
 
 def apply_toolsets(server: Any, value: str | None) -> list[str]:
