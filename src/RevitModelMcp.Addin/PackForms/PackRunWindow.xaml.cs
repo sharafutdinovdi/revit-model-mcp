@@ -5,9 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
-using System.Windows.Navigation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using RevitModelMcp.Activity;
@@ -15,9 +13,6 @@ using RevitModelMcp.Catalogue;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
-using Button = System.Windows.Controls.Button;
-using TextBox = System.Windows.Controls.TextBox;
-using Visibility = System.Windows.Visibility;
 
 namespace RevitModelMcp.PackForms;
 
@@ -57,22 +52,25 @@ internal sealed partial class PackRunWindow : Window
         Heading.Focusable = true;
         Loaded += (_, _) => Heading.Focus();
         ContextLabel.Text = tool.Pack is null ? documentTitle : $"{tool.Pack.Name} · {documentTitle}";
-        ProductVersion.Text = $"Model MCP {typeof(PackRunWindow).Assembly.GetName().Version!.ToString(3)}";
-        RefreshHeaderIcon();
-        PaneTheme.Changed += RefreshHeaderIcon;
-        Closing += (_, eventArgs) => eventArgs.Cancel = _cancellation is not null || _selecting;
-        Closed += (_, _) =>
+        ProductFooter.Content = CatalogueChrome.Footer(this);
+        if (_presentation.SmallPng.Length == 0 && _presentation.LargePng.Length == 0)
+            HeaderIcon.Content = CatalogueChrome.Briefcase(32);
+        else
         {
-            PaneTheme.Changed -= RefreshHeaderIcon;
-            _host.Dispose();
-        };
+            var icon = new Image { Width = 32, Height = 32 };
+            void RefreshHeaderIcon() => icon.Source = ToolIcons.Load(_presentation, 32, HouseTheme.IsDark(this));
+            HeaderIcon.Content = icon;
+            RefreshHeaderIcon();
+            PaneTheme.Changed += RefreshHeaderIcon;
+            Closed += (_, _) => PaneTheme.Changed -= RefreshHeaderIcon;
+        }
+        Closing += (_, eventArgs) => eventArgs.Cancel = _cancellation is not null || _selecting;
+        Closed += (_, _) => _host.Dispose();
         Render();
     }
 
     private bool CanRun => _entryRefusal is null && _fields.All(input => input.Block.Kind != "file" ||
         input.Block.Direction == "out" || input.Input is not null);
-
-    private void RefreshHeaderIcon() => HeaderIcon.Source = ToolIcons.Load(_presentation, 32, HouseTheme.IsDark);
 
     private void WorkflowChanged()
     {
@@ -134,7 +132,7 @@ internal sealed partial class PackRunWindow : Window
                 folder = item?.GetType().InvokeMember("Path", BindingFlags.GetProperty, null, item, null) as string;
             }
 #else
-            var picker = new OpenFolderDialog { Title = "Choose the output folder", InitialDirectory = field.OutputFolder ?? "" };
+            var picker = new OpenFolderDialog { Title = "Choose the output folder", InitialDirectory = field.OutputFolder ?? PackRunArguments.RunRoot };
             if (picker.ShowDialog(this) == true) folder = picker.FolderName;
 #endif
         }
@@ -178,6 +176,8 @@ internal sealed partial class PackRunWindow : Window
         _error = null;
         if (preview) _preview = null;
         Begin("Checking run inputs");
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        var runningTime = Stopwatch.StartNew();
         var token = _cancellation!.Token;
         CommandResponse<ActionResultData>? response = null;
         try
@@ -211,10 +211,20 @@ internal sealed partial class PackRunWindow : Window
             _preview = null;
             if (!preview && response is { Success: true, Data: not null })
                 _receipt = new PackRunReceipt(0, 0, 0, "", response.Data.Committed == true ? "Model changes applied" : "Tool finished",
-                    [], [], "Details or files could not be produced. " + exception.Message, "Row counts are unavailable.", response.Data.Committed == true);
+                    [], [], "Details or files could not be produced. " + exception.Message, "Row counts are unavailable.", response.Data.Committed == true,
+                    response.Data.Committed == true && response.Data.UndoName is not null, CountsAvailable: false);
             else _error = exception.Message;
         }
-        finally { End(); }
+        finally
+        {
+            var remaining = TimeSpan.FromMilliseconds(600) - runningTime.Elapsed;
+            if (remaining > TimeSpan.Zero)
+            {
+                Secondary.IsEnabled = false;
+                await Task.Delay(remaining);
+            }
+            End();
+        }
     }
 
     private void Begin(string phase)
@@ -253,12 +263,6 @@ internal sealed partial class PackRunWindow : Window
         _cancellation.Cancel();
         _host.Stop();
         Render();
-    }
-
-    private void OnNavigate(object sender, RequestNavigateEventArgs args)
-    {
-        args.Handled = true;
-        Open(args.Uri.AbsoluteUri);
     }
 
     private void Open(string path)

@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Media.Imaging;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Help;
 using Grid = System.Windows.Controls.Grid;
@@ -18,11 +17,21 @@ internal static class CatalogueChrome
         Text = text, TextWrapping = TextWrapping.Wrap, Style = (Style)window.FindResource(style)
     };
 
-    internal static Image Briefcase(int size) => new()
+    internal static TextBlock Name(Window window, string text, string style = "BodyText", string? tooltip = null)
     {
-        Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center,
-        Source = new BitmapImage(new Uri($"pack://application:,,,/RevitModelMcp;component/Resources/Icons/Mytools32{(HouseTheme.IsDark ? "-dark" : "")}.png"))
-    };
+        var label = Text(window, text, style);
+        label.TextWrapping = TextWrapping.NoWrap;
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        label.ToolTip = tooltip ?? text;
+        return label;
+    }
+
+    internal static Image Briefcase(int size)
+    {
+        var image = new Image { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        image.SetResourceReference(Image.SourceProperty, "HouseBriefcase");
+        return image;
+    }
 
     internal static Border Badge(TextBlock text, string foreground = "Link", string background = "SelectedTint")
     {
@@ -59,6 +68,7 @@ internal static class CatalogueChrome
         var version = FileVersionInfo.GetVersionInfo(typeof(CatalogueChrome).Assembly.Location).ProductVersion ?? "0.0.0";
         var versionText = Text(owner, "Model MCP " + VersionText.Format(version), "Caption");
         versionText.VerticalAlignment = VerticalAlignment.Center;
+        versionText.Margin = new Thickness(8, 0, 0, 0);
         DockPanel.SetDock(versionText, Dock.Right); dock.Children.Add(versionText);
         var links = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
         foreach (var (label, url) in new[] { ("Star on GitHub", HelpLinks.Source), ("Support", HelpLinks.Source + "/issues"), ("Documentation", HelpLinks.Documentation) })

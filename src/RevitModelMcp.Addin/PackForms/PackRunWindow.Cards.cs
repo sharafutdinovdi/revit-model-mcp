@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
+using RevitModelMcp.Catalogue;
 using Binding = System.Windows.Data.Binding;
 using Button = System.Windows.Controls.Button;
 using ComboBox = System.Windows.Controls.ComboBox;
@@ -34,9 +35,8 @@ internal sealed partial class PackRunWindow
         Secondary.Content = busy ? stopping ? "Stopping…" : "Stop" : "Cancel";
         Secondary.Visibility = finished ? Visibility.Collapsed : Visibility.Visible;
         Secondary.IsEnabled = !_selecting && !stopping;
-        ActionMessage.Text = busy ? "Stop takes effect at the next safe point." : finished
-            ? _receipt!.Files.Count != 0 ? "Output files are separate from Revit Undo." : "" :
-            _preview is not null ? "Preview only. No model changes yet." : "";
+        ActionMessage.Text = busy ? "Stop takes effect at the next safe point." :
+            _preview is not null && !finished ? "Preview only. No model changes yet." : "";
         Announce(ActionMessage);
 
         var error = _entryRefusal ?? _error;
@@ -77,14 +77,13 @@ internal sealed partial class PackRunWindow
             }
             var scopePanel = new StackPanel();
             scopePanel.Children.Add(fields);
-            if (groupDestination && outputs.Length != 0)
-            {
-                var destinations = new StackPanel();
-                foreach (var output in outputs) destinations.Children.Add(FileField(output, enabled));
-                var expander = new Expander { Header = "Output destination", Content = destinations, Margin = new Thickness(0, 4, 0, 0) };
-                expander.SetResourceReference(ForegroundProperty, "Muted");
-                scopePanel.Children.Add(expander);
-            }
+            if (groupDestination)
+                foreach (var output in outputs)
+                {
+                    var destination = FileField(output, enabled);
+                    destination.Margin = new Thickness(0, 8, 0, 0);
+                    scopePanel.Children.Add(destination);
+                }
             Add(Card(scopePanel));
         }
 
@@ -125,28 +124,13 @@ internal sealed partial class PackRunWindow
         var output = field.Block.Direction == "out";
         var panel = NamedField(field);
         var fullPath = output ? Path.Combine(field.OutputDirectory, field.OutputName) : field.Input?.Path;
-        var path = new TextBox
-        {
-            Text = output ? field.OutputName : field.Input is null ? "No file selected" : Path.GetFileName(field.Input.Path),
-            ToolTip = fullPath,
-            IsReadOnly = true,
-            MinHeight = 32,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(0, 0, 8, 0)
-        };
-        path.SetResourceReference(TextBox.BackgroundProperty, "Raised");
-        path.SetResourceReference(TextBox.ForegroundProperty, "Text");
-        path.SetResourceReference(TextBox.BorderBrushProperty, "ControlBorder");
-        AutomationProperties.SetName(path, field.Block.Label);
+        var name = CatalogueChrome.Name(this, fullPath is null ? "No file selected" : Path.GetFileName(fullPath), tooltip: fullPath);
+        var path = new Border { Child = name, Focusable = fullPath is not null, ToolTip = fullPath, Margin = new Thickness(0, 0, 8, 0) };
+        path.SetResourceReference(StyleProperty, "HousePathField");
+        AutomationProperties.SetName(path, $"{field.Block.Label}: {name.Text}");
         AutomationProperties.SetHelpText(path, fullPath ?? "No file selected");
-        if (fullPath is not null)
-        {
-            var name = path.Text;
-            path.GotKeyboardFocus += (_, _) => path.Text = fullPath;
-            path.LostKeyboardFocus += (_, _) => path.Text = name;
-        }
-        var button = MakeButton(output ? "Choose folder…" : "Choose file…");
+        var button = MakeButton(output ? "Change…" : "Choose file…");
+        if (output) AutomationProperties.SetName(button, $"Change {field.Block.Label} folder");
         button.IsEnabled = enabled;
         button.Click += async (_, _) =>
         {
@@ -154,9 +138,13 @@ internal sealed partial class PackRunWindow
             else await ChooseFileAsync(field);
         };
         panel.Children.Add(EndAction(path, button));
+        if (output)
+        {
+            panel.Children.Add(CatalogueChrome.Name(this, $"Folder: {field.OutputDirectory}", "Caption", field.OutputDirectory));
+            return panel;
+        }
         var description = _parameters.TryGetValue(field.Block.Name, out var parameter) ? parameter.Description : "";
-        var summary = output ? field.OutputFolder is null ? "A new file in the default run folder." : field.OutputFolder :
-            field.Input is null ? string.Join(", ", PackField.ExtensionsFor(field.Block)) :
+        var summary = field.Input is null ? string.Join(", ", PackField.ExtensionsFor(field.Block)) :
             $"{field.Input.Bytes / 1024d:0.0} KiB · {field.Input.Table.Rows.Count:N0} rows found";
         panel.Children.Add(Text(string.IsNullOrEmpty(description) ? summary : $"{summary} · {description}", "Caption"));
         return panel;
@@ -212,13 +200,12 @@ internal sealed partial class PackRunWindow
         }
         else if (field.Block.Choices is { Length: > 0 } choices)
         {
-            var picker = new ComboBox { ItemsSource = choices, SelectedItem = field.Option, IsEnabled = enabled, MinHeight = 32 };
-            picker.SetResourceReference(ComboBox.ForegroundProperty, "Text");
-            picker.SetResourceReference(ComboBox.BackgroundProperty, "Raised");
-            picker.SetResourceReference(ComboBox.BorderBrushProperty, "ControlBorder");
-            picker.ItemContainerStyle = new Style(typeof(ComboBoxItem));
-            picker.ItemContainerStyle.Setters.Add(new Setter(ComboBoxItem.BackgroundProperty, ApplicationBrush("Raised")));
-            picker.ItemContainerStyle.Setters.Add(new Setter(ComboBoxItem.ForegroundProperty, ApplicationBrush("Text")));
+            var picker = new ComboBox
+            {
+                ItemsSource = choices, SelectedItem = field.Option, IsEnabled = enabled,
+                ItemTemplate = (DataTemplate)FindResource("HouseStringChoice")
+            };
+            picker.SetResourceReference(StyleProperty, "HouseSelect");
             AutomationProperties.SetName(picker, field.Block.Label);
             picker.SelectionChanged += (_, _) =>
             {
@@ -231,10 +218,8 @@ internal sealed partial class PackRunWindow
         }
         else
         {
-            var input = new TextBox { Text = field.Summary, IsEnabled = enabled, MinHeight = 32, Padding = new Thickness(8, 4, 8, 4) };
-            input.SetResourceReference(TextBox.ForegroundProperty, "Text");
-            input.SetResourceReference(TextBox.BackgroundProperty, "Raised");
-            input.SetResourceReference(TextBox.BorderBrushProperty, "ControlBorder");
+            var input = new TextBox { Text = field.Summary, IsEnabled = enabled };
+            input.SetResourceReference(StyleProperty, "HouseTextField");
             AutomationProperties.SetName(input, field.Block.Label);
             input.TextChanged += (_, _) =>
             {
@@ -269,7 +254,8 @@ internal sealed partial class PackRunWindow
             label.FontWeight = FontWeights.SemiBold;
             label.Margin = new Thickness(0, 8, 0, 0);
             input.Children.Add(label);
-            input.Children.Add(Text(field.Summary, "Caption"));
+            var path = field.Block.Direction == "out" ? Path.Combine(field.OutputDirectory, field.OutputName) : field.Input?.Path;
+            input.Children.Add(CatalogueChrome.Name(this, field.Summary, "Caption", path));
         }
         Add(Card(input));
     }
@@ -279,17 +265,27 @@ internal sealed partial class PackRunWindow
         var summary = new StackPanel();
         var heading = Text(receipt.Heading, "SectionHeading");
         summary.Children.Add(receipt.Skipped == 0 ? heading : EndAction(heading, Badge("Finished with skips", "Warning", "WarningBg")));
-        var counters = new UniformGrid { Columns = 3, Margin = new Thickness(0, 8, 0, 0) };
-        counters.Children.Add(Counter(receipt.Checked, "Rows checked"));
-        counters.Children.Add(Counter(receipt.Applied, receipt.Committed ? "Rows updated" : "Rows processed"));
-        counters.Children.Add(Counter(receipt.Skipped, "Rows skipped"));
-        summary.Children.Add(counters);
+        if (receipt.CountsAvailable)
+        {
+            var counters = new UniformGrid { Columns = 3, Margin = new Thickness(0, 8, 0, 0) };
+            counters.Children.Add(Counter(receipt.Checked, "Rows checked", first: true));
+            counters.Children.Add(Counter(receipt.Applied, receipt.Committed ? "Rows updated" : "Rows processed"));
+            counters.Children.Add(Counter(receipt.Skipped, "Rows skipped"));
+            summary.Children.Add(counters);
+        }
         if (receipt.Detail is not null) summary.Children.Add(Text(receipt.Detail, "Caption"));
+        if (receipt.CanUndo)
+        {
+            var undo = Text(receipt.Files.Count == 0 ? "Undo in Revit reverts the model changes." :
+                "Undo in Revit reverts the model changes. It does not delete the written file.", "Caption");
+            undo.Margin = new Thickness(0, 8, 0, 0);
+            summary.Children.Add(undo);
+        }
         Add(Card(summary));
 
         foreach (var path in receipt.Files)
         {
-            var name = Text(Path.GetFileName(path));
+            var name = CatalogueChrome.Name(this, Path.GetFileName(path), tooltip: path);
             name.FontWeight = FontWeights.SemiBold;
             var file = new StackPanel();
             file.Children.Add(Text(Path.GetExtension(path).Equals(".xlsx", StringComparison.OrdinalIgnoreCase) ? "Excel report" : "CSV report", "SectionHeading"));
@@ -300,7 +296,8 @@ internal sealed partial class PackRunWindow
                 else { _error = "The output file is no longer available."; Render(); }
             };
             file.Children.Add(EndAction(name, open));
-            file.Children.Add(Text("Contains the rows returned by this run.", "Caption"));
+            var folder = Path.GetDirectoryName(path)!;
+            file.Children.Add(CatalogueChrome.Name(this, $"Folder: {folder}", "Caption", path));
             Add(Card(file));
         }
         if (receipt.OutputError is not null)
@@ -365,14 +362,14 @@ internal sealed partial class PackRunWindow
         }
     }
 
-    private static Border Counter(int value, string label)
+    private static Border Counter(int value, string label, bool first = false)
     {
         var panel = new StackPanel();
         var count = Text(value.ToString("N0"), "SummaryCount");
         count.SetResourceReference(ForegroundProperty, "Text");
         panel.Children.Add(count);
         panel.Children.Add(Text(label, "Caption"));
-        var border = new Border { BorderThickness = new Thickness(1, 0, 0, 0), Padding = new Thickness(12, 0, 8, 0), Child = panel };
+        var border = new Border { BorderThickness = new Thickness(first ? 0 : 1, 0, 0, 0), Padding = new Thickness(first ? 0 : 12, 0, 8, 0), Child = panel };
         border.SetResourceReference(Border.BorderBrushProperty, "Border");
         return border;
     }

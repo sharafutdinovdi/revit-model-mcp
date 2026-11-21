@@ -23,7 +23,8 @@ internal static class PackExportWindow
         HouseTheme.Attach(dialog);
         var panel = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
         panel.Children.Add(CatalogueChrome.Text(dialog, "Export pack", "WindowHeading"));
-        var choices = new ComboBox { DisplayMemberPath = nameof(Choice.Label), MinHeight = 32 };
+        var choices = new ComboBox { ItemTemplate = (DataTemplate)dialog.FindResource("HouseChoiceLabel") };
+        choices.SetResourceReference(WpfControl.StyleProperty, "HouseSelect");
         choices.Items.Add(new Choice("Choose tools in the next step", null));
         foreach (var pack in packs) choices.Items.Add(new Choice($"{pack.Name} {pack.Version} · {pack.Publisher}", pack));
         choices.SelectedIndex = 0;
@@ -59,7 +60,12 @@ internal static class PackExportWindow
             result = new ExportRequest(manifest, selected);
             dialog.DialogResult = true;
         };
-        dialog.Content = panel;
+        var layout = new DockPanel();
+        var footer = CatalogueChrome.Footer(dialog);
+        DockPanel.SetDock(footer, Dock.Bottom);
+        layout.Children.Add(footer);
+        layout.Children.Add(panel);
+        dialog.Content = layout;
         dialog.Loaded += (_, _) => (packs.Count == 0 ? (WpfControl)name : choices).Focus();
         return dialog.ShowDialog() == true ? result : null;
 
@@ -73,10 +79,8 @@ internal static class PackExportWindow
 
         TextBox Field(string label, string value, int length)
         {
-            var input = new TextBox { Text = value, MaxLength = length, MinHeight = 32, Padding = new Thickness(8, 4, 8, 4) };
-            input.SetResourceReference(WpfControl.BackgroundProperty, "Raised");
-            input.SetResourceReference(WpfControl.ForegroundProperty, "Text");
-            input.SetResourceReference(WpfControl.BorderBrushProperty, "ControlBorder");
+            var input = new TextBox { Text = value, MaxLength = length };
+            input.SetResourceReference(WpfControl.StyleProperty, "HouseTextField");
             AddField(label, input);
             return input;
         }

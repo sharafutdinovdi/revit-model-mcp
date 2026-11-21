@@ -42,7 +42,7 @@ public partial class PackReviewWindow : Window
                 unsupportedYear |= revitYear is int year && tool.TestedRevitYears.Length != 0 && !tool.TestedRevitYears.Contains(year);
                 var source = new Button
                 {
-                    Content = CatalogueChrome.Text(this, name), Style = (Style)FindResource("HouseLinkButton"),
+                    Content = CatalogueChrome.Name(this, name), Style = (Style)FindResource("HouseLinkButton"),
                     ToolTip = PolicyProvider.Refusal("get-tool") ?? name, IsEnabled = PolicyProvider.Refusal("get-tool") is null
                 };
                 ToolTipService.SetShowOnDisabled(source, true);
@@ -62,7 +62,7 @@ public partial class PackReviewWindow : Window
                 effects.Children.Add(CatalogueChrome.Badge(CatalogueChrome.Text(this, label, "Caption"), foreground, background));
             DockPanel.SetDock(effects, Dock.Right); row.Children.Add(effects);
             var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var title = CatalogueChrome.Text(this, name);
+            var title = CatalogueChrome.Name(this, name);
             title.FontWeight = FontWeights.SemiBold;
             labels.Children.Add(title);
             labels.Children.Add(CatalogueChrome.Text(this, entry.Refusal ?? tool?.Description ?? "", "Caption"));
@@ -109,14 +109,14 @@ public partial class PackReviewWindow : Window
         tile.SetResourceReference(Border.BackgroundProperty, "SelectedTint");
         panel.Children.Add(tile);
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var title = CatalogueChrome.Text(window, pack.Name);
+        var title = CatalogueChrome.Name(window, pack.Name, tooltip: $"{pack.Name} {pack.Version}");
         title.FontWeight = FontWeights.SemiBold;
         title.SetResourceReference(TextBlock.ForegroundProperty, "Text");
         var version = new Run(" " + pack.Version) { FontSize = 11 };
         version.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Muted");
         title.Inlines.Add(version);
         labels.Children.Add(title);
-        labels.Children.Add(CatalogueChrome.Text(window, summary, "Caption"));
+        labels.Children.Add(CatalogueChrome.Name(window, summary, "Caption"));
         panel.Children.Add(labels);
         return panel;
     }

@@ -25,7 +25,8 @@
                 <Border x:Name="Warning" Background="{DynamicResource WarningBg}" Padding="12,8" CornerRadius="4" Margin="0,12,0,0">
                     <StackPanel>
                         <TextBlock Text="Only install packs from people you trust" FontWeight="SemiBold" Foreground="{DynamicResource Warning}"/>
-                        <TextBlock Text="Pack tools run with your Windows permissions and can access files, the network and Revit. Installing does not run the tools or approve later runs." Style="{DynamicResource BodyText}" Foreground="{DynamicResource Warning}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        <TextBlock Text="Pack tools run with your Windows permissions and can access files, the network and Revit." Style="{DynamicResource BodyText}" Foreground="{DynamicResource Warning}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        <TextBlock Text="Installing adds the tools. Revit asks once before each tool first runs." Style="{DynamicResource BodyText}" Foreground="{DynamicResource Warning}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="MemberWarning" Foreground="{DynamicResource Warning}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>

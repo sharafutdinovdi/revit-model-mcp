@@ -6,6 +6,7 @@ using RevitModelMcp.Activity;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Tools;
+using MenuItem = System.Windows.Controls.MenuItem;
 using Grid = System.Windows.Controls.Grid;
 using WpfVisibility = System.Windows.Visibility;
 
@@ -30,9 +31,6 @@ public partial class CatalogueWindow
             _packColumns = columns;
             LayoutPacks();
         };
-        void RefreshGlyph() => PageGlyph.Content = CatalogueChrome.Briefcase(32);
-        PaneTheme.Changed += RefreshGlyph;
-        Closed += (_, _) => PaneTheme.Changed -= RefreshGlyph;
         try
         {
             var catalogue = DiscoveryCatalogue.Load();
@@ -132,7 +130,19 @@ public partial class CatalogueWindow
             var details = Button(manifest.Name, () => new PackReviewWindow(manifest, members.Select(row => ToolShare.From(row.Tool!, row.Presentation)).ToArray()) { Owner = this }.ShowDialog(), style: "HouseLinkButton");
             details.Content = heading;
             details.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            body.Children.Add(new Border { Padding = new Thickness(12), Child = details });
+            details.ToolTip = $"{manifest.Name} {manifest.Version}\n{manifest.Publisher}";
+            Identify(details, $"Pack.{manifest.Id}.Details", manifest.Name);
+            Button overflow = null!;
+            overflow = Button("⋯", () => OpenPackMenu(manifest, members, overflow), $"Pack.{manifest.Id}.Menu", "IconButton");
+            Identify(overflow, $"Pack.{manifest.Id}.Menu", "Actions for " + manifest.Name);
+            overflow.ToolTip = "Pack actions";
+            overflow.VerticalAlignment = VerticalAlignment.Center;
+            overflow.Margin = new Thickness(4, 0, 0, 0);
+            var header = new DockPanel();
+            DockPanel.SetDock(overflow, Dock.Right);
+            header.Children.Add(overflow);
+            header.Children.Add(details);
+            body.Children.Add(new Border { Padding = new Thickness(12, 8, 4, 8), Child = header });
             foreach (var row in rows) body.Children.Add(BuildPackTool(row, focus == row.Name));
             PackCards.Children.Add(new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(0), Child = body, Margin = new Thickness(0, 0, 8, 8), VerticalAlignment = VerticalAlignment.Top });
         }
@@ -140,6 +150,24 @@ public partial class CatalogueWindow
         OwnHeading.Visibility = _rows.Count == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
         OwnLabel.Visibility = _rows.Any(row => row.Tool?.Pack is null) ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         LayoutPacks();
+    }
+
+    private void OpenPackMenu(PackManifest manifest, IReadOnlyList<ToolRow> members, FrameworkElement target)
+    {
+        var menu = CreateMenu(target);
+        var refusal = EditRefusal("delete-tool");
+        var remove = new MenuItem { Header = "Remove…", IsEnabled = refusal is null, ToolTip = refusal };
+        Identify(remove, "Pack.Menu.Remove", "Remove pack");
+        remove.SetResourceReference(MenuItem.ForegroundProperty, "Error");
+        ToolTipService.SetShowOnDisabled(remove, true);
+        remove.Click += (_, _) => Execute(() =>
+        {
+            var names = string.Join("\n", members.Select(row => $"{row.Label} ({row.Name})"));
+            DeleteTools(members, $"Remove {manifest.Name}?",
+                $"This deletes the following saved tools and all their revisions. Deletion cannot be undone.\n\n{names}", "Remove pack");
+        });
+        menu.Items.Add(remove);
+        menu.IsOpen = true;
     }
 
     private void LayoutPacks()
@@ -166,15 +194,30 @@ public partial class CatalogueWindow
         ribbon.Margin = new Thickness(8, 0, 4, 0);
         DockPanel.SetDock(ribbon, Dock.Right); line.Children.Add(ribbon);
         var run = Button(row.Label, () => LaunchTool(row.Name), $"Tool.{row.Name}", "HouseLinkButton");
-        run.Content = new TextBlock { Text = row.Label, TextTrimming = TextTrimming.CharacterEllipsis, TextDecorations = TextDecorations.Underline };
-        var refusal = RunRefusal();
-        run.ToolTip = refusal ?? row.Label;
+        var label = CatalogueChrome.Name(this, row.Label);
+        label.TextDecorations = TextDecorations.Underline;
+        run.Content = label;
+        run.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        var error = BuildError(row);
+        var refusal = RunRefusal() ?? (error is null ? null : $"{BuildRefusal}. {error}");
         run.IsEnabled = refusal is null;
         ToolTipService.SetShowOnDisabled(run, true);
         if (focus) run.Loaded += (_, _) => run.Focus();
         line.Children.Add(run);
         line.PreviewKeyDown += (_, args) => RowKeyDown(row, menu, args);
-        var border = new Border { Child = line, Padding = new Thickness(12, 0, 4, 0), BorderThickness = new Thickness(0, 1, 0, 0) };
+        var content = new StackPanel();
+        content.Children.Add(line);
+        if (error is not null)
+        {
+            var heading = CatalogueChrome.Text(this, BuildRefusal, "Caption");
+            heading.FontWeight = FontWeights.SemiBold;
+            heading.SetResourceReference(TextBlock.ForegroundProperty, "Error");
+            content.Children.Add(heading);
+            var diagnostic = CatalogueChrome.Name(this, error, "Caption");
+            diagnostic.Margin = new Thickness(0, 0, 0, 8);
+            content.Children.Add(diagnostic);
+        }
+        var border = new Border { Child = content, Padding = new Thickness(12, 0, 4, 0), BorderThickness = new Thickness(0, 1, 0, 0) };
         border.SetResourceReference(Border.BorderBrushProperty, "Border");
         return border;
     }

@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Autodesk.Revit.UI;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Control;
@@ -29,6 +30,10 @@ public partial class CatalogueWindow : Window
     private List<string> _slots = [];
     private string? _expanded;
     private readonly List<TextBlock> _descriptions = [];
+    private readonly Dictionary<(string Revision, string Transaction), string?> _compileResults = new();
+    private bool _checkingPackTools;
+    private bool _closed;
+    private const string BuildRefusal = "Does not build on this Revit version";
     private sealed record ToolRow(string Name, ToolDefinition? Tool, ToolPresentation Presentation, string? Reason = null)
     {
         internal string Label => Tool is null ? Name : Presentation.Label;
@@ -49,6 +54,7 @@ public partial class CatalogueWindow : Window
         FontSize = 13;
         InitializeCatalogue();
         Loaded += (_, _) => Refresh();
+        Closed += (_, _) => _closed = true;
         SizeChanged += (_, _) => UpdateDescriptionVisibility();
         PreviewKeyDown += WindowKeyDown;
     }
@@ -105,17 +111,53 @@ public partial class CatalogueWindow : Window
             ExportButton.IsEnabled = tools.Count != 0 && PolicyProvider.Refusal("get-tool") is null;
             ExportButton.ToolTip = PolicyProvider.Refusal("get-tool");
             Render();
+            _ = CheckPackToolsAsync();
         }
         catch (Exception exception) { SetNotice("Tools could not be loaded. " + exception.Message, true); }
     }
 
-    private TextBlock Text(string text, bool muted = false) => new()
+    private static (string Revision, string Transaction) BuildKey(ToolRow row) =>
+        (row.Tool!.Revision, row.Presentation.TransactionMode);
+
+    private string? BuildError(ToolRow row) =>
+        row.Tool?.Pack is not null && _compileResults.TryGetValue(BuildKey(row), out var error) ? error : null;
+
+    private async Task CheckPackToolsAsync()
     {
-        Text = text,
-        TextWrapping = TextWrapping.Wrap,
-        Foreground = (Brush)FindResource(muted ? "Muted" : "Text"),
-        VerticalAlignment = VerticalAlignment.Center
-    };
+        if (_checkingPackTools) return;
+        _checkingPackTools = true;
+        try
+        {
+            while (!_closed)
+            {
+                await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
+                if (_closed) break;
+                var row = _rows.FirstOrDefault(candidate => candidate.Tool?.Pack is not null && !_compileResults.ContainsKey(BuildKey(candidate)));
+                if (row is null) break;
+                var tool = row.Tool!;
+                var action = new ActionJobContract
+                {
+                    Code = tool.Code, ToolRevision = tool.Revision, TransactionMode = row.Presentation.TransactionMode
+                };
+                var compilation = CodeExecution.Execute(_application, null, null, action, new ActionCommandExecutor.ActionFailures(),
+                    "catalogue", null, compileOnly: true);
+                var firstError = compilation.Diagnostics?.FirstOrDefault();
+                _compileResults[BuildKey(row)] = firstError is null ? compilation.CodeError :
+                    $"Line {firstError.Line}: {firstError.Id}: {firstError.Message}";
+                if (compilation.CodeError is not null) Render();
+            }
+        }
+        catch (Exception exception) { SetNotice("Tool compatibility could not be checked. " + exception.Message, true); }
+        finally { _checkingPackTools = false; }
+    }
+
+    private TextBlock Text(string text, bool muted = false)
+    {
+        var label = CatalogueChrome.Text(this, text);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        label.SetResourceReference(TextBlock.ForegroundProperty, muted ? "Muted" : "Text");
+        return label;
+    }
 
     private Button Button(string text, Action action, string? id = null, string? style = null)
     {
@@ -153,13 +195,17 @@ public partial class CatalogueWindow : Window
         var outer = new Border
         {
             Child = body,
-            Background = expanded ? (Brush)FindResource("Raised") : Brushes.Transparent,
-            BorderBrush = (Brush)FindResource("Border"),
             BorderThickness = expanded ? new Thickness(0, 1, 0, 1) : new Thickness(0)
         };
-        var rail = new Border { Style = (Style)FindResource("RowHover"), BorderBrush = (Brush)FindResource("Accent"), BorderThickness = new Thickness(2, 0, 0, 0), Child = outer };
-        if (!expanded) rail.BorderBrush = Brushes.Transparent;
-        var line = new Grid { Height = 36, Margin = new Thickness(8, 0, 0, 0) };
+        outer.SetResourceReference(Border.BorderBrushProperty, "Border");
+        var rail = new Border { Style = (Style)FindResource("RowHover"), BorderThickness = new Thickness(2, 0, 0, 0), Child = outer };
+        if (expanded)
+        {
+            outer.SetResourceReference(Border.BackgroundProperty, "Raised");
+            rail.SetResourceReference(Border.BorderBrushProperty, "Accent");
+        }
+        else outer.Background = Brushes.Transparent;
+        var line = new Grid { MinHeight = 40, Margin = new Thickness(8, 0, 0, 0) };
         foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(28) })
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         var rowContent = new Grid();
@@ -169,24 +215,29 @@ public partial class CatalogueWindow : Window
         {
             Data = (Geometry)FindResource(expanded ? "Icon.ChevronDown" : "Icon.ChevronRight"),
             Style = (Style)FindResource("KitGlyph"),
-            Stroke = (Brush)FindResource("Faint"),
             Width = 8,
             Height = 8,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center
         };
+        chevron.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty, "Muted");
         Grid.SetColumn(chevron, 3); rowContent.Children.Add(chevron);
         if (!string.IsNullOrEmpty(row.Presentation.SmallPng))
         {
-            var icon = new Image { Width = 20, Height = 20, Source = ToolIcons.Load(row.Presentation, 32, false), HorizontalAlignment = HorizontalAlignment.Left };
+            var icon = new Image { Width = 20, Height = 20, Source = ToolIcons.Load(row.Presentation, 32, HouseTheme.IsDark(this)), HorizontalAlignment = HorizontalAlignment.Left };
             RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
             rowContent.Children.Add(icon);
         }
         var onRibbon = _slots.Contains(row.Name);
-        var label = new TextBlock { Text = row.Label, FontSize = 13, FontWeight = onRibbon ? FontWeights.SemiBold : FontWeights.Normal, Foreground = (Brush)FindResource(onRibbon ? "Text" : "Muted"), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = row.Label };
+        var label = CatalogueChrome.Name(this, row.Label);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        label.FontWeight = onRibbon ? FontWeights.SemiBold : FontWeights.Normal;
+        label.SetResourceReference(TextBlock.ForegroundProperty, onRibbon ? "Text" : "Muted");
         Grid.SetColumn(label, 1); rowContent.Children.Add(label);
-        var description = new TextBlock { Text = row.Description, Foreground = (Brush)FindResource("Muted"), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 6, 0) };
-        description.SetResourceReference(TextBlock.ForegroundProperty, row.Tool is null ? "Warning" : onRibbon ? "Muted" : "Faint");
+        var description = CatalogueChrome.Name(this, row.Description);
+        description.VerticalAlignment = VerticalAlignment.Center;
+        description.Margin = new Thickness(8, 0, 6, 0);
+        description.SetResourceReference(TextBlock.ForegroundProperty, row.Tool is null ? "Warning" : "Muted");
         Grid.SetColumn(description, 2); rowContent.Children.Add(description); _descriptions.Add(description);
         var expand = Button(row.Label, () => { _expanded = expanded ? null : row.Name; Render(row.Name); }, "Tool." + row.Name, "QuietButton");
         expand.Content = rowContent;
@@ -296,30 +347,49 @@ public partial class CatalogueWindow : Window
         }
     }
 
-    private void Delete(ToolRow row)
+    private void Delete(ToolRow row) => DeleteTools([row], $"Delete {row.Label}?",
+        "This deletes the saved tool and all its revisions. Deletion cannot be undone.", "Delete tool");
+
+    private void DeleteTools(IReadOnlyList<ToolRow> rows, string heading, string description, string action)
     {
         EditGate("delete-tool");
-        var binding = MyTools.Store.DeletionBinding(row.Name);
-        if (!KitDialog.Show($"Delete {row.Label}?", "This deletes the saved tool and all its revisions. Deletion cannot be undone.", "Delete tool", this, danger: true)) return;
+        var bindings = rows.Select(row => MyTools.Store.DeletionBinding(row.Name)).ToArray();
+        if (!KitDialog.Show(heading, description, action, this, danger: true)) return;
         EditGate("delete-tool");
-        MyTools.Store.Delete(row.Name, binding);
-        var note = MyTools.Presentation.Delete(row.Name);
-        MyToolsRibbon.Refresh(); Refresh();
-        var summary = $"Deleted saved tool {row.Label}." + (note is null ? "" : " " + note);
-        ActivityRecorder.RecordSystemNotice(summary); SetNotice(summary);
+        for (var index = 0; index < rows.Count; index++)
+            if (MyTools.Store.DeletionBinding(rows[index].Name) != bindings[index])
+                throw new InvalidOperationException("The installed tools changed during review. Review the list again.");
+
+        var removed = 0;
+        try
+        {
+            for (var index = 0; index < rows.Count; index++)
+            {
+                var row = rows[index];
+                EditGate("delete-tool");
+                MyTools.Store.Delete(row.Name, bindings[index]);
+                removed++;
+                var note = MyTools.Presentation.Delete(row.Name);
+                var summary = $"Deleted saved tool {row.Label}." + (note is null ? "" : " " + note);
+                ActivityRecorder.RecordSystemNotice(summary);
+                if (rows.Count == 1) SetNotice(summary);
+            }
+            if (rows.Count > 1) SetNotice($"Removed {CatalogueChrome.ToolCount(removed)}.");
+        }
+        catch (Exception exception) when (removed != 0 && rows.Count > 1)
+        {
+            throw new InvalidOperationException($"Removed {removed} of {rows.Count} tools. {exception.Message}", exception);
+        }
+        finally
+        {
+            MyToolsRibbon.Refresh();
+            Refresh();
+        }
     }
 
     private void OpenMenu(ToolRow row, FrameworkElement target)
     {
-        var menu = new ContextMenu
-        {
-            PlacementTarget = target,
-            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
-        };
-        menu.CustomPopupPlacementCallback = (popupSize, targetSize, _) =>
-            [new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(targetSize.Width - popupSize.Width, targetSize.Height), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal)];
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Custom;
-        menu.Resources.MergedDictionaries.Add(Resources);
+        var menu = CreateMenu(target);
         MenuItem Item(string label, string id, Action action, string? refusal = null, bool enabled = true)
         {
             var item = new MenuItem { Header = label, IsEnabled = enabled && refusal is null, ToolTip = refusal };
@@ -327,7 +397,7 @@ public partial class CatalogueWindow : Window
             item.Click += (_, _) => Execute(action); menu.Items.Add(item); return item;
         }
         var valid = row.Tool is not null;
-        Item("Run…", "Run", () => LaunchTool(row.Name), RunRefusal(), valid);
+        Item("Run…", "Run", () => LaunchTool(row.Name), RunRefusal() ?? (BuildError(row) is null ? null : BuildRefusal), valid);
         menu.Items.Add(new Separator());
         Item("Edit…", "Edit", () => Edit(row), EditRefusal(), valid);
         Item("Export…", "Export", () => Export(row.Name), PolicyProvider.Refusal("get-tool"), valid);
@@ -342,6 +412,20 @@ public partial class CatalogueWindow : Window
         var delete = Item("Delete…", "Delete", () => Delete(row), EditRefusal("delete-tool"));
         delete.SetResourceReference(MenuItem.ForegroundProperty, "Error");
         menu.IsOpen = true;
+    }
+
+    private ContextMenu CreateMenu(FrameworkElement target)
+    {
+        var menu = new ContextMenu
+        {
+            PlacementTarget = target,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+        };
+        menu.CustomPopupPlacementCallback = (popupSize, targetSize, _) =>
+            [new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(targetSize.Width - popupSize.Width, targetSize.Height), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal)];
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Custom;
+        menu.Resources.MergedDictionaries.Add(Resources);
+        return menu;
     }
 
     private void RowKeyDown(ToolRow row, Button menu, KeyEventArgs args)

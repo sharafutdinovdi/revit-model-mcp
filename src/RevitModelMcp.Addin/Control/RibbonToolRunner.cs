@@ -199,7 +199,17 @@ internal static class RibbonToolRunner
         var content = new StackPanel();
         var headline = Text(presentation.Label, size: 13); headline.FontWeight = FontWeights.SemiBold; content.Children.Add(headline);
         var name = Text(tool.Name, "Muted", 11.5); name.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont"); content.Children.Add(name);
-        var firstRun = Text("First run of this revision in this Revit session.", "Muted"); firstRun.Margin = new Thickness(0, 12, 0, 12); content.Children.Add(firstRun);
+        var pack = tool.Pack;
+        if (pack is not null)
+        {
+            var context = Text($"Pack: {pack.Name}\nDeclared publisher: {pack.Publisher}", "Muted");
+            context.Margin = new Thickness(0, 8, 0, 0);
+            content.Children.Add(context);
+        }
+        var firstRun = Text(pack is null ? "First run of this revision in this Revit session." :
+            "First run of this tool. Approval applies to this revision in this Revit session.", "Muted");
+        firstRun.Margin = new Thickness(0, 12, 0, 12);
+        content.Children.Add(firstRun);
         var facts = new System.Windows.Controls.Grid();
         facts.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
         facts.ColumnDefinitions.Add(new ColumnDefinition());

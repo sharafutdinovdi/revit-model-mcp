@@ -19,11 +19,11 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Image x:Name="HeaderIcon" Width="32" Height="32" Margin="0,0,8,0" />
+                <ContentControl x:Name="HeaderIcon" Margin="0,0,8,0" VerticalAlignment="Center" Focusable="False" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock x:Name="Heading" Style="{DynamicResource WindowHeading}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="Heading" Style="{DynamicResource WindowHeading}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                     <TextBlock x:Name="ContextLabel" Style="{DynamicResource BodyText}" Foreground="{DynamicResource Muted}"
-                               TextWrapping="Wrap" />
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                 </StackPanel>
                 <Border x:Name="StatusBadge" Grid.Column="2" VerticalAlignment="Center" CornerRadius="4"
                         Padding="8,2" Margin="8,0,0,0" MinHeight="20">
@@ -38,7 +38,11 @@
         <Border Grid.Row="2" Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Border}"
                 BorderThickness="0,1,0,0" Padding="20,8" MinHeight="52">
             <DockPanel LastChildFill="True">
-                <Button x:Name="Primary" DockPanel.Dock="Right" Style="{DynamicResource PrimaryButton}"
+                <DockPanel.Resources>
+                    <DataTemplate x:Key="ActionLabel"><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+                </DockPanel.Resources>
+                <Button x:Name="Primary" DockPanel.Dock="Right" Style="{DynamicResource PrimaryButton}" MaxWidth="220"
+                        ContentTemplate="{StaticResource ActionLabel}" ToolTip="{Binding Content, RelativeSource={RelativeSource Self}}"
                         VerticalAlignment="Center" Margin="8,0,0,0" Click="OnPrimaryClick" />
                 <Button x:Name="Secondary" DockPanel.Dock="Right" Style="{DynamicResource SecondaryButton}"
                         VerticalAlignment="Center" Margin="8,0,0,0" Click="OnSecondaryClick" />
@@ -46,23 +50,6 @@
                            AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
             </DockPanel>
         </Border>
-        <Border Grid.Row="3" Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Border}"
-                BorderThickness="0,1,0,0" Padding="20,8" MinHeight="44">
-            <DockPanel>
-                <TextBlock x:Name="ProductVersion" DockPanel.Dock="Right" Style="{DynamicResource Caption}"
-                           VerticalAlignment="Center" Margin="8,0,0,0" />
-                <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Style="{DynamicResource BodyText}" Margin="0,0,16,0">
-                        <Hyperlink Foreground="{DynamicResource Link}" NavigateUri="https://github.com/sharafutdinovdi/revit-model-mcp" RequestNavigate="OnNavigate">Star on GitHub</Hyperlink>
-                    </TextBlock>
-                    <TextBlock Style="{DynamicResource BodyText}" Margin="0,0,16,0">
-                        <Hyperlink Foreground="{DynamicResource Link}" NavigateUri="https://github.com/sharafutdinovdi/revit-model-mcp/issues" RequestNavigate="OnNavigate">Support</Hyperlink>
-                    </TextBlock>
-                    <TextBlock Style="{DynamicResource BodyText}">
-                        <Hyperlink Foreground="{DynamicResource Link}" NavigateUri="https://github.com/sharafutdinovdi/revit-model-mcp/tree/main/docs" RequestNavigate="OnNavigate">Documentation</Hyperlink>
-                    </TextBlock>
-                </WrapPanel>
-            </DockPanel>
-        </Border>
+        <ContentControl x:Name="ProductFooter" Grid.Row="3" Focusable="False" />
     </Grid>
 </Window>

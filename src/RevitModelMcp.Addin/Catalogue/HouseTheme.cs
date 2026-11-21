@@ -33,10 +33,16 @@ internal static class HouseTheme
             window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(path, UriKind.Relative) });
         var palette = new ResourceDictionary();
         window.Resources.MergedDictionaries.Add(palette);
+        var forcedTheme = Environment.GetEnvironmentVariable("REVIT_MCP_UI_THEME")?.Trim().ToLowerInvariant();
         window.SetResourceReference(FrameworkElement.StyleProperty, "HouseWindow");
         void Refresh()
         {
-            var dark = IsDark;
+            var dark = forcedTheme switch
+            {
+                "dark" => true,
+                "light" => false,
+                _ => IsHostDark()
+            };
             var contrast = SystemParameters.HighContrast;
             if (!contrast && !dark) palette.Clear();
             else foreach (var (key, color, contrastBrush) in Palette)
@@ -49,6 +55,9 @@ internal static class HouseTheme
                     palette[key] = brush;
                 }
             }
+            palette["HouseDark"] = dark;
+            if (dark) palette["HouseBriefcase"] = window.FindResource("HouseBriefcaseDark");
+            else palette.Remove("HouseBriefcase");
         }
         void OnSystemChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => Refresh();
         PaneTheme.Changed += Refresh;
@@ -61,15 +70,14 @@ internal static class HouseTheme
         Refresh();
     }
 
-    internal static bool IsDark
+    internal static bool IsDark(Window window) => window.TryFindResource("HouseDark") is true;
+
+    private static bool IsHostDark()
     {
-        get
-        {
 #if REVIT2024_OR_GREATER
-            return PaneTheme.IsDark;
+        return PaneTheme.IsDark;
 #else
-            return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
+        return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
 #endif
-        }
     }
 }

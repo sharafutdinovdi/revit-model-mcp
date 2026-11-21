@@ -216,7 +216,7 @@ internal sealed class PackRunArguments : IDisposable
 internal sealed record PackRunRow(string Row, string Element, string Status, string Detail);
 
 internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, string Action, string Heading,
-    IReadOnlyList<PackRunRow> Rows, IReadOnlyList<string> Files, string? OutputError, string? Detail, bool Committed)
+    IReadOnlyList<PackRunRow> Rows, IReadOnlyList<string> Files, string? OutputError, string? Detail, bool Committed, bool CanUndo, bool CountsAvailable = true)
 {
     internal static PackRunReceipt Read(ActionResultData data, bool preview, IReadOnlyList<PackField> fields, CancellationToken cancellationToken)
     {
@@ -230,12 +230,13 @@ internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, str
             result = inner;
         }
         var committed = data.Committed == true;
+        var canUndo = committed && data.UndoName is not null;
         if (result is null || !result.ContainsKey("checkedCount") || !result.ContainsKey("appliedCount") || !result.ContainsKey("skippedCount"))
         {
             if (preview) throw new InvalidDataException("The tool did not return a preview receipt with checked, applied and skipped counts.");
             return new PackRunReceipt(0, 0, 0, "Run tool", committed ? "Model changes applied" : "Tool finished", [], [],
                 fields.Any(field => field.Block is { Kind: "file", Direction: "out" }) ? "The tool did not return an output table." : null,
-                "The tool did not provide row counts.", committed);
+                "The tool did not provide row counts.", committed, canUndo, CountsAvailable: false);
         }
 
         var checkedCount = Count("checkedCount");
@@ -284,7 +285,7 @@ internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, str
             }
         }
         return new PackRunReceipt(checkedCount, applied, skipped, Value("actionLabel") ?? "Run tool", Value("heading") ??
-            (committed ? "Model changes applied" : "Tool finished"), rows, files, outputError, warnings, committed);
+            (committed ? "Model changes applied" : "Tool finished"), rows, files, outputError, warnings, committed, canUndo);
 
         int Count(string key)
         {
