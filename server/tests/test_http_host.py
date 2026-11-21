@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import pytest
 
 from revit_model_mcp import package_version
+from revit_model_mcp import server as revit_server
 from revit_model_mcp.http_host import HttpHost
 from revit_model_mcp.revit_channel import (
     Job,
@@ -108,7 +109,7 @@ def endpoint():
                     {
                         "ok": True,
                         "revitVersion": "2026",
-                        "documentName": "Model",
+                        "documentName": state.get("document_name", "Model"),
                         "processId": state.get("processId", 42),
                         "startedUtc": state.get("startedUtc", "2026-09-16T00:00:00Z"),
                         "readOnly": {
@@ -119,12 +120,22 @@ def endpoint():
                         },
                         "addinVersion": package_version(),
                         "protocolVersion": 1,
-                        "commands": ["ping", "document-info", "select", "export", "export-view"],
+                        "commands": [
+                            "ping",
+                            "document-info",
+                            "documents",
+                            "jobs",
+                            "select",
+                            "export",
+                            "export-view",
+                        ],
                     },
                     proof=proof,
                 )
             if self.headers.get("Authorization") != "Bearer test-token":
                 return self.reply(401, {"error": "unauthorized"})
+            if route.path in state.get("existing_jobs", {}):
+                return self.reply(200, state["existing_jobs"][route.path])
             if route.path == "/jobs" and state.get("drop_once"):
                 state["drop_once"] = False
                 if state.get("accept_before_drop"):
@@ -162,11 +173,13 @@ def endpoint():
                 }
                 return self.reply(200, PNG, "image/png")
             command = state["payload"]["command"]
-            data = (
-                {"fileName": "view.png", "width": 1600, "height": 900}
-                if command == "export-view"
-                else "pong"
-            )
+            if command == "documents":
+                state["documents_payload"] = state["payload"]
+                data = state["documents"]
+            elif command == "export-view":
+                data = {"fileName": "view.png", "width": 1600, "height": 900}
+            else:
+                data = "pong"
             result = {"command": command, "success": True, "data": data}
             return self.reply(
                 200,
@@ -721,6 +734,41 @@ def test_http_reads_defer_document_resolution_to_addin(endpoint, command, proces
     assert job.payload["targetDocument"] == document
 
 
+@pytest.mark.parametrize(
+    ("tool", "arguments", "command"),
+    [
+        ("revit_document_info", {}, "document-info"),
+        ("revit_select", {"element_ids": [1]}, "select"),
+        ("revit_jobs", {}, "jobs"),
+    ],
+)
+@pytest.mark.parametrize("background_matches", [False, True])
+def test_http_active_selector_checks_background_documents(
+    endpoint, monkeypatch, tool, arguments, command, background_matches
+):
+    host, state = endpoint
+    monkeypatch.setattr(revit_server, "host", host)
+    monkeypatch.setattr(revit_server, "channel", RevitChannel(host))
+    state["documents"] = [
+        {"title": "Front", "path": r"C:\Models\Front.rvt", "isActive": True},
+        {
+            "title": "Annex",
+            "path": r"C:\Models\Active Annex.rvt" if background_matches else r"C:\Models\Annex.rvt",
+            "isActive": False,
+        },
+    ]
+    result = asyncio.run(revit_server.mcp.call_tool(tool, {**arguments, "document": " AcTiVe "}))
+
+    assert result.structured_content["success"] is True
+    assert state["documents_payload"]["includeLinked"] is True
+    assert state["payload"]["command"] == command
+    assert "targetDocument" not in state["documents_payload"]
+    if background_matches:
+        assert state["payload"]["targetDocument"] == "AcTiVe"
+    else:
+        assert "targetDocument" not in state["payload"]
+
+
 def test_http_document_id_does_not_override_explicit_process(endpoint):
     host, state = endpoint
     job = Job.ping().for_document("doc:" + "a" * 32).for_process(84)
@@ -732,6 +780,34 @@ def test_http_document_id_does_not_override_explicit_process(endpoint):
     assert state["requests"] == [
         ("GET", "/health", None),
         ("GET", "/health", "Bearer test-token"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("tool", "method", "suffix", "expected"),
+    [
+        ("revit_jobs", "GET", "", {"command": "export", "success": True, "data": {}}),
+        ("revit_cancel_job", "POST", "/cancel", {"cancelled": True}),
+    ],
+)
+@pytest.mark.parametrize("document_name", ["Model", "Active Campus"])
+def test_http_active_selector_does_not_submit_a_job_for_existing_job_id(
+    endpoint, monkeypatch, tool, method, suffix, expected, document_name
+):
+    host, state = endpoint
+    state["document_name"] = document_name
+    monkeypatch.setattr(revit_server, "host", host)
+    monkeypatch.setattr(revit_server, "channel", RevitChannel(host))
+    job_id = "a" * 32
+    path = f"/jobs/{job_id}{suffix}"
+    state["existing_jobs"] = {path: {"result": expected} if method == "GET" else expected}
+
+    arguments = {"job_id": job_id, "document": " AcTiVe "}
+    result = asyncio.run(revit_server.mcp.call_tool(tool, arguments))
+
+    assert all(result.structured_content[key] == value for key, value in expected.items())
+    assert [request for request in state["requests"] if request[1] != "/health"] == [
+        (method, path, "Bearer test-token")
     ]
 
 
