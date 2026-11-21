@@ -15,7 +15,9 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, get_type_hints
 
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.shared.subscriptions import ToolsListChanged
 from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
+from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from revit_model_mcp import CHANNEL, package_version
@@ -33,13 +35,16 @@ from revit_model_mcp.revit_channel import (
     RevitChannel,
     RevitChannelError,
     TransportUnavailableError,
+    revit_client_identity,
     with_client_identity,
 )
 from revit_model_mcp.ssh_host import SshPowerShellHost
 from revit_model_mcp.stdio import MCPServer, finish_stdio_process
 from revit_model_mcp.toolsets import (
+    ALWAYS_ON,
     ENVIRONMENT_VARIABLE,
     PRESETS,
+    SWITCHABLE_TOOLS,
     TOOLSETS,
     apply_toolsets,
     parse_toolsets,
@@ -320,7 +325,72 @@ def _without_generated_titles(schema: Any) -> Any:
 
 
 class RevitMCPServer(MCPServer):
-    """Rejects arguments a tool does not declare instead of dropping them."""
+    """Applies the Revit toolset selection and rejects undeclared tool arguments."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._enabled_toolsets: frozenset[str] | None = None
+        self._toolset_lock = asyncio.Lock()
+        self.middleware.append(self._refresh_toolsets)
+
+    async def _refresh_toolsets(self, context, call_next):
+        method = context.method
+        if method not in {"initialize", "server/discover", "ping", "tools/list", "tools/call"}:
+            return await call_next(context)
+
+        discovery = method in {"initialize", "server/discover"}
+        revit_ping = method == "tools/call" and (context.params or {}).get("name") == "revit_ping"
+        if discovery:
+            result = await call_next(context)
+
+        async with self._toolset_lock:
+            if revit_ping:
+                result = await call_next(context)
+                ping = result.get("structuredContent")
+                if ping is None:
+                    return result
+            else:
+                try:
+                    with revit_client_identity(context.session):
+                        ping = await channel.execute(Job.ping(), 3, 3)
+                except RevitChannelError:
+                    ping = {}
+
+            names = ping.get("enabledToolsets")
+            enabled = (
+                frozenset(names) | {ALWAYS_ON}
+                if isinstance(names, list)
+                and all(isinstance(name, str) and name in TOOLSETS for name in names)
+                else frozenset(TOOLSETS)
+            )
+            previous = self._enabled_toolsets
+            self._enabled_toolsets = enabled
+            if not discovery and previous is not None and enabled != previous:
+                await self._subscriptions.publish(ToolsListChanged())
+                if context.protocol_version not in MODERN_PROTOCOL_VERSIONS:
+                    await context.session.send_tool_list_changed()
+
+        if discovery:
+            disabled = TOOLSETS.keys() - enabled - {ALWAYS_ON}
+            if disabled:
+                instructions = result.get("instructions") or ""
+                result["instructions"] = (
+                    f"{instructions}\nSwitched-off toolsets: {', '.join(sorted(disabled))}. "
+                    "Enable them in My tools in Revit."
+                ).lstrip()
+            if method == "initialize":
+                result["capabilities"]["tools"]["listChanged"] = True
+            return result
+        if revit_ping:
+            return result
+        return await call_next(context)
+
+    def _disabled_toolset(self, name):
+        group = SWITCHABLE_TOOLS.get(name)
+        if group is not None and self._enabled_toolsets is not None:
+            if group not in self._enabled_toolsets:
+                return group
+        return None
 
     async def list_tools(self):
         return [
@@ -331,9 +401,12 @@ class RevitMCPServer(MCPServer):
                 }
             )
             for tool in await super().list_tools()
+            if self._disabled_toolset(tool.name) is None
         ]
 
     async def call_tool(self, name, arguments, context=None):
+        if (group := self._disabled_toolset(name)) is not None:
+            raise ToolError(f"The {group} toolset is switched off. Enable it in My tools in Revit.")
         tool = self._tool_manager.get_tool(name)
         if tool is not None:
             accepted = _accepted_argument_names(tool)
@@ -1853,7 +1926,7 @@ def main() -> None:
         help=(
             "Comma-separated toolsets whose tools are listed: all (default), "
             f"{', '.join(TOOLSETS)}, {', '.join(PRESETS)}. "
-            f"core is always included; overrides {ENVIRONMENT_VARIABLE}."
+            f"Control tools are always included; overrides {ENVIRONMENT_VARIABLE}."
         ),
     )
     parser.add_argument(

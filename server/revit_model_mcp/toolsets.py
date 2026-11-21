@@ -133,6 +133,19 @@ PRESETS: dict[str, tuple[str, ...]] = {
 ALL = "all"
 ALWAYS_ON = "core"
 ENVIRONMENT_VARIABLE = "REVIT_MCP_TOOLSETS"
+CONTROL_TOOLS = frozenset(
+    (
+        *TOOLSETS[ALWAYS_ON],
+        "revit_save_tool",
+        "revit_list_tools",
+        "revit_get_tool",
+        "revit_run_tool",
+        "revit_delete_tool",
+    )
+)
+SWITCHABLE_TOOLS = {
+    tool: group for group, tools in TOOLSETS.items() for tool in tools if tool not in CONTROL_TOOLS
+}
 
 
 def parse_toolsets(value: str | None) -> list[str]:
@@ -162,7 +175,7 @@ def apply_toolsets(server: Any, value: str | None) -> list[str]:
     """Remove every tool outside the selected toolsets; return the names removed."""
     if not parse_toolsets(value):
         return []
-    keep = select_tools(value)
+    keep = select_tools(value) | CONTROL_TOOLS
     removed = [tool.name for tool in server._tool_manager.list_tools() if tool.name not in keep]
     for name in removed:
         server.remove_tool(name)

@@ -13,6 +13,8 @@ namespace RevitModelMcp.Control;
 
 internal static class ReadCommandExecutor
 {
+    private static readonly ToolsetSettingsStore ToolsetSettings = new(ToolsetSettingsStore.DefaultPath);
+
     public static void Execute(UIApplication application, ControlJobParseResult job, DateTimeOffset startedAt)
     {
         SkippedReadDiagnostics.Current = new SkippedReadDiagnostics();
@@ -35,6 +37,8 @@ internal static class ReadCommandExecutor
                 stopwatch.Stop();
                 var response = ReadCommandResponseFactory.Ping(stopwatch.ElapsedMilliseconds, PolicyProvider.Summary());
                 response.ReadOnly = ActionCommandExecutor.ReadOnlyLock.State;
+                response.EnabledToolsets = ToolsetSettings.Load(out var diagnostic);
+                if (diagnostic is not null) PluginLog.Warn(diagnostic);
                 output.Write(response);
                 LogFinished(job.Command, "success", stopwatch.ElapsedMilliseconds, output.FilePath, null);
                 return;

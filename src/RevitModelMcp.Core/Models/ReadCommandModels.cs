@@ -73,6 +73,9 @@ public sealed class CommandResponse<T>
     [DataMember(Name = "readOnly", Order = 21, EmitDefaultValue = false)]
     public Control.ReadOnlyLockState? ReadOnly { get; set; }
 
+    [DataMember(Name = "enabledToolsets", Order = 22, EmitDefaultValue = false)]
+    public string[]? EnabledToolsets { get; set; }
+
     [OnSerializing]
     private void AddJobMetadata(StreamingContext context)
     {

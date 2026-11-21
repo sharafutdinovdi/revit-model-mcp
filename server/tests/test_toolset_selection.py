@@ -1,0 +1,173 @@
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+
+import pytest
+from mcp import ClientSession
+from mcp.client.subscriptions import listen
+from mcp.shared.memory import create_client_server_memory_streams
+from mcp.shared.subscriptions import ToolsListChanged
+from mcp.types import ToolListChangedNotification
+
+from revit_model_mcp import server as revit_server
+from revit_model_mcp.revit_channel import TransportUnavailableError
+from revit_model_mcp.toolsets import TOOLSETS, apply_toolsets
+
+
+@asynccontextmanager
+async def _connect(monkeypatch, *, enabled=None, environment=None, modern=False):
+    app = revit_server.RevitMCPServer(
+        "Toolset test",
+        instructions="Original instructions.",
+        tools=revit_server.mcp._tool_manager.list_tools(),
+    )
+    apply_toolsets(app, environment)
+    revit = SimpleNamespace(enabled=enabled, reachable=True, commands=[], notifications=[])
+
+    async def execute(job, _timeout, _pickup_timeout=None):
+        revit.commands.append(job.command)
+        if not revit.reachable:
+            raise TransportUnavailableError("Revit is not running.")
+        result = {"command": job.command, "success": True}
+        if job.command == "ping":
+            result["data"] = "pong"
+            if revit.enabled is not None:
+                result["enabledToolsets"] = revit.enabled
+        else:
+            result["data"] = []
+        return result
+
+    async def on_message(message):
+        if isinstance(message, ToolListChangedNotification):
+            revit.notifications.append(message.method)
+
+    monkeypatch.setattr(revit_server, "channel", SimpleNamespace(execute=execute))
+    server = app._lowlevel_server
+    async with create_client_server_memory_streams() as (client_streams, server_streams):
+        task = asyncio.create_task(
+            server.run(*server_streams, server.create_initialization_options())
+        )
+        try:
+            async with ClientSession(
+                *client_streams, message_handler=on_message, read_timeout_seconds=10
+            ) as client:
+                initialized = await (client.discover() if modern else client.initialize())
+                yield client, revit, initialized
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
+async def _listed(client):
+    return {tool.name for tool in (await client.list_tools()).tools}
+
+
+@pytest.mark.parametrize(
+    ("environment", "enabled", "expected_groups", "size"),
+    [
+        ("preset:audit", ["read", "export"], ("read",), 27),
+        ("preset:sheets", ["actions", "views-sheets", "export"], ("views-sheets", "export"), 40),
+    ],
+)
+def test_profile_intersection_retains_controls(
+    monkeypatch, environment, enabled, expected_groups, size
+):
+    async def check():
+        async with _connect(monkeypatch, enabled=enabled, environment=environment) as (
+            client,
+            revit,
+            initialized,
+        ):
+            controls = {
+                *TOOLSETS["core"],
+                "revit_save_tool",
+                "revit_list_tools",
+                "revit_get_tool",
+                "revit_run_tool",
+                "revit_delete_tool",
+            }
+            listed = await _listed(client)
+            assert len(listed) == size
+            expected = {tool for group in expected_groups for tool in TOOLSETS[group]}
+            assert listed == controls | expected
+            assert initialized.capabilities.tools.list_changed is True
+            disabled = sorted(set(TOOLSETS) - set(enabled) - {"core"})
+            assert initialized.instructions.splitlines() == [
+                "Original instructions.",
+                f"Switched-off toolsets: {', '.join(disabled)}. Enable them in My tools in Revit.",
+            ]
+            assert revit.notifications == []
+
+    asyncio.run(check())
+
+
+def test_missing_field_and_unreachable_revit_restore_the_full_catalogue(monkeypatch):
+    async def check():
+        async with _connect(monkeypatch) as (client, revit, initialized):
+            assert initialized.instructions == "Original instructions."
+            assert len(await _listed(client)) == 89
+            revit.enabled = []
+            assert len(await _listed(client)) == 14
+            revit.reachable = False
+            assert len(await _listed(client)) == 89
+            revit.reachable = True
+            revit.enabled = None
+            assert len(await _listed(client)) == 89
+            assert revit.notifications == ["notifications/tools/list_changed"] * 2
+
+    asyncio.run(check())
+
+
+def test_calls_refresh_selection_and_refuse_before_reaching_revit(monkeypatch):
+    async def check():
+        async with _connect(monkeypatch, enabled=["views-sheets"]) as (client, revit, _):
+            revit.enabled = ["read"]
+            for _ in range(2):
+                response = await client.call_tool("revit_list_views", {})
+                assert response.is_error
+                assert response.content[0].text == (
+                    "The views-sheets toolset is switched off. Enable it in My tools in Revit."
+                )
+            assert "list-views" not in revit.commands
+            assert revit.notifications == ["notifications/tools/list_changed"]
+
+            revit.enabled = ["views-sheets"]
+            assert not (await client.call_tool("revit_list_views", {})).is_error
+            assert revit.commands.count("list-views") == 1
+            assert revit.notifications == ["notifications/tools/list_changed"] * 2
+
+    asyncio.run(check())
+
+
+def test_ping_detects_changes_once_and_ignores_order(monkeypatch):
+    async def check():
+        async with _connect(monkeypatch, enabled=[]) as (client, revit, _):
+            revit.enabled = ["export", "read"]
+            ping = await client.call_tool("revit_ping", {})
+            assert not ping.is_error
+            assert ping.structured_content["enabledToolsets"] == ["export", "read"]
+            assert revit.commands.count("ping") >= 2
+            revit.enabled = ["read", "export"]
+            await asyncio.gather(client.send_ping(), client.send_ping())
+            assert revit.notifications == ["notifications/tools/list_changed"]
+
+            revit.enabled = ["family"]
+            await asyncio.gather(client.send_ping(), client.send_ping())
+            assert revit.notifications == ["notifications/tools/list_changed"] * 2
+
+    asyncio.run(check())
+
+
+def test_modern_discovery_and_subscription_report_selection(monkeypatch):
+    async def check():
+        async with _connect(monkeypatch, enabled=[], modern=True) as (client, revit, discovered):
+            assert discovered.capabilities.tools.list_changed is True
+            assert "Switched-off toolsets: actions" in discovered.instructions
+            async with listen(client, tools_list_changed=True) as subscription:
+                revit.enabled = ["export"]
+                assert len(await _listed(client)) == 18
+                assert isinstance(await asyncio.wait_for(anext(subscription), 3), ToolsListChanged)
+
+    asyncio.run(check())

@@ -11,6 +11,7 @@ import re
 import sys
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -238,6 +239,17 @@ def current_progress_reporter() -> ProgressReporter:
     return _progress_reporter.get() or ProgressReporter()
 
 
+@contextmanager
+def revit_client_identity(session):
+    params = getattr(session, "client_params", None)
+    name = getattr(getattr(params, "client_info", None), "name", None)
+    token = _client_name.set(name or "unknown")
+    try:
+        yield
+    finally:
+        _client_name.reset(token)
+
+
 def with_client_identity(function):
     signature = inspect.signature(function)
     hints = get_type_hints(function, include_extras=True)
@@ -245,17 +257,15 @@ def with_client_identity(function):
     @functools.wraps(function)
     async def wrapped(*args, ctx: Context | None = None, **kwargs):
         try:
-            params = ctx.session.client_params if ctx is not None else None
+            session = ctx.session if ctx is not None else None
         except ValueError:
-            params = None
-        name = getattr(getattr(params, "client_info", None), "name", None)
-        token = _client_name.set(name or "unknown")
+            session = None
         progress_token = _progress_reporter.set(ProgressReporter(ctx))
         try:
-            return await function(*args, **kwargs)
+            with revit_client_identity(session):
+                return await function(*args, **kwargs)
         finally:
             _progress_reporter.reset(progress_token)
-            _client_name.reset(token)
 
     wrapped.__signature__ = signature.replace(
         parameters=[
