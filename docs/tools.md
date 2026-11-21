@@ -68,26 +68,26 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 | `read` | 13 | 19,654 | 4,913 |
 | `actions` | 9 | 11,103 | 2,775 |
 | `documents` | 6 | 4,879 | 1,219 |
-| `views-sheets` | 22 | 25,769 | 6,442 |
+| `views-sheets` | 22 | 25,774 | 6,443 |
 | `family` | 5 | 8,774 | 2,193 |
 | `links` | 3 | 4,053 | 1,013 |
 | `cad-mep` | 4 | 5,720 | 1,430 |
 | `export` | 4 | 7,490 | 1,872 |
 | `batch` | 7 | 8,100 | 2,025 |
 | `code` | 7 | 6,253 | 1,563 |
-| `all` (default) | 89 | 109,008 | 27,252 |
+| `all` (default) | 89 | 109,013 | 27,253 |
 | `core,read` | 22 | 26,867 | 6,716 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 89 | 109,008 | 27,252 | 109,165 |
+| `all` | 89 | 109,013 | 27,253 | 109,170 |
 | `core,read` | 22 | 26,867 | 6,716 | 26,957 |
 | `preset:audit` | 28 | 31,746 | 7,936 | 31,842 |
-| `preset:edit` | 59 | 68,618 | 17,154 | 68,745 |
+| `preset:edit` | 59 | 68,623 | 17,155 | 68,750 |
 | `preset:families` | 40 | 46,773 | 11,693 | 46,881 |
-| `preset:sheets` | 54 | 65,005 | 16,251 | 65,127 |
+| `preset:sheets` | 54 | 65,010 | 16,252 | 65,132 |
 | `preset:batch` | 46 | 53,589 | 13,397 | 53,703 |
 
 `cd server && uv run --with pytest pytest -q -s tests/test_toolsets.py -k documented_schema_sizes` prints the measured rows and checks this table exactly, without Revit.
@@ -196,14 +196,15 @@ Failed item reads are reported there.
 Sheets include placeholders and sort by number, then ID.
 Paging applies only to sheets.
 The limit accepts 1 to 5000.
-Total counts all sheets, including skipped rows.
+`data.sheetCount` and `data.total` both count all sheets before paging, including skipped rows.
 The title block is the type name of the first title block by ID, or null.
 Revision count includes all revisions on the sheet.
 Viewport count excludes schedules.
 View IDs include viewport views, schedules, and panel schedules, sorted and deduplicated.
 
 Unplaced views are returned in full on every page, sorted by ID.
-Setting `include_unplaced_views=False` returns an empty list.
+`data.unplacedViewCount` counts all eligible unplaced views before reading their output rows.
+Setting `include_unplaced_views=False` returns an empty list and omits `data.unplacedViewCount`.
 Templates, sheets, browsers, internal views, and walkthroughs are excluded.
 Printable plans, elevations, sections, details, drafting views, 3D views, legends, and renderings are eligible.
 User schedules and panel schedules are included only if they have no placement on any sheet.
