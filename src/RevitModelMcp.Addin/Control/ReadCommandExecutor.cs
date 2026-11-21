@@ -42,6 +42,16 @@ internal static class ReadCommandExecutor
 
             if (job.Kind == ControlJobKind.ApiLookup)
             {
+                if (string.Equals(job.ApiLookup!.Query, nameof(Lib), StringComparison.OrdinalIgnoreCase))
+                {
+                    using var stream = typeof(Lib).Assembly.GetManifestResourceStream("RevitModelMcp.ScriptLibrary.md")
+                        ?? throw new InvalidOperationException("The embedded script library reference is missing.");
+                    using var reader = new System.IO.StreamReader(stream);
+                    WriteSuccess(output, job.Command,
+                        new Dictionary<string, string> { ["documentation"] = reader.ReadToEnd() }, stopwatch);
+                    return;
+                }
+
                 var lookup = ApiLookup.Lookup([typeof(Document).Assembly, typeof(UIApplication).Assembly],
                     job.ApiLookup!, assembly =>
                     {

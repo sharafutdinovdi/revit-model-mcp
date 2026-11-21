@@ -119,6 +119,7 @@
 
   <ItemGroup>
     <Resource Include="Resources\Icons\*.png"/>
+    <EmbeddedResource Include="../../docs/script-library.md" LogicalName="RevitModelMcp.ScriptLibrary.md"/>
   </ItemGroup>
 
   <Target Name="PinMergedRevitApiReferences"

@@ -14,6 +14,7 @@ using Microsoft.CodeAnalysis.Emit;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Batch;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Models;
 using RevitModelMcp.Output;
 
 #if !NETFRAMEWORK
@@ -30,6 +31,7 @@ public sealed class ScriptContext
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
     internal int? MaxSeconds { get; init; }
     internal bool CooperativeCancellation { get; init; }
+    internal bool TracksScopes { get; init; }
 
     /// <summary>Registers a disposable scope with the current script execution.</summary>
     /// <typeparam name="T">The disposable scope type.</typeparam>
@@ -37,7 +39,7 @@ public sealed class ScriptContext
     /// <returns>The supplied scope.</returns>
     public static T TrackScope<T>(T scope) where T : IDisposable
     {
-        if (scope is not null) Current?._scopes.Add(scope);
+        if (scope is not null && Current is { TracksScopes: true } context) context._scopes.Add(scope);
         return scope!;
     }
 
@@ -232,7 +234,8 @@ internal static class CodeExecution
         {
             Args = action.Args,
             MaxSeconds = action.MaxSeconds,
-            CooperativeCancellation = cooperativeCancellation
+            CooperativeCancellation = cooperativeCancellation,
+            TracksScopes = action.TransactionMode is "auto" or "group"
         };
         void ProcessFailures(object? sender, FailuresProcessingEventArgs arguments)
         {
@@ -305,6 +308,18 @@ internal static class CodeExecution
         var loadContext = new ScriptLoadContext("McpScript_" + key.Substring(0, 12));
 #endif
         var previousContext = ScriptContext.Current;
+        var previousDiagnostics = SkippedReadDiagnostics.Current;
+
+        void SetReturnValue(object? value)
+        {
+            if (SkippedReadDiagnostics.Current is { Count: > 0 } diagnostics)
+                value = new { skipped = diagnostics.Items, skippedCount = diagnostics.Count, value };
+            var limited = CodeResultLimiter.Limit(value, ConvertSpecial);
+            result.ReturnValue = limited.Value;
+            result.ResultCompleteness = limited;
+            if (limited.FullJson is not null)
+                result.ResultArtifact = Convert.ToBase64String(Encoding.UTF8.GetBytes(limited.FullJson));
+        }
         var previousFailures = _currentFailures;
         _currentFailures = failures;
         using var handlers = new ScopedCallHandlers(
@@ -312,6 +327,7 @@ internal static class CodeExecution
             () => application.Application.FailuresProcessing -= ProcessFailures);
         try
         {
+            SkippedReadDiagnostics.Current = null;
             if (counting)
             {
                 if (document is null) throw new InvalidOperationException("No active Revit document.");
@@ -374,7 +390,7 @@ internal static class CodeExecution
             object? returned;
             try
             {
-                ScriptContext.Current = counting ? context : null;
+                ScriptContext.Current = context;
                 if (cooperativeCancellation) context.ThrowIfCancellationRequested();
                 returned = method.Invoke(null, [context]);
             }
@@ -387,11 +403,7 @@ internal static class CodeExecution
             if (failures.Message is not null) throw new InvalidOperationException(failures.Message);
             if (context.CloseOpenScopes() || action.TransactionMode == "group" && document!.IsModifiable)
                 throw new InvalidOperationException("The script left a transaction or edit scope open. Inspect documentReceipts for rollback outcomes.");
-            var limited = CodeResultLimiter.Limit(returned, ConvertSpecial);
-            result.ReturnValue = limited.Value;
-            result.ResultCompleteness = limited;
-            if (limited.FullJson is not null)
-                result.ResultArtifact = Convert.ToBase64String(Encoding.UTF8.GetBytes(limited.FullJson));
+            SetReturnValue(returned);
             if (transaction is not null)
             {
                 var status = rollbackRequested ? transaction.RollBack() : transaction.Commit();
@@ -450,6 +462,9 @@ internal static class CodeExecution
         finally
         {
             context.ApplyLogTo(result);
+            if (result.ResultCompleteness is null && SkippedReadDiagnostics.Current is { Count: > 0 })
+                SetReturnValue(null);
+            SkippedReadDiagnostics.Current = previousDiagnostics;
             ScriptContext.Current = previousContext;
             handlers.Dispose();
             _currentFailures = previousFailures;
