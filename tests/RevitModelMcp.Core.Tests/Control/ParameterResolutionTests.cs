@@ -19,6 +19,44 @@ public sealed class ParameterResolutionTests
         await Assert.That(ParameterResolution.Resolve("Mark", null, Candidates).Id).IsEqualTo("ALL_MODEL_MARK");
     }
 
+    private enum BuiltInParameter
+    {
+        DOOR_NUMBER = -1001203,
+        ALL_MODEL_MARK = DOOR_NUMBER,
+        ALL_MODEL_TYPE_MARK = -1001204
+    }
+
+    [Test]
+    public async Task Resolve_MatchesBuiltInAliasesById()
+    {
+        var instance = Candidates[0] with
+        {
+            Id = nameof(BuiltInParameter.DOOR_NUMBER),
+            BuiltInName = nameof(BuiltInParameter.DOOR_NUMBER),
+            BuiltInId = (long)BuiltInParameter.DOOR_NUMBER
+        };
+        var type = instance with { Owner = "type" };
+        var unrelated = instance with
+        {
+            Id = nameof(BuiltInParameter.ALL_MODEL_TYPE_MARK),
+            BuiltInName = nameof(BuiltInParameter.ALL_MODEL_TYPE_MARK),
+            BuiltInId = (long)BuiltInParameter.ALL_MODEL_TYPE_MARK
+        };
+        var candidates = new[] { type, unrelated, instance };
+        var alias = nameof(BuiltInParameter.ALL_MODEL_MARK).ToLowerInvariant();
+
+        await Assert.That(ParameterResolution.Resolve(alias, null, candidates, ParseBuiltInId)).IsEqualTo(instance);
+        await Assert.That(ParameterResolution.Resolve("Ignored", alias, candidates, ParseBuiltInId)).IsEqualTo(instance);
+        await Assert.That(ParameterResolution.Resolve(alias, null, new[] { type }, ParseBuiltInId)).IsEqualTo(type);
+        await Assert.That(ParameterResolution.Resolve("Mark", null, new[] { instance }, ParseBuiltInId)).IsEqualTo(instance);
+        var error = Assert.Throws<ArgumentException>(() =>
+            ParameterResolution.Resolve("Марка", alias, new[] { unrelated }, ParseBuiltInId));
+        await Assert.That(error.Message).Contains("was not found");
+    }
+
+    private static long? ParseBuiltInId(string name)
+        => Enum.TryParse<BuiltInParameter>(name, true, out var parameter) ? (long)parameter : null;
+
     [Test]
     public async Task Resolve_ExplicitIdentifierIgnoresNameAndHasNoFallback()
     {

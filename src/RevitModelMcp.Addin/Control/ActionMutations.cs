@@ -1271,7 +1271,8 @@ internal static class ActionMutations
                 var stableId = parameter.IsShared ? parameter.GUID.ToString("D")
                     : builtInName ?? id.ToString(CultureInfo.InvariantCulture);
                 found.Add((parameter, new ParameterCandidate(stableId, parameter.Definition.Name,
-                    parameter.StorageType.ToString(), scope, kind, builtInName, id > 0 ? id : null)));
+                    parameter.StorageType.ToString(), scope, kind, builtInName, id > 0 ? id : null,
+                    builtInName is not null ? id : null)));
             }
         }
         Collect(element, "instance");
@@ -1280,7 +1281,8 @@ internal static class ActionMutations
             var type = element.Document.GetElement(element.GetTypeId());
             if (type is not null) Collect(type, "type");
         }
-        var selected = ParameterResolution.Resolve(name, parameterId, found.Select(item => item.Candidate));
+        var selected = ParameterResolution.Resolve(name, parameterId, found.Select(item => item.Candidate),
+            static requested => (long?)RevitValueReader.ParseBuiltInParameterName(requested));
         return found.First(item => item.Candidate == selected);
     }
 

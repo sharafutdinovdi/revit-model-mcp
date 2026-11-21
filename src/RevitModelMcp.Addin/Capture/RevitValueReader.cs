@@ -1,11 +1,20 @@
 using Autodesk.Revit.DB;
 using RevitModelMcp.Core.Models;
+using RevitModelMcp.Core.Query;
 using RevitModelMcp.Core.Units;
 
 namespace RevitModelMcp.Capture;
 
 internal static class RevitValueReader
 {
+    private static readonly HashSet<string> BuiltInParameterNames =
+        new(Enum.GetNames(typeof(BuiltInParameter)), StringComparer.OrdinalIgnoreCase);
+
+    public static BuiltInParameter? ParseBuiltInParameterName(string name)
+        => QueryParameterSemantics.IsDefinedAlias(name, BuiltInParameterNames) &&
+           Enum.TryParse<BuiltInParameter>(name, true, out var parameter)
+            ? parameter : null;
+
     public static long GetId(ElementId id)
     {
 #if REVIT2024_OR_GREATER

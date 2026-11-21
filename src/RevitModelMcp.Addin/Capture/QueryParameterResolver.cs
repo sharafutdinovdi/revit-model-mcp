@@ -17,8 +17,6 @@ internal static class QueryParameterResolver
 {
     private static readonly Lazy<(Dictionary<string, BuiltInParameter> Names,
         Dictionary<BuiltInParameter, (string Name, int Order)> Details)> BuiltIns = new(CreateBuiltInCache);
-    private static readonly HashSet<string> BuiltInAliasNames =
-        new(Enum.GetNames(typeof(BuiltInParameter)), StringComparer.OrdinalIgnoreCase);
 
     public static Dictionary<string, IReadOnlyList<QueryParameterDescriptor>> ResolveFilters(
         Document document, IEnumerable<string> requestedNames,
@@ -30,8 +28,7 @@ internal static class QueryParameterResolver
         if (requested.Length == 0)
             return new Dictionary<string, IReadOnlyList<QueryParameterDescriptor>>(StringComparer.OrdinalIgnoreCase);
         var builtInIds = requested.ToDictionary(name => name,
-            name => QueryParameterSemantics.IsDefinedAlias(name, BuiltInAliasNames) &&
-                    Enum.TryParse<BuiltInParameter>(name, true, out var builtIn) ? (long?)builtIn : null,
+            name => (long?)RevitValueReader.ParseBuiltInParameterName(name),
             StringComparer.OrdinalIgnoreCase);
         var typeElements = new Dictionary<ElementId, Element?>();
         var typeParameters = new Dictionary<(ElementId TypeId, string Name, bool IgnoreCase), IList<Parameter>>();
@@ -184,11 +181,10 @@ internal static class QueryParameterResolver
 
         var cache = BuiltIns.Value;
         var matches = requested.Where(cache.Names.ContainsKey)
-            .GroupBy(name => cache.Names[name])
-            .OrderBy(group => cache.Details[group.Key].Order);
-        foreach (var match in matches)
+            .OrderBy(name => cache.Details[cache.Names[name]].Order);
+        foreach (var requestedName in matches)
         {
-            var requestedName = match.First();
+            var builtIn = cache.Names[requestedName];
             if (result.ContainsKey(requestedName))
             {
                 continue;
@@ -196,8 +192,8 @@ internal static class QueryParameterResolver
 
             result[requestedName] = new QueryParameterDescriptor
             {
-                Name = cache.Details[match.Key].Name,
-                Id = CreateBuiltInId(match.Key)
+                Name = cache.Details[builtIn].Name,
+                Id = CreateBuiltInId(builtIn)
             };
         }
     }
@@ -223,6 +219,12 @@ internal static class QueryParameterResolver
             if (label is not null && !names.ContainsKey(label)) names.Add(label, builtIn);
             if (!details.ContainsKey(builtIn))
                 details.Add(builtIn, (string.IsNullOrWhiteSpace(label) ? enumName : label!, details.Count));
+        }
+
+        foreach (var enumName in Enum.GetNames(typeof(BuiltInParameter)))
+        {
+            if (!names.ContainsKey(enumName))
+                names.Add(enumName, Enum.Parse<BuiltInParameter>(enumName));
         }
 
         return (names, details);

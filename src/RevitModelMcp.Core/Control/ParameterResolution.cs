@@ -5,7 +5,7 @@ using RevitModelMcp.Core.Naming;
 namespace RevitModelMcp.Core.Control;
 
 public sealed record ParameterCandidate(string Id, string Name, string StorageType, string Owner, string Kind, string? BuiltInName,
-    long? ParameterElementId = null);
+    long? ParameterElementId = null, long? BuiltInId = null);
 
 public static class ParameterResolution
 {
@@ -29,11 +29,12 @@ public static class ParameterResolution
         throw new ArgumentException($"Parameter '{parameter}' value must be a JSON string, integer or finite number.");
     }
 
-    public static ParameterCandidate Resolve(string parameter, string? parameterId, IEnumerable<ParameterCandidate> candidates)
+    public static ParameterCandidate Resolve(string parameter, string? parameterId, IEnumerable<ParameterCandidate> candidates,
+        Func<string, long?>? parseBuiltInId = null)
     {
         if (parameter is null) throw new ArgumentNullException(nameof(parameter));
         if (parameterId is not null) ValidateIdentifier(parameterId);
-        var aliases = ParameterNames.BuiltInCandidates(parameter);
+        var aliases = parameterId is null ? ParameterNames.BuiltInCandidates(parameter) : [];
         var matches = candidates.Where(candidate => parameterId is not null
                 ? SameIdentifier(candidate.Id, parameterId) ||
                   candidate.ParameterElementId is > 0 &&
@@ -45,6 +46,16 @@ public static class ParameterResolution
             .ThenBy(candidate => candidate.Id, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Name, StringComparer.Ordinal)
             .ToList();
+        if (matches.Count == 0 && parseBuiltInId is not null && (parameterId is not null || aliases.Count > 0))
+        {
+            var builtInIds = parameterId is null ? aliases.Select(parseBuiltInId).ToArray() : [parseBuiltInId(parameterId)];
+            matches.AddRange(candidates
+                .Where(candidate => candidate.BuiltInId.HasValue && builtInIds.Contains(candidate.BuiltInId))
+                .OrderBy(candidate => candidate.Owner, StringComparer.Ordinal)
+                .ThenBy(candidate => candidate.Id, StringComparer.Ordinal)
+                .GroupBy(candidate => candidate.BuiltInId)
+                .Select(group => group.First()));
+        }
         var requested = parameterId is null ? $"Parameter '{parameter}'" : $"Parameter id '{parameterId}'";
         if (matches.Count == 0) throw new ArgumentException($"{requested} was not found on the instance or type.");
         if (matches.Count > 1)
