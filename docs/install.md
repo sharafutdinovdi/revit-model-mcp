@@ -156,6 +156,13 @@ Each line shows **ok**, **warning** or **problem** with advice; the startup chec
 The `uvx` version cannot be checked offline.
 The modal window cannot serve Revit API requests: close it and ask your AI app to call `revit_ping` for the full connection check.
 
+The full-UI SingleUser MSI offers a final **Connect AI apps** window without opening Revit.
+All boxes start unchecked; only selected apps receive an entry, through the same backup and atomic-write code as the Revit dialog.
+Claude Code is offered only when `claude.exe` is on PATH; registration uses the shared command with `--scope user`, has a 30-second timeout, and reports failure in the window.
+Silent installs (`/qn`, WinGet and updater auto mode), upgrades, repairs and uninstalls never open this window or change client settings.
+MultiUser installs skip this step entirely to avoid writing an administrator's profile; each user connects later from Revit.
+Restart connected apps, open a model in Revit, and ask the app to call `revit_ping` and describe the open model; registration alone does not prove connectivity.
+
 | App | Configuration file |
 |---|---|
 | Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json` |
