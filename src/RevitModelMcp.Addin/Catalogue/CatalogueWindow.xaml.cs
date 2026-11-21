@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Autodesk.Revit.UI;
 using RevitModelMcp.Activity;
+using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Policy;
 using RevitModelMcp.Ui.Kit;
@@ -17,11 +18,13 @@ using Point = System.Windows.Point;
 using TextBox = System.Windows.Controls.TextBox;
 using WpfVisibility = System.Windows.Visibility;
 
-namespace RevitModelMcp.Control;
+namespace RevitModelMcp.Catalogue;
 
-public partial class ToolManagerWindow : Window
+public partial class CatalogueWindow : Window
 {
     private readonly UIApplication _application;
+    private readonly bool _hasActiveDocument;
+    private readonly int? _revitYear;
     private List<ToolRow> _rows = [];
     private List<string> _slots = [];
     private string? _expanded;
@@ -32,12 +35,19 @@ public partial class ToolManagerWindow : Window
         internal string Description => Tool?.Description ?? Reason ?? "";
     }
 
-    internal ToolManagerWindow(UIApplication application)
+    internal string? ToolToRun { get; private set; }
+
+    internal CatalogueWindow(UIApplication application)
     {
         _application = application;
+        _hasActiveDocument = application.ActiveUIDocument is not null;
+        _revitYear = int.TryParse(application.Application.VersionNumber, out var year) ? year : null;
         InitializeComponent();
         Icon = AppDialog.LoadAppIcon();
         KitTheme.Apply(this);
+        HouseTheme.Attach(this);
+        FontSize = 13;
+        InitializeCatalogue();
         Loaded += (_, _) => Refresh();
         SizeChanged += (_, _) => UpdateDescriptionVisibility();
         PreviewKeyDown += WindowKeyDown;
@@ -52,7 +62,8 @@ public partial class ToolManagerWindow : Window
     private void SetNotice(string text = "", bool error = false)
     {
         Notice.Text = text;
-        Notice.Visibility = text.Length == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+        NoticeBar.Visibility = text.Length == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+        NoticeBar.SetResourceReference(Border.BackgroundProperty, error ? "ErrorBg" : "Raised");
         Notice.SetResourceReference(TextBlock.ForegroundProperty, error ? "Error" : "Muted");
     }
 
@@ -88,8 +99,9 @@ public partial class ToolManagerWindow : Window
                     .ThenBy(tool => tool.Name, StringComparer.Ordinal).Select(tool => new ToolRow(tool.Name, tool, presentations[tool.Name])))
                 .Concat(invalid.Select(tool => new ToolRow(tool.Name, null, MyTools.Presentation.Get(tool.Name, null), tool.Reason))).ToList();
             var importRefusal = EditRefusal("save-tool");
-            ImportButton.IsEnabled = EmptyImport.IsEnabled = importRefusal is null;
-            ImportButton.ToolTip = EmptyImport.ToolTip = importRefusal;
+            ImportButton.IsEnabled = importRefusal is null;
+            ImportButton.ToolTip = importRefusal;
+            ToolTipService.SetShowOnDisabled(ImportButton, true);
             ExportButton.IsEnabled = tools.Count != 0 && PolicyProvider.Refusal("get-tool") is null;
             ExportButton.ToolTip = PolicyProvider.Refusal("get-tool");
             Render();
@@ -120,13 +132,12 @@ public partial class ToolManagerWindow : Window
         Rows.Children.Clear();
         _descriptions.Clear();
         var query = Search.Text.Trim();
-        var filtered = _rows.Where(row => new[] { row.Name, row.Label, row.Description }
-            .Any(value => value.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+        var filtered = _rows.Where(row => Matches(row, query)).ToList();
         var showIcons = filtered.Any(row => !string.IsNullOrEmpty(row.Presentation.SmallPng));
-        foreach (var row in filtered) Rows.Children.Add(BuildRow(row, focus == row.Name, showIcons));
-        EmptyState.Visibility = _rows.Count == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        RenderPacks(filtered, focus);
+        foreach (var row in filtered.Where(row => row.Tool?.Pack is null))
+            Rows.Children.Add(BuildRow(row, focus == row.Name, showIcons));
         NoMatches.Visibility = _rows.Count != 0 && filtered.Count == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-        NoMatches.Text = $"No tools match \"{query}\"";
         UpdateDescriptionVisibility();
     }
 
@@ -149,10 +160,10 @@ public partial class ToolManagerWindow : Window
         var rail = new Border { Style = (Style)FindResource("RowHover"), BorderBrush = (Brush)FindResource("Accent"), BorderThickness = new Thickness(2, 0, 0, 0), Child = outer };
         if (!expanded) rail.BorderBrush = Brushes.Transparent;
         var line = new Grid { Height = 36, Margin = new Thickness(8, 0, 0, 0) };
-        foreach (var width in new[] { new GridLength(28), new GridLength(1, GridUnitType.Star), new GridLength(28) })
+        foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(28) })
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         var rowContent = new Grid();
-        foreach (var width in new[] { new GridLength(showIcons ? 28 : 0), new GridLength(240), new GridLength(1, GridUnitType.Star), new GridLength(28) })
+        foreach (var width in new[] { new GridLength(showIcons ? 28 : 0), new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star), new GridLength(28) })
             rowContent.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         var chevron = new System.Windows.Shapes.Path
         {
@@ -184,31 +195,7 @@ public partial class ToolManagerWindow : Window
         expand.Padding = new Thickness(0);
         Grid.SetColumn(expand, 1); line.Children.Add(expand);
         if (focus) expand.Loaded += (_, _) => expand.Focus();
-        var ribbon = new CheckBox { IsChecked = _slots.Contains(row.Name), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
-        Identify(ribbon, $"Tool.{row.Name}.Ribbon", "On ribbon: " + row.Label);
-        var ribbonRefusal = EditRefusal() ?? (row.Tool is null ? row.Reason : !_slots.Contains(row.Name) && _slots.Count == ToolRibbonSlots.Capacity ? "The ribbon holds 24 tools. Take one off first." : null);
-        ribbon.IsEnabled = ribbonRefusal is null;
-        ribbon.ToolTip = ribbonRefusal ?? "Show on the ribbon";
-        ToolTipService.SetShowOnDisabled(ribbon, true);
-        void RibbonChanged(object sender, RoutedEventArgs args)
-        {
-            SetNotice();
-            try
-            {
-                EditGate();
-                if (ribbonRefusal is not null) throw new InvalidOperationException(ribbonRefusal);
-                var on = ribbon.IsChecked == true;
-                var order = _rows.Where(candidate => candidate.Tool is not null).Select(candidate => candidate.Presentation.Order).DefaultIfEmpty(-1).Max() + 1;
-                Change(row, presentation => presentation with { Hidden = !on, Order = on ? order : presentation.Order });
-            }
-            catch (Exception exception)
-            {
-                Refresh();
-                SetNotice(exception.Message, true);
-            }
-        }
-        ribbon.Checked += RibbonChanged;
-        ribbon.Unchecked += RibbonChanged;
+        var ribbon = RibbonSwitch(row, compact: true);
         line.Children.Add(ribbon);
         Button menu = null!;
         menu = Button("⋯", () => OpenMenu(row, menu), $"Tool.{row.Name}.Menu", "IconButton");
@@ -249,6 +236,7 @@ public partial class ToolManagerWindow : Window
                 }, $"Tool.{row.Name}.ViewCode");
                 code.IsEnabled = PolicyProvider.Refusal("get-tool") is null;
                 code.ToolTip = PolicyProvider.Refusal("get-tool");
+                ToolTipService.SetShowOnDisabled(code, true);
                 buttons.Children.Add(code); details.Children.Add(buttons);
             }
             body.Children.Add(details);
@@ -339,8 +327,7 @@ public partial class ToolManagerWindow : Window
             item.Click += (_, _) => Execute(action); menu.Items.Add(item); return item;
         }
         var valid = row.Tool is not null;
-        Item("Run…", "Run", () => { RibbonToolRunner.Run(_application, row.Name, this); Refresh(); },
-            EditRefusal("run-tool") ?? (_application.ActiveUIDocument is null ? "Open a document to run this tool." : null), valid);
+        Item("Run…", "Run", () => LaunchTool(row.Name), RunRefusal(), valid);
         menu.Items.Add(new Separator());
         Item("Edit…", "Edit", () => Edit(row), EditRefusal(), valid);
         Item("Export…", "Export", () => Export(row.Name), PolicyProvider.Refusal("get-tool"), valid);
@@ -375,11 +362,21 @@ public partial class ToolManagerWindow : Window
         else if (args.Key == Key.Escape && Search.Text.Length != 0) { Search.Clear(); args.Handled = true; }
     }
 
+    private string? RunRefusal() => RibbonToolRunner.FormRefusal() ?? (_hasActiveDocument ? null : "Open a document to run this tool.");
+
+    private void LaunchTool(string name)
+    {
+        if (RunRefusal() is string refusal) throw new InvalidOperationException(refusal);
+        ToolToRun = name;
+        Close();
+    }
+
     private void SearchChanged(object sender, TextChangedEventArgs args) => Render();
+    private void ClearSearchClick(object sender, RoutedEventArgs args) { Search.Clear(); Search.Focus(); }
     private void Export(string? name = null) { SetNotice(ToolShareDialogs.Export(_application, this, name)); Refresh(); }
-    private void ExportClick(object sender, RoutedEventArgs args) => Execute(() => Export());
+    private void ExportClick(object sender, RoutedEventArgs args) => Execute(() => ExportPack());
     private void ImportClick(object sender, RoutedEventArgs args) => Execute(() =>
     {
-        var result = ToolShareDialogs.Import(_application, this); Refresh(); SetNotice(result.Status);
+        var result = ToolShareDialogs.Import(_application, this, _revitYear); Refresh(); SetNotice(result.Status, result.Error);
     });
 }

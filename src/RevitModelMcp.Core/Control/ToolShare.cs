@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Core.Control;
 
@@ -26,6 +27,8 @@ internal sealed record ToolShare
     internal string Code { get; init; } = "";
     internal string Icon16 { get; init; } = "";
     internal string Icon32 { get; init; } = "";
+    internal PackManifest? Pack { get; init; }
+    internal ToolFormBlock[]? Form { get; init; }
 
     internal static ToolShare From(ToolDefinition definition, ToolPresentation presentation) => new()
     {
@@ -38,7 +41,9 @@ internal sealed record ToolShare
         Parameters = definition.Parameters,
         Code = ToolDefinition.Normalize(definition.Code),
         Icon16 = presentation.SmallPng,
-        Icon32 = presentation.LargePng
+        Icon32 = presentation.LargePng,
+        Pack = definition.Pack,
+        Form = definition.Form
     };
 
     private KeyValuePair<string, object>[] Members() =>
@@ -59,6 +64,10 @@ internal sealed record ToolShare
             builder.Append(':');
             CodeResultLimiter.WriteJson(builder, member.Value);
         }
+        if (Form is not null)
+        {
+            builder.Append(",\"form\":").Append(ToolJson.Serialize(Form));
+        }
         return CodeSource.CodeHash(builder.Append('}').ToString());
     }
 
@@ -73,15 +82,18 @@ internal sealed record ToolShare
             builder.Append(": ");
             CodeResultLimiter.WriteJson(builder, member.Value);
         }
+        if (Form is not null) builder.Append(",\n  \"form\": ").Append(ToolJson.Serialize(Form));
         return builder.Append("\n}\n").ToString();
     }
 
-    internal static string ToPackText(IReadOnlyList<ToolShare> tools)
+    internal static string ToPackText(IReadOnlyList<ToolShare> tools, PackManifest? pack = null)
     {
         if (tools.Count is 0 or > MaxPackTools) throw new ArgumentException("A tool pack must contain 1 to 100 tools.");
         if (tools.Select(tool => tool.Name).Distinct(StringComparer.Ordinal).Count() != tools.Count)
             throw new ArgumentException("Duplicate tool name in the file.");
-        var text = "{\n  \"format\": \"" + PackFormat + "\",\n  \"formatVersion\": " + PackFormatVersion.ToString(CultureInfo.InvariantCulture) + ",\n  \"tools\": [\n" +
+        pack?.Validate();
+        var manifest = pack is null ? "" : "  \"pack\": " + ToolJson.Serialize(pack) + ",\n";
+        var text = "{\n  \"format\": \"" + PackFormat + "\",\n  \"formatVersion\": " + PackFormatVersion.ToString(CultureInfo.InvariantCulture) + ",\n" + manifest + "  \"tools\": [\n" +
             string.Join(",\n", tools.Select(tool => string.Join("\n", tool.ToFileText().TrimEnd('\n').Split('\n').Select(line => "    " + line)))) +
             "\n  ]\n}\n";
         if (Encoding.UTF8.GetByteCount(text) > MaxPackBytes) throw new ArgumentException("The pack is larger than 16 MB. Export fewer tools at once.");
@@ -96,17 +108,20 @@ internal sealed record ToolShare
 
     internal string ImportState(ToolDefinition? installed, ToolPresentation? presentation, bool invalid) =>
         installed is null ? invalid ? "Replaces existing" : "New" :
-        From(installed, presentation!).Fingerprint() == Fingerprint() ? "Already installed" : "Replaces existing";
+        installed.Pack == Pack && From(installed, presentation!).Fingerprint() == Fingerprint() ? "Already installed" : "Replaces existing";
 
-    internal static IReadOnlyList<ShareEntry> ParseFile(byte[] bytes)
+    internal static IReadOnlyList<ShareEntry> ParseFile(byte[] bytes) => ParseFile(bytes, out _);
+
+    internal static IReadOnlyList<ShareEntry> ParseFile(byte[] bytes, out PackManifest? pack)
     {
+        pack = null;
         if (bytes.Length > MaxPackBytes) throw new ArgumentException("Tool pack exceeds 16 MB.");
         if (!StrictUtf8.TryDecode(Utf8Bom.Strip(bytes), out var text)) throw new ArgumentException("Tool file must contain valid UTF-8.");
         XElement root;
         Dictionary<string, XElement> members;
         try
         {
-            var quotas = new XmlDictionaryReaderQuotas { MaxDepth = 6, MaxStringContentLength = MaxPackBytes, MaxArrayLength = MaxPackBytes };
+            var quotas = new XmlDictionaryReaderQuotas { MaxDepth = 10, MaxStringContentLength = MaxPackBytes, MaxArrayLength = MaxPackBytes };
             using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(text), quotas);
             root = XElement.Load(reader);
             if (Kind(root) != "object") throw new ArgumentException();
@@ -123,13 +138,19 @@ internal sealed record ToolShare
         }
         if (format is null || Kind(format) != "string" || format.Value != PackFormat)
             throw new ArgumentException("This is not a Model MCP tool file.");
-        if (members.Keys.Except(["format", "formatVersion", "tools"], StringComparer.Ordinal).Any())
+        if (members.Keys.Except(["format", "formatVersion", "tools", "pack"], StringComparer.Ordinal).Any())
             throw new ArgumentException("Tool pack contains an unknown member.");
         if (!members.TryGetValue("formatVersion", out var version) || Kind(version) != "number" ||
             version.Value != PackFormatVersion.ToString(CultureInfo.InvariantCulture))
             throw new ArgumentException("Unsupported tool pack formatVersion.");
         if (!members.TryGetValue("tools", out var tools) || Kind(tools) != "array")
             throw new ArgumentException("Tool pack tools must be an array.");
+        if (members.TryGetValue("pack", out var manifest))
+        {
+            ValidateObject(manifest, ["id", "name", "version", "publisher", "description", "homepage", "support", "icon"]);
+            pack = ReadMetadata<PackManifest>(manifest);
+            pack.Validate();
+        }
         var entries = tools.Elements().ToArray();
         if (entries.Length is 0 or > MaxPackTools) throw new ArgumentException("A tool pack must contain 1 to 100 tools.");
         var result = new List<ShareEntry>();
@@ -158,7 +179,7 @@ internal sealed record ToolShare
                     element.WriteTo(writer);
                     writer.Flush();
                 }
-                var share = Parse(stream.ToArray());
+                var share = Parse(stream.ToArray()) with { Pack = pack };
                 result.Add(new ShareEntry(share, share.Name, null));
             }
             catch (Exception exception) when (exception is ArgumentException or XmlException or InvalidOperationException)
@@ -180,7 +201,9 @@ internal sealed record ToolShare
         Author = author,
         Created = created,
         ReplacedRevision = replacedRevision,
-        Revision = ToolDefinition.Hash(Code)
+        Revision = ToolDefinition.Hash(Code),
+        Pack = Pack,
+        Form = Form
     };
 
     internal ToolPresentation ApplyTo(ToolPresentation existing) => existing with
@@ -198,7 +221,7 @@ internal sealed record ToolShare
         Dictionary<string, XElement> members;
         try
         {
-            var quotas = new XmlDictionaryReaderQuotas { MaxDepth = 4, MaxStringContentLength = MaxFileBytes, MaxArrayLength = MaxFileBytes };
+            var quotas = new XmlDictionaryReaderQuotas { MaxDepth = 8, MaxStringContentLength = MaxFileBytes, MaxArrayLength = MaxFileBytes };
             using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(text), quotas);
             var root = XElement.Load(reader);
             if (Kind(root) != "object") throw new ArgumentException();
@@ -206,10 +229,10 @@ internal sealed record ToolShare
         }
         catch (Exception exception) when (exception is XmlException or ArgumentException or InvalidOperationException)
         {
-            throw new ArgumentException("Tool file must contain one flat JSON object with unique members.");
+            throw new ArgumentException("Tool file must contain one JSON object with unique members.");
         }
         var expected = new ToolShare().Members().Select(member => member.Key).Concat(["fingerprint"]).ToArray();
-        if (members.Keys.Except(expected, StringComparer.Ordinal).Any()) throw new ArgumentException("Tool file contains an unknown member.");
+        if (members.Keys.Except(expected.Append("form"), StringComparer.Ordinal).Any()) throw new ArgumentException("Tool file contains an unknown member.");
         foreach (var name in expected)
             if (!members.ContainsKey(name)) throw new ArgumentException($"Tool file is missing {name}.");
         string ReadString(string name)
@@ -233,6 +256,14 @@ internal sealed record ToolShare
                 (years.Count != 0 && year <= years[years.Count - 1])) throw new ArgumentException("testedRevitYears must contain distinct ascending integers.");
             years.Add(year);
         }
+        ToolFormBlock[]? form = null;
+        if (members.TryGetValue("form", out var blocks))
+        {
+            if (Kind(blocks) != "array") throw new ArgumentException("Tool form must be an array.");
+            foreach (var block in blocks.Elements())
+                ValidateObject(block, ["kind", "name", "label", "extensions", "direction", "category", "choices", "default", "preview"], form: true);
+            form = ReadMetadata<ToolFormBlock[]>(blocks);
+        }
         var share = new ToolShare
         {
             Name = ReadString("name"),
@@ -244,7 +275,8 @@ internal sealed record ToolShare
             Parameters = ReadString("parameters"),
             Code = ReadString("code"),
             Icon16 = ReadString("icon16"),
-            Icon32 = ReadString("icon32")
+            Icon32 = ReadString("icon32"),
+            Form = form
         };
         try { share.ToDefinition(share.Name, "", "", "").Validate(); }
         catch (Exception exception) when (exception is ArgumentException or XmlException or InvalidOperationException)
@@ -265,6 +297,41 @@ internal sealed record ToolShare
         if (share.Code != ToolDefinition.Normalize(share.Code)) throw new ArgumentException("Tool code must be normalized before export.");
         if (ReadString("fingerprint") != share.Fingerprint()) throw new ArgumentException("The file does not match its fingerprint and should be exported again.");
         return share;
+    }
+
+    private static void ValidateObject(XElement element, string[] allowed, bool form = false)
+    {
+        if (Kind(element) != "object") throw new ArgumentException("Pack metadata must be a JSON object.");
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in element.Elements())
+        {
+            var key = Key(property);
+            if (!keys.Add(key) || Array.IndexOf(allowed, key) < 0)
+                throw new ArgumentException("Pack metadata contains an unknown or duplicate member.");
+            var valid = form ? key switch
+            {
+                "extensions" or "choices" => Kind(property) == "array" && property.Elements().All(item => Kind(item) == "string"),
+                "preview" => Kind(property) == "boolean",
+                "default" => Kind(property) is "string" or "boolean",
+                _ => Kind(property) == "string"
+            } : Kind(property) == "string";
+            if (!valid) throw new ArgumentException($"Invalid {key} in pack metadata.");
+        }
+    }
+
+    private static T ReadMetadata<T>(XElement element)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = JsonReaderWriterFactory.CreateJsonWriter(stream, Encoding.UTF8, false))
+        {
+            new XElement(element) { Name = "root" }.WriteTo(writer);
+            writer.Flush();
+        }
+        try { return ToolJson.Deserialize<T>(Encoding.UTF8.GetString(stream.ToArray())); }
+        catch (System.Runtime.Serialization.SerializationException exception)
+        {
+            throw new ArgumentException("Invalid pack metadata.", exception);
+        }
     }
 
     private static string Kind(XElement element) => (string?)element.Attribute("type") ?? "string";

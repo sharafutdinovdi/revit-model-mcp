@@ -34,7 +34,6 @@
         <Setter Property="UseLayoutRounding" Value="True" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
         <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
-        <Setter Property="WindowStartupLocation" Value="CenterOwner" />
     </Style>
     <Style x:Key="BodyText" TargetType="TextBlock">
         <Setter Property="FontSize" Value="13" />
@@ -66,6 +65,13 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="6" />
         <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style x:Key="SetCard" TargetType="Border" BasedOn="{StaticResource Card}">
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="MinHeight" Value="52" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource HoverTint}" /></Trigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="HouseFocus" TargetType="Control">
         <Setter Property="Template">
@@ -114,6 +120,24 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}" />
                 <Setter Property="Foreground" Value="{DynamicResource Muted}" />
             </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="HouseLinkButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Link}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource HouseFocus}" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="Transparent">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource Muted}" /></Trigger>
         </Style.Triggers>
     </Style>
     <Style x:Key="HouseSwitch" TargetType="ToggleButton">

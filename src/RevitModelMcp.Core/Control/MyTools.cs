@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Core.Control;
 
@@ -22,6 +23,8 @@ internal sealed record ToolDefinition
     [DataMember(Name = "author")] public string Author { get; init; } = "";
     [DataMember(Name = "revision")] public string Revision { get; init; } = "";
     [DataMember(Name = "replacedRevision")] public string ReplacedRevision { get; init; } = "";
+    [DataMember(Name = "pack", EmitDefaultValue = false)] public PackManifest? Pack { get; init; }
+    [DataMember(Name = "form", EmitDefaultValue = false)] public ToolFormBlock[]? Form { get; init; }
 
     public static string Normalize(string source) => source.Replace("\r\n", "\n").Replace('\r', '\n').Trim() + "\n";
     public static string Hash(string source) => CodeSource.CodeHash(Normalize(source));
@@ -42,6 +45,8 @@ internal sealed record ToolDefinition
         if (TestedRevitYears is null || TestedRevitYears.Any(year => year is < 2022 or > 2027))
             throw new ArgumentException("tested Revit years must be between 2022 and 2027.");
         ToolArguments.ValidateSchema(Parameters, rejectTitleLineSeparators);
+        Pack?.Validate();
+        ToolFormBlock.Validate(Form);
     }
 
     internal static void RejectFormat(string? text)
@@ -61,8 +66,10 @@ internal sealed record ToolDefinition
         WriteMember("code", Code);
         WriteMember("created", Created);
         WriteMember("description", Description);
+        if (Form is not null) WriteRawMember("form", ToolJson.Serialize(Form));
         WriteMember("mode", Mode);
         WriteMember("name", Name);
+        if (Pack is not null) WriteRawMember("pack", ToolJson.Serialize(Pack));
         WriteMember("parameters", Parameters);
         WriteMember("replacedRevision", ReplacedRevision);
         WriteMember("revision", Revision);
@@ -75,6 +82,13 @@ internal sealed record ToolDefinition
             CodeResultLimiter.WriteJson(builder, name);
             builder.Append(':');
             CodeResultLimiter.WriteJson(builder, value);
+        }
+
+        void WriteRawMember(string name, string json)
+        {
+            builder.Append(',');
+            CodeResultLimiter.WriteJson(builder, name);
+            builder.Append(':').Append(json);
         }
     }
 }

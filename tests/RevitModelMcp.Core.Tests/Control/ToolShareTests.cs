@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Core.Tests.Control;
 
@@ -23,6 +24,61 @@ public sealed class ToolShareTests
     {
         try { ToolShare.Parse(bytes); return ""; }
         catch (ArgumentException exception) { return exception.Message; }
+    }
+
+    [Test]
+    public async Task NamedPackAndFormsSurviveImportStoreAndExport()
+    {
+        var manifest = new PackManifest { Id = "office.doors", Name = "Door schedules", Version = "1.4.0", Publisher = "Studio North BIM", Homepage = "https://example.org" };
+        var share = Share() with
+        {
+            Form =
+            [
+                new ToolFormBlock { Kind = "file", Name = "workbook", Label = "Excel workbook", Extensions = [".xlsx"], Direction = "in" },
+                new ToolFormBlock { Kind = "elements", Name = "doors", Label = "Doors", Category = "OST_Doors" },
+                new ToolFormBlock { Kind = "options", Name = "report", Label = "Write report", Default = false },
+                new ToolFormBlock { Kind = "options", Name = "format", Label = "Report format", Choices = ["CSV", "XLSX"], Default = "XLSX" },
+                new ToolFormBlock { Kind = "preview", Name = "preview", Label = "Preview", Preview = true }
+            ]
+        };
+        var file = ToolShare.ToPackText([share], manifest);
+        var parsed = ToolShare.ParseFile(Bytes(file), out var parsedManifest).Single().Share!;
+        await Assert.That(parsedManifest).IsEqualTo(manifest);
+        await Assert.That(parsed.Fingerprint()).IsEqualTo(share.Fingerprint());
+        var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new ToolStore(folder);
+            var definition = parsed.ToDefinition(parsed.Name, "import", "", "");
+            store.Save(definition);
+            var saved = store.Get(parsed.Name);
+            var exported = ToolShare.From(saved, parsed.ApplyTo(new ToolPresentation()));
+            await Assert.That(exported.Pack).IsEqualTo(manifest);
+            await Assert.That(ToolShare.ToPackText([exported], exported.Pack)).IsEqualTo(file);
+            await Assert.That(saved.ApprovalBinding()).IsNotEqualTo((saved with { Form = null }).ApprovalBinding());
+            var loose = ToolShare.ParseFile(Bytes(ToolShare.ToPackText([Share()])), out var absentManifest).Single().Share!;
+            await Assert.That(absentManifest is null && loose.Pack is null && loose.Form is null).IsTrue();
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    [Test]
+    public async Task FormChangesRequireMatchingFingerprint()
+    {
+        var share = Share() with { Form = [new ToolFormBlock { Kind = "options", Name = "report", Label = "Write report", Default = true }] };
+        var file = share.ToFileText().Replace("Write report", "Other label", StringComparison.Ordinal);
+        await Assert.That(Refusal(Bytes(file))).Contains("does not match its fingerprint");
+    }
+
+    [Test]
+    public async Task PackRejectsDuplicateMetadataAndInvalidFormTypes()
+    {
+        var manifest = new PackManifest { Id = "office.doors", Name = "Door schedules", Version = "1.0.0", Publisher = "Studio North BIM" };
+        var duplicated = ToolShare.ToPackText([Share()], manifest).Replace("\"id\":", "\"id\":\"duplicate\",\"id\":", StringComparison.Ordinal);
+        await Assert.That(() => ToolShare.ParseFile(Bytes(duplicated))).Throws<ArgumentException>();
+        var share = Share() with { Form = [new ToolFormBlock { Kind = "preview", Name = "preview", Label = "Preview", Preview = true }] };
+        var invalid = share.ToFileText().Replace("\"preview\":true", "\"preview\":\"true\"", StringComparison.Ordinal);
+        await Assert.That(Refusal(Bytes(invalid))).Contains("Invalid preview");
     }
 
     [Test]

@@ -6,7 +6,29 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock x:Name="Heading" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
         <TextBlock x:Name="Metadata" Grid.Row="1" FontSize="11.5" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,12"/>
-        <TextBox x:Name="Source" Grid.Row="2" IsReadOnly="True" AcceptsReturn="True" FontFamily="{DynamicResource MonoFont}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="C# source"/>
+        <ListBox x:Name="Source" Grid.Row="2" FontFamily="{DynamicResource MonoFont}" FontSize="13"
+                 Background="{DynamicResource Raised}" Foreground="{DynamicResource Text}" BorderBrush="{DynamicResource ControlBorder}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                 AutomationProperties.Name="C# source">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                    <Setter Property="Padding" Value="0"/>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Number}" Foreground="{DynamicResource Muted}" TextAlignment="Right" Margin="0,0,12,0"
+                                   LineHeight="18" LineStackingStrategy="BlockLineHeight"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"
+                                   LineHeight="18" LineStackingStrategy="BlockLineHeight"/>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
         <DockPanel Grid.Row="3" Margin="0,12,0,0">
             <TextBlock x:Name="Error" Foreground="{DynamicResource Error}" TextWrapping="Wrap"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
