@@ -8,9 +8,11 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Autodesk.Revit.UI;
+using RevitModelMcp.Capture;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Output;
+using RevitModelMcp.PackForms;
 using RevitModelMcp.Policy;
 using RevitModelMcp.Ui.Kit;
 using ComboBox = System.Windows.Controls.ComboBox;
@@ -30,18 +32,32 @@ internal static class RibbonToolRunner
     {
         try
         {
-            ActionCommandExecutor.ReadOnlyLock.Refresh();
-            var refusal = ToolRibbonSession.Refusal(ActionCommandExecutor.ReadOnlyMode,
-                PolicyProvider.ReadOnlyMessage, PolicyProvider.Refusal("run-tool"));
-            if (refusal is not null) throw new InvalidOperationException(refusal);
-            if (application.ActiveUIDocument is null) throw new InvalidOperationException("No active Revit document.");
+            var refusal = FormRefusal();
+            var document = application.ActiveUIDocument?.Document;
             var tool = MyTools.Store.Get(name);
             var presentation = MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters));
-            if (Session.RequiresReview(tool.ApprovalBinding(), presentation.TransactionMode))
+            if (tool.Form is { Length: > 0 })
             {
+                refusal ??= document is null ? "No active Revit document." : null;
+                if (refusal is null && !Approve()) refusal = "Saved tool approval was not granted.";
+                var window = new PackRunWindow(tool, presentation, document is null ? "" : ReadCommandReader.DocumentId(document),
+                    document is null ? "No active model" : string.IsNullOrEmpty(document.PathName) ? document.Title : System.IO.Path.GetFileName(document.PathName), refusal);
+                if (owner is not null) window.Owner = owner;
+                else new WindowInteropHelper(window).Owner = application.MainWindowHandle;
+                window.Show();
+                return;
+            }
+            if (refusal is not null) throw new InvalidOperationException(refusal);
+            if (document is null) throw new InvalidOperationException("No active Revit document.");
+            if (!Approve()) return;
+
+            bool Approve()
+            {
+                if (!Session.RequiresReview(tool.ApprovalBinding(), presentation.TransactionMode)) return true;
                 var year = int.Parse(application.Application.VersionNumber, CultureInfo.InvariantCulture);
-                if (!Review(tool, presentation, year, owner, application.MainWindowHandle)) return;
+                if (!Review(tool, presentation, year, owner, application.MainWindowHandle)) return false;
                 Session.Confirm(tool.ApprovalBinding(), presentation.TransactionMode);
+                return true;
             }
             var form = new ToolParameterForm(tool.Parameters);
             if (form.Fields.Count != 0)
@@ -62,6 +78,14 @@ internal static class RibbonToolRunner
         {
             KitDialog.Inform("Saved tool refused", exception.Message, owner, application.MainWindowHandle);
         }
+    }
+
+    internal static string? FormRefusal()
+    {
+        ActionCommandExecutor.ReadOnlyLock.Refresh();
+        if (Environment.GetEnvironmentVariable("REVIT_MCP_BATCH_WORKER") == "1") return PolicyProvider.ReadOnlyMessage;
+        return ToolRibbonSession.Refusal(ActionCommandExecutor.ReadOnlyMode, PolicyProvider.ReadOnlyMessage,
+            PolicyProvider.Refusal("run-tool"));
     }
 
     private static void Execute(UIApplication application, ToolDefinition tool, string arguments, bool preview, string transaction, Window? owner)

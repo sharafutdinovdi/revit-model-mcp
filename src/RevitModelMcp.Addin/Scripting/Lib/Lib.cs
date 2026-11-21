@@ -234,6 +234,13 @@ public static class Lib
         }
     }
 
+    /// <summary>Reads the table supplied by a spreadsheet form field.</summary>
+    /// <param name="inline">The inline table argument, or <see langword="null" /> for a spill file.</param>
+    /// <param name="path">The registered input path for this run, or <see langword="null" /> for inline data.</param>
+    /// <returns>The table with named columns and typed cells.</returns>
+    public static RevitModelMcp.Core.Spreadsheets.SpreadsheetTable ReadTable(string? inline, string? path) =>
+        RevitModelMcp.PackForms.PackRunArguments.ReadTable(inline, path);
+
     private static ScriptContext Context => ScriptContext.Current ??
         throw new InvalidOperationException("Lib requires an active script on the Revit thread.");
 

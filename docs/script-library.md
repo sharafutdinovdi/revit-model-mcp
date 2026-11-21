@@ -17,6 +17,7 @@ Writes require a transaction already open in `auto` or `group` mode and use the 
 - `Lib.Rooms() -> IReadOnlyList<Lib.RoomRow>`: Rooms with `Id`, `Number`, `Name`, `Level`, `AreaM2`, and `VolumeM3`; includes unplaced rooms and excludes boundaries.
 - `Lib.Selection() -> IReadOnlyList<long>`: Selected IDs in the target UI document; returns an empty list and records an omission if there is no target UI document.
 - `Lib.Table(string[] columns, IEnumerable<object?[]> rows) -> object`: An object with `columns` and `rows`; each row must contain one cell per column.
+- `Lib.ReadTable(string? inline, string? path) -> SpreadsheetTable`: Reads one table from the run form's inline argument or its registered spill path; supply exactly one. `Columns` holds the headers and `Rows` holds cells in header order (missing trailing cells are omitted).
 - `Lib.Skipped -> IReadOnlyList<SkippedRead>`: Reported omissions for this execution, with `What` and `Reason`.
 
 Absent or ambiguous parameter names are reported as skipped; unset parameters return `null` without an omission.
