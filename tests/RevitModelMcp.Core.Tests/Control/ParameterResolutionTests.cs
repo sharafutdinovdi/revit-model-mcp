@@ -20,6 +20,34 @@ public sealed class ParameterResolutionTests
     }
 
     [Test]
+    [Arguments("ALL_MODEL_MARK")]
+    [Arguments("Mark")]
+    [Arguments("Марка")]
+    public async Task Resolve_MatchesRevitDoorNumberByBuiltInId(string name)
+    {
+        var instance = new ParameterCandidate("DOOR_NUMBER", "Марка", "String", "instance", "built-in", "DOOR_NUMBER",
+            BuiltInId: -1001203);
+        var type = instance with { Owner = "type" };
+
+        await Assert.That(ParameterResolution.Resolve(name, null, [type, instance], preferInstance: true,
+            parseBuiltInId: ParseBuiltInId)).IsEqualTo(instance);
+        await Assert.That(ParameterResolution.Resolve(name, null, [type], preferInstance: true,
+            parseBuiltInId: ParseBuiltInId)).IsEqualTo(type);
+    }
+
+    [Test]
+    public async Task Resolve_MatchesAnExplicitBuiltInAliasById()
+    {
+        var mark = Candidates[0] with { Id = "DOOR_NUMBER", BuiltInName = "DOOR_NUMBER", BuiltInId = -1001203 };
+
+        await Assert.That(ParameterResolution.Resolve("Wrong", "ALL_MODEL_MARK", [mark],
+            parseBuiltInId: ParseBuiltInId)).IsEqualTo(mark);
+    }
+
+    private static long? ParseBuiltInId(string name)
+        => name is "ALL_MODEL_MARK" or "DOOR_NUMBER" ? -1001203 : null;
+
+    [Test]
     public async Task Resolve_ExplicitIdentifierIgnoresNameAndHasNoFallback()
     {
         await Assert.That(ParameterResolution.Resolve("Wrong", "321", Candidates).Name).IsEqualTo("Comments");
@@ -36,6 +64,8 @@ public sealed class ParameterResolutionTests
 
         await Assert.That(ParameterResolution.Resolve("Wrong", shared.Id, candidates)).IsEqualTo(shared);
         await Assert.That(ParameterResolution.Resolve("Wrong", "456", candidates)).IsEqualTo(shared);
+        await Assert.That(ParameterResolution.Resolve("{F5257291-6B0B-4EF4-A9A1-B5AA937127A4}", null, candidates,
+            preferInstance: true)).IsEqualTo(shared);
     }
 
     [Test]

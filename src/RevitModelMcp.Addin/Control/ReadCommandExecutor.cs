@@ -37,7 +37,8 @@ internal static class ReadCommandExecutor
                 stopwatch.Stop();
                 var response = ReadCommandResponseFactory.Ping(stopwatch.ElapsedMilliseconds, PolicyProvider.Summary());
                 response.ReadOnly = ActionCommandExecutor.ReadOnlyLock.State;
-                response.EnabledToolsets = ToolsetSettings.Load(out var diagnostic);
+                var enabledToolsets = ToolsetSettings.Load(out var diagnostic);
+                if (diagnostic is null) response.EnabledToolsets = enabledToolsets;
                 if (diagnostic is not null) PluginLog.Warn(diagnostic);
                 output.Write(response);
                 LogFinished(job.Command, "success", stopwatch.ElapsedMilliseconds, output.FilePath, null);

@@ -330,6 +330,7 @@ class RevitMCPServer(MCPServer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._enabled_toolsets: frozenset[str] | None = None
+        self._toolsets_by_process: dict[tuple[int, str | None, str | None], frozenset[str]] = {}
         self._toolset_lock = asyncio.Lock()
         self.middleware.append(self._refresh_toolsets)
 
@@ -339,31 +340,38 @@ class RevitMCPServer(MCPServer):
             return await call_next(context)
 
         discovery = method in {"initialize", "server/discover"}
-        revit_ping = method == "tools/call" and (context.params or {}).get("name") == "revit_ping"
         if discovery:
             result = await call_next(context)
 
         async with self._toolset_lock:
-            if revit_ping:
-                result = await call_next(context)
-                ping = result.get("structuredContent")
-                if ping is None:
-                    return result
-            else:
-                try:
-                    with revit_client_identity(context.session):
-                        ping = await channel.execute(Job.ping(), 3, 3)
-                except RevitChannelError:
-                    ping = {}
+            try:
+                instance = await asyncio.wait_for(self._toolset_instance(), 5)
+            except (RevitChannelError, TimeoutError):
+                instance = None
 
-            names = ping.get("enabledToolsets")
-            enabled = (
-                frozenset(names) | {ALWAYS_ON}
-                if isinstance(names, list)
-                and all(isinstance(name, str) and name in TOOLSETS for name in names)
-                else frozenset(TOOLSETS)
-            )
             previous = self._enabled_toolsets
+            enabled = previous if previous is not None else frozenset(TOOLSETS)
+            if instance is not None:
+                identity = (
+                    instance["processId"],
+                    instance.get("startedUtc"),
+                    instance.get("instanceId"),
+                )
+                enabled = self._toolsets_by_process.get(identity, frozenset(TOOLSETS))
+                names = instance.get("enabledToolsets")
+                if "enabledToolsets" not in instance:
+                    try:
+                        with revit_client_identity(context.session):
+                            ping = await channel.execute(Job.ping().for_process(identity[0]), 3, 3)
+                        names = ping.get("enabledToolsets")
+                    except (RevitChannelError, TimeoutError):
+                        pass
+                if isinstance(names, list) and all(
+                    isinstance(name, str) and name in TOOLSETS for name in names
+                ):
+                    enabled = frozenset(names) | {ALWAYS_ON}
+                    self._toolsets_by_process[identity] = enabled
+
             self._enabled_toolsets = enabled
             if not discovery and previous is not None and enabled != previous:
                 await self._subscriptions.publish(ToolsListChanged())
@@ -381,9 +389,22 @@ class RevitMCPServer(MCPServer):
             if method == "initialize":
                 result["capabilities"]["tools"]["listChanged"] = True
             return result
-        if revit_ping:
-            return result
         return await call_next(context)
+
+    @staticmethod
+    async def _toolset_instance():
+        # Discovery reads registration without submitting a Revit-thread job.
+        if isinstance(host, LocalPipeHost):
+            instances = host.heartbeats()
+        elif isinstance(host, SshPowerShellHost):
+            instances = [
+                instance
+                for instance in await host._discover_instances()
+                if instance.get("updatedUtc")
+            ]
+        else:
+            instances = await host.list_revit_instances()
+        return instances[0] if len(instances) == 1 else None
 
     def _disabled_toolset(self, name):
         group = SWITCHABLE_TOOLS.get(name)

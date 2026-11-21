@@ -1262,8 +1262,9 @@ internal static class ActionMutations
         if (!changed) throw new InvalidOperationException($"Revit could not set parameter '{name}'.");
     }
 
-    internal static (Parameter Parameter, ParameterCandidate Candidate) ResolveParameter(Element element, string name, string? parameterId, bool includeType = true)
-        => ResolveParameter(CollectParameterCandidates(element, includeType), name, parameterId);
+    internal static (Parameter Parameter, ParameterCandidate Candidate) ResolveParameter(Element element, string name,
+        string? parameterId, bool includeType = true, bool preferInstance = false)
+        => ResolveParameter(CollectParameterCandidates(element, includeType), name, parameterId, preferInstance);
 
     internal static List<(Parameter Parameter, ParameterCandidate Candidate)> CollectParameterCandidates(Element element, bool includeType)
     {
@@ -1278,7 +1279,8 @@ internal static class ActionMutations
                 var stableId = parameter.IsShared ? parameter.GUID.ToString("D")
                     : builtInName ?? id.ToString(CultureInfo.InvariantCulture);
                 found.Add((parameter, new ParameterCandidate(stableId, parameter.Definition.Name,
-                    parameter.StorageType.ToString(), scope, kind, builtInName, id > 0 ? id : null)));
+                    parameter.StorageType.ToString(), scope, kind, builtInName, id > 0 ? id : null,
+                    builtInName is not null ? id : null)));
             }
         }
         Collect(element, "instance");
@@ -1291,11 +1293,20 @@ internal static class ActionMutations
     }
 
     internal static (Parameter Parameter, ParameterCandidate Candidate) ResolveParameter(
-        List<(Parameter Parameter, ParameterCandidate Candidate)> found, string name, string? parameterId)
+        List<(Parameter Parameter, ParameterCandidate Candidate)> found, string name, string? parameterId, bool preferInstance = false)
     {
-        var selected = ParameterResolution.Resolve(name, parameterId, found.Select(item => item.Candidate));
+#if REVIT2023_OR_GREATER
+        Func<string, long?>? parseBuiltInId = preferInstance ? ParseBuiltInParameterId : null;
+#else
+        Func<string, long?> parseBuiltInId = ParseBuiltInParameterId;
+#endif
+        var selected = ParameterResolution.Resolve(name, parameterId, found.Select(item => item.Candidate),
+            preferInstance, parseBuiltInId);
         return found.First(item => item.Candidate == selected);
     }
+
+    private static long? ParseBuiltInParameterId(string name)
+        => Enum.TryParse<BuiltInParameter>(name, ignoreCase: true, out var parameter) ? (long)parameter : null;
 
     private static double ParameterDouble(Parameter parameter, double value, bool useScriptUnits)
     {

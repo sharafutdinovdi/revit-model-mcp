@@ -1081,6 +1081,7 @@ def _parse_instance_package(
                         "addinVersion",
                         "protocolVersion",
                         "commands",
+                        "enabledToolsets",
                     )
                     if key in status
                 },

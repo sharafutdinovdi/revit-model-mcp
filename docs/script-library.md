@@ -10,7 +10,7 @@ Writes require a transaction already open in `auto` or `group` mode and use the 
 
 - `Lib.Query(string category, params string[] parameters) -> IReadOnlyList<Lib.ElementRow>`: Category instance rows with `Id` and case-insensitive `Values[name]`; accepts Revit category labels, English aliases, or names such as `OST_Walls`.
 - `Lib.GetParameter(long id, string name) -> object?`: Reads a named parameter from an instance or its type; returns `string`, `int`, `double`, `long` for an element reference, or `null` for a missing or unset value.
-- `Lib.SetParameter(long id, string name, object value) -> bool`: Writes on the supplied element only; pass the type's ID to change a type parameter; `false` reports a skipped write.
+- `Lib.SetParameter(long id, string name, object value) -> bool`: Writes a matching instance parameter first, then looks on the type; a type write affects all instances of that type. A return value of `false` reports a skipped write.
 - `Lib.Levels() -> IReadOnlyList<Lib.LevelRow>`: `Id`, `Name`, and `ElevationMm`, ordered by elevation.
 - `Lib.Views(string? type = null, string? nameContains = null) -> IReadOnlyList<ViewListItem>`: Non-template views with `Id`, `Name`, `Type`, `Level`, `Scale`, and `Template`; type and name filters ignore case.
 - `Lib.Sheets() -> IReadOnlyList<SheetListItem>`: Sheets with `Id`, `Number`, `Name`, `TitleBlock`, `RevisionCount`, `ViewportCount`, and `ViewIds`; `ViewIds` includes placed schedules.
@@ -20,6 +20,8 @@ Writes require a transaction already open in `auto` or `group` mode and use the 
 - `Lib.ReadTable(string? inline, string? path) -> SpreadsheetTable`: Reads one table from the run form's inline argument or its registered spill path; supply exactly one. `Columns` holds the headers and `Rows` holds cells in header order (missing trailing cells are omitted).
 - `Lib.Skipped -> IReadOnlyList<SkippedRead>`: Reported omissions for this execution, with `What` and `Reason`.
 
+Parameter lookup accepts visible names, built-in names or aliases, and shared parameter GUIDs.
+An instance match takes precedence over a type match.
 Absent or ambiguous parameter names are reported as skipped; unset parameters return `null` without an omission.
 When any omission occurs, `returnValue` contains `skipped`, `skippedCount`, and `value` (the script's original return value); at most 100 skip details are listed.
 

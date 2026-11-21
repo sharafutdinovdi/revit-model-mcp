@@ -415,6 +415,7 @@ class LocalPipeHost:
                             "addinVersion",
                             "protocolVersion",
                             "commands",
+                            "enabledToolsets",
                         )
                         if key in status
                     },

@@ -82,7 +82,7 @@ public static class Lib
 
     /// <summary>Reads a parameter by name from an element or its type.</summary>
     /// <param name="id">The element ID.</param>
-    /// <param name="name">The parameter name or built-in alias.</param>
+    /// <param name="name">The visible name, built-in name or alias, or shared parameter GUID.</param>
     /// <returns>The value in library units, or <see langword="null" /> when no value is available.</returns>
     public static object? GetParameter(long id, string name)
     {
@@ -95,11 +95,11 @@ public static class Lib
 
     /// <summary>Sets a parameter within the caller's open model transaction.</summary>
     /// <param name="id">The instance or type ID.</param>
-    /// <param name="name">The parameter name or built-in alias.</param>
+    /// <param name="name">The visible name, built-in name or alias, or shared parameter GUID.</param>
     /// <param name="value">The string, integer, or numeric value in library units.</param>
     /// <returns><see langword="true" /> if Revit accepted the write; otherwise, <see langword="false" />.</returns>
     /// <exception cref="InvalidOperationException">The script has no writable transaction or the workstation is locked.</exception>
-    /// <remarks>A type parameter requires the ID of the type itself.</remarks>
+    /// <remarks>An instance match takes precedence; a write to a type parameter affects all instances of that type.</remarks>
     public static bool SetParameter(long id, string name, object value)
     {
         ValidateName(name, nameof(name));
@@ -114,7 +114,7 @@ public static class Lib
         if (element is null) return false;
         try
         {
-            var (parameter, _) = ActionMutations.ResolveParameter(element, name, null, includeType: false);
+            var (parameter, _) = ActionMutations.ResolveParameter(element, name, null, preferInstance: true);
             if (parameter.IsReadOnly) throw new InvalidOperationException($"Parameter '{name}' is read-only.");
             ActionMutations.WriteParameter(parameter, name, value, useScriptUnits: true);
             return true;
@@ -291,7 +291,7 @@ public static class Lib
     {
         try
         {
-            var (parameter, _) = ActionMutations.ResolveParameter(candidates, name, null);
+            var (parameter, _) = ActionMutations.ResolveParameter(candidates, name, null, preferInstance: true);
             if (!parameter.HasValue) return null;
             return parameter.StorageType switch
             {

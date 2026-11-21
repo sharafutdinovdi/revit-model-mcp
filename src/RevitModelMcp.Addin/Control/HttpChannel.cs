@@ -28,6 +28,7 @@ internal sealed class HttpChannel : IDisposable
     };
     private readonly HttpListener _listener = new();
     private readonly ConcurrentDictionary<string, HttpJob> _jobs = new();
+    private readonly ToolsetSettingsStore _toolsetSettings = new(ToolsetSettingsStore.DefaultPath);
     private readonly ControlChannel _channel;
     private readonly Action _requestExecution;
     private readonly HttpSettings _settings;
@@ -215,7 +216,8 @@ internal sealed class HttpChannel : IDisposable
             }
             if (method == "GET" && path == "/health")
             {
-                await JsonAsync(context, 200, new()
+                var enabledToolsets = _toolsetSettings.Load(out var toolsetDiagnostic);
+                var health = new Dictionary<string, object>
                 {
                     ["ok"] = true,
                     ["revitVersion"] = _version,
@@ -227,7 +229,9 @@ internal sealed class HttpChannel : IDisposable
                     ["startedUtc"] = ChannelDirectory.StartedUtc,
                     ["readOnly"] = ActionCommandExecutor.ReadOnlyLock.State,
                     ["policy"] = PolicyProvider.Summary()
-                }).ConfigureAwait(false);
+                };
+                if (toolsetDiagnostic is null) health["enabledToolsets"] = enabledToolsets;
+                await JsonAsync(context, 200, health).ConfigureAwait(false);
                 return;
             }
             if (method == "GET" && path.StartsWith("/jobs/", StringComparison.Ordinal))

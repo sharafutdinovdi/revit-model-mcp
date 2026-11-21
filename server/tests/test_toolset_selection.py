@@ -12,24 +12,42 @@ from mcp.shared.subscriptions import ToolsListChanged
 from mcp.types import ToolListChangedNotification
 
 from revit_model_mcp import server as revit_server
-from revit_model_mcp.revit_channel import TransportUnavailableError
+from revit_model_mcp.revit_channel import ResponseTimeoutError, TransportUnavailableError
 from revit_model_mcp.toolsets import TOOLSETS, apply_toolsets
 
 
 @asynccontextmanager
-async def _connect(monkeypatch, *, enabled=None, environment=None, modern=False):
+async def _connect(
+    monkeypatch, *, enabled=None, environment=None, modern=False, metadata=True, ping_error=None
+):
     app = revit_server.RevitMCPServer(
         "Toolset test",
         instructions="Original instructions.",
         tools=revit_server.mcp._tool_manager.list_tools(),
     )
     apply_toolsets(app, environment)
-    revit = SimpleNamespace(enabled=enabled, reachable=True, commands=[], notifications=[])
+    revit = SimpleNamespace(
+        enabled=enabled,
+        reachable=True,
+        metadata=metadata,
+        ping_error=ping_error,
+        started="first",
+        commands=[],
+        notifications=[],
+    )
+
+    async def list_revit_instances():
+        if not revit.reachable:
+            raise TransportUnavailableError("Revit registration is unavailable.")
+        instance = {"processId": 42, "startedUtc": revit.started}
+        if revit.metadata and revit.enabled is not None:
+            instance["enabledToolsets"] = revit.enabled
+        return [instance]
 
     async def execute(job, _timeout, _pickup_timeout=None):
         revit.commands.append(job.command)
-        if not revit.reachable:
-            raise TransportUnavailableError("Revit is not running.")
+        if job.command == "ping" and revit.ping_error is not None:
+            raise revit.ping_error
         result = {"command": job.command, "success": True}
         if job.command == "ping":
             result["data"] = "pong"
@@ -44,6 +62,9 @@ async def _connect(monkeypatch, *, enabled=None, environment=None, modern=False)
             revit.notifications.append(message.method)
 
     monkeypatch.setattr(revit_server, "channel", SimpleNamespace(execute=execute))
+    monkeypatch.setattr(
+        revit_server, "host", SimpleNamespace(list_revit_instances=list_revit_instances)
+    )
     server = app._lowlevel_server
     async with create_client_server_memory_streams() as (client_streams, server_streams):
         task = asyncio.create_task(
@@ -103,19 +124,55 @@ def test_profile_intersection_retains_controls(
     asyncio.run(check())
 
 
-def test_missing_field_and_unreachable_revit_restore_the_full_catalogue(monkeypatch):
+@pytest.mark.parametrize("ping_error", [None, TimeoutError(), ResponseTimeoutError("No reply.")])
+def test_first_contact_without_a_selection_lists_all_tools(monkeypatch, ping_error):
     async def check():
-        async with _connect(monkeypatch) as (client, revit, initialized):
+        async with _connect(monkeypatch, metadata=False, ping_error=ping_error) as (
+            client,
+            revit,
+            initialized,
+        ):
             assert initialized.instructions == "Original instructions."
             assert len(await _listed(client)) == 89
-            revit.enabled = []
+            assert revit.notifications == []
+
+    asyncio.run(check())
+
+
+def test_selection_timeout_and_missing_field_keep_the_last_catalogue(monkeypatch):
+    async def check():
+        async with _connect(monkeypatch, enabled=[]) as (client, revit, _):
             assert len(await _listed(client)) == 14
             revit.reachable = False
-            assert len(await _listed(client)) == 89
+            assert len(await _listed(client)) == 14
             revit.reachable = True
+            revit.metadata = False
+            revit.ping_error = ResponseTimeoutError("No reply.")
+            assert len(await _listed(client)) == 14
+            revit.ping_error = None
             revit.enabled = None
+            assert len(await _listed(client)) == 14
+            assert revit.notifications == []
+
+            revit.started = "second"
             assert len(await _listed(client)) == 89
-            assert revit.notifications == ["notifications/tools/list_changed"] * 2
+
+    asyncio.run(check())
+
+
+def test_registration_updates_selection_without_a_revit_thread_reply(monkeypatch):
+    async def check():
+        async with _connect(
+            monkeypatch, enabled=list(TOOLSETS), ping_error=ResponseTimeoutError("Modal window.")
+        ) as (client, revit, _):
+            assert len(await _listed(client)) == 89
+            revit.enabled = ["read", "documents", "views-sheets", "export", "code"]
+            assert len(await _listed(client)) == 61
+            response = await client.call_tool("revit_move", {})
+            assert response.is_error
+            assert "actions toolset is switched off" in response.content[0].text
+            assert revit.commands == []
+            assert revit.notifications == ["notifications/tools/list_changed"]
 
     asyncio.run(check())
 
@@ -148,7 +205,7 @@ def test_ping_detects_changes_once_and_ignores_order(monkeypatch):
             ping = await client.call_tool("revit_ping", {})
             assert not ping.is_error
             assert ping.structured_content["enabledToolsets"] == ["export", "read"]
-            assert revit.commands.count("ping") >= 2
+            assert revit.commands == ["ping"]
             revit.enabled = ["read", "export"]
             await asyncio.gather(client.send_ping(), client.send_ping())
             assert revit.notifications == ["notifications/tools/list_changed"]

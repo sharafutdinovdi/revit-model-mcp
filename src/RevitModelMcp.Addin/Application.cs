@@ -524,6 +524,7 @@ internal sealed class InstanceHeartbeat : IDisposable
     private static readonly TimeSpan StaleAge = TimeSpan.FromMinutes(1);
     private static readonly UTF8Encoding Utf8WithoutBom = new(false);
     private readonly object _sync = new();
+    private readonly ToolsetSettingsStore _toolsetSettings = new(ToolsetSettingsStore.DefaultPath);
     private readonly string _directory;
     private readonly string _path;
     private readonly string _temporaryPath;
@@ -610,6 +611,7 @@ internal sealed class InstanceHeartbeat : IDisposable
         try
         {
             Directory.CreateDirectory(_directory);
+            var enabledToolsets = _toolsetSettings.Load(out var toolsetDiagnostic);
             var status = new InstanceStatus
             {
                 ProcessId = _processId,
@@ -627,7 +629,8 @@ internal sealed class InstanceHeartbeat : IDisposable
                 Documents = _documents.ToList(),
                 AddinVersion = Application.AddinVersion,
                 ProtocolVersion = Application.ProtocolVersion,
-                Commands = Application.SupportedCommands.ToList()
+                Commands = Application.SupportedCommands.ToList(),
+                EnabledToolsets = toolsetDiagnostic is null ? enabledToolsets : null
             };
             File.WriteAllText(_temporaryPath, InstanceStatusJsonSerializer.Serialize(status), Utf8WithoutBom);
             if (File.Exists(_path))
