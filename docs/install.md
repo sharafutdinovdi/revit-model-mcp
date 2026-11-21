@@ -151,6 +151,11 @@ Without it (add-in bundle or ZIP installs) the entry is `uvx revit-model-mcp`, a
 The dialog shows which one it will write.
 It does not install the apps or change their configuration until you choose Add, Update or Remove.
 
+**Check connection** reads the local channel state and detected app configurations without changing them, then starts the bundled server briefly to verify its version and MCP tools.
+Each line shows **ok**, **warning** or **problem** with advice; the startup check stops after about 20 seconds and closes its process.
+The `uvx` version cannot be checked offline.
+The modal window cannot serve Revit API requests: close it and ask your AI app to call `revit_ping` for the full connection check.
+
 | App | Configuration file |
 |---|---|
 | Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json` |
