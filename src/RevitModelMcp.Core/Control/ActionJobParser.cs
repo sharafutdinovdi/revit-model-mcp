@@ -182,6 +182,7 @@ public static class ActionJobParser
                 OffsetMm = job.OffsetMm,
                 ConnectTo = job.ConnectTo
             };
+            if (command == "save-tool" && action.Code is not null) CodeSource.ValidateDisplayText(action.Code);
             if (command == "process-models")
             {
                 action.ProcessModels = job.ProcessModels ?? throw new ArgumentException("process is required.");
@@ -191,6 +192,7 @@ public static class ActionJobParser
             {
                 Require(command == "run-tool" || job.Code is { Length: > 0 and <= 200000 }, "code must contain 1 to 200000 characters.");
                 action.Code = job.Code;
+                if (action.Code is not null) CodeSource.ValidateDisplayText(action.Code);
                 action.TransactionMode = job.Transaction ?? "auto";
                 action.MaxSeconds = job.MaxSeconds;
                 Require(action.MaxSeconds is null or >= 1, "max_seconds must be positive.");

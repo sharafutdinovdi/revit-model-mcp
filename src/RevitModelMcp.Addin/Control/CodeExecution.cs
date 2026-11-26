@@ -11,6 +11,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
+using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Batch;
 using RevitModelMcp.Core.Control;
@@ -146,10 +147,20 @@ internal static class CodeExecution
 
     public static ActionResultData Execute(UIApplication application, Document? document, UIDocument? uiDocument,
         ActionJobContract action, ActionCommandExecutor.ActionFailures failures, string clientName, string? jobId,
-        bool compileOnly = false, bool ribbonSource = false, bool cooperativeCancellation = false)
+        bool compileOnly = false, bool ribbonSource = false, bool cooperativeCancellation = false, bool processModels = false,
+        Func<bool>? remainsVisibleAndBound = null)
     {
         var stopwatch = Stopwatch.StartNew();
         var code = action.Code ?? throw new ArgumentException("code is required.");
+        CodeSource.ValidateDisplayText(code);
+        var command = processModels ? "process-models" : action.ToolName is null ? "execute-code" : "run-tool";
+        var consentMode = ConsentSession.Mode;
+        if (!compileOnly)
+        {
+            if (consentMode == CodeConsentMode.Ask && application.Application.IsJournalPlaying())
+                throw new InvalidOperationException("Code approval is unavailable during journal playback.");
+            ConsentSession.RequireExecution(command, action, document, ribbonSource);
+        }
         var documentTitle = document?.Title ?? string.Empty;
         var result = new ActionResultData
         {
@@ -168,7 +179,7 @@ internal static class CodeExecution
         if (!compileOnly) WriteAudit(code, clientName, document?.Title, document?.PathName, action.TransactionMode, jobId);
         if (!compileOnly && action.ToolName is not null)
             PluginLog.Info(ToolSession.AuditText(action.ToolName, action.ToolRevision!, action.Args.Keys) + (ribbonSource ? "; source=ribbon" : "; source=mcp"));
-        var key = action.ToolRevision is null ? CodeSource.CacheKey(code, action.TransactionMode) : ToolSession.CacheKey(action.ToolRevision) + ":" + action.TransactionMode;
+        var key = CodeSource.CacheKey(code, action.TransactionMode);
         if (!Cache.TryGet(key, out var compiled) || compileOnly)
         {
             var source = CodeSource.BuildSource(code);
@@ -392,6 +403,13 @@ internal static class CodeExecution
             {
                 ScriptContext.Current = context;
                 if (cooperativeCancellation) context.ThrowIfCancellationRequested();
+                var origin = ribbonSource ? JobOrigin.Ribbon : ConsentSession.CurrentOrigin ?? JobOrigin.Http;
+                if (ConsentSession.ExecutionRefusal(command, origin) is string refusal) throw new InvalidOperationException(refusal);
+                if (ConsentSession.Mode != consentMode || document?.IsValidObject == false)
+                    throw new InvalidOperationException("The code policy or target model changed before execution.");
+                if (remainsVisibleAndBound?.Invoke() == false || action.ToolName is string name &&
+                    ConsentSession.ExecutionBinding(MyTools.Store.Get(name), action.TransactionMode) != ConsentSession.ExecutionBinding(action))
+                    throw new InvalidOperationException("The saved tool changed. Review it again before running.");
                 returned = method.Invoke(null, [context]);
             }
             catch (TargetInvocationException exception) when (exception.InnerException is not null)

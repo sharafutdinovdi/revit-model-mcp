@@ -1,0 +1,279 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using RevitModelMcp.Activity;
+using RevitModelMcp.Capture;
+using RevitModelMcp.Control;
+using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Models;
+using RevitModelMcp.Core.Policy;
+using RevitModelMcp.Core.Serialization;
+using RevitModelMcp.Core.Updates;
+using RevitModelMcp.Output;
+using RevitModelMcp.Policy;
+
+namespace RevitModelMcp.Consent;
+
+internal sealed record ConsentReview(string Heading, string Details, string Source, string Verb, string Binding);
+
+internal sealed class ConsentSession
+{
+    private readonly CodeConsent _grants = new();
+    private readonly HashSet<string> _ribbonBindings = new(StringComparer.Ordinal);
+    private ConsentWindow? _window;
+    private bool _stopping;
+    private int _generation;
+    private volatile bool _enabled;
+    [ThreadStatic] internal static ConsentSession? Current;
+    [ThreadStatic] internal static ScheduledJob? CurrentJob;
+    [ThreadStatic] internal static JobOrigin? CurrentOrigin;
+    [ThreadStatic] internal static string? CurrentInputs;
+    [ThreadStatic] internal static string? CurrentRibbonBinding;
+    [ThreadStatic] internal static bool CurrentRequiresNative;
+    private static volatile ConsentSession? _active;
+
+    internal ConsentSession() => _active = this;
+    internal static int Generation => _active?._generation ?? 0;
+    internal bool Enabled => _enabled;
+    internal static bool IsBatchWorker => Environment.GetEnvironmentVariable("REVIT_MCP_BATCH_WORKER") == "1";
+    internal static CodeConsentMode Mode => CodeConsent.Mode(PolicyProvider.Channel, PolicyProvider.Current, _active?.Enabled == true);
+
+    internal static Dictionary<string, string> Summary()
+    {
+        var summary = PolicyProvider.Summary();
+        if (Mode == CodeConsentMode.Ask)
+        {
+            summary["executeCode"] = "ask";
+            summary["executeCodeSource"] = "session";
+        }
+        return summary;
+    }
+
+    internal static string? Refusal(string command, bool containsCode = false)
+    {
+        var policy = PolicyProvider.Current;
+        if (policy.Refusal(command) is string refusal) return refusal;
+        if (!containsCode && command is not ("execute-code" or "run-tool" or "save-tool")) return null;
+        if (policy.Refusal("execute-code") is string codeRefusal) return codeRefusal;
+        return Mode != CodeConsentMode.Off ? null : policy.CodeStepRefusal() ?? CodeConsent.SwitchOff;
+    }
+
+    internal static bool ContainsCode(ControlJobParseResult parsed) => parsed.Command is "execute-code" or "run-tool" or "save-tool" ||
+        parsed.Command == "process-models" && parsed.Action?.ProcessModels?.Code is not null;
+
+    internal static string? EntryRefusal(ControlJobParseResult parsed, JobOrigin origin)
+    {
+        ActionCommandExecutor.ReadOnlyLock.Refresh();
+        if (parsed.Error is not null) return parsed.Error;
+        if (parsed.ClientName.Trim().Equals("ribbon", StringComparison.OrdinalIgnoreCase) ||
+            parsed.ClientName.Trim().Equals("import", StringComparison.OrdinalIgnoreCase)) return "The client name is reserved by Model MCP.";
+        if (ReadOnlyGatePolicy.RefusesSubmission(parsed.Command) && ActionCommandExecutor.ReadOnlyMode)
+            return PolicyProvider.ReadOnlyMessage;
+        var code = ContainsCode(parsed);
+        if (code && IsBatchWorker) return PolicyProvider.ReadOnlyMessage;
+        return Refusal(parsed.Command, code) ?? (code && Mode == CodeConsentMode.Ask
+            ? CodeConsent.AskRefusal(parsed.Command, origin, IsBatchWorker) : null);
+    }
+
+    internal string? SwitchRefusal()
+    {
+        var policy = PolicyProvider.Current;
+        if (PolicyProvider.Channel != UpdateChannel.Store) return "This switch applies to the Store distribution.";
+        if (IsBatchWorker) return PolicyProvider.ReadOnlyMessage;
+        if (policy.Unreadable || policy.ExecuteCode is not null)
+            return policy.CodeStepRefusal() ?? "Code execution is managed by the administrator's ExecuteCode policy.";
+        return policy.Refusal("execute-code");
+    }
+
+    internal void SetEnabled(bool enabled)
+    {
+        _enabled = enabled;
+        if (!enabled)
+        {
+            unchecked { _generation++; }
+            _grants.Clear();
+            _ribbonBindings.Clear();
+        }
+        ActivityRecorder.RecordSystemNotice($"Code turned {(enabled ? "on" : "off")} for this Revit session.");
+    }
+
+    internal void Stop()
+    {
+        _stopping = true;
+        _enabled = false;
+        _grants.Clear();
+        _ribbonBindings.Clear();
+        _window?.Close();
+        if (ReferenceEquals(_active, this)) _active = null;
+    }
+
+    internal void Forget(string jobId) => _grants.Forget(jobId);
+    internal bool HasGrant(string jobId) => _grants.Has(jobId);
+
+    internal void Pump(UIApplication application, JobScheduler scheduler, Func<ScheduledJob, string?> refusal,
+        Func<ScheduledJob, ConsentReview?> prepare, Action<ScheduledJob, string, string> end, Action wake, Action? poll)
+    {
+        if (_stopping) return;
+        var pending = scheduler.ActiveJobs().Where(job => job.State == JobState.WaitingApproval).ToArray();
+        if (_window is not null) return;
+        foreach (var job in pending)
+        {
+            var deadline = job.SubmittedUtc + CodeConsent.Lifetime;
+            if (refusal(job) is string denied) { end(job, "denied_in_revit", denied); continue; }
+            if (deadline <= DateTimeOffset.UtcNow) { end(job, "approval_expired", "Approval in Revit expired. Nothing ran."); continue; }
+            ConsentReview? review;
+            try { review = prepare(job); }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException)
+            {
+                end(job, "approval_refused", exception.Message);
+                continue;
+            }
+            if (review is null) continue;
+            _window = new ConsentWindow(review.Heading, review.Details, review.Source, review.Verb, deadline, application.MainWindowHandle, poll: poll);
+            ActivityPaneAutoShow.EnsureShown();
+            Audit(job, review, "waiting for approval");
+            var window = _window;
+            window.Closed += (_, _) =>
+            {
+                _window = null;
+                if (_stopping || scheduler.Status(job.JobId)?.State != JobState.WaitingApproval) return;
+                var changedGate = refusal(job);
+                if (window.Approved && changedGate is null && _grants.Approve(job.JobId, review.Binding, deadline))
+                {
+                    if (scheduler.Approve(job.JobId)) Audit(job, review, "approved");
+                    else _grants.Forget(job.JobId);
+                }
+                else
+                {
+                    var expired = window.Expired || DateTimeOffset.UtcNow >= deadline;
+                    var outcome = expired ? "approval_expired" : "denied_in_revit";
+                    Audit(job, review, outcome);
+                    end(job, outcome, changedGate ?? (expired ? "Approval in Revit expired. Nothing ran." : "Approval was denied in Revit. Nothing ran."));
+                }
+                wake();
+            };
+            window.Show();
+            window.Activate();
+            return;
+        }
+    }
+
+    private static void Audit(ScheduledJob job, ConsentReview review, string outcome) =>
+        ActivityRecorder.RecordSystemNotice($"Code review: {job.Command}; client {job.ClientName}; request {job.JobId}; {outcome}; binding {review.Binding[..12]}.");
+
+    internal void DismissWindow() => _window?.Close();
+
+    internal static Document? ResolveTarget(UIApplication application, string? reference)
+    {
+        if (reference is null) return application.ActiveUIDocument?.Document;
+        var matches = application.Application.Documents.Cast<Document>().Where(document => document.IsValidObject &&
+            JobTargetMatcher.MatchesDocument(document.Title, document.PathName, reference, ReadCommandReader.DocumentId(document))).ToArray();
+        if (matches.Length != 1) throw new InvalidOperationException("The selected target document is no longer open or is ambiguous.");
+        return matches[0];
+    }
+
+    internal static CodeConsentBinding Binding(string command, ActionJobContract action, Document? document, string? inputs = null) =>
+        new(command, action.Code ?? "", action.ToolArgs, action.TransactionMode, action.DryRun, action.MaxSeconds,
+            document is null ? "none" : ReadCommandReader.DocumentId(document), action.ToolName, action.ToolRevision,
+            action.ToolName is null ? null : ExecutionBinding(action), inputs);
+
+    internal static string? ExecutionRefusal(string command, JobOrigin origin)
+    {
+        ActionCommandExecutor.ReadOnlyLock.Refresh();
+        if (ActionCommandExecutor.ReadOnlyMode || IsBatchWorker) return PolicyProvider.ReadOnlyMessage;
+        return Refusal(command, containsCode: true) ?? (Mode == CodeConsentMode.Ask ? CodeConsent.AskRefusal(command, origin, IsBatchWorker) : null);
+    }
+
+    internal static void RequireExecutionAdmission(string command, bool ribbon)
+    {
+        var origin = ribbon ? JobOrigin.Ribbon : CurrentOrigin ?? JobOrigin.Http;
+        if (ExecutionRefusal(command, origin) is string refusal) throw new InvalidOperationException(refusal);
+        if (ribbon) return;
+        var native = Mode == CodeConsentMode.Ask;
+        if (CurrentRequiresNative && !native)
+            throw new InvalidOperationException("The execution policy changed after approval. Request a fresh review.");
+        if (native && (CurrentJob is null || Current?.HasGrant(CurrentJob.JobId) != true))
+            throw new InvalidOperationException(CodeConsent.ClickRequired);
+    }
+
+    internal static void RequireExecution(string command, ActionJobContract action, Document? document, bool ribbon)
+    {
+        var origin = ribbon ? JobOrigin.Ribbon : CurrentOrigin ?? JobOrigin.Http;
+        var refusal = ExecutionRefusal(command, origin);
+        if (refusal is not null) throw new InvalidOperationException(refusal);
+        CodeSource.ValidateDisplayText(action.Code ?? "");
+        var cancelled = ResponseDelivery.CancellationRequested?.Invoke() == true;
+        if (cancelled) throw new OperationCanceledException("Job cancelled before execution.");
+        RequireExecutionAdmission(command, ribbon);
+        if (ribbon)
+        {
+            var binding = RibbonBinding(ExecutionBinding(action), action.TransactionMode, CurrentRibbonBinding);
+            if (_active?._ribbonBindings.Contains(binding) != true) throw new InvalidOperationException(CodeConsent.ClickRequired);
+            return;
+        }
+        if (Mode != CodeConsentMode.Ask) return;
+        Consume(Binding(command, action, document, CurrentInputs).Fingerprint(), document is null || document.IsValidObject);
+    }
+
+    internal static void Consume(string binding, bool targetOpen = true)
+    {
+        if (Current is null || CurrentJob is null || !Current._grants.Consume(CurrentJob.JobId, binding, Mode,
+                ActionCommandExecutor.ReadOnlyMode, ResponseDelivery.CancellationRequested?.Invoke() == true, targetOpen))
+            throw new InvalidOperationException(CodeConsent.ClickRequired);
+    }
+
+    internal static void MovePreparedGrant(string binding, DateTimeOffset deadline)
+    {
+        if (Mode != CodeConsentMode.Ask || Current is null || CurrentJob is null ||
+            !Current._grants.Approve(CurrentJob.JobId, binding, deadline))
+            throw new InvalidOperationException(CodeConsent.ClickRequired);
+        CurrentRequiresNative = true;
+    }
+
+    internal static string ExecutionBinding(ToolDefinition tool, string transaction) =>
+        CodeSource.CodeHash(tool.ApprovalBinding() + ":" + transaction);
+
+    internal static string ExecutionBinding(ActionJobContract action)
+    {
+#if PACKS_INTEGRATED
+        return action.ToolApprovalBinding ?? "";
+#else
+        return action.ToolApprovalBinding is null ? "" : CodeSource.CodeHash(action.ToolApprovalBinding + ":" + action.TransactionMode);
+#endif
+    }
+
+    private static string RibbonBinding(string? definition, string transaction, string? inputs) =>
+        new CodeConsentBinding("run-tool", "", "", transaction, false, null, "", Definition: definition, Inputs: inputs).Fingerprint();
+
+    internal static bool ApproveRibbon(ToolDefinition tool, ToolPresentation presentation, string documentTitle,
+        string? inputs, Window? owner, IntPtr handle)
+    {
+        if (_active is null) return false;
+        var binding = RibbonBinding(ExecutionBinding(tool, presentation.TransactionMode), presentation.TransactionMode, inputs);
+        if (_active._ribbonBindings.Contains(binding)) return true;
+        CodeSource.ValidateDisplayText(tool.Code);
+        var details = $"{presentation.Label}\nTool: {tool.Name}\nRevision: {tool.Revision}\nModel: {documentTitle}\nTransaction: {presentation.TransactionMode}";
+        if (tool.Pack is not null) details += $"\nPack: {tool.Pack.Name} {tool.Pack.Version}\nDeclared publisher: {tool.Pack.Publisher} (not verified)";
+        if (inputs is not null) details += "\nInput SHA-256 digests:\n" + inputs;
+        var window = new ConsentWindow("Review saved tool", details, tool.Code, "Approve and run",
+            DateTimeOffset.UtcNow + CodeConsent.Lifetime, handle, owner);
+        window.ShowDialog();
+        if (!window.Approved || ExecutionRefusal("run-tool", JobOrigin.Ribbon) is not null) return false;
+        _active._ribbonBindings.Add(binding);
+        return true;
+    }
+
+    internal static string InputBinding(IReadOnlyDictionary<string, string> hashes) =>
+        string.Join("\n", hashes.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}: {pair.Value}"));
+
+    internal static string Terminal(ScheduledJob job, string status, string message, string? correlationId = null)
+    {
+        var response = CommandResponse<string>.Fail(job.Command, message, 0, correlationId);
+        response.Error = status;
+        response.JobId = job.JobId;
+        response.Responder.ProcessId = Process.GetCurrentProcess().Id;
+        return CommandResponseJsonSerializer.Serialize(response);
+    }
+}

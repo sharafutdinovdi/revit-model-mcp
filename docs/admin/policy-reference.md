@@ -25,7 +25,7 @@ The add-in rereads both stores about every ten seconds, so a change applies with
 | `ReadOnly` | DWORD 0 or 1 | boolean | `1` refuses every action tool. Read tools are not affected. |
 | `ToolDeny` | REG_MULTI_SZ | array of strings | Tool names that are refused. |
 | `ToolAllow` | REG_MULTI_SZ | array of strings | Tool names that are allowed. Empty or absent means all tools. |
-| `ExecuteCode` | REG_SZ `off` or `confirm` | string | `off` disables C# execution through MCP and the ribbon. In the store channel only machine policy `confirm` enables C#, including dry runs and process-model code steps. User settings are ignored. MCP code uses the client token handshake; ribbon runs use local revision review and action confirmation. |
+| `ExecuteCode` | REG_SZ `off` or `confirm` | string | `off` disables C# execution through MCP and the ribbon. `confirm` retains the administrator-authorized AI app handshake. Without a machine value, the Store distribution requires the Revit session switch and native consent. User settings are ignored. |
 | `UpdateMode` | REG_SZ `off`, `notify` or `auto` | string | `off` makes no update request. `notify` only shows a notice. `auto` installs a per-user update. An unknown value makes the whole policy [unreadable](#unreadable-policy-fails-closed). See [automatic updates](../updates.md#modes). |
 | `TrustedNetworkRoots` | REG_MULTI_SZ | array of strings | UNC roots (`\\server\share`) that export, save and open may use. A configured list replaces the per-user list, including an empty list. |
 | `LogDir` | REG_SZ | string | Folder for the add-in log and `activity.log`. |
@@ -184,9 +184,23 @@ These exist without a machine policy. They are per user or per process, so a use
 
 Boolean variables accept `1/0`, `true/false`, `yes/no` and `on/off`.
 
-## Enable code in the store channel
+## Enable code in the Store channel
 
-An administrator sets the 64-bit registry value from an elevated console:
+Machine policy takes precedence over the **Code** switch on the Model MCP tab.
+
+| Effective condition | Code behavior |
+| --- | --- |
+| Unreadable or untrusted machine policy, or `ExecuteCode=off` | Revit refuses code and disables the switch. |
+| Trusted machine `ExecuteCode=confirm` | The administrator enables the existing AI app token handshake. Native ribbon review still applies. |
+| No machine value; session switch off | Revit refuses code. This is the default on every Revit start. |
+| No machine value; session switch on | Revit requires a local approval click for each chat request that executes code, including read tools and dry runs. |
+
+The switch exists only in the current Revit process.
+Neither a client request, a settings file, nor a Revit journal can enable it.
+The native window does not accept UI Automation invocation of its approval button.
+Turning off the switch denies pending approvals.
+
+For the administrator-authorized route, the administrator can set the 64-bit registry value from an elevated console:
 
 ```cmd
 reg add "HKLM\Software\Policies\RevitModelMcp" /v ExecuteCode /t REG_SZ /d confirm /f
@@ -195,23 +209,20 @@ reg add "HKLM\Software\Policies\RevitModelMcp" /v ExecuteCode /t REG_SZ /d confi
 Alternatively, the administrator writes `{"ExecuteCode":"confirm"}` to `%ProgramData%\RevitModelMcp\policy.json`.
 The file and its directory must pass the ownership and write-permission checks described above.
 Registry values take precedence over the policy file.
-Unreadable or untrusted policy fails closed.
-The user `settings.json` value cannot enable code in the store channel.
-The same gate applies to `revit_run_tool`, including read mode and dry runs, and to code steps in `revit_process_models`.
-My tools commands also retain ExecuteCode, ToolAllow, ToolDeny, and fail-closed policy checks.
-Ribbon runs do not use the client token handshake.
-A person at the workstation reviews the revision in a Revit dialog on first use per session and confirms each action run.
+The native consent route accepts pipe and file transport requests, not HTTP or unattended batch workers.
+`revit_process_models` can run code only through the administrator-authorized route.
+Ribbon runs use local revision review and do not use the AI app token handshake.
 All other execution gates are identical.
 Settings import is a local action gated by `save-tool` policy and the workstation read-only lock.
 Settings export follows `get-tool` policy and remains available while locked.
 `ExecuteCode=off` disables both paths, and `ToolDeny` for `run-tool` disables both paths.
-There is no separate switch for local runs only.
-The store-channel machine-policy rule applies equally to both paths.
+The workstation read-only lock takes precedence over either authorization route.
 Display labels and last used arguments are stored unencrypted in the user's profile; secrets do not belong in tool arguments or labels.
 Saving and deleting tools change the local saved-tool store; listing and reviewing tools do not execute C# or change that store.
 The workstation read-only lock still refuses save, delete, and run commands.
-A C# rollback covers Revit transactions, not file, network, or process effects.
-`revit_ping` reports `executeCodeSource` as `policy` or `store-default`.
+Code runs with the Windows user's rights, without a sandbox.
+A Revit rollback does not reverse file, process, network, or explicit save effects.
+`revit_ping` reports native consent mode as `executeCode=ask` and `executeCodeSource=session`.
 
 For MCP requests, `confirm_token` is a two-step handshake with the AI app.
 The AI app is expected to show the action; the token does not prove human approval.

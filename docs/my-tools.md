@@ -73,7 +73,7 @@ The `parameters` field in workstation responses contains JSON schema text.
 
 `revit_run_tool(name, args, dry_run, confirm_token)` validates arguments and verifies approval before compilation or execution.
 Action mode uses the same confirmation flow as `revit_execute_code`: a first real call runs nothing and returns a token, and a confirmed retry runs the identical revision and arguments.
-The first run of every name and revision hash in each Revit process requires a `confirm_token`, including read mode and dry runs.
+On the regular build and the administrator-authorized Store route, the first run of each execution binding in each Revit process requires a `confirm_token`, including read mode and dry runs.
 Execution tokens bind `dry_run` as well as the code, transaction mode, tool revision, approval, and arguments.
 A preview token cannot authorize a commit, and a commit token cannot authorize a preview.
 A supplied token is always checked and consumed, even after the first confirmed run.
@@ -88,18 +88,24 @@ Every script-owned scope must finish before return; errors and unfinished scopes
 See [transaction ownership](actions.md#execute-c-code) for the shared runner and workstation validation requirements.
 A committed model change has one undo entry named `Model MCP: <tool name>`, an Activity record, and a summary.
 A procedure that changes nothing leaves no undo entry.
-Long calls can return `status:running`; polling `revit_jobs` retrieves the original result.
+Long calls can return `status:running`, or `status:waiting_approval` when Revit is waiting for local consent.
+Polling `revit_jobs` with the returned job ID retrieves the original result.
 A timeout or failed verification can follow a committed change.
 Resubmitting can repeat that change.
 
-The first local run of a name and revision in each Revit process opens **Review saved tool**; a changed mode, input schema or transaction setting asks for review again.
-It shows the display label, tool identifier, mode, saved date, short revision, replaced revision when present, and tested Revit years.
-An untested running year, including an empty tested-years list, produces a warning.
-**View code** opens a read-only source viewer with metadata and **Copy code**.
-**Approve and run** continues; **Cancel** stops.
-Returning to a transaction setting that was already reviewed for the same revision in this Revit process does not ask again.
+The first local run of an execution binding in each Revit process opens **Review saved tool**.
+A changed definition or transaction mode requires a new review.
+The window shows the complete source inline with line numbers and wrapping.
+**Approve and run** becomes available after the window has been in the foreground for 1.5 seconds.
+**Deny** or Escape leaves the tool unapproved.
+Managed input digests appear before the selected snapshot is parsed.
 The ribbon review set is separate from the MCP token-confirmed set.
 A local approval never waives an MCP token, and an MCP token never waives the local review.
+
+In the Store distribution without administrator policy, **Code** starts off each session.
+With the switch on, each chat run requires a separate approval in Revit, even for a reviewed revision, read mode, or a dry run.
+An AI app confirmation token, a saved-tool signature, and pack installation do not grant this approval.
+The approval click comes from the person controlling the Revit desktop; it is not a sandbox.
 
 Tools with inputs open **Run <label>**, a schema-generated form with typed controls, optional-field labels and a hint below each field.
 Validation uses the same Core validator as `revit_run_tool` and identifies the field by its title or parameter name in errors.
@@ -289,7 +295,7 @@ Saved source itself remains local user data and must not contain credentials.
 ## My tools threat model
 
 Approval protects against silent tool replacement between sessions by requiring a first-run confirmation in every Revit session.
-The confirmed set exists only in Revit process memory, keyed by tool name and revision hash.
+The confirmed set exists only in Revit process memory and distinguishes execution bindings, not just source hashes.
 Saving a revision with a valid HMAC does not add it to that set.
 The approval key is readable by code executing as the Windows user.
 Approval does not protect against a client that can already execute code in the current session.
@@ -315,7 +321,7 @@ Run the following workstation checklist in Revit 2022 and 2026 at minimum; other
 1. Check all 24 slot commands, hidden and overflow tools, zero-document Settings, and refresh after MCP save/delete, Settings close and changes in another Revit process.
 2. Check first-use revision review, tested-year warnings, independent MCP tokens and ribbon review, and confirmation of every action run.
 3. Check typed fields, named validation errors, remembered arguments, Preview rollback, and stored `auto`/`group` modes both with and without a parameter form.
-4. Check workstation lock, `ExecuteCode=off`, `ToolDeny` for `run-tool`, ToolAllow and the store-channel administrator rule on both paths.
+4. Check the workstation lock, `ExecuteCode=off`, `ToolDeny` for `run-tool`, ToolAllow, and both Store authorization routes.
 5. Check label editing, Move up/down, ribbon checkboxes, default and custom icons, oversized or corrupt stored/imported PNG rejection before pixel decoding, keyboard order, both themes and no animation.
 6. Delete through MCP and Settings without prior presentation data, then with locked or read-only presentation data; verify successful deletion, a neutral note without local paths, and immediate ribbon refresh.
 7. Check named Activity rows, one named Undo entry, audit source without argument values, result copying and truncation, and wait feedback during long execution.
