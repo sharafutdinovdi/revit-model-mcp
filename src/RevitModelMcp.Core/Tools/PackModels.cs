@@ -70,6 +70,39 @@ internal sealed record PackManifest
         if (Icon is not null) throw new ArgumentException("Pack v2 accepts only icon16 and icon32.");
     }
 
+    internal static int CompareVersions(string left, string right)
+    {
+        ValidateVersion(left);
+        ValidateVersion(right);
+        var leftParts = left.Split('+')[0].Split(['-'], 2);
+        var rightParts = right.Split('+')[0].Split(['-'], 2);
+        var leftCore = leftParts[0].Split('.');
+        var rightCore = rightParts[0].Split('.');
+        for (var index = 0; index < leftCore.Length; index++)
+        {
+            var comparison = CompareNumeric(leftCore[index], rightCore[index]);
+            if (comparison != 0) return comparison;
+        }
+        if (leftParts.Length == 1 || rightParts.Length == 1) return rightParts.Length.CompareTo(leftParts.Length);
+        var leftPrerelease = leftParts[1].Split('.');
+        var rightPrerelease = rightParts[1].Split('.');
+        for (var index = 0; index < Math.Min(leftPrerelease.Length, rightPrerelease.Length); index++)
+        {
+            var leftIdentifier = leftPrerelease[index];
+            var rightIdentifier = rightPrerelease[index];
+            var leftNumeric = IsNumeric(leftIdentifier);
+            var rightNumeric = IsNumeric(rightIdentifier);
+            var comparison = leftNumeric != rightNumeric ? rightNumeric.CompareTo(leftNumeric) :
+                leftNumeric ? CompareNumeric(leftIdentifier, rightIdentifier) : string.CompareOrdinal(leftIdentifier, rightIdentifier);
+            if (comparison != 0) return comparison;
+        }
+        return leftPrerelease.Length.CompareTo(rightPrerelease.Length);
+
+        static bool IsNumeric(string identifier) => identifier.All(character => character is >= '0' and <= '9');
+        static int CompareNumeric(string leftNumber, string rightNumber) => leftNumber.Length == rightNumber.Length
+            ? string.CompareOrdinal(leftNumber, rightNumber) : leftNumber.Length.CompareTo(rightNumber.Length);
+    }
+
     private static void ValidateVersion(string? version)
     {
         if (version is null || version.Length > 80)
@@ -96,7 +129,7 @@ internal sealed record PackManifest
 
     internal static void ValidateText(string? text, int limit, bool multiline = false)
     {
-        ToolDefinition.RejectFormat(text);
+        PackCanonicalJson.ValidateDisplayText(text);
         if (text is null || string.IsNullOrWhiteSpace(text) || text.Length > limit ||
             text.Any(character => char.IsControl(character) && !(multiline && character is '\r' or '\n' or '\t')))
             throw new ArgumentException($"Pack metadata must contain 1 to {limit} printable characters.");
@@ -209,10 +242,16 @@ internal sealed record ToolFormBlock
                     throw new ArgumentException("Unknown tool form block kind.");
             }
         }
+        var boundFiles = new HashSet<string>(StringComparer.Ordinal);
         foreach (var block in blocks)
-            if (block.Kind == "table" && (!declared.TryGetValue(block.File!, out var input) ||
-                input.Kind != "file" || input.Direction != "in"))
+        {
+            if (block.Kind != "table") continue;
+            if (!declared.TryGetValue(block.File!, out var input) || input.Kind != "file" || input.Direction != "in")
                 throw new ArgumentException("A table must link to a declared input file.");
+            if (!boundFiles.Add(input.Name)) throw new ArgumentException("An input file can have only one table declaration.");
+            if (block.Sheet is not null && !input.Extensions!.Contains(".xlsx"))
+                throw new ArgumentException("A named sheet requires an XLSX input.");
+        }
         if (mode == "action" && managedInputs && !hasPreview)
             throw new ArgumentException("An action with managed inputs requires a preview.");
     }
