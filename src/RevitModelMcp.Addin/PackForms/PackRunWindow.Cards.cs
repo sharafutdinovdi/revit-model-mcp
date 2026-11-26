@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -9,6 +10,7 @@ using RevitModelMcp.Catalogue;
 using Binding = System.Windows.Data.Binding;
 using Button = System.Windows.Controls.Button;
 using ComboBox = System.Windows.Controls.ComboBox;
+using TextElement = System.Windows.Documents.TextElement;
 using TextBox = System.Windows.Controls.TextBox;
 using Visibility = System.Windows.Visibility;
 
@@ -19,29 +21,30 @@ internal sealed partial class PackRunWindow
     private void Render()
     {
         Body.Children.Clear();
+        InputFields.Children.Clear();
         var busy = _phase is not null;
         var finished = _receipt is not null;
         var canInteract = _entryRefusal is null && !_selecting;
         var stopping = _cancellation?.IsCancellationRequested == true;
         var locked = (_entryRefusal ?? _error)?.IndexOf("read-only", StringComparison.OrdinalIgnoreCase) >= 0;
-        var status = busy ? stopping ? "Stopping…" : "Running" : finished ? _receipt!.Skipped + (long)_receipt.Omitted > 0
-            ? "Finished with skips" : "Finished" : locked ? "Read-only lock" : _entryRefusal is not null ? "Refused" :
-            _tool.Mode == "action" ? "Changes model" : _fields.Any(field => field.Block.Direction == "out") ? "Writes a file" : "Read only";
+        var status = locked ? "Read-only lock" : _entryRefusal is not null ? "Refused" :
+            _tool.Mode == "action" ? "Edits model" : _fields.Any(field => field.Block.Direction == "out") ? "Writes files" : "Read only";
         StatusLabel.Text = status;
-        var warning = locked || finished && _receipt!.Skipped + (long)_receipt.Omitted > 0;
-        StatusLabel.SetResourceReference(ForegroundProperty, warning ? "Warning" : finished ? "Success" : _entryRefusal is not null ? "Error" : "Link");
-        StatusBadge.SetResourceReference(Border.BackgroundProperty, warning ? "WarningBg" : finished ? "SuccessBg" : _entryRefusal is not null ? "ErrorBg" : "SelectedTint");
+        StatusBadge.Visibility = finished ? Visibility.Collapsed : Visibility.Visible;
+        var warning = locked || _tool.Mode == "action";
+        StatusLabel.SetResourceReference(ForegroundProperty, warning ? "Warning" : _entryRefusal is not null ? "Error" : "Link");
+        StatusBadge.SetResourceReference(Border.BackgroundProperty, warning ? "WarningBg" : _entryRefusal is not null ? "ErrorBg" : "SelectedTint");
+        InputRail.Visibility = !finished && !locked && _fields.Length != 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (InputRail.Visibility == Visibility.Visible) RenderInputs(canInteract && !busy);
         Announce(StatusLabel);
         Primary.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-        Primary.Content = finished ? "Close" : _needsPreview && _preview is null ? "Preview changes" : _preview?.Action ?? _presentation.Label;
+        Primary.Content = finished ? "Done" : _needsPreview && _preview is null ? "Preview changes" : _preview?.Action ?? _presentation.Label;
         Primary.IsEnabled = finished || canInteract && !locked && CanRun && (_tool.Mode != "action" || _preview?.Applied != 0);
-        Secondary.Content = busy ? stopping ? "Stopping…" : "Stop" : locked ? "Close" : "Cancel";
-        Secondary.Visibility = finished ? Visibility.Collapsed : Visibility.Visible;
-        Secondary.IsEnabled = !_selecting && !stopping;
-        ActionMessage.Text = busy ? "Stop takes effect at the next safe point." :
-            locked ? "The read-only lock applies to Model MCP tools on this workstation." :
-            _preview is not null && !finished ? "Preview only. No model changes yet." :
-            _fields.Any(field => field.Error is not null) ? "The file was checked when selected. No model changes." : "";
+        Secondary.Content = busy ? stopping ? "Stopping…" : "Stop" : finished ? "Run again" : locked ? "Close" : "Cancel";
+        Secondary.IsEnabled = !_selecting && !stopping && (!finished || !locked);
+        ActionMessage.Text = finished && _receipt!.CanUndo ? (_receipt.Files.Count == 0 ? "Undo in Revit reverts model edits." :
+            "Undo in Revit reverts model edits, not written files.") : busy ? "Stop takes effect at the next safe point." :
+            _preview is not null && !finished ? "Preview only. No model changes yet." : "";
         Announce(ActionMessage);
 
         var error = _entryRefusal ?? _error;
@@ -50,8 +53,7 @@ internal sealed partial class PackRunWindow
             var message = Text(locked ? "Read-only is on. Saved tools cannot run, even for preview. No model changes were made." : error);
             message.SetResourceReference(ForegroundProperty, "Error");
             AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Assertive);
-            var card = Card(message);
-            card.SetResourceReference(Border.BackgroundProperty, "ErrorBg");
+            var card = Alert(message, "AlertError");
             Add(card);
             Announce(message);
         }
@@ -59,72 +61,67 @@ internal sealed partial class PackRunWindow
         if (busy) RenderProgress(stopping);
         else if (finished) RenderReceipt(_receipt!);
         else if (locked) Add(Card(Text("If permitted, turn off Read-only on the Model MCP ribbon, then reopen this tool.")));
-        else RenderInputs(canInteract);
+        else if (_needsPreview) RenderPreview(canInteract);
     }
 
     private void RenderInputs(bool enabled)
     {
-        foreach (var field in _fields.Where(field => field.Block.Kind == "file" && field.Block.Direction != "out"))
-            Add(Card(FileField(field, enabled)));
-
-        var outputs = _fields.Where(field => field.Block is { Kind: "file", Direction: "out" }).ToArray();
-        var groupDestination = _fields.Any(field => field.Block.Kind == "file" && field.Block.Direction != "out");
-
-        var scope = _fields.Where(field => field.Block.Kind is "elements" or "options").ToArray();
-        if (scope.Length != 0 || groupDestination && outputs.Length != 0)
+        foreach (var field in _fields)
         {
-            var fields = new WrapPanel();
-            foreach (var field in scope)
+            var input = field.Block.Kind switch
             {
-                var content = field.Block.Kind == "elements" ? ElementsField(field, enabled) : OptionField(field, enabled);
-                content.Margin = new Thickness(0, 0, 16, 0);
-                content.MinWidth = 200;
-                fields.Children.Add(content);
-            }
-            var scopePanel = new StackPanel();
-            scopePanel.Children.Add(fields);
-            if (groupDestination)
-                foreach (var output in outputs)
-                {
-                    var destination = FileField(output, enabled);
-                    destination.Margin = new Thickness(0, 8, 0, 0);
-                    scopePanel.Children.Add(destination);
-                }
-            Add(Card(scopePanel));
+                "file" => FileField(field, enabled),
+                "elements" => ElementsField(field, enabled),
+                _ => OptionField(field, enabled)
+            };
+            InputFields.Children.Add(Rule(input));
         }
+    }
 
-        if (!groupDestination)
-            foreach (var output in outputs) Add(Card(FileField(output, enabled)));
-
-        if (!_needsPreview) return;
+    private void RenderPreview(bool enabled)
+    {
         var panel = new StackPanel();
-        var title = Text("What will change", "SectionHeading");
-        if (_preview is not null)
-        {
-            var previewButton = MakeButton("Preview again");
-            previewButton.IsEnabled = enabled && CanRun;
-            previewButton.Click += async (_, _) => await RunAsync(true);
-            panel.Children.Add(EndAction(title, previewButton));
-        }
-        else panel.Children.Add(title);
         if (_preview is null)
         {
-            panel.Children.Add(Text(CanRun ? "No preview yet" : "No preview yet. Choose a valid file to continue.", "Caption"));
+            if (!_fields.Any(field => field.Error is not null))
+                panel.Children.Add(Text(CanRun ? "Preview to review changes before running." : "Choose a file to preview changes.", "Caption"));
+            Add(panel);
+            return;
         }
-        else
+
+        var preview = _preview;
+        var table = RowTable(preview.Rows);
+        var tabs = new WrapPanel();
+        var previewButton = MakeButton("Preview again", "TextLinkButton");
+        previewButton.IsEnabled = enabled && CanRun;
+        previewButton.Click += async (_, _) => await RunAsync(true);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        var highlight = MakeButton("Highlight in Revit", "TextLinkButton");
+        highlight.IsEnabled = enabled && preview.Rows.Any(row => TryElementId(row, out _));
+        highlight.Click += async (_, _) => await HighlightAsync((IReadOnlyList<PackRunRow>)table.ItemsSource);
+        AddTab($"All {preview.Checked:N0}", preview.Rows, true);
+        if (_tool.Mode == "action")
+            AddTab($"Ready {preview.Applied:N0}", preview.Rows.Where(row => row.Status is "Accepted" or "Ready").ToArray());
+        AddTab($"Skipped {preview.Skipped:N0}", preview.Rows.Where(row => row.Status == "Skipped").ToArray());
+        actions.Children.Add(previewButton);
+        actions.Children.Add(highlight);
+        panel.Children.Add(EndAction(tabs, actions));
+        if (preview.Rows.Count != 0) panel.Children.Add(table);
+        if (preview.Applied == 0 && _tool.Mode == "action") panel.Children.Add(Text("No changes are ready to apply.", "Caption"));
+        if (preview.Detail is not null) panel.Children.Add(Text(preview.Detail, "Caption"));
+        Add(panel);
+
+        void AddTab(string label, IReadOnlyList<PackRunRow> rows, bool selected = false)
         {
-            var counts = new WrapPanel();
-            counts.Children.Add(Badge($"{_preview.Checked:N0} rows checked", "Link", "SelectedTint"));
-            counts.Children.Add(Badge($"{_preview.Applied:N0} ready", "Success", "SuccessBg"));
-            counts.Children.Add(Badge($"{_preview.Skipped:N0} skipped", "Warning", "WarningBg"));
-            panel.Children.Add(counts);
-            if (_preview.Rows.Count != 0) panel.Children.Add(RowTable(_preview.Rows));
-            if (_preview.Applied == 0 && _tool.Mode == "action") panel.Children.Add(Text("No changes are ready to apply.", "Caption"));
-            foreach (var input in _previewArguments!.Inputs.Hashes)
-                panel.Children.Add(Text($"{input.Key} SHA-256: {input.Value}", "Caption"));
-            if (_preview.Detail is not null) panel.Children.Add(Text(_preview.Detail, "Caption"));
+            var tab = new RadioButton { Content = label, IsChecked = selected, GroupName = "PreviewRows" };
+            tab.SetResourceReference(StyleProperty, "KitTab");
+            tab.Click += (_, _) =>
+            {
+                table.ItemsSource = rows;
+                highlight.IsEnabled = enabled && rows.Any(row => TryElementId(row, out _));
+            };
+            tabs.Children.Add(tab);
         }
-        Add(Card(panel));
     }
 
     private StackPanel FileField(PackField field, bool enabled)
@@ -132,42 +129,46 @@ internal sealed partial class PackRunWindow
         var output = field.Block.Direction == "out";
         var panel = NamedField(field);
         var fullPath = output ? _outputRoot ?? PackRunArguments.RunRoot : field.InputPath;
-        var name = CatalogueChrome.Name(this, output ? "A new folder for each run" :
-            field.RejectedName ?? (fullPath is null ? "No file selected" : Path.GetFileName(fullPath)), tooltip: fullPath);
-        var path = new Border { Child = name, Focusable = fullPath is not null, ToolTip = fullPath, Margin = new Thickness(0, 0, 8, 0) };
-        path.SetResourceReference(StyleProperty, "HousePathField");
-        if (field.Error is not null) path.SetResourceReference(Border.BorderBrushProperty, "Error");
+        var name = CatalogueChrome.Name(this, output ? _outputRoot is null ? "Default folder" : Path.GetFileName(_outputRoot) :
+            field.RejectedName ?? (fullPath is null ? "Drop a spreadsheet here" : Path.GetFileName(fullPath)), tooltip: fullPath);
+        name.FontWeight = FontWeights.SemiBold;
+        var path = new Border { Child = name, Focusable = fullPath is not null, ToolTip = fullPath, Padding = new Thickness(6), Margin = new Thickness(0, 4, 0, 0) };
+        path.SetResourceReference(Border.BackgroundProperty, "Elevated");
+        panel.Children.Add(path);
         AutomationProperties.SetName(path, $"{field.Block.Label}: {name.Text}");
-        AutomationProperties.SetHelpText(path, fullPath ?? "No file selected");
-        var button = MakeButton(output ? "Change…" : "Choose file…");
-        if (output) AutomationProperties.SetName(button, $"Change {field.Block.Label} folder");
+        var button = MakeButton(output ? "Folder…" : fullPath is null ? "Choose file…" : "Change…", "TextLinkButton");
+        button.HorizontalAlignment = HorizontalAlignment.Left;
+        AutomationProperties.SetName(button, output ? $"Change {field.Block.Label} folder" : $"Choose {field.Block.Label}");
         button.IsEnabled = enabled;
         button.Click += async (_, _) =>
         {
             if (output) ChooseOutput(field);
             else await ChooseFileAsync(field);
         };
-        panel.Children.Add(EndAction(path, button));
-        if (output)
+        panel.Children.Add(button);
+        if (output) return panel;
+
+        path.AllowDrop = enabled;
+        path.DragOver += (_, args) =>
         {
-            panel.Children.Add(CatalogueChrome.Name(this, $"Folder: {fullPath}", "Caption", fullPath));
-            return panel;
-        }
-        var columns = _tool.Form!.Where(block => block.Kind == "table" && block.File == field.Block.Name)
-            .SelectMany(block => block.Columns!).Where(column => column.Required).Select(column => column.Name).Distinct().ToArray();
-        var summary = field.Input is null ? string.Join(", ", PackField.ExtensionsFor(field.Block)) :
-            $"{field.Input.Bytes / 1_000_000d:0.###} MB · File checked";
-        if (columns.Length != 0) summary += $" · Requires {string.Join(", ", columns)}";
-        panel.Children.Add(Text(summary, "Caption"));
+            args.Effects = DropFile(args.Data) is null ? DragDropEffects.None : DragDropEffects.Copy;
+            if (args.Effects == DragDropEffects.Copy) path.SetResourceReference(Border.BackgroundProperty, "SelectedTint");
+            args.Handled = true;
+        };
+        path.DragLeave += (_, _) => path.SetResourceReference(Border.BackgroundProperty, "Elevated");
+        path.Drop += async (_, args) =>
+        {
+            args.Handled = true;
+            path.SetResourceReference(Border.BackgroundProperty, "Elevated");
+            if (DropFile(args.Data) is string file) await LoadFileAsync(field, file);
+        };
+        if (field.Input is null) panel.Children.Add(Text(string.Join(", ", PackField.ExtensionsFor(field.Block)), "Caption"));
         if (field.Error is not null)
         {
-            var message = Text(field.Error);
+            var message = Text(field.RejectedName is null ? field.Error : $"{field.RejectedName}: {field.Error}");
             message.SetResourceReference(ForegroundProperty, "Error");
             AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Assertive);
-            var error = Card(message);
-            error.Margin = new Thickness(0, 8, 0, 0);
-            error.SetResourceReference(Border.BackgroundProperty, "ErrorBg");
-            panel.Children.Add(error);
+            Add(Alert(message, "AlertError"));
             Announce(message);
         }
         if (field.Block.Required == false && (field.Input is not null || field.Error is not null))
@@ -178,6 +179,10 @@ internal sealed partial class PackRunWindow
             panel.Children.Add(clear);
         }
         return panel;
+
+        string? DropFile(System.Windows.IDataObject data) =>
+            data.GetData(System.Windows.DataFormats.FileDrop, false) is string[] { Length: 1 } files &&
+            PackField.ExtensionsFor(field.Block).Contains(Path.GetExtension(files[0]), StringComparer.OrdinalIgnoreCase) ? files[0] : null;
     }
 
     private StackPanel ElementsField(PackField field, bool enabled)
@@ -269,72 +274,53 @@ internal sealed partial class PackRunWindow
     private void RenderProgress(bool stopping)
     {
         var panel = new StackPanel();
-        var heading = Text(stopping ? "Stopping…" : _phase!, "SectionHeading");
+        var heading = Text(stopping ? "Stopping at the next safe point…" : _phase!, "SectionHeading");
         panel.Children.Add(heading);
-        var progress = new ProgressBar { IsIndeterminate = true, Height = 8, Margin = new Thickness(0, 12, 0, 12) };
-        progress.SetResourceReference(ProgressBar.ForegroundProperty, "Accent");
+        var progress = new ProgressBar { IsIndeterminate = true, Height = 6, Margin = new Thickness(0, 12, 0, 12) };
+        progress.SetResourceReference(ProgressBar.ForegroundProperty, "ProgressGradientBrush");
         progress.SetResourceReference(ProgressBar.BackgroundProperty, "Border");
         AutomationProperties.SetName(progress, heading.Text);
         panel.Children.Add(progress);
-        panel.Children.Add(Text("Counts appear after Revit finishes.", "Caption"));
-        Add(Card(panel));
-        var input = new StackPanel();
-        input.Children.Add(Text("Inputs for this run", "SectionHeading"));
-        foreach (var field in _fields)
-        {
-            var label = Text(field.Block.Label);
-            label.FontWeight = FontWeights.SemiBold;
-            label.Margin = new Thickness(0, 8, 0, 0);
-            input.Children.Add(label);
-            var path = field.Block.Direction == "out" ? _outputRoot ?? PackRunArguments.RunRoot : field.InputPath;
-            input.Children.Add(CatalogueChrome.Name(this, field.Block.Direction == "out" ? "A new folder for this run" : field.Summary, "Caption", path));
-        }
-        Add(Card(input));
+        Add(panel);
     }
 
     private void RenderReceipt(PackRunReceipt receipt)
     {
         var summary = new StackPanel();
-        var heading = Text(receipt.Heading, "SectionHeading");
-        summary.Children.Add(heading);
+        var heading = Text("", "SectionHeading");
+        var dot = new Run("●  ");
+        dot.SetResourceReference(TextElement.ForegroundProperty, receipt.Skipped + (long)receipt.Omitted == 0 ? "Success" : "Warning");
+        heading.Inlines.Add(dot);
+        var outcome = receipt.CountsAvailable
+            ? $"{receipt.Applied:N0} {(receipt.Committed ? "rows updated" : "rows processed")}" : receipt.Heading;
+        heading.Inlines.Add(new Run(outcome));
         if (receipt.CountsAvailable)
         {
-            var counters = new UniformGrid { Columns = 4, Margin = new Thickness(0, 8, 0, 0) };
-            counters.Children.Add(Counter(receipt.Checked, "Rows checked", first: true));
-            counters.Children.Add(Counter(receipt.Applied, receipt.Committed ? "Rows updated" : "Rows processed"));
-            counters.Children.Add(Counter(receipt.Skipped, "Rows skipped"));
-            counters.Children.Add(Counter(receipt.Omitted, "Omitted details"));
-            summary.Children.Add(counters);
+            var counts = new Run($"  ·  {receipt.Skipped:N0} skipped  ·  {receipt.Checked:N0} checked") { FontWeight = FontWeights.Normal };
+            counts.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+            heading.Inlines.Add(counts);
+            heading.ToolTip = receipt.Heading;
         }
-        else if (receipt.Omitted > 0) summary.Children.Add(Counter(receipt.Omitted, "Omitted details or files"));
+        summary.Children.Add(heading);
         if (receipt.Detail is not null) summary.Children.Add(Text(receipt.Detail, "Caption"));
-        if (receipt.CanUndo)
-        {
-            var undo = Text(receipt.Files.Count == 0 ? "Undo in Revit reverts the model changes." :
-                "Undo in Revit reverts the model changes. It does not delete the written file.", "Caption");
-            undo.Margin = new Thickness(0, 8, 0, 0);
-            summary.Children.Add(undo);
-        }
-        Add(Card(summary));
+        Add(Rule(summary));
 
         foreach (var artifact in receipt.Files)
         {
             var path = artifact.Path;
-            var name = CatalogueChrome.Name(this, artifact.Name, tooltip: path);
-            name.FontWeight = FontWeights.SemiBold;
-            var file = new StackPanel();
-            file.Children.Add(Text(Path.GetExtension(path).Equals(".xlsx", StringComparison.OrdinalIgnoreCase) ? "Excel report" : "CSV report", "SectionHeading"));
-            var open = MakeButton("Open file");
+            var name = CatalogueChrome.Name(this, artifact.Name, "SectionHeading", $"{path}{Environment.NewLine}SHA-256: {artifact.Sha256}");
+            var actions = new StackPanel { Orientation = Orientation.Horizontal };
+            var open = MakeButton("Open", "TextLinkButton");
             open.Click += (_, _) =>
             {
                 if (File.Exists(path)) Open(path);
                 else { _error = "The output file is no longer available."; Render(); }
             };
-            file.Children.Add(EndAction(name, open));
-            var folder = Path.GetDirectoryName(path)!;
-            file.Children.Add(CatalogueChrome.Name(this, $"Folder: {folder}", "Caption", path));
-            file.Children.Add(Text($"{artifact.Bytes:N0} bytes · SHA-256: {artifact.Sha256}", "Caption"));
-            Add(Card(file));
+            var folder = MakeButton("Folder", "TextLinkButton");
+            folder.Click += (_, _) => Open(Path.GetDirectoryName(path)!);
+            actions.Children.Add(open);
+            actions.Children.Add(folder);
+            Add(Rule(EndAction(name, actions)));
         }
         if (receipt.OutputError is not null)
         {
@@ -351,10 +337,48 @@ internal sealed partial class PackRunWindow
             if (skipped.Length != 0) reasons.Children.Add(RowTable(skipped));
             if (skipped.Length != receipt.Skipped)
                 reasons.Children.Add(Text($"The tool returned {skipped.Length:N0} of {receipt.Skipped:N0} skip reasons.", "Caption"));
-            var expander = new Expander { Header = "Skipped rows", Content = reasons, FontWeight = FontWeights.SemiBold };
-            expander.SetResourceReference(ForegroundProperty, "Text");
-            Add(Card(expander));
+            var label = Text($"Skipped ({receipt.Skipped:N0})", "SectionHeading");
+            var ids = RowIds(skipped);
+            if (ids.Length == 0) reasons.Children.Insert(0, label);
+            else
+            {
+                var actions = new StackPanel { Orientation = Orientation.Horizontal };
+                var select = MakeButton("Select in Revit", "TextLinkButton");
+                select.Click += async (_, _) => await HighlightAsync(skipped);
+                var copy = MakeButton("Copy IDs", "TextLinkButton");
+                copy.Click += (_, _) =>
+                {
+                    try { Clipboard.SetText(string.Join(Environment.NewLine, ids)); }
+                    catch (System.Runtime.InteropServices.ExternalException) { _error = "The clipboard is busy. Try again."; Render(); }
+                };
+                actions.Children.Add(select);
+                actions.Children.Add(copy);
+                reasons.Children.Insert(0, EndAction(label, actions));
+            }
+            Add(Rule(reasons));
         }
+    }
+
+    private static long[] RowIds(IEnumerable<PackRunRow> rows)
+    {
+        var ids = new HashSet<long>();
+        foreach (var row in rows)
+            if (TryElementId(row, out var id))
+                ids.Add(id);
+        return ids.ToArray();
+    }
+
+    private static bool TryElementId(PackRunRow row, out long id) =>
+        long.TryParse(row.Element, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0;
+
+    private async Task HighlightAsync(IReadOnlyList<PackRunRow> rows)
+    {
+        if (_selecting || _cancellation is not null || !CheckRunAccess()) return;
+        _selecting = true;
+        try { await _host.HighlightAsync(RowIds(rows)); }
+        catch (Exception exception) { _error = exception.Message; }
+        finally { _selecting = false; }
+        if (_error is not null) Render();
     }
 
     private DataGrid RowTable(IReadOnlyList<PackRunRow> rows)
@@ -371,7 +395,7 @@ internal sealed partial class PackRunWindow
             GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
             HeadersVisibility = DataGridHeadersVisibility.Column,
             RowHeight = 28,
-            MaxHeight = 172,
+            MaxHeight = 370,
             BorderThickness = new Thickness(0),
             SelectionMode = DataGridSelectionMode.Single,
             EnableRowVirtualization = true,
@@ -381,13 +405,9 @@ internal sealed partial class PackRunWindow
         };
         table.SetResourceReference(DataGrid.BackgroundProperty, "Raised");
         table.SetResourceReference(DataGrid.ForegroundProperty, "Text");
-        table.HorizontalGridLinesBrush = ApplicationBrush("Border");
-        table.RowBackground = ApplicationBrush("Raised");
-        table.ColumnHeaderStyle = new Style(typeof(DataGridColumnHeader));
-        table.ColumnHeaderStyle.Setters.Add(new Setter(DataGridColumnHeader.BackgroundProperty, ApplicationBrush("Surface")));
-        table.ColumnHeaderStyle.Setters.Add(new Setter(DataGridColumnHeader.ForegroundProperty, ApplicationBrush("Muted")));
-        table.ColumnHeaderStyle.Setters.Add(new Setter(DataGridColumnHeader.FontWeightProperty, FontWeights.SemiBold));
-        table.ColumnHeaderStyle.Setters.Add(new Setter(DataGridColumnHeader.PaddingProperty, new Thickness(8, 4, 8, 4)));
+        table.SetResourceReference(DataGrid.HorizontalGridLinesBrushProperty, "Border");
+        table.SetResourceReference(DataGrid.RowBackgroundProperty, "Raised");
+        table.ColumnHeaderStyle = (Style)FindResource("KitTableHeading");
         table.Columns.Add(Column("Source row", nameof(PackRunRow.Row), 96, true));
         table.Columns.Add(Column("Element ID", nameof(PackRunRow.Element), 102, true));
         table.Columns.Add(Column("Status", nameof(PackRunRow.Status), 104, false));
@@ -410,19 +430,19 @@ internal sealed partial class PackRunWindow
         }
     }
 
-    private static Border Counter(int value, string label, bool first = false)
+    private static Border Alert(UIElement child, string style)
     {
-        var panel = new StackPanel();
-        var count = Text(value.ToString("N0"), "SummaryCount");
-        count.SetResourceReference(ForegroundProperty, "Text");
-        panel.Children.Add(count);
-        panel.Children.Add(Text(label, "Caption"));
-        var border = new Border { BorderThickness = new Thickness(first ? 0 : 1, 0, 0, 0), Padding = new Thickness(first ? 0 : 12, 0, 8, 0), Child = panel };
-        border.SetResourceReference(Border.BorderBrushProperty, "Border");
+        var border = new Border { Child = child, Margin = new Thickness(0, 0, 0, 8) };
+        border.SetResourceReference(StyleProperty, style);
         return border;
     }
 
-    private Brush ApplicationBrush(string key) => (Brush)FindResource(key);
+    private static Border Rule(UIElement child)
+    {
+        var line = new Border { Child = child, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 4, 0, 8), Margin = new Thickness(0, 0, 0, 4) };
+        line.SetResourceReference(Border.BorderBrushProperty, "Border");
+        return line;
+    }
 
     private void Add(FrameworkElement card) => Body.Children.Add(card);
 
@@ -442,16 +462,6 @@ internal sealed partial class PackRunWindow
         return panel;
     }
 
-    private static Border Badge(string content, string foreground, string background)
-    {
-        var text = Text(content, "Caption");
-        text.FontWeight = FontWeights.SemiBold;
-        text.SetResourceReference(ForegroundProperty, foreground);
-        var badge = new Border { Padding = new Thickness(8, 2, 8, 2), CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 8, 0), Child = text };
-        badge.SetResourceReference(Border.BackgroundProperty, background);
-        return badge;
-    }
-
     private static Border Card(UIElement child)
     {
         var border = new Border { Child = child, Margin = new Thickness(0, 0, 0, 12) };
@@ -466,10 +476,10 @@ internal sealed partial class PackRunWindow
         return label;
     }
 
-    private static Button MakeButton(string content)
+    private static Button MakeButton(string content, string style = "SecondaryButton")
     {
         var button = new Button { Content = content, VerticalAlignment = VerticalAlignment.Center };
-        button.SetResourceReference(StyleProperty, "SecondaryButton");
+        button.SetResourceReference(StyleProperty, style);
         return button;
     }
 }

@@ -13,6 +13,7 @@ using RevitModelMcp.Catalogue;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
+using RevitModelMcp.Ui.Kit;
 using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.PackForms;
@@ -59,23 +60,18 @@ internal sealed partial class PackRunWindow : Window
         if (refusal is null) _host.Initialize();
         InitializeComponent();
         HouseTheme.Attach(this);
-        Icon = AppDialog.LoadAppIcon();
+        Title = presentation.Label;
         Heading.Text = presentation.Label;
         Heading.Focusable = true;
         Loaded += (_, _) => Heading.Focus();
-        ContextLabel.Text = tool.Pack is null ? documentTitle : $"{tool.Pack.Name} · {documentTitle}";
-        ProductFooter.Content = CatalogueChrome.Footer(this);
-        if (_presentation.SmallPng.Length == 0 && _presentation.LargePng.Length == 0)
-            HeaderIcon.Content = CatalogueChrome.Briefcase(32);
-        else
-        {
-            var icon = new Image { Width = 32, Height = 32 };
-            void RefreshHeaderIcon() => icon.Source = ToolIcons.Load(_presentation, 32, HouseTheme.IsDark(this));
-            HeaderIcon.Content = icon;
-            RefreshHeaderIcon();
-            PaneTheme.Changed += RefreshHeaderIcon;
-            Closed += (_, _) => PaneTheme.Changed -= RefreshHeaderIcon;
-        }
+        ContextLabel.Text = documentTitle;
+        if (!_needsPreview) InputRail.Width = 360;
+        var icon = new Image { Width = 26, Height = 26 };
+        void RefreshHeaderIcon() => icon.Source = ToolIcons.Load(_presentation, 32, KitTheme.IsDark, _tool.Name);
+        HeaderIcon.Content = icon;
+        RefreshHeaderIcon();
+        KitTheme.ThemeChanged += RefreshHeaderIcon;
+        Closed += (_, _) => KitTheme.ThemeChanged -= RefreshHeaderIcon;
         Closing += (_, eventArgs) => eventArgs.Cancel = _cancellation is not null || _selecting;
         Closed += (_, _) =>
         {
@@ -112,18 +108,23 @@ internal sealed partial class PackRunWindow : Window
         var pattern = string.Join(";", extensions.Select(extension => "*" + extension));
         var picker = new OpenFileDialog { Filter = $"Spreadsheets ({pattern})|{pattern}", CheckFileExists = true, Multiselect = false };
         if (field.InputPath is not null) picker.InitialDirectory = Path.GetDirectoryName(field.InputPath);
-        if (picker.ShowDialog(this) != true) return;
+        if (picker.ShowDialog(this) == true) await LoadFileAsync(field, picker.FileName);
+    }
+
+    private async Task LoadFileAsync(PackField field, string fileName)
+    {
+        if (_cancellation is not null || _selecting || !CheckRunAccess()) return;
+        var extensions = PackField.ExtensionsFor(field.Block);
         WorkflowChanged();
         ClearSelection(field);
         _inputs = _inputs.WithoutFile(_tool.Form!, field.Block.Name);
-        field.RejectedName = Path.GetFileName(picker.FileName);
-        if (!CheckRunAccess()) return;
+        field.RejectedName = Path.GetFileName(fileName);
         Begin("Checking spreadsheet");
         PackStagedInput? staged = null;
         try
         {
             var token = _cancellation!.Token;
-            staged = await Task.Run(() => PackRunInputs.Stage(picker.FileName, extensions, token), token);
+            staged = await Task.Run(() => PackRunInputs.Stage(fileName, extensions, token), token);
             var selected = _fields.Where(input => input.Input is not null).ToDictionary(input => input.Block.Name, input => input.Input!, StringComparer.Ordinal);
             selected.Add(field.Block.Name, staged);
             var hashes = selected.ToDictionary(input => input.Key, input => input.Value.Sha256, StringComparer.Ordinal);
@@ -139,7 +140,7 @@ internal sealed partial class PackRunWindow : Window
                 return;
             }
             _inputs = await Task.Run(() => PackRunInputs.Validate(_tool.Form!, selected, token, requireAll: false), token);
-            field.InputPath = picker.FileName;
+            field.InputPath = fileName;
             field.Input = staged;
             staged = null;
             field.RejectedName = null;
@@ -214,7 +215,7 @@ internal sealed partial class PackRunWindow : Window
 
     private async Task SelectElementsAsync(PackField field, bool pick)
     {
-        if (!CheckRunAccess()) return;
+        if (_selecting || _cancellation is not null || !CheckRunAccess()) return;
         _selecting = true;
         if (pick) Hide();
         else Render();
@@ -237,7 +238,7 @@ internal sealed partial class PackRunWindow : Window
 
     private async Task RunAsync(bool preview)
     {
-        if (!CheckRunAccess() || !CanRun || !preview && _needsPreview && _previewArguments is null) return;
+        if (_selecting || _cancellation is not null || !CheckRunAccess() || !CanRun || !preview && _needsPreview && _previewArguments is null) return;
         if (!preview && _tool.Mode == "action" && _preview is { Applied: 0 }) return;
         _error = null;
         if (preview) WorkflowChanged();
@@ -325,6 +326,14 @@ internal sealed partial class PackRunWindow : Window
 
     private void OnSecondaryClick(object sender, RoutedEventArgs args)
     {
+        if (_receipt is not null)
+        {
+            if (!CheckRunAccess()) return;
+            _receipt = null;
+            WorkflowChanged();
+            Render();
+            return;
+        }
         if (_cancellation is null)
         {
             Close();

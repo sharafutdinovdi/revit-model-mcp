@@ -18,6 +18,7 @@ using Grid = System.Windows.Controls.Grid;
 using MenuItem = System.Windows.Controls.MenuItem;
 using Point = System.Windows.Point;
 using TextBox = System.Windows.Controls.TextBox;
+using TextElement = System.Windows.Documents.TextElement;
 using WpfVisibility = System.Windows.Visibility;
 
 namespace RevitModelMcp.Catalogue;
@@ -50,7 +51,7 @@ public partial class CatalogueWindow : Window
         _hasActiveDocument = application.ActiveUIDocument is not null;
         InitializeComponent();
         Icon = AppDialog.LoadAppIcon();
-        KitTheme.Apply(this);
+        Title = "My tools";
         HouseTheme.Attach(this);
         FontSize = 13;
         InitializeCatalogue();
@@ -183,11 +184,25 @@ public partial class CatalogueWindow : Window
         _descriptions.Clear();
         var query = Search.Text.Trim();
         var filtered = _rows.Where(row => Matches(row, query)).ToList();
-        var showIcons = filtered.Any(row => !string.IsNullOrEmpty(row.Presentation.SmallPng));
-        RenderPacks(filtered, focus);
-        foreach (var row in filtered.Where(row => row.Pack is null))
-            Rows.Children.Add(BuildRow(row, focus == row.Name, showIcons));
-        NoMatches.Visibility = _rows.Count != 0 && filtered.Count == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        var standalone = _rows.Count(row => row.Pack is null);
+        PacksTab.Content = $"Packs ({_packs.Count})";
+        SavedTab.Content = $"Saved ({standalone})";
+        var saved = SavedTab.IsChecked == true;
+        PackList.Visibility = saved ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+        Rows.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        LooseImportButton.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        EmptyState.Text = _packs.Count == 0 ? "No packs installed" : "No matching packs";
+        if (saved)
+        {
+            foreach (var row in filtered.Where(row => row.Pack is null))
+                Rows.Children.Add(BuildRow(row, focus == row.Name, showIcons: true));
+            NoMatches.Visibility = Rows.Children.Count == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        }
+        else
+        {
+            RenderPacks(filtered, focus);
+            NoMatches.Visibility = WpfVisibility.Collapsed;
+        }
         UpdateDescriptionVisibility();
     }
 
@@ -209,7 +224,7 @@ public partial class CatalogueWindow : Window
         var rail = new Border { Style = (Style)FindResource("RowHover"), BorderThickness = new Thickness(2, 0, 0, 0), Child = outer };
         if (expanded)
         {
-            outer.SetResourceReference(Border.BackgroundProperty, "Raised");
+            outer.SetResourceReference(Border.BackgroundProperty, "Elevated");
             rail.SetResourceReference(Border.BorderBrushProperty, "Accent");
         }
         else outer.Background = Brushes.Transparent;
@@ -232,7 +247,7 @@ public partial class CatalogueWindow : Window
         Grid.SetColumn(chevron, 3); rowContent.Children.Add(chevron);
         if (!string.IsNullOrEmpty(row.Presentation.SmallPng))
         {
-            var icon = new Image { Width = 20, Height = 20, Source = ToolIcons.Load(row.Presentation, 32, HouseTheme.IsDark(this)), HorizontalAlignment = HorizontalAlignment.Left };
+            var icon = new Image { Width = 20, Height = 20, Source = ToolIcons.Load(row.Presentation, 32, toolName: row.Name), HorizontalAlignment = HorizontalAlignment.Left };
             RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
             rowContent.Children.Add(icon);
         }
@@ -240,7 +255,7 @@ public partial class CatalogueWindow : Window
         var label = CatalogueChrome.Name(this, row.Label);
         label.VerticalAlignment = VerticalAlignment.Center;
         label.FontWeight = onRibbon ? FontWeights.SemiBold : FontWeights.Normal;
-        label.SetResourceReference(TextBlock.ForegroundProperty, onRibbon ? "Text" : "Muted");
+        label.SetResourceReference(TextBlock.ForegroundProperty, onRibbon ? "TextHeading" : "TextBody");
         Grid.SetColumn(label, 1); rowContent.Children.Add(label);
         var description = CatalogueChrome.Name(this, row.Description);
         description.VerticalAlignment = VerticalAlignment.Center;
@@ -275,10 +290,9 @@ public partial class CatalogueWindow : Window
                     var parameter = Text("");
                     parameter.Inlines.Add(new Run(field.Label));
                     var descriptionSuffix = string.IsNullOrWhiteSpace(field.Description) ? "" : " · " + field.Description;
-                    parameter.Inlines.Add(new Run($" {(field.Required ? "required" : "optional")}{descriptionSuffix}")
-                    {
-                        Foreground = (Brush)FindResource("Muted")
-                    });
+                    var requirement = new Run($" {(field.Required ? "required" : "optional")}{descriptionSuffix}");
+                    requirement.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+                    parameter.Inlines.Add(requirement);
                     details.Children.Add(parameter);
                 }
                 var saved = DateTimeOffset.TryParse(tool.Created, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
@@ -484,6 +498,8 @@ public partial class CatalogueWindow : Window
     }
 
     private void SearchChanged(object sender, TextChangedEventArgs args) => Render();
+
+    private void PageClick(object sender, RoutedEventArgs args) => Render();
     private void ClearSearchClick(object sender, RoutedEventArgs args) { Search.Clear(); Search.Focus(); }
     private void Export(string? name = null) { SetNotice(ToolShareDialogs.Export(_application, this, name)); Refresh(); }
     private void ExportClick(object sender, RoutedEventArgs args) => Execute(() => ExportPack());

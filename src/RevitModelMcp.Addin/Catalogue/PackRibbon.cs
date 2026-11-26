@@ -5,6 +5,7 @@ using RevitModelMcp.Activity;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Tools;
+using RevitModelMcp.Ui.Kit;
 
 namespace RevitModelMcp.Catalogue;
 
@@ -123,13 +124,13 @@ internal static class PackRibbon
                         currentRemains |= activeMenuButton?.Name == button.Button.Name;
                     }
                     var appearance = new Appearance(member.Presentation.Label, member.Definition.Description,
-                        member.Presentation.SmallPng, member.Presentation.LargePng, PaneTheme.IsDark);
+                        member.Presentation.SmallPng, member.Presentation.LargePng, KitTheme.IsDark);
                     if (Appearances.TryGetValue(button.Slot, out var previous) && previous == appearance) continue;
                     button.Button.ItemText = appearance.Label;
                     button.Button.ToolTip = appearance.Label;
                     button.Button.LongDescription = appearance.Description;
-                    button.Button.Image = ToolIcons.Load(member.Presentation, 16);
-                    button.Button.LargeImage = ToolIcons.Load(member.Presentation, 32);
+                    button.Button.Image = ToolIcons.Load(member.Presentation, 16, appearance.Dark, member.Review.OriginalName);
+                    button.Button.LargeImage = ToolIcons.Load(member.Presentation, 32, appearance.Dark, member.Review.OriginalName);
                     Appearances[button.Slot] = appearance;
                 }
                 if (state.More is not null)

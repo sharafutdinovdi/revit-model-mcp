@@ -15,20 +15,18 @@ internal sealed class SettingsWindow : Window
     private readonly Dictionary<string, ToggleButton> _switches = new(StringComparer.Ordinal);
     private readonly HashSet<string> _all;
     private readonly HashSet<string> _environment;
-    private readonly ComboBox _preset;
+    private readonly RadioButton[] _presets;
     private readonly TextBlock _count;
     private readonly TextBlock _notice;
-    private readonly Border[] _comparison;
     private readonly Button _apply;
     private HashSet<string> _selected;
-    private bool _syncing;
 
     internal SettingsWindow()
     {
-        Title = "Model MCP";
-        Width = 760;
-        Height = 800;
-        MinWidth = 560;
+        Title = "Settings";
+        Width = 820;
+        Height = 600;
+        MinWidth = 640;
         MinHeight = 420;
         ShowInTaskbar = false;
         HouseTheme.Attach(this);
@@ -43,99 +41,71 @@ internal sealed class SettingsWindow : Window
 
         var layout = new DockPanel();
         Content = layout;
-        AddDock(CatalogueChrome.Header(this, "Settings", "Choose which built-in tools your AI app can see."), Dock.Top);
-        AddDock(CatalogueChrome.Footer(this), Dock.Bottom);
+        var header = new DockPanel { Margin = new Thickness(20, 12, 20, 4) };
+        _count = CatalogueChrome.Text(this, "", "SectionHeading");
+        _count.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetName(_count, "Visible AI tools");
+        AutomationProperties.SetLiveSetting(_count, AutomationLiveSetting.Polite);
+        DockPanel.SetDock(_count, Dock.Right);
+        header.Children.Add(_count);
+        header.Children.Add(CatalogueChrome.Text(this, "Settings", "WindowHeading"));
+        AddDock(header, Dock.Top);
         var actions = new DockPanel();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         DockPanel.SetDock(buttons, Dock.Right);
         actions.Children.Add(buttons);
         var cancel = new Button { Content = "Cancel", IsCancel = true, Style = (Style)FindResource("SecondaryButton") };
         buttons.Children.Add(cancel);
-        _apply = new Button { Content = "Apply settings", Margin = new Thickness(8, 0, 0, 0), Style = (Style)FindResource("PrimaryButton") };
+        _apply = new Button { Content = "Apply", Margin = new Thickness(8, 0, 0, 0), Style = (Style)FindResource("PrimaryButton") };
         _apply.Click += (_, _) => Apply();
         buttons.Children.Add(_apply);
         actions.Children.Add(CatalogueChrome.Text(this, "Packs and ribbon buttons are not affected.", "Caption"));
-        var actionBar = Card(actions, new Thickness(20, 8, 20, 8));
+        var actionBar = new Border { Child = actions, Padding = new Thickness(20, 8, 20, 8), BorderThickness = new Thickness(0, 1, 0, 0) };
+        actionBar.SetResourceReference(Border.BorderBrushProperty, "Border");
         AddDock(actionBar, Dock.Bottom);
 
-        var body = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
+        var body = new StackPanel { Margin = new Thickness(20, 0, 20, 16) };
         layout.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        var strip = new DockPanel();
-        _count = CatalogueChrome.Text(this, "", "SummaryCount");
-        _count.Margin = new Thickness(12, 0, 0, 0);
-        AutomationProperties.SetLiveSetting(_count, AutomationLiveSetting.Polite);
-        DockPanel.SetDock(_count, Dock.Right);
-        strip.Children.Add(_count);
-        var countLabel = new StackPanel();
-        countLabel.Children.Add(CatalogueChrome.Text(this, "AI app tool list", "SectionHeading"));
-        countLabel.Children.Add(CatalogueChrome.Text(this, "Built-in tools only. Visibility is not a permission.", "Caption"));
-        strip.Children.Add(countLabel);
-        var rule = new Border { Child = strip, BorderThickness = new Thickness(4, 0, 0, 0), Padding = new Thickness(12, 8, 12, 8) };
-        rule.SetResourceReference(Border.BorderBrushProperty, "Accent");
-        body.Children.Add(Card(rule, new Thickness(0)));
-
-        var presetRow = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-        var presetLabel = CatalogueChrome.Text(this, "Preset");
-        presetLabel.Margin = new Thickness(0, 0, 8, 0);
-        presetLabel.VerticalAlignment = VerticalAlignment.Center;
-        presetRow.Children.Add(presetLabel);
-        _preset = new ComboBox { Style = (Style)FindResource("HouseSelect"), ItemTemplate = (DataTemplate)FindResource("HouseStringChoice") };
-        AutomationProperties.SetLabeledBy(_preset, presetLabel);
-        presetRow.Children.Add(_preset);
-        body.Children.Add(presetRow);
+        var tabs = new WrapPanel();
+        var tabBar = new Border { Child = tabs, BorderThickness = new Thickness(0, 0, 0, 1) };
+        tabBar.SetResourceReference(Border.BorderBrushProperty, "Border");
+        body.Children.Add(tabBar);
+        _presets = new RadioButton[ToolsetSettingsStore.Presets.Count];
+        for (var index = 0; index < _presets.Length; index++)
+        {
+            var presetIndex = index;
+            var preset = ToolsetSettingsStore.Presets[index];
+            var button = new RadioButton { Content = preset.Label, GroupName = "ToolsetPreset", Style = (Style)FindResource("KitTab") };
+            AutomationProperties.SetHelpText(button, $"{_catalogue.CountTools(PresetSets(index), _environment)} visible tools");
+            button.Click += (_, _) => { _selected = PresetSets(presetIndex); UpdateSelection(); };
+            _presets[index] = button;
+            tabs.Children.Add(button);
+        }
         _notice = CatalogueChrome.Text(this, diagnostic ?? (_all.SetEquals(_environment) ? "" : "Deployment settings limit which sets the AI app can see."), "Caption");
         _notice.Margin = new Thickness(0, 8, 0, 0);
         _notice.Visibility = _notice.Text.Length == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
         AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite);
         body.Children.Add(_notice);
 
-        var columns = new Grid();
-        columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
-        columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+        var columns = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+        columns.ColumnDefinitions.Add(new ColumnDefinition());
+        columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
+        columns.ColumnDefinitions.Add(new ColumnDefinition());
         body.Children.Add(columns);
-        var builtIn = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
-        builtIn.Children.Add(CatalogueChrome.Section(this, "Built-in sets"));
-        var sets = new UniformGrid { Columns = 2 };
-        foreach (var set in _catalogue.Sets)
-            sets.Children.Add(SetCard(set));
-        builtIn.Children.Add(sets);
-        columns.Children.Add(builtIn);
-
-        var comparison = new StackPanel();
-        comparison.Children.Add(CatalogueChrome.Section(this, "Preset comparison"));
-        Grid.SetColumn(comparison, 1);
-        columns.Children.Add(comparison);
-        _comparison = new Border[ToolsetSettingsStore.Presets.Count];
-        for (var index = 0; index < _comparison.Length; index++)
-        {
-            var preset = ToolsetSettingsStore.Presets[index];
-            var names = PresetSets(index);
-            var count = _catalogue.CountTools(names, _environment);
-            _preset.Items.Add($"{preset.Label} ({CatalogueChrome.ToolCount(count)})");
-            var entry = new DockPanel();
-            var total = CatalogueChrome.Text(this, count.ToString(System.Globalization.CultureInfo.InvariantCulture), "Caption");
-            total.FontWeight = FontWeights.SemiBold;
-            total.Margin = new Thickness(8, 0, 0, 0);
-            DockPanel.SetDock(total, Dock.Right);
-            entry.Children.Add(total);
-            var label = new StackPanel();
-            var title = CatalogueChrome.Text(this, preset.Label, "Caption");
-            title.FontWeight = FontWeights.SemiBold;
-            label.Children.Add(title);
-            label.Children.Add(CatalogueChrome.Text(this, preset.Sets is null ? "Every built-in set" :
-                string.Join(", ", _catalogue.Sets.Where(set => set.Name != _catalogue.AlwaysOn && names.Contains(set.Name)).Select(set => set.Label)), "Caption"));
-            entry.Children.Add(label);
-            _comparison[index] = Card(entry, new Thickness(8, 4, 8, 4));
-            comparison.Children.Add(_comparison[index]);
-        }
-        _preset.SelectionChanged += (_, _) =>
-        {
-            if (_syncing || _preset.SelectedIndex < 0 || _preset.SelectedIndex == _comparison.Length) return;
-            _selected = PresetSets(_preset.SelectedIndex);
-            UpdateSelection();
-        };
+        var first = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
+        var second = new StackPanel { Margin = new Thickness(14, 0, 0, 0) };
+        var divider = new Border();
+        divider.SetResourceReference(Border.BackgroundProperty, "Border");
+        Grid.SetColumn(divider, 1);
+        Grid.SetColumn(second, 2);
+        columns.Children.Add(first);
+        columns.Children.Add(divider);
+        columns.Children.Add(second);
+        var sets = _catalogue.Sets.ToArray();
+        for (var index = 0; index < sets.Length; index++)
+            (index < (sets.Length + 1) / 2 ? first : second).Children.Add(SetCard(sets[index]));
         UpdateSelection();
-        Loaded += (_, _) => _preset.Focus();
+        Loaded += (_, _) => (_presets.FirstOrDefault(preset => preset.IsChecked == true) ?? _presets[0]).Focus();
 
         void AddDock(FrameworkElement element, Dock edge)
         {
@@ -146,7 +116,7 @@ internal sealed class SettingsWindow : Window
 
     private Border SetCard(DiscoveryCatalogue.Toolset set)
     {
-        var card = new DockPanel { MinHeight = 44 };
+        var card = new DockPanel { MinHeight = 38 };
         if (set.Name != _catalogue.AlwaysOn)
         {
             var toggle = new ToggleButton { Style = (Style)FindResource("HouseSwitch"), VerticalAlignment = VerticalAlignment.Center };
@@ -163,46 +133,35 @@ internal sealed class SettingsWindow : Window
             DockPanel.SetDock(toggle, Dock.Right);
             card.Children.Add(toggle);
         }
-        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var labels = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var title = CatalogueChrome.Text(this, set.Label);
         title.FontWeight = FontWeights.SemiBold;
         labels.Children.Add(title);
         var status = set.Name == _catalogue.AlwaysOn ? " · Always on" : _environment.Contains(set.Name) ? "" : " · Deployment off";
-        labels.Children.Add(CatalogueChrome.Text(this, CatalogueChrome.ToolCount(set.Tools.Length) + status, "Caption"));
+        var count = CatalogueChrome.Text(this, set.Tools.Length + status, "Caption");
+        count.Margin = new Thickness(8, 0, 0, 0);
+        count.VerticalAlignment = VerticalAlignment.Center;
+        labels.Children.Add(count);
         card.Children.Add(labels);
-        var border = Card(card, new Thickness(8, 4, 8, 4));
-        border.Margin = new Thickness(0, 0, 8, 8);
-        return border;
+        var row = new Border { Child = card, BorderThickness = new Thickness(0, 0, 0, 1) };
+        row.SetResourceReference(Border.BorderBrushProperty, "Border");
+        return row;
     }
-
-    private Border Card(UIElement child, Thickness padding) => new() { Style = (Style)FindResource("Card"), Child = child, Padding = padding };
 
     private HashSet<string> PresetSets(int index) => new(ToolsetSettingsStore.Presets[index].Sets ?? _all, StringComparer.Ordinal);
 
     private void UpdateSelection()
     {
-        _syncing = true;
-        var matching = _comparison.Length;
-        for (var index = 0; index < _comparison.Length; index++)
-        {
-            var matches = _selected.SetEquals(PresetSets(index));
-            if (matches) matching = index;
-            _comparison[index].SetResourceReference(Border.BackgroundProperty, matches ? "SelectedTint" : "Raised");
-        }
-        if (matching == _comparison.Length && _preset.Items.Count == _comparison.Length)
-            _preset.Items.Add("Custom");
-        else if (matching != _comparison.Length && _preset.Items.Count > _comparison.Length)
-            _preset.Items.RemoveAt(_comparison.Length);
-        _preset.SelectedIndex = matching;
+        var matching = -1;
+        for (var index = 0; index < _presets.Length; index++)
+            if (matching < 0 && _selected.SetEquals(PresetSets(index))) matching = index;
+        for (var index = 0; index < _presets.Length; index++)
+            _presets[index].IsChecked = index == matching;
         foreach (var (name, toggle) in _switches)
-        {
             toggle.IsChecked = _selected.Contains(name);
-            toggle.Content = toggle.IsChecked == true ? "On" : "Off";
-        }
         var baseline = _catalogue.CountTools(_all, _all);
         var effective = _catalogue.CountTools(_selected, _environment);
-        _count.Text = $"{baseline} → {effective}   ({baseline - effective} fewer)";
-        _syncing = false;
+        _count.Text = $"{effective} / {baseline}";
     }
 
     private void Apply()

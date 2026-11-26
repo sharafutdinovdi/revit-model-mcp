@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -8,7 +9,7 @@ using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Policy;
-using TextBox = System.Windows.Controls.TextBox;
+using RevitModelMcp.Ui.Kit;
 using WpfVisibility = System.Windows.Visibility;
 
 namespace RevitModelMcp.Catalogue;
@@ -25,6 +26,8 @@ public partial class PackReviewWindow : Window
     private CancellationTokenSource? _cancellation;
     private readonly Button _installButton;
     private readonly Stopwatch? _foreground = null;
+    private Action? _defaultSource;
+    private Action? _defaultDiff;
 
     internal string? Outcome { get; private set; }
 
@@ -60,11 +63,13 @@ public partial class PackReviewWindow : Window
             args.Cancel = true;
             RequestStop();
         };
-        PageGlyph.Content = CatalogueChrome.Logo(32);
-        ProductFooter.Content = CatalogueChrome.Footer(this);
-        FileName.Text = fileName;
-        FileName.ToolTip = fileName;
+        ReviewTitle.ToolTip = fileName;
         Render(review);
+        if (review.Status == "update" && _defaultDiff is not null)
+        {
+            CodeTab.IsChecked = true;
+            ChangePage(this, new RoutedEventArgs());
+        }
     }
 
     private void Render(PackReview review)
@@ -73,14 +78,18 @@ public partial class PackReviewWindow : Window
         var detail = review.Operation == "details";
         var update = !remove && review.Installed is not null;
         var title = remove ? "Remove pack" : update ? "Update pack" : detail ? "Pack details" : "Install pack";
-        ReviewTitle.Text = title;
+        Title = title;
+        PageGlyph.Content = BimIconKit.CreateWpfIcon(update ? "batch-layers" : "sheet-pack", BimAccent.Blue, 25);
+        ReviewTitle.Text = review.Manifest is null ? title : detail ? review.Manifest.Name : $"{(remove ? "Remove" : update ? "Update" : "Install")} {review.Manifest.Name}";
         _installButton.Content = title;
         InstallAction.Visibility = _apply is null ? WpfVisibility.Collapsed : WpfVisibility.Visible;
         _allowed = _apply is not null && review.Status is ("install" or "update" or "remove") && review.SkippedCount == 0 && !review.Partial;
         CancelButton.Content = _apply is null ? "Close" : "Cancel";
-        RibbonHint.Text = remove ? "Catalogue changes cannot be undone in Revit." : detail ? "" : "Tools are checked in this version of Revit before installation.";
         Members.Children.Clear();
         Sources.Children.Clear();
+        CodeContent.Content = null;
+        _defaultSource = null;
+        _defaultDiff = null;
         Details.Children.Clear();
         ReviewExtras.Children.Clear();
         Warning.Visibility = detail || remove ? WpfVisibility.Collapsed : WpfVisibility.Visible;
@@ -88,7 +97,12 @@ public partial class PackReviewWindow : Window
         var pack = review.Manifest;
         if (pack is not null)
         {
-            Summary.Content = PackHeading(this, pack, "Declared publisher: " + pack.Publisher);
+            var facts = new StackPanel();
+            facts.Children.Add(CatalogueChrome.Text(this, "Declared publisher", "Caption"));
+            facts.Children.Add(CatalogueChrome.Text(this, pack.Publisher, "SectionHeading"));
+            if (pack.RevitYears is { Length: > 0 } supported)
+                facts.Children.Add(CatalogueChrome.Text(this, $"Revit {string.Join(", ", supported)}", "Caption"));
+            Summary.Content = facts;
             var pinned = review.PublisherTrust == "pinned";
             TrustBadge.Content = CatalogueChrome.Badge(CatalogueChrome.Text(this, pinned ? "Pinned first-party pack" : "Publisher not verified", "Caption"),
                 pinned ? "Success" : "Warning", pinned ? "SuccessBg" : "WarningBg");
@@ -106,12 +120,10 @@ public partial class PackReviewWindow : Window
         else Summary.Content = CatalogueChrome.Text(this, "The selected file could not be reviewed.");
         AddDetail("Pack fingerprint (SHA-256)", review.Identity?.Fingerprint);
         AddDetail("Current Revit", review.RevitYear?.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (review.Installed is not null && review.Identity is not null && update)
-        {
-            Versions.Content = CatalogueChrome.Text(this, $"Installed → selected file: {review.Installed.Version} → {review.Identity.Version}", "SummaryCount");
-            Versions.Visibility = WpfVisibility.Visible;
-        }
-        else Versions.Visibility = WpfVisibility.Collapsed;
+        VersionChange.Text = review.Installed is not null && review.Identity is not null && update
+            ? $"{review.Installed.Version} → {review.Identity.Version}" : "";
+        Versions.Content = pack is null || update ? null : CatalogueChrome.Text(this, $"Version {pack.Version}", "SectionHeading");
+        Versions.Visibility = Versions.Content is null ? WpfVisibility.Collapsed : WpfVisibility.Visible;
         var messages = new List<string>();
         switch (review.Status)
         {
@@ -150,7 +162,6 @@ public partial class PackReviewWindow : Window
             .Where(member => !reviewedNames.Contains(member.OriginalName))
             .Select(member => new PackReviewMember(member.OriginalName, member.OriginalName, member.LocallyModified, "Not yet planned", member.Before, member.After))).ToArray();
         AddsHeading.Content = CatalogueChrome.Section(this, remove ? "What will be removed" : update ? "What will change" : detail ? "Tools in this pack" : "What this pack adds", CatalogueChrome.ToolCount(members.Length));
-        SourcesExpander.Header = update ? "Review code and metadata differences" : "Review source code";
         foreach (var member in members)
         {
             var change = changes is not null && changes.TryGetValue(member.OriginalName, out var diff) ? diff : null;
@@ -164,8 +175,8 @@ public partial class PackReviewWindow : Window
             if (change is not null) AddBadge(Caption(change.Change), change.Change == "removed" ? "Warning" : "Link", change.Change == "removed" ? "WarningBg" : "SelectedTint");
             if (shown is not null && !remove)
             {
-                AddBadge(shown.Mode == "action" ? "Changes model" : "No declared model changes");
-                if (shown.Form?.Any(block => block.Kind == "file" && block.Direction == "out") == true) AddBadge("Writes a file");
+                if (shown.Mode == "action") AddBadge("Edits model", "Warning", "WarningBg");
+                if (shown.Form?.Any(block => block.Kind == "file" && block.Direction == "out") == true) AddBadge("Writes files");
             }
             if (member.LocallyModified) AddBadge("Locally modified", "Warning", "WarningBg");
             var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -174,8 +185,9 @@ public partial class PackReviewWindow : Window
             var label = CatalogueChrome.Name(this, name);
             label.FontWeight = FontWeights.SemiBold;
             labels.Children.Add(label);
-            labels.Children.Add(CatalogueChrome.Text(this, member.FinalName + (detail ? "" : " · " + Caption(member.Disposition)), "Caption"));
             if (shown is not null) labels.Children.Add(CatalogueChrome.Text(this, shown.Description, "Caption"));
+            if (!detail && (shown is null || member.FinalName != member.OriginalName || member.LocallyModified))
+                labels.Children.Add(CatalogueChrome.Text(this, $"{member.FinalName} · {Caption(member.Disposition)}", "Caption"));
             if (member.LocallyModified && after is not null && _replan is not null)
             {
                 var replace = Check("Replace local changes to " + name, _replacements.Contains(member.OriginalName));
@@ -189,9 +201,11 @@ public partial class PackReviewWindow : Window
             }
             if (change?.ChangedFields.Length > 0)
                 labels.Children.Add(CatalogueChrome.Text(this, "Changed: " + string.Join(", ", change.ChangedFields), "Caption"));
-            if (before is not null && (update || remove || detail)) AddSource((detail ? "" : "Installed: ") + name, before);
-            if (after is not null) AddSource((update ? "Selected file: " : "") + name, after);
-            if (change?.ChangedFields.Length > 0 && _canReviewSource) AddMetadata("Compare details: " + name, before, after);
+            if (before is not null && after is not null && update && before.Code != after.Code)
+                AddSource(name, after, before);
+            else if (after is not null) AddSource(name, after);
+            else if (before is not null) AddSource(name, before);
+            if (change?.ChangedFields.Length > 0 && _canReviewSource) AddMetadata("Details: " + name, before, after);
             var separator = new Border { Child = row, BorderThickness = new Thickness(0, Members.Children.Count == 0 ? 0 : 1, 0, 0) };
             separator.SetResourceReference(Border.BorderBrushProperty, "Border");
             Members.Children.Add(separator);
@@ -204,7 +218,10 @@ public partial class PackReviewWindow : Window
             Sources.Children.Add(CatalogueChrome.Text(this, "Workstation policy does not allow source review."));
             if (!remove) _allowed = false;
         }
-        SourcesExpander.Visibility = Sources.Children.Count == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+        CodeTab.Content = $"Code ({members.Length})";
+        CodeTab.Visibility = Sources.Children.Count == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+        if (CodeTab.Visibility == WpfVisibility.Collapsed) OverviewTab.IsChecked = true;
+        ChangePage(this, new RoutedEventArgs());
         if (pack is not null && !remove && !update && !detail && review.Members.Length != 0)
             ReviewExtras.Children.Add(RibbonPreview(pack, review.Members));
         UpdateApproval();
@@ -245,7 +262,7 @@ public partial class PackReviewWindow : Window
                 Width = size,
                 Height = size,
                 Margin = new Thickness(0, 0, small ? 6 : 0, small ? 0 : 4),
-                Source = ToolIcons.Load(new ToolPresentation { SmallPng = tool?.Icon16 ?? "", LargePng = tool?.Icon32 ?? "" }, size, HouseTheme.IsDark(this))
+                Source = ToolIcons.Load(new ToolPresentation { SmallPng = tool?.Icon16 ?? "", LargePng = tool?.Icon32 ?? "" }, size, toolName: member.OriginalName)
             };
             DockPanel.SetDock(icon, small ? Dock.Left : Dock.Top);
             button.Children.Add(icon);
@@ -267,55 +284,66 @@ public partial class PackReviewWindow : Window
         return check;
     }
 
-    private void AddSource(string title, PackExchangeMember member)
+    private void ChangePage(object sender, RoutedEventArgs args)
+    {
+        var code = CodeTab.IsChecked == true;
+        Overview.Visibility = code ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+        CodePage.Visibility = code ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        if (code && CodeContent.Content is null) (_defaultDiff ?? _defaultSource)?.Invoke();
+    }
+
+    private void AddSource(string title, PackExchangeMember member, PackExchangeMember? before = null)
     {
         if (!_canReviewSource) return;
         AddReviewButton(title, () =>
         {
-            if (PolicyProvider.Refusal("get-tool") is string refusal) { SetError(refusal); return; }
-            var tool = ToolShare.FromMember(member).ToDefinition(member.Name, "", "", "");
-            new ToolCodeWindow(tool, title) { Owner = this }.ShowDialog();
-        });
+            CodeSource.ValidateDisplayText(member.Code);
+            var viewer = new CodeDiffViewer();
+            if (before is null) viewer.SetCSharpSource(member.Code);
+            else
+            {
+                CodeSource.ValidateDisplayText(before.Code);
+                viewer.ShowChanges(before.Code, member.Code);
+            }
+            CodeContent.Content = viewer;
+        }, changed: before is not null);
     }
 
     private void AddMetadata<T>(string title, T? before, T? after) where T : class
     {
         AddReviewButton(title, () =>
         {
-            if (PolicyProvider.Refusal("get-tool") is string refusal) { SetError(refusal); return; }
             var beforeText = before is PackExchangeMember current ? ToolJson.Serialize(current with { Code = "" }) : ToolJson.Serialize(before);
             var afterText = after is PackExchangeMember incoming ? ToolJson.Serialize(incoming with { Code = "" }) : ToolJson.Serialize(after);
-            var details = new Window { Owner = this, Title = "Pack differences", Width = 720, Height = 600, MinWidth = 520, MinHeight = 420, ShowInTaskbar = false };
-            HouseTheme.Attach(details);
-            var layout = new DockPanel();
-            details.Content = layout;
-            var heading = CatalogueChrome.Header(details, title, "Installed and selected file");
-            DockPanel.SetDock(heading, Dock.Top);
-            layout.Children.Add(heading);
-            var footer = CatalogueChrome.Footer(details);
-            DockPanel.SetDock(footer, Dock.Bottom);
-            layout.Children.Add(footer);
-            var content = new StackPanel { Margin = new Thickness(20, 8, 20, 16) };
-            AddValue("Installed", beforeText);
-            AddValue("Selected file", afterText);
-            layout.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content });
-            details.ShowDialog();
-
-            void AddValue(string section, string value)
-            {
-                content.Children.Add(CatalogueChrome.Section(details, section));
-                var field = new TextBox { Text = value, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Style = (Style)details.FindResource("HouseTextField") };
-                System.Windows.Automation.AutomationProperties.SetName(field, section);
-                content.Children.Add(field);
-            }
-        });
+            var viewer = new CodeDiffViewer();
+            viewer.ShowChanges(beforeText, afterText);
+            CodeContent.Content = viewer;
+        }, metadata: true);
     }
 
-    private void AddReviewButton(string title, Action action)
+    private void AddReviewButton(string title, Action action, bool metadata = false, bool changed = false)
     {
         var button = new Button { Content = CatalogueChrome.Text(this, title), Style = (Style)FindResource("HouseLinkButton") };
-        button.Click += (_, _) => action();
+        button.Click += (_, _) => Show();
         Sources.Children.Add(button);
+        if (!metadata) _defaultSource ??= Show;
+        if (changed) _defaultDiff ??= Show;
+
+        void Show()
+        {
+            if (PolicyProvider.Refusal("get-tool") is string refusal)
+            {
+                CodeContent.Content = null;
+                SetError(refusal);
+                return;
+            }
+            try { action(); }
+            catch (Exception exception) when (exception is ArgumentException or InvalidDataException)
+            {
+                CodeContent.Content = null;
+                SetError(exception.Message);
+            }
+        }
     }
 
     private void Replan()
@@ -327,10 +355,10 @@ public partial class PackReviewWindow : Window
     private void SetError(string message)
     {
         MemberWarning.Text = message;
-        MemberWarning.Visibility = message.Length == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+        ReviewAlert.Visibility = message.Length == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
     }
 
-    internal static DockPanel PackHeading(Window window, PackManifest pack, string summary)
+    internal static DockPanel PackHeading(Window window, PackManifest pack)
     {
         var panel = new DockPanel();
         var glyph = CatalogueChrome.Briefcase(20);
@@ -350,7 +378,6 @@ public partial class PackReviewWindow : Window
         version.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Muted");
         title.Inlines.Add(version);
         labels.Children.Add(title);
-        labels.Children.Add(CatalogueChrome.Name(window, summary, "Caption"));
         panel.Children.Add(labels);
         return panel;
     }
@@ -394,7 +421,7 @@ public partial class PackReviewWindow : Window
             CancelButton.Content = "Cancel";
             Members.IsEnabled = true;
             ReviewExtras.IsEnabled = true;
-            RibbonHint.Text = "Installation does not run tools.";
+            RibbonHint.Text = "";
             UpdateApproval();
         }
     }

@@ -5,8 +5,8 @@
         WindowStartupLocation="CenterScreen" PreviewKeyDown="OnPreviewKeyDown">
     <StackPanel Margin="24" MinWidth="320">
         <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-            <Image Source="/RevitModelMcp;component/Resources/Icons/Logo32.png" Width="32" Height="32" Margin="0,0,12,0" />
-            <TextBlock Text="Model MCP" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Image x:Name="Logo" Width="32" Height="32" Margin="0,0,12,0" />
+            <TextBlock Text="Model MCP" FontSize="24" FontWeight="ExtraBold" FontFamily="{DynamicResource KitDisplayFont}" Foreground="{DynamicResource TextHeading}" VerticalAlignment="Center" />
         </StackPanel>
         <TextBlock x:Name="VersionText" Margin="0,0,0,8" />
         <TextBlock x:Name="RevitText" Margin="0,0,0,8" />

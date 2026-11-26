@@ -36,7 +36,6 @@ internal static class ToolShareDialogs
             MinHeight = 360,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
-        KitTheme.Apply(dialog);
         HouseTheme.Attach(dialog);
         return dialog;
     }
@@ -50,7 +49,7 @@ internal static class ToolShareDialogs
     private static TextBlock Text(string text, bool muted = false)
     {
         var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-        block.SetResourceReference(TextBlock.ForegroundProperty, muted ? "Muted" : "Text");
+        block.SetResourceReference(TextBlock.ForegroundProperty, muted ? "Muted" : "TextBody");
         return block;
     }
 
@@ -73,21 +72,24 @@ internal static class ToolShareDialogs
         return footer;
     }
 
-    private static Grid Warning(Window dialog, string text)
+    private static Border Warning(Window dialog, string text)
     {
         var line = new Grid();
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
         line.ColumnDefinitions.Add(new ColumnDefinition());
-        line.Children.Add(new System.Windows.Shapes.Path
+        var icon = new System.Windows.Shapes.Path
         {
             Data = (Geometry)dialog.FindResource("Icon.Warning"),
             Style = (Style)dialog.FindResource("KitGlyph"),
-            Stroke = (Brush)dialog.FindResource("Warning"),
             VerticalAlignment = VerticalAlignment.Top
-        });
+        };
+        icon.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty, "Warning");
+        line.Children.Add(icon);
         var message = Text(text);
         Grid.SetColumn(message, 1); line.Children.Add(message);
-        return line;
+        var alert = new Border { Child = line };
+        alert.SetResourceReference(FrameworkElement.StyleProperty, "AlertWarning");
+        return alert;
     }
 
     private static string CountAction(string action, int count, bool ellipsis = false) =>
@@ -100,7 +102,7 @@ internal static class ToolShareDialogs
             .Select(tool => ToolShare.From(tool, MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters))))
             .OrderBy(share => share.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
         var dialog = Dialog(owner, "Export tools", 560, 560);
-        var root = new DockPanel { Margin = new Thickness(16) };
+        var root = new DockPanel { Margin = new Thickness(20) };
         var action = new Button { Style = (Style)dialog.FindResource("PrimaryButton"), IsDefault = true };
         var cancel = new Button { Content = "Cancel", IsCancel = true };
         Identify(action, "Export.Confirm", "Export tools"); Identify(cancel, "Export.Cancel", "Cancel");
@@ -234,7 +236,7 @@ internal static class ToolShareDialogs
     private static bool ConfirmExport(Window owner, IReadOnlyList<ToolShare.BatchPrivateData> results)
     {
         var dialog = Dialog(owner, "Check before sharing", 600, 520);
-        var root = new DockPanel { Margin = new Thickness(16) };
+        var root = new DockPanel { Margin = new Thickness(20) };
         var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true };
         var export = new Button { Content = "Export anyway", Style = (Style)dialog.FindResource("PrimaryButton") };
         Identify(cancel, "Share.Cancel", "Cancel"); Identify(export, "Share.ExportAnyway", "Export anyway");
@@ -335,7 +337,7 @@ internal static class ToolShareDialogs
             return (null, "No tools were imported. Check the selected file and try again. " +
                 string.Join(" ", entries.Select(entry => $"{entry.Name}: {entry.Refusal}")), true);
         var dialog = Dialog(owner, "Import tools", 720, 620);
-        var root = new DockPanel { Margin = new Thickness(16) };
+        var root = new DockPanel { Margin = new Thickness(20) };
         var action = new Button { Style = (Style)dialog.FindResource("PrimaryButton"), IsDefault = true };
         var cancel = new Button { Content = "Cancel" };
         Identify(action, "Import.Confirm", "Import tools"); Identify(cancel, "Import.Cancel", "Cancel");
@@ -456,7 +458,8 @@ internal static class ToolShareDialogs
             if (entry.Refusal is null && entry.Share is ToolShare share)
             {
                 entry.Details.Children.Add(Text("Tool name", true));
-                var input = new TextBox { Text = entry.Name, MaxLength = 48, FontFamily = (FontFamily)dialog.FindResource("MonoFont") };
+                var input = new TextBox { Text = entry.Name, MaxLength = 48 };
+                input.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont");
                 entry.NameInput = input; Identify(input, $"Import.Row.{entry.Id}.NameBox", "Tool name");
                 input.TextChanged += (_, _) => { entry.Name = input.Text; UpdateStates(); };
                 entry.Details.Children.Add(input);
@@ -474,7 +477,8 @@ internal static class ToolShareDialogs
                     parameter.Inlines.Add(requirement);
                     entry.Details.Children.Add(parameter);
                 }
-                var source = new TextBox { Text = share.Code, IsReadOnly = true, AcceptsReturn = true, FontFamily = (FontFamily)dialog.FindResource("MonoFont"), MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 8, 0, 8) };
+                var source = new TextBox { Text = share.Code, IsReadOnly = true, AcceptsReturn = true, MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 8, 0, 8) };
+                source.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont");
                 AutomationProperties.SetName(source, "C# source"); entry.Details.Children.Add(source);
                 var fingerprint = share.Fingerprint();
                 var fingerprintRow = new DockPanel();
@@ -486,7 +490,9 @@ internal static class ToolShareDialogs
                 hash.Style = (Style)dialog.FindResource("MonoText"); fingerprintRow.Children.Add(hash); entry.Details.Children.Add(fingerprintRow);
             }
             body.Children.Add(entry.Details);
-            rows.Children.Add(new Border { Child = body, BorderBrush = (Brush)dialog.FindResource("Border"), BorderThickness = new Thickness(0, 0, 0, 1) });
+            var rowBorder = new Border { Child = body, BorderThickness = new Thickness(0, 0, 0, 1) };
+            rowBorder.SetResourceReference(Border.BorderBrushProperty, "Border");
+            rows.Children.Add(rowBorder);
         }
         if (entries.Count == 1) entries[0].Details.Visibility = Visibility.Visible;
         void SelectAllChanged(object sender, RoutedEventArgs args)

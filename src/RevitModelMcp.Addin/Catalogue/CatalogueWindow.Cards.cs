@@ -15,19 +15,10 @@ namespace RevitModelMcp.Catalogue;
 
 public partial class CatalogueWindow
 {
-    private int _packColumns = 2;
-
     private void InitializeCatalogue()
     {
         PageGlyph.Content = CatalogueChrome.Logo(32);
         CatalogueFooter.Content = CatalogueChrome.Footer(this);
-        SizeChanged += (_, args) =>
-        {
-            var columns = args.NewSize.Width < 680 ? 1 : 2;
-            if (columns == _packColumns) return;
-            _packColumns = columns;
-            LayoutPacks();
-        };
     }
 
     private static bool Matches(ToolRow row, string query) =>
@@ -38,10 +29,6 @@ public partial class CatalogueWindow
 
     private void RenderPacks(IReadOnlyList<ToolRow> filtered, string? focus)
     {
-        var total = _packs.Count;
-        PacksHeading.Content = CatalogueChrome.Section(this, total == 0 ? "Installed packs" : $"Installed packs {total}");
-        ((FrameworkElement)PacksHeading.Content).Margin = new Thickness(0);
-        EmptyState.Visibility = total == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         PackCards.Children.Clear();
         foreach (var pack in _packs.OrderBy(pack => pack.Exchange.Pack.Name, StringComparer.CurrentCultureIgnoreCase)
                      .ThenBy(pack => pack.Exchange.Pack.Id, StringComparer.Ordinal))
@@ -52,7 +39,7 @@ public partial class CatalogueWindow
             if (rows.Length == 0 && manifest.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 &&
                 manifest.Publisher.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0) continue;
             var body = new StackPanel();
-            var heading = PackReviewWindow.PackHeading(this, manifest, $"{manifest.Publisher} · {CatalogueChrome.ToolCount(pack.Members.Length)}");
+            var heading = PackReviewWindow.PackHeading(this, manifest);
             var details = Button(manifest.Name, () =>
             {
                 var review = new PackReview("details", "details", pack.Members, [], false, [], 0,
@@ -75,12 +62,11 @@ public partial class CatalogueWindow
             header.Children.Add(details);
             body.Children.Add(new Border { Padding = new Thickness(12, 8, 4, 8), Child = header });
             foreach (var row in rows) body.Children.Add(BuildPackTool(row, focus == row.Name));
-            PackCards.Children.Add(new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(0), Child = body, Margin = new Thickness(0, 0, 8, 8), VerticalAlignment = VerticalAlignment.Top });
+            var group = new Border { Child = body, BorderThickness = new Thickness(0, 0, 0, 1) };
+            group.SetResourceReference(Border.BorderBrushProperty, "Border");
+            PackCards.Children.Add(group);
         }
-        PackCards.Margin = new Thickness(0, 0, -8, -8);
-        OwnHeading.Visibility = _rows.Count == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
-        OwnLabel.Visibility = _rows.Any(row => row.Pack is null) ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-        LayoutPacks();
+        EmptyState.Visibility = PackCards.Children.Count == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
     }
 
     private void OpenPackMenu(PackManifest manifest, FrameworkElement target)
@@ -108,19 +94,6 @@ public partial class CatalogueWindow
         menu.IsOpen = true;
     }
 
-    private void LayoutPacks()
-    {
-        PackCards.ColumnDefinitions.Clear();
-        PackCards.RowDefinitions.Clear();
-        for (var column = 0; column < _packColumns; column++) PackCards.ColumnDefinitions.Add(new ColumnDefinition());
-        for (var index = 0; index < PackCards.Children.Count; index++)
-        {
-            if (index % _packColumns == 0) PackCards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(PackCards.Children[index], index / _packColumns);
-            Grid.SetColumn(PackCards.Children[index], index % _packColumns);
-        }
-    }
-
     private Border BuildPackTool(ToolRow row, bool focus)
     {
         var line = new DockPanel { MinHeight = 40 };
@@ -128,17 +101,19 @@ public partial class CatalogueWindow
         menu = Button("⋯", () => OpenMenu(row, menu), $"Tool.{row.Name}.Menu", "IconButton");
         Identify(menu, $"Tool.{row.Name}.Menu", "Actions for " + row.Label);
         DockPanel.SetDock(menu, Dock.Right); line.Children.Add(menu);
-        var ribbon = RibbonSwitch(row);
+        var ribbon = RibbonSwitch(row, compact: true);
         ribbon.Margin = new Thickness(8, 0, 4, 0);
         DockPanel.SetDock(ribbon, Dock.Right); line.Children.Add(ribbon);
         var run = Button(row.Label, () => LaunchTool(row.Name), $"Tool.{row.Name}", "HouseLinkButton");
         var label = CatalogueChrome.Name(this, row.Label);
-        label.TextDecorations = TextDecorations.Underline;
-        run.Content = label;
+        label.FontWeight = FontWeights.SemiBold;
+        var naming = new StackPanel { Children = { label, CatalogueChrome.Name(this, row.Description, "Caption") } };
+        run.Content = naming;
         run.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         var error = BuildError(row);
         var refusal = RunRefusal() ?? (error is null ? null : $"{BuildRefusal}. {error}");
         run.IsEnabled = refusal is null;
+        run.ToolTip = refusal;
         ToolTipService.SetShowOnDisabled(run, true);
         if (focus) run.Loaded += (_, _) => run.Focus();
         line.Children.Add(run);

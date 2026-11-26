@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using RevitModelMcp.Catalogue;
 using RevitModelMcp.Control;
+using RevitModelMcp.Core.Control;
 using RevitModelMcp.Ui.Kit;
 
 namespace RevitModelMcp.Consent;
@@ -24,8 +25,8 @@ internal sealed class ConsentWindow : Window
     {
         Title = "Model MCP";
         Icon = AppDialog.LoadAppIcon();
-        Width = 760;
-        Height = source is null ? 420 : 680;
+        Width = 780;
+        Height = source is null ? 420 : 590;
         MinWidth = 520;
         MinHeight = 420;
         ShowInTaskbar = false;
@@ -33,12 +34,16 @@ internal sealed class ConsentWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         if (owner is not null) Owner = owner;
         else new WindowInteropHelper(this).Owner = ownerHandle;
-        KitTheme.Apply(this);
         HouseTheme.Attach(this);
 
         var layout = new DockPanel { Margin = new Thickness(20, 12, 20, 8) };
         var header = new StackPanel();
-        header.Children.Add(new TextBlock { Text = heading, FontSize = 22, FontWeight = FontWeights.SemiBold });
+        var title = new DockPanel();
+        var icon = BimIconKit.CreateWpfIcon("qa-shield", BimAccent.Amber, 25);
+        icon.Margin = new Thickness(0, 0, 8, 0);
+        title.Children.Add(icon);
+        title.Children.Add(KitTheme.Heading(heading, 22));
+        header.Children.Add(title);
         var warning = new Border
         {
             Padding = new Thickness(12, 8, 12, 8),
@@ -62,7 +67,7 @@ internal sealed class ConsentWindow : Window
         DockPanel.SetDock(_remaining, Dock.Left);
         footer.Children.Add(_remaining);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-        _deny = new Button { Content = "Deny", IsDefault = true, MinWidth = 72, MinHeight = 32 };
+        _deny = new Button { Content = "Deny", IsDefault = true, MinWidth = 72, Style = (Style)FindResource("SecondaryButton") };
         _deny.Click += (_, _) => Close();
         _approve = new PhysicalApprovalButton
         {
@@ -93,7 +98,13 @@ internal sealed class ConsentWindow : Window
         };
         DockPanel.SetDock(facts, Dock.Top);
         body.Children.Add(facts);
-        if (source is not null) body.Children.Add(ToolCodeWindow.SourceBox(source));
+        if (source is not null)
+        {
+            CodeSource.ValidateDisplayText(source);
+            var viewer = new CodeDiffViewer();
+            viewer.SetCSharpSource(source);
+            body.Children.Add(viewer);
+        }
         layout.Children.Add(body);
         Content = layout;
         Loaded += (_, _) => _deny.Focus();

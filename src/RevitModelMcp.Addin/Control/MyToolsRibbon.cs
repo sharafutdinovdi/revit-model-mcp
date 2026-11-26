@@ -11,6 +11,7 @@ using RevitModelMcp.Activity;
 using RevitModelMcp.Catalogue;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Tools;
+using RevitModelMcp.Ui.Kit;
 
 namespace RevitModelMcp.Control;
 
@@ -82,8 +83,8 @@ internal static class MyToolsRibbon
                 button.ItemText = presentation.Label;
                 button.ToolTip = tool.Description;
                 button.LongDescription = $"{tool.Mode}; revision {tool.Revision[..12]}; tested Revit years: {string.Join(", ", tool.TestedRevitYears)}. Saved C# has full Revit API and user rights.";
-                button.Image = ToolIcons.Load(presentation, 16);
-                button.LargeImage = ToolIcons.Load(presentation, 32);
+                button.Image = ToolIcons.Load(presentation, 16, toolName: tool.Name);
+                button.LargeImage = ToolIcons.Load(presentation, 32, toolName: tool.Name);
             }
         }
         catch (Exception)
@@ -120,7 +121,7 @@ public sealed class SavedToolAvailability : IExternalCommandAvailability
 
 internal static class ToolIcons
 {
-    internal static ImageSource Load(ToolPresentation presentation, int size, bool? isDark = null)
+    internal static ImageSource Load(ToolPresentation presentation, int size, bool? isDark = null, string? toolName = null)
     {
         var png = size == 16 ? presentation.SmallPng : presentation.LargePng;
         if (!string.IsNullOrEmpty(png))
@@ -129,15 +130,34 @@ internal static class ToolIcons
             {
                 return Decode(png, size);
             }
-            catch (Exception exception) when (exception is IOException or ArgumentException or NotSupportedException or FileFormatException)
+            catch (Exception exception) when (exception is IOException or ArgumentException or NotSupportedException or FormatException)
             {
                 // Presentation files are not approved code. A damaged icon uses the default fallback.
             }
         }
-        var suffix = (isDark ?? PaneTheme.IsDark) ? "-dark" : "";
-        var fallback = new BitmapImage(new Uri($"pack://application:,,,/RevitModelMcp;component/Resources/Icons/Script{size}{suffix}.png"));
-        fallback.Freeze();
-        return fallback;
+        var (glyph, accent) = DefaultGlyph(toolName);
+        return BimIconKit.RenderRibbonBitmap(glyph, accent, size, isDark ?? KitTheme.IsDark);
+    }
+
+    private static (string Glyph, BimAccent Accent) DefaultGlyph(string? name)
+    {
+        if (name is null) return ("code-script", BimAccent.Slate);
+        if (Has("export")) return (Has("door") || Has("schedule") || Has("excel") ? "excel-export" : "folder-out", BimAccent.Cyan);
+        if (Has("import")) return ("excel-import", BimAccent.Cyan);
+        if (Has("door")) return ("door-sync", BimAccent.Blue);
+        if (Has("room")) return ("room-check", BimAccent.Emerald);
+        if (Has("link")) return ("link-coord", BimAccent.Cyan);
+        if (Has("warning")) return ("warning-audit", BimAccent.Amber);
+        if (Has("family")) return ("family-audit", BimAccent.Emerald);
+        if (Has("clash")) return ("clash-check", BimAccent.Amber);
+        if (Has("sheet")) return ("sheet-pack", BimAccent.Blue);
+        if (Has("schedule")) return ("schedule-table", BimAccent.Blue);
+        if (Has("view")) return ("view-filter", BimAccent.Blue);
+        if (Has("audit") || Has("check")) return ("qa-shield", BimAccent.Emerald);
+        if (Has("report")) return ("report-doc", BimAccent.Cyan);
+        return ("code-script", BimAccent.Slate);
+
+        bool Has(string keyword) => name.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     internal static ImageSource Decode(string png, int size)

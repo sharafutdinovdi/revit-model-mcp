@@ -58,12 +58,7 @@ internal static class PackExportWindow
             result = manifest;
             dialog.DialogResult = true;
         };
-        var layout = new DockPanel();
-        var footer = CatalogueChrome.Footer(dialog);
-        DockPanel.SetDock(footer, Dock.Bottom);
-        layout.Children.Add(footer);
-        layout.Children.Add(panel);
-        dialog.Content = layout;
+        dialog.Content = panel;
         dialog.Loaded += (_, _) => id.Focus();
         return dialog.ShowDialog() == true ? result : null;
 

@@ -3,30 +3,30 @@
     <!-- Activity pane design tokens. ActivityPaneView copies one variant into its own resources and
          swaps it when Revit's UI theme changes (Revit 2024+; Revit 2022-2023 always use Light). -->
     <ResourceDictionary x:Key="Dark">
-        <SolidColorBrush x:Key="SurfaceBrush" Color="#2B313B"/>
-        <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#343B47"/>
-        <SolidColorBrush x:Key="HairlineBrush" Color="#3E4654"/>
-        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E7EAEF"/>
-        <SolidColorBrush x:Key="TextMutedBrush" Color="#9AA3AF"/>
-        <SolidColorBrush x:Key="RunningBrush" Color="#4C9AFF"/>
-        <SolidColorBrush x:Key="DoneBrush" Color="#3FB27F"/>
-        <SolidColorBrush x:Key="FailedBrush" Color="#E5534B"/>
-        <SolidColorBrush x:Key="CreatedBrush" Color="#3FB27F"/>
-        <SolidColorBrush x:Key="DeletedBrush" Color="#E5534B"/>
-        <SolidColorBrush x:Key="ReadOnlyBrush" Color="#E3B341"/>
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#1C2026"/>
+        <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#242931"/>
+        <SolidColorBrush x:Key="HairlineBrush" Color="#323B48"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#D3DCE8"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#95A4BA"/>
+        <SolidColorBrush x:Key="RunningBrush" Color="#5BA8FF"/>
+        <SolidColorBrush x:Key="DoneBrush" Color="#4ADE80"/>
+        <SolidColorBrush x:Key="FailedBrush" Color="#F87171"/>
+        <SolidColorBrush x:Key="CreatedBrush" Color="#4ADE80"/>
+        <SolidColorBrush x:Key="DeletedBrush" Color="#F87171"/>
+        <SolidColorBrush x:Key="ReadOnlyBrush" Color="#FBBF24"/>
     </ResourceDictionary>
 
     <ResourceDictionary x:Key="Light">
-        <SolidColorBrush x:Key="SurfaceBrush" Color="#F7F8FA"/>
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#F2F5FA"/>
         <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="HairlineBrush" Color="#E2E5EA"/>
-        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1F2328"/>
-        <SolidColorBrush x:Key="TextMutedBrush" Color="#687180"/>
-        <SolidColorBrush x:Key="RunningBrush" Color="#2F7FE8"/>
-        <SolidColorBrush x:Key="DoneBrush" Color="#23945F"/>
-        <SolidColorBrush x:Key="FailedBrush" Color="#CF3A32"/>
-        <SolidColorBrush x:Key="CreatedBrush" Color="#23945F"/>
-        <SolidColorBrush x:Key="DeletedBrush" Color="#CF3A32"/>
-        <SolidColorBrush x:Key="ReadOnlyBrush" Color="#9A6700"/>
+        <SolidColorBrush x:Key="HairlineBrush" Color="#D9E1EC"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#23344D"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#4A5C76"/>
+        <SolidColorBrush x:Key="RunningBrush" Color="#368EF5"/>
+        <SolidColorBrush x:Key="DoneBrush" Color="#15803D"/>
+        <SolidColorBrush x:Key="FailedBrush" Color="#B91C1C"/>
+        <SolidColorBrush x:Key="CreatedBrush" Color="#15803D"/>
+        <SolidColorBrush x:Key="DeletedBrush" Color="#B91C1C"/>
+        <SolidColorBrush x:Key="ReadOnlyBrush" Color="#B45309"/>
     </ResourceDictionary>
 </ResourceDictionary>

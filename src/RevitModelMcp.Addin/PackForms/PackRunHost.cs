@@ -45,6 +45,24 @@ internal sealed class PackRunHost(string documentId,
         }
     });
 
+    internal Task HighlightAsync(IReadOnlyList<long> identities) => InvokeAsync(application =>
+    {
+        var document = RequireActiveDocument(application);
+        var ids = new List<ElementId>(identities.Count);
+        foreach (var identity in identities)
+        {
+            try
+            {
+                var id = ActionCommandExecutor.CreateId(identity);
+                if (document.Document.GetElement(id) is not null) ids.Add(id);
+            }
+            catch (Exception exception) when (exception is OverflowException or Autodesk.Revit.Exceptions.ArgumentException) { }
+        }
+        if (ids.Count == 0) throw new InvalidOperationException("None of these elements are available in the active model.");
+        document.Selection.SetElementIds(ids);
+        return true;
+    });
+
     internal static void ValidateElements(Document document, ToolFormBlock field, IReadOnlyList<long> ids)
     {
         var categoryId = CategoryId(document, field.Category);

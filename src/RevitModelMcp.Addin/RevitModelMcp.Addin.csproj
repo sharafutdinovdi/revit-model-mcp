@@ -123,6 +123,8 @@
     <EmbeddedResource Include="../../docs/script-library.md" LogicalName="RevitModelMcp.ScriptLibrary.md"/>
     <Content Include="../../packs-gallery/**/*.mcptools.json;../../packs-gallery/**/*.csv"
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+    <Resource Include="Resources\Fonts\*.ttf"/>
+    <Resource Include="Resources\Fonts\OFL-NOTICE.txt"/>
   </ItemGroup>
 
   <Target Name="WritePackCompilerReferences" AfterTargets="Build">

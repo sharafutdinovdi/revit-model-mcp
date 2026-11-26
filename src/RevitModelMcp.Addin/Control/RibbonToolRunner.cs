@@ -6,6 +6,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Autodesk.Revit.UI;
 using RevitModelMcp.Capture;
@@ -17,6 +18,7 @@ using RevitModelMcp.PackForms;
 using RevitModelMcp.Policy;
 using RevitModelMcp.Ui.Kit;
 using ComboBox = System.Windows.Controls.ComboBox;
+using Ellipse = System.Windows.Shapes.Ellipse;
 using TextBox = System.Windows.Controls.TextBox;
 using TextElement = System.Windows.Documents.TextElement;
 using Visibility = System.Windows.Visibility;
@@ -197,16 +199,28 @@ internal static class RibbonToolRunner
         if (owner is not null) window.Owner = owner;
         else new WindowInteropHelper(window).Owner = Autodesk.Windows.ComponentManager.ApplicationWindow;
         KitTheme.Apply(window);
-        var root = new DockPanel { Margin = new Thickness(16) };
+        var root = new DockPanel { Margin = new Thickness(20) };
         var footer = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 16, 0, 0) };
         var copy = new Button { Content = "Copy result" }; Identify(copy, "Result.Copy", "Copy result");
         var close = new Button { Content = "Close", IsCancel = true, IsDefault = true }; Identify(close, "Result.Close", "Close");
         DockPanel.SetDock(copy, Dock.Left); DockPanel.SetDock(close, Dock.Right); footer.Children.Add(copy); footer.Children.Add(close);
         DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
         var content = new StackPanel();
-        var headline = new TextBlock { Text = !response.Success ? "Failed" : preview ? "Preview finished. Nothing was changed." : "Done", FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
-        headline.SetResourceReference(TextBlock.ForegroundProperty, response.Success ? "Text" : "Error"); Identify(headline, "Result.Headline", "Result");
-        content.Children.Add(headline);
+        var headline = new TextBlock
+        {
+            Text = !response.Success ? "Failed" : preview ? "Preview finished. Nothing was changed." : "Done",
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        headline.SetResourceReference(TextBlock.ForegroundProperty, response.Success ? "TextHeading" : "Error");
+        Identify(headline, "Result.Headline", "Result");
+        var statusDot = new Ellipse { Width = 10, Height = 10, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        statusDot.SetResourceReference(Shape.FillProperty, response.Success ? "Success" : "Error");
+        var statusLine = new StackPanel { Orientation = Orientation.Horizontal, Children = { statusDot, headline } };
+        var statusHeader = new Border { Child = statusLine, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 10) };
+        statusHeader.SetResourceReference(Border.BorderBrushProperty, "Border");
+        content.Children.Add(statusHeader);
         var summary = response.Data?.Summary ?? response.Error ?? response.Message;
         var prefix = name + ": ";
         var displaySummary = summary is not null && summary.StartsWith(prefix, StringComparison.Ordinal) ? summary[prefix.Length..] : summary;
@@ -240,6 +254,18 @@ internal static class RibbonToolRunner
         root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         window.Content = root; window.ShowDialog();
     }
+
+    internal static Border EditsModelBadge()
+    {
+        var badge = new Border
+        {
+            Child = new TextBlock { Text = "Edits model" },
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 2, 0, 6)
+        };
+        badge.SetResourceReference(FrameworkElement.StyleProperty, "BadgeWarning");
+        return badge;
+    }
 }
 
 internal sealed class ToolParametersWindow : Window
@@ -254,9 +280,13 @@ internal sealed class ToolParametersWindow : Window
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        RevitModelMcp.Ui.Kit.KitTheme.Apply(this);
-        var root = new DockPanel { Margin = new Thickness(16) };
+        KitTheme.Apply(this);
+        var root = new DockPanel { Margin = new Thickness(20) };
         var content = new StackPanel();
+        var heading = KitTheme.Heading(presentation.Label);
+        heading.Margin = new Thickness(0, 0, 0, 8);
+        content.Children.Add(heading);
+        if (tool.Mode == "action") content.Children.Add(RibbonToolRunner.EditsModelBadge());
         if (!string.IsNullOrEmpty(tool.Description))
         {
             var description = new TextBlock { Text = tool.Description, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };

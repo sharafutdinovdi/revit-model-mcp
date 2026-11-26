@@ -30,7 +30,7 @@ internal static class KitDialog
         };
         if (owner is null && ownerHandle != IntPtr.Zero) new WindowInteropHelper(dialog).Owner = ownerHandle;
         KitTheme.Apply(dialog);
-        var root = new DockPanel { Margin = new Thickness(16) };
+        var root = new DockPanel { Margin = new Thickness(20) };
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         var cancel = new Button { Content = inform ? "Close" : "Cancel", IsDefault = true, IsCancel = true };
         AutomationProperties.SetAutomationId(cancel, inform ? "Confirm.Close" : "Confirm.Cancel");
@@ -46,7 +46,7 @@ internal static class KitDialog
         }
         DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
         var content = new StackPanel();
-        content.Children.Add(new TextBlock { Text = heading, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(KitTheme.Heading(heading));
         content.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) });
         root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         dialog.Content = root;

@@ -19,6 +19,7 @@ using RevitModelMcp.Core.Export;
 using RevitModelMcp.Core.Help;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
+using RevitModelMcp.Ui.Kit;
 #if !STORE_CHANNEL
 using RevitModelMcp.Updates;
 #endif
@@ -424,9 +425,21 @@ public sealed class Application : ExternalApplication
 
     private static void ApplyRibbonImages(RibbonButton button, string icon)
     {
-        var suffix = PaneTheme.IsDark ? "-dark" : string.Empty;
-        button.SetImage($"/RevitModelMcp;component/Resources/Icons/{icon}16{suffix}.png");
-        button.SetLargeImage($"/RevitModelMcp;component/Resources/Icons/{icon}32{suffix}.png");
+        var (glyph, accent) = icon switch
+        {
+            "About" => ("report-doc", BimAccent.Slate),
+            "Update" => ("batch-layers", BimAccent.Blue),
+            "Settings" => ("view-filter", BimAccent.Blue),
+            "Connect" => ("link-coord", BimAccent.Cyan),
+            "Activity" => ("schedule-table", BimAccent.Emerald),
+            "Mytools" => ("sheet-pack", BimAccent.Blue),
+            "Issue" => ("warning-audit", BimAccent.Amber),
+            _ => ("report-doc", BimAccent.Blue)
+        };
+        var dark = KitTheme.IsDark;
+        var suffix = dark ? "-dark" : string.Empty;
+        button.Image = icon == "Logo" ? BimIconKit.RenderLogoBitmap(16) : BimIconKit.RenderRibbonBitmap(glyph, accent, 16, dark);
+        button.LargeImage = icon == "Logo" ? BimIconKit.RenderLogoBitmap(32) : BimIconKit.RenderRibbonBitmap(glyph, accent, 32, dark);
         button.ToolTipImage = new System.Windows.Media.Imaging.BitmapImage(
             new Uri($"pack://application:,,,/RevitModelMcp;component/Resources/Icons/{icon}Tooltip{suffix}.png"));
     }
