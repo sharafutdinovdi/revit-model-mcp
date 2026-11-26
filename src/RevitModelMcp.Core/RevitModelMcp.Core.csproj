@@ -14,6 +14,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="RevitModelMcp" />
     <InternalsVisibleTo Include="RevitModelMcp.Core.Tests" />
+    <EmbeddedResource Include="Tools/first-party-pins.json" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
