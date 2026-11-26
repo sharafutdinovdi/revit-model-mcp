@@ -33,6 +33,29 @@ internal static class CatalogueChrome
         return image;
     }
 
+    internal static Image Logo(int size)
+    {
+        var image = new Image { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        image.SetResourceReference(Image.SourceProperty, "HouseLogo");
+        return image;
+    }
+
+    internal static Border Header(Window window, string heading, string subtitle)
+    {
+        var layout = new DockPanel();
+        var logo = Logo(32);
+        logo.Margin = new Thickness(0, 0, 8, 0);
+        layout.Children.Add(logo);
+        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        labels.Children.Add(Text(window, heading, "WindowHeading"));
+        labels.Children.Add(Text(window, subtitle, "Caption"));
+        layout.Children.Add(labels);
+        var border = new Border { Child = layout, Padding = new Thickness(20, 12, 20, 12), MinHeight = 72, BorderThickness = new Thickness(0, 0, 0, 1) };
+        border.SetResourceReference(Border.BackgroundProperty, "Raised");
+        border.SetResourceReference(Border.BorderBrushProperty, "Border");
+        return border;
+    }
+
     internal static Border Badge(TextBlock text, string foreground = "Link", string background = "SelectedTint")
     {
         text.FontWeight = FontWeights.SemiBold;
@@ -71,7 +94,7 @@ internal static class CatalogueChrome
         versionText.Margin = new Thickness(8, 0, 0, 0);
         DockPanel.SetDock(versionText, Dock.Right); dock.Children.Add(versionText);
         var links = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (label, url) in new[] { ("Star on GitHub", HelpLinks.Source), ("Support", HelpLinks.Source + "/issues"), ("Documentation", HelpLinks.Documentation) })
+        foreach (var (label, url) in new[] { ("Star on GitHub", HelpLinks.Source), ("Support", HelpLinks.Support), ("Documentation", HelpLinks.Documentation) })
         {
             var text = Text(owner, "");
             text.Margin = new Thickness(0, 0, 16, 0);

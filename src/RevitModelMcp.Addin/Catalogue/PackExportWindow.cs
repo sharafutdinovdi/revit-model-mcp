@@ -10,10 +10,7 @@ namespace RevitModelMcp.Catalogue;
 
 internal static class PackExportWindow
 {
-    internal sealed record ExportRequest(PackManifest Manifest, PackManifest? Selection);
-    private sealed record Choice(string Label, PackManifest? Pack);
-
-    internal static ExportRequest? Prompt(Window owner, IReadOnlyList<PackManifest> packs)
+    internal static PackManifest? Prompt(Window owner)
     {
         var dialog = new Window
         {
@@ -22,16 +19,14 @@ internal static class PackExportWindow
         };
         HouseTheme.Attach(dialog);
         var panel = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
-        panel.Children.Add(CatalogueChrome.Text(dialog, "Export pack", "WindowHeading"));
-        var choices = new ComboBox { ItemTemplate = (DataTemplate)dialog.FindResource("HouseChoiceLabel") };
-        choices.SetResourceReference(WpfControl.StyleProperty, "HouseSelect");
-        choices.Items.Add(new Choice("Choose tools in the next step", null));
-        foreach (var pack in packs) choices.Items.Add(new Choice($"{pack.Name} {pack.Version} · {pack.Publisher}", pack));
-        choices.SelectedIndex = 0;
-        if (packs.Count != 0) AddField("Start with", choices);
+        panel.Children.Add(CatalogueChrome.Header(dialog, "Export pack", "Choose a reusable identity for this pack."));
+        var id = Field("Pack ID (publisher.pack-name)", "", 80);
         var name = Field("Name", "", 160);
         var version = Field("Version", "1.0.0", 80);
         var publisher = Field("Publisher", "", 160);
+        var description = Field("Description", "", 4000);
+        var minimum = Field("Minimum Model MCP version", Application.AddinVersion.Split('+')[0], 80);
+        var instruction = Field("Instructions for AI apps (optional)", "", 512);
         var error = CatalogueChrome.Text(dialog, "");
         error.SetResourceReference(TextBlock.ForegroundProperty, "Error");
         panel.Children.Add(error);
@@ -39,25 +34,18 @@ internal static class PackExportWindow
         var cancel = new Button { Content = "Cancel", IsCancel = true, Style = (Style)dialog.FindResource("SecondaryButton") };
         var next = new Button { Content = "Choose tools…", Style = (Style)dialog.FindResource("PrimaryButton"), Margin = new Thickness(8, 0, 0, 0) };
         actions.Children.Add(cancel); actions.Children.Add(next); panel.Children.Add(actions);
-        choices.SelectionChanged += (_, _) =>
-        {
-            var selected = ((Choice)choices.SelectedItem).Pack;
-            name.Text = selected?.Name ?? "";
-            version.Text = selected?.Version ?? "1.0.0";
-            publisher.Text = selected?.Publisher ?? "";
-            error.Text = "";
-        };
-        ExportRequest? result = null;
+        PackManifest? result = null;
         next.Click += (_, _) =>
         {
-            var selected = ((Choice)choices.SelectedItem).Pack;
-            var manifest = (selected ?? new PackManifest { Id = Guid.NewGuid().ToString("N") }) with
+            var manifest = new PackManifest
             {
-                Name = name.Text.Trim(), Version = version.Text.Trim(), Publisher = publisher.Text.Trim()
+                Id = id.Text.Trim(), Name = name.Text.Trim(), Version = version.Text.Trim(), Publisher = publisher.Text.Trim(),
+                Description = description.Text.Trim(), MinProductVersion = minimum.Text.Trim(), RevitYears = [],
+                AiInstruction = string.IsNullOrWhiteSpace(instruction.Text) ? null : instruction.Text.Trim()
             };
-            try { manifest.Validate(); }
-            catch (ArgumentException exception) { error.Text = "Check the name, version and publisher. " + exception.Message; return; }
-            result = new ExportRequest(manifest, selected);
+            try { manifest.ValidateV2(); }
+            catch (ArgumentException exception) { error.Text = exception.Message; return; }
+            result = manifest;
             dialog.DialogResult = true;
         };
         var layout = new DockPanel();
@@ -66,7 +54,7 @@ internal static class PackExportWindow
         layout.Children.Add(footer);
         layout.Children.Add(panel);
         dialog.Content = layout;
-        dialog.Loaded += (_, _) => (packs.Count == 0 ? (WpfControl)name : choices).Focus();
+        dialog.Loaded += (_, _) => id.Focus();
         return dialog.ShowDialog() == true ? result : null;
 
         void AddField(string label, WpfControl input)

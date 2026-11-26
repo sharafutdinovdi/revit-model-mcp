@@ -10,6 +10,7 @@ using Autodesk.Revit.UI;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Policy;
 using RevitModelMcp.Ui.Kit;
 using ContextMenu = System.Windows.Controls.ContextMenu;
@@ -25,7 +26,7 @@ public partial class CatalogueWindow : Window
 {
     private readonly UIApplication _application;
     private readonly bool _hasActiveDocument;
-    private readonly int? _revitYear;
+    private IReadOnlyList<PackCatalogEntry> _packs = [];
     private List<ToolRow> _rows = [];
     private List<string> _slots = [];
     private string? _expanded;
@@ -34,19 +35,19 @@ public partial class CatalogueWindow : Window
     private bool _checkingPackTools;
     private bool _closed;
     private const string BuildRefusal = "Does not build on this Revit version";
-    private sealed record ToolRow(string Name, ToolDefinition? Tool, ToolPresentation Presentation, string? Reason = null)
+    private sealed record ToolRow(string Name, ToolDefinition? Tool, ToolPresentation Presentation, string? Reason = null, PackManifest? Pack = null)
     {
         internal string Label => Tool is null ? Name : Presentation.Label;
         internal string Description => Tool?.Description ?? Reason ?? "";
     }
 
     internal string? ToolToRun { get; private set; }
+    internal PackRibbonBinding? ManagedToolToRun { get; private set; }
 
     internal CatalogueWindow(UIApplication application)
     {
         _application = application;
         _hasActiveDocument = application.ActiveUIDocument is not null;
-        _revitYear = int.TryParse(application.Application.VersionNumber, out var year) ? year : null;
         InitializeComponent();
         Icon = AppDialog.LoadAppIcon();
         KitTheme.Apply(this);
@@ -98,17 +99,22 @@ public partial class CatalogueWindow : Window
         {
             if (PolicyProvider.Refusal("list-tools") is string refusal) throw new InvalidOperationException(refusal);
             var tools = MyTools.Store.List(out var invalid);
+            _packs = new PackStore(MyTools.Store).Catalogue();
+            var owners = _packs.SelectMany(pack => pack.Members.Where(member => member.Disposition == "managed")
+                .Select(member => (member.FinalName, pack.Exchange.Pack))).ToDictionary(member => member.FinalName, member => member.Pack, StringComparer.Ordinal);
             var presentations = tools.ToDictionary(tool => tool.Name, tool => MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters)));
-            _slots = ToolRibbonSlots.Assign(presentations.Keys, name => presentations[name]).ToList();
+            _slots = ToolRibbonSlots.Assign(presentations.Keys.Where(name => !owners.ContainsKey(name)), name => presentations[name]).ToList();
             _rows = _slots.Select(name => new ToolRow(name, tools.First(tool => tool.Name == name), presentations[name]))
                 .Concat(tools.Where(tool => !_slots.Contains(tool.Name)).OrderBy(tool => presentations[tool.Name].Label, StringComparer.CurrentCultureIgnoreCase)
-                    .ThenBy(tool => tool.Name, StringComparer.Ordinal).Select(tool => new ToolRow(tool.Name, tool, presentations[tool.Name])))
+                    .ThenBy(tool => tool.Name, StringComparer.Ordinal).Select(tool => new ToolRow(tool.Name, tool, presentations[tool.Name],
+                        Pack: owners.TryGetValue(tool.Name, out var pack) ? pack : null)))
                 .Concat(invalid.Select(tool => new ToolRow(tool.Name, null, MyTools.Presentation.Get(tool.Name, null), tool.Reason))).ToList();
-            var importRefusal = EditRefusal("save-tool");
+            var importRefusal = PackCatalogueActions.InstallRefusal();
             ImportButton.IsEnabled = importRefusal is null;
             ImportButton.ToolTip = importRefusal;
             ToolTipService.SetShowOnDisabled(ImportButton, true);
-            ExportButton.IsEnabled = tools.Count != 0 && PolicyProvider.Refusal("get-tool") is null;
+            LooseImportButton.IsEnabled = EditRefusal("save-tool") is null;
+            ExportButton.IsEnabled = (tools.Count != 0 || _packs.Count != 0) && PolicyProvider.Refusal("get-tool") is null;
             ExportButton.ToolTip = PolicyProvider.Refusal("get-tool");
             Render();
             _ = CheckPackToolsAsync();
@@ -120,7 +126,7 @@ public partial class CatalogueWindow : Window
         (row.Tool!.Revision, row.Presentation.TransactionMode);
 
     private string? BuildError(ToolRow row) =>
-        row.Tool?.Pack is not null && _compileResults.TryGetValue(BuildKey(row), out var error) ? error : null;
+        row.Pack is not null && _compileResults.TryGetValue(BuildKey(row), out var error) ? error : null;
 
     private async Task CheckPackToolsAsync()
     {
@@ -132,7 +138,7 @@ public partial class CatalogueWindow : Window
             {
                 await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
                 if (_closed) break;
-                var row = _rows.FirstOrDefault(candidate => candidate.Tool?.Pack is not null && !_compileResults.ContainsKey(BuildKey(candidate)));
+                var row = _rows.FirstOrDefault(candidate => candidate.Pack is not null && !_compileResults.ContainsKey(BuildKey(candidate)));
                 if (row is null) break;
                 var tool = row.Tool!;
                 var action = new ActionJobContract
@@ -177,7 +183,7 @@ public partial class CatalogueWindow : Window
         var filtered = _rows.Where(row => Matches(row, query)).ToList();
         var showIcons = filtered.Any(row => !string.IsNullOrEmpty(row.Presentation.SmallPng));
         RenderPacks(filtered, focus);
-        foreach (var row in filtered.Where(row => row.Tool?.Pack is null))
+        foreach (var row in filtered.Where(row => row.Pack is null))
             Rows.Children.Add(BuildRow(row, focus == row.Name, showIcons));
         NoMatches.Visibility = _rows.Count != 0 && filtered.Count == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         UpdateDescriptionVisibility();
@@ -298,21 +304,27 @@ public partial class CatalogueWindow : Window
 
     private void Change(ToolRow row, Func<ToolPresentation, ToolPresentation> change)
     {
-        EditGate();
         if (row.Tool is null) return;
-        MyTools.Presentation.Save(row.Name, change(MyTools.Presentation.Get(row.Name, ToolArguments.Title(row.Tool.Parameters))));
+        using (MyTools.Store.AcquireStoreLock())
+        {
+            EditGate();
+            MyTools.Presentation.Save(row.Name, change(CurrentPresentation(row)));
+        }
         MyToolsRibbon.Refresh(); Refresh();
     }
 
     private void SaveOrder(IReadOnlyList<string> names)
     {
         EditGate();
-        var remaining = _rows.Where(row => row.Tool is not null && !names.Contains(row.Name)).OrderBy(row => row.Presentation.Order).Select(row => row.Name);
+        var remaining = _rows.Where(row => row.Tool is not null && row.Pack is null && !names.Contains(row.Name))
+            .OrderBy(row => row.Presentation.Order).Select(row => row.Name);
         var ordered = names.Concat(remaining).ToArray();
-        for (var index = 0; index < ordered.Length; index++)
+        using (MyTools.Store.AcquireStoreLock())
         {
-            var row = _rows.First(candidate => candidate.Name == ordered[index]);
-            MyTools.Presentation.Save(row.Name, row.Presentation with { Order = index });
+            EditGate();
+            var presentations = ordered.Select(name => CurrentPresentation(_rows.First(candidate => candidate.Name == name))).ToArray();
+            for (var index = 0; index < ordered.Length; index++)
+                MyTools.Presentation.Save(ordered[index], presentations[index] with { Order = index });
         }
         MyToolsRibbon.Refresh();
     }
@@ -335,10 +347,16 @@ public partial class CatalogueWindow : Window
             var edited = ToolEditDialog.Show(this, row.Label, current, error);
             if (edited is null) return;
             EditGate();
-            try { MyTools.Presentation.Save(row.Name, edited); }
+            try
+            {
+                using var storeLock = MyTools.Store.AcquireStoreLock();
+                EditGate();
+                if (CurrentPresentation(row) != current)
+                    throw new InvalidOperationException("The presentation changed during review. Review the tool again.");
+                MyTools.Presentation.Save(row.Name, edited);
+            }
             catch (ArgumentException exception)
             {
-                current = edited;
                 error = exception.Message;
                 continue;
             }
@@ -347,44 +365,42 @@ public partial class CatalogueWindow : Window
         }
     }
 
-    private void Delete(ToolRow row) => DeleteTools([row], $"Delete {row.Label}?",
-        "This deletes the saved tool and all its revisions. Deletion cannot be undone.", "Delete tool");
+    private ToolPresentation CurrentPresentation(ToolRow row)
+    {
+        var current = MyTools.Store.Get(row.Name);
+        if (current.ApprovalBinding() != row.Tool?.ApprovalBinding())
+            throw new InvalidOperationException("The installed tool changed. Review the tool again.");
+        return MyTools.Presentation.Get(row.Name, ToolArguments.Title(current.Parameters));
+    }
 
-    private void DeleteTools(IReadOnlyList<ToolRow> rows, string heading, string description, string action)
+    private void Delete(ToolRow row)
     {
         EditGate("delete-tool");
-        var bindings = rows.Select(row => MyTools.Store.DeletionBinding(row.Name)).ToArray();
-        if (!KitDialog.Show(heading, description, action, this, danger: true)) return;
-        EditGate("delete-tool");
-        for (var index = 0; index < rows.Count; index++)
-            if (MyTools.Store.DeletionBinding(rows[index].Name) != bindings[index])
-                throw new InvalidOperationException("The installed tools changed during review. Review the list again.");
-
-        var removed = 0;
-        try
+        var store = new PackStore(MyTools.Store);
+        string? binding;
+        PackIdentity? owner;
+        using (MyTools.Store.AcquireStoreLock())
         {
-            for (var index = 0; index < rows.Count; index++)
-            {
-                var row = rows[index];
-                EditGate("delete-tool");
-                MyTools.Store.Delete(row.Name, bindings[index]);
-                removed++;
-                var note = MyTools.Presentation.Delete(row.Name);
-                var summary = $"Deleted saved tool {row.Label}." + (note is null ? "" : " " + note);
-                ActivityRecorder.RecordSystemNotice(summary);
-                if (rows.Count == 1) SetNotice(summary);
-            }
-            if (rows.Count > 1) SetNotice($"Removed {CatalogueChrome.ToolCount(removed)}.");
+            binding = MyTools.Store.DeletionBinding(row.Name);
+            owner = store.Owner(row.Name);
         }
-        catch (Exception exception) when (removed != 0 && rows.Count > 1)
+        var description = "This deletes the saved tool and all its revisions. Deletion cannot be undone.";
+        if (owner is not null) description += $" This tool belongs to pack {owner.Id}.";
+        if (!KitDialog.Show($"Delete {row.Label}?", description, "Delete tool", this, danger: true)) return;
+        string? note;
+        using (MyTools.Store.AcquireStoreLock())
         {
-            throw new InvalidOperationException($"Removed {removed} of {rows.Count} tools. {exception.Message}", exception);
+            EditGate("delete-tool");
+            if (MyTools.Store.DeletionBinding(row.Name) != binding || store.Owner(row.Name) != owner)
+                throw new InvalidOperationException("The installed tool or owning pack changed during review.");
+            MyTools.Store.Delete(row.Name, binding);
+            note = MyTools.Presentation.Delete(row.Name);
         }
-        finally
-        {
-            MyToolsRibbon.Refresh();
-            Refresh();
-        }
+        var summary = $"Deleted saved tool {row.Label}." + (note is null ? "" : " " + note);
+        ActivityRecorder.RecordSystemNotice(summary);
+        MyToolsRibbon.Refresh();
+        Refresh();
+        SetNotice(summary);
     }
 
     private void OpenMenu(ToolRow row, FrameworkElement target)
@@ -451,6 +467,16 @@ public partial class CatalogueWindow : Window
     private void LaunchTool(string name)
     {
         if (RunRefusal() is string refusal) throw new InvalidOperationException(refusal);
+        var row = _rows.FirstOrDefault(candidate => candidate.Name == name);
+        if (row?.Tool is null) throw new InvalidOperationException("The saved tool no longer has a valid definition.");
+        if (row.Pack is not null)
+        {
+            var pack = _packs.First(candidate => candidate.Exchange.Pack.Id == row.Pack.Id);
+            var member = pack.Members.First(candidate => candidate.FinalName == name && PackRibbonPlan.IsManaged(candidate));
+            var transaction = row.Presentation.TransactionMode;
+            ManagedToolToRun = new PackRibbonBinding(new PackRibbonMember(row.Pack.Id, member.OriginalName), name,
+                row.Tool.ExecutionApprovalBinding(transaction), transaction);
+        }
         ToolToRun = name;
         Close();
     }
@@ -461,6 +487,22 @@ public partial class CatalogueWindow : Window
     private void ExportClick(object sender, RoutedEventArgs args) => Execute(() => ExportPack());
     private void ImportClick(object sender, RoutedEventArgs args) => Execute(() =>
     {
-        var result = ToolShareDialogs.Import(_application, this, _revitYear); Refresh(); SetNotice(result.Status, result.Error);
+        var result = PackCatalogueActions.Install(_application, this);
+        if (result is null) return;
+        Refresh();
+        SetNotice(result);
+    });
+
+    private void LooseImportClick(object sender, RoutedEventArgs args) => Execute(() =>
+    {
+        var result = ToolShareDialogs.Import(_application, this);
+        Refresh();
+        SetNotice(result.Status, result.Error);
+    });
+
+    private void SettingsClick(object sender, RoutedEventArgs args) => Execute(() =>
+    {
+        if (new SettingsWindow { Owner = this }.ShowDialog() == true)
+            SetNotice("Selection saved. Refresh tools in your AI app if it still shows the previous list.");
     });
 }

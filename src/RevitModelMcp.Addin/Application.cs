@@ -249,6 +249,7 @@ public sealed class Application : ExternalApplication
         PaneTheme.Changed -= RefreshRibbonImages;
         _ribbonButtons.Clear();
         MyToolsRibbon.Dispose();
+        Catalogue.PackRibbon.Dispose();
         _readOnlyRibbon?.Dispose();
         ActionCommandExecutor.ReadOnlyLock.Dispose();
         RibbonBranding.Detach();
@@ -312,7 +313,7 @@ public sealed class Application : ExternalApplication
             ConfigureRibbonButton(brand.AddPushButton<CheckUpdatesCommand>("Check for updates"), "Update",
                 RibbonText.UpdateToolTip, RibbonText.UpdateDescription, HelpLinks.AddinHelpUrl);
 #endif
-        ConfigureRibbonButton(brand.AddPushButton<OpenSettingsFolderCommand>("Settings"), "Settings",
+        ConfigureRibbonButton(brand.AddPushButton<OpenSettingsFolderCommand>("Open settings folder"), "Settings",
             RibbonText.SettingsToolTip, RibbonText.SettingsDescription, HelpLinks.AddinHelpUrl);
         _repairButton = brand.AddPushButton<RepairChannelPermissionsCommand>("Repair channel permissions");
         ConfigureRibbonButton(_repairButton, "Settings", "Repair the refused file channel after reviewing folder permissions.",
@@ -328,12 +329,14 @@ public sealed class Application : ExternalApplication
             "Run a saved tool locally, or open Settings to review code and customize its ribbon button. Saved tools follow the ExecuteCode policy and workstation read-only lock.", HelpLinks.AddinHelpUrl);
         MyToolsRibbon.Initialize(myTools);
         var items = panel.AddStackedItems(
+            UrlButtonData<ToolsetSettingsCommand>("Settings"),
             UrlButtonData<HelpCommand>("Help"),
-            UrlButtonData<ReportIssueCommand>("Report issue"),
-            UrlButtonData<SupportDeveloperCommand>("Support developer"));
-        ConfigureRibbonButton((RibbonButton)items[0], "Help", RibbonText.HelpToolTip, RibbonText.HelpDescription, HelpLinks.Documentation);
-        ConfigureRibbonButton((RibbonButton)items[1], "Issue", RibbonText.IssueToolTip, RibbonText.IssueDescription, HelpLinks.Issues);
-        ConfigureRibbonButton((RibbonButton)items[2], "Support", RibbonText.SupportToolTip, RibbonText.SupportDescription, HelpLinks.Support);
+            UrlButtonData<ReportIssueCommand>("Report issue"));
+        ConfigureRibbonButton((RibbonButton)items[0], "Settings", "Choose which built-in tools your AI app can see.",
+            "Change your built-in tool selection without changing permissions, installed packs, or ribbon buttons.", HelpLinks.AddinHelpUrl);
+        ConfigureRibbonButton((RibbonButton)items[1], "Help", RibbonText.HelpToolTip, RibbonText.HelpDescription, HelpLinks.Documentation);
+        ConfigureRibbonButton((RibbonButton)items[2], "Issue", RibbonText.IssueToolTip, RibbonText.IssueDescription, HelpLinks.Issues);
+        Consent.CodeConsentRibbon.Add(panel, () => _controlChannel, Application.ControlledApplication.IsJournalPlaying, RequestExecution);
         PaneTheme.Changed += RefreshRibbonImages;
         _readOnlyRibbon = new ReadOnlyRibbon();
         if (ActionCommandExecutor.ReadOnlyLock.InitializationError is string lockError)
@@ -499,7 +502,9 @@ public sealed class Application : ExternalApplication
     private void OnControlIdling(object? sender, IdlingEventArgs args)
     {
         // An accepted wake-up is not an execution receipt; Idling also services pending requests.
-        if (_requestQueue?.HasPendingRequest == true && sender is UIApplication application)
+        if (sender is not UIApplication application) return;
+        Catalogue.PackRibbon.Reconcile(application);
+        if (_requestQueue?.HasPendingRequest == true)
             _eventHandler?.ExecuteFromIdling(application);
     }
 

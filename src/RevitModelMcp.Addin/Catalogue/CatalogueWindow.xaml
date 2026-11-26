@@ -11,32 +11,19 @@
                 <ContentControl x:Name="PageGlyph" Margin="0,0,8,0" Focusable="False"/>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock x:Name="PageHeading" Focusable="True" Text="My tools" Style="{DynamicResource WindowHeading}"/>
-                    <TextBlock Text="Choose what your AI app can see and what appears on the ribbon." Style="{DynamicResource BodyText}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Install, review and run packs and saved tools." Style="{DynamicResource BodyText}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
                 </StackPanel>
             </DockPanel>
         </Border>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="20,16">
-                <Border Style="{DynamicResource Card}" Padding="0" MinHeight="56">
-                    <Border BorderBrush="{DynamicResource Accent}" BorderThickness="4,0,0,0" CornerRadius="5,0,0,5" Padding="12,8">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                <TextBlock x:Name="DiscoveryCount" Style="{DynamicResource SummaryCount}"/>
-                                <ContentControl x:Name="DiscoveryDelta" Margin="8,0,0,0" VerticalAlignment="Center" Focusable="False"/>
-                            </StackPanel>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="AI app tool list" FontWeight="SemiBold"/>
-                                <TextBlock x:Name="DiscoveryHint" Text="Built-in tools only. Visibility is not a permission." Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
-                                <TextBlock Text="Live AI app count unavailable." Style="{DynamicResource Caption}" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-                </Border>
+                <WrapPanel>
+                    <Button Content="Settings" Click="SettingsClick" Style="{DynamicResource SecondaryButton}" Margin="0,0,8,0"/>
+                    <Button x:Name="LooseImportButton" Content="Import loose tools…" Click="LooseImportClick" Style="{DynamicResource SecondaryButton}"/>
+                </WrapPanel>
                 <Border x:Name="NoticeBar" Visibility="Collapsed" Padding="12,8" Margin="0,8,0,0" CornerRadius="4">
                     <TextBlock x:Name="Notice" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="MyTools.Notice"/>
                 </Border>
-                <ContentControl x:Name="BuiltInHeading" Focusable="False"/>
-                <UniformGrid x:Name="BuiltInSets" Columns="3" Margin="0,0,-8,-8"/>
                 <DockPanel Margin="0,12,0,8">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
                         <Button x:Name="ImportButton" Content="Install from file…" Click="ImportClick" Style="{DynamicResource SecondaryButton}" AutomationProperties.AutomationId="MyTools.Import"/>

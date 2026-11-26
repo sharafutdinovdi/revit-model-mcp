@@ -1,0 +1,246 @@
+using System.IO;
+using Autodesk.Revit.UI;
+using Nice3point.Revit.Extensions;
+using RevitModelMcp.Activity;
+using RevitModelMcp.Control;
+using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Tools;
+
+namespace RevitModelMcp.Catalogue;
+
+internal static class PackRibbon
+{
+    private sealed class PanelState(RibbonPanel panel)
+    {
+        internal RibbonPanel Panel { get; } = panel;
+        internal SplitButton? More { get; set; }
+        internal Dictionary<PackRibbonMember, ButtonState> Buttons { get; } = new();
+    }
+
+    private sealed record ButtonState(PushButton Button, int Slot, bool InMenu);
+    private sealed record Member(PackRibbonMember Identity, PackReviewMember Review, ToolPresentation Presentation, ToolDefinition Definition, int Position);
+    private sealed record Appearance(string Label, string Description, string SmallPng, string LargePng, bool Dark);
+    private static readonly Dictionary<string, PanelState> Panels = new(StringComparer.Ordinal);
+    private static readonly Dictionary<int, PackRibbonBinding> Bindings = new();
+    private static readonly Dictionary<int, Appearance> Appearances = new();
+    private static PackRibbonPlan _plan = new();
+    private static FileSystemWatcher? _watcher;
+    private static DateTime _nextFallbackRefresh;
+    private static int _dirty = 1;
+    private static bool _needsRestart;
+
+    internal static void RequestRefresh() => Interlocked.Exchange(ref _dirty, 1);
+
+    internal static HashSet<string> ManagedNames(IEnumerable<PackCatalogEntry> catalogue) =>
+        new(catalogue.SelectMany(pack => pack.Members).Where(member => member.Disposition == "managed").Select(member => member.FinalName), StringComparer.Ordinal);
+
+    private static void WatchStore()
+    {
+        if (_watcher is not null || !Directory.Exists(ToolStore.DefaultDirectory)) return;
+        var watcher = new FileSystemWatcher(ToolStore.DefaultDirectory)
+        {
+            IncludeSubdirectories = true,
+            NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite
+        };
+        watcher.Changed += (_, _) => RequestRefresh();
+        watcher.Created += (_, _) => RequestRefresh();
+        watcher.Deleted += (_, _) => RequestRefresh();
+        watcher.Renamed += (_, _) => RequestRefresh();
+        watcher.Error += (_, _) => RequestRefresh();
+        try { watcher.EnableRaisingEvents = true; _watcher = watcher; }
+        catch (IOException) { watcher.Dispose(); }
+    }
+
+    internal static void Dispose()
+    {
+        _watcher?.Dispose();
+        _watcher = null;
+        Bindings.Clear();
+        Appearances.Clear();
+        Panels.Clear();
+        _plan = new PackRibbonPlan();
+        _needsRestart = false;
+        RequestRefresh();
+    }
+
+    internal static string? Reconcile(UIApplication application)
+    {
+        var now = DateTime.UtcNow;
+        if (Interlocked.Exchange(ref _dirty, 0) == 0 && now < _nextFallbackRefresh)
+            return _needsRestart ? RestartMessage : null;
+        _nextFallbackRefresh = now.AddSeconds(45);
+        try
+        {
+            var catalogue = new PackStore(MyTools.Store).Catalogue();
+            WatchStore();
+            var tools = catalogue.Length == 0 ? null : MyTools.Store.List().ToDictionary(tool => tool.Name, StringComparer.Ordinal);
+            var visible = new HashSet<string>(StringComparer.Ordinal);
+            var openSlots = new HashSet<int>();
+            var restart = false;
+            foreach (var pack in catalogue.OrderBy(pack => pack.InstalledAt).ThenBy(pack => pack.Exchange.Pack.Id, StringComparer.Ordinal))
+            {
+                var manifest = pack.Exchange.Pack;
+                var members = new List<Member>();
+                for (var index = 0; index < pack.Members.Length; index++)
+                {
+                    var review = pack.Members[index];
+                    if (!PackRibbonPlan.IsManaged(review) || tools is null || !tools.TryGetValue(review.FinalName, out var definition)) continue;
+                    var presentation = MyTools.Presentation.Get(definition.Name, ToolArguments.Title(definition.Parameters));
+                    if (PackRibbonPlan.IsVisible(review, presentation.Hidden))
+                        members.Add(new Member(new PackRibbonMember(manifest.Id, review.OriginalName), review, presentation, definition, index));
+                }
+                if (members.Count == 0) continue;
+                members.Sort(static (left, right) =>
+                {
+                    var order = left.Presentation.Order.CompareTo(right.Presentation.Order);
+                    return order != 0 ? order : left.Position.CompareTo(right.Position);
+                });
+                if (!Panels.TryGetValue(manifest.Id, out var state))
+                {
+                    if (!PackRibbonPlan.FitsPermanently(Panels.Count, addsPack: true)) { restart = true; continue; }
+                    state = new PanelState(application.CreateRibbonPanel(RibbonText.TabName, "Model MCP pack " + manifest.Id));
+                    Panels.Add(manifest.Id, state);
+                }
+                var title = manifest.Name.Replace('<', '‹').Replace('>', '›');
+                if (state.Panel.Title != title) state.Panel.Title = title;
+                if (AddMissingButtons(state, members)) restart = true;
+                PushButton? firstMenuButton = null;
+                var activeMenuButton = state.More?.CurrentButton;
+                var currentRemains = false;
+                var panelHasButtons = false;
+                foreach (var member in members)
+                {
+                    if (!state.Buttons.TryGetValue(member.Identity, out var button)) continue;
+                    var binding = new PackRibbonBinding(member.Identity, member.Review.FinalName,
+                        member.Definition.ExecutionApprovalBinding(member.Presentation.TransactionMode), member.Presentation.TransactionMode);
+                    Bindings[button.Slot] = binding;
+                    openSlots.Add(button.Slot);
+                    Show(button.Button, true);
+                    panelHasButtons = true;
+                    if (button.InMenu)
+                    {
+                        firstMenuButton ??= button.Button;
+                        currentRemains |= activeMenuButton?.Name == button.Button.Name;
+                    }
+                    var appearance = new Appearance(member.Presentation.Label, member.Definition.Description,
+                        member.Presentation.SmallPng, member.Presentation.LargePng, PaneTheme.IsDark);
+                    if (Appearances.TryGetValue(button.Slot, out var previous) && previous == appearance) continue;
+                    button.Button.ItemText = appearance.Label;
+                    button.Button.ToolTip = appearance.Label;
+                    button.Button.LongDescription = appearance.Description;
+                    button.Button.Image = ToolIcons.Load(member.Presentation, 16);
+                    button.Button.LargeImage = ToolIcons.Load(member.Presentation, 32);
+                    Appearances[button.Slot] = appearance;
+                }
+                if (state.More is not null)
+                {
+                    Show(state.More, firstMenuButton is not null);
+                    if (firstMenuButton is not null && activeMenuButton is not null && !currentRemains)
+                        state.More.CurrentButton = firstMenuButton;
+                }
+                if (panelHasButtons) visible.Add(manifest.Id);
+            }
+            foreach (var (id, state) in Panels)
+            {
+                var show = visible.Contains(id);
+                if (state.Panel.Visible != show) state.Panel.Visible = show;
+                if (state.Panel.Enabled != show) state.Panel.Enabled = show;
+                if (!show && state.More is not null) Show(state.More, false);
+                foreach (var button in state.Buttons.Values)
+                {
+                    if (openSlots.Contains(button.Slot)) continue;
+                    Bindings.Remove(button.Slot);
+                    Show(button.Button, false);
+                }
+            }
+            if (restart && !_needsRestart) ActivityRecorder.RecordSystemNotice(RestartMessage);
+            _needsRestart = restart;
+            return restart ? RestartMessage : null;
+        }
+        catch (Exception exception)
+        {
+            Bindings.Clear();
+            foreach (var state in Panels.Values)
+            {
+                try { state.Panel.Enabled = false; state.Panel.Visible = false; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { }
+            }
+            if (!_needsRestart) PluginLog.Debug("Pack ribbon reconciliation failed.", exception);
+            if (!_needsRestart) ActivityRecorder.RecordSystemNotice(RestartMessage, failed: true);
+            _needsRestart = true;
+            return RestartMessage;
+        }
+    }
+
+    private const string RestartMessage = "Restart Revit to show all pack buttons.";
+
+    private static bool AddMissingButtons(PanelState state, List<Member> members)
+    {
+        var placement = PackRibbonPlan.Position(members.Count);
+        if (placement == PackRibbonPlan.Placement.Small && state.Buttons.Count == 0)
+        {
+            var slots = members.Select(member => _plan.Reserve(member.Identity)).ToArray();
+            if (slots.Any(slot => slot is null)) return true;
+            var buttons = state.Panel.AddStackedItems(ButtonData(slots[0]!.Value, members[0]), ButtonData(slots[1]!.Value, members[1]), ButtonData(slots[2]!.Value, members[2]));
+            for (var index = 0; index < members.Count; index++)
+                state.Buttons.Add(members[index].Identity, new ButtonState((PushButton)buttons[index], slots[index]!.Value, false));
+            return false;
+        }
+        var needsRestart = false;
+        foreach (var member in members)
+        {
+            if (state.Buttons.ContainsKey(member.Identity)) continue;
+            var slot = _plan.Reserve(member.Identity);
+            if (slot is null) { needsRestart = true; continue; }
+            var useMenu = placement != PackRibbonPlan.Placement.Large || state.Buttons.Count >= 2 || state.More is not null;
+            if (useMenu && state.More is null)
+            {
+                state.More = state.Panel.AddSplitButton("More tools");
+                state.More.IsSynchronizedWithCurrentItem = true;
+            }
+            var button = useMenu ? state.More!.AddPushButton(ButtonData(slot.Value, member)) : (PushButton)state.Panel.AddItem(ButtonData(slot.Value, member));
+            state.Buttons.Add(member.Identity, new ButtonState(button, slot.Value, useMenu));
+        }
+        return needsRestart;
+    }
+
+    private static PushButtonData ButtonData(int slot, Member member)
+    {
+        var command = typeof(PackRibbonCommand);
+        return new PushButtonData($"PackTool{slot:D3}", member.Presentation.Label, command.Assembly.Location, $"{command.Namespace}.PackToolCommand{slot:D3}")
+        {
+            AvailabilityClassName = typeof(SavedToolAvailability).FullName
+        };
+    }
+
+    private static void Show(RibbonItem item, bool show)
+    {
+        if (item.Visible != show) item.Visible = show;
+        if (item.Enabled != show) item.Enabled = show;
+    }
+
+    internal static void Run(UIApplication application, int slot)
+    {
+        if (Bindings.TryGetValue(slot, out var binding))
+        {
+            RibbonToolRunner.Run(application, binding.Name, expectedBinding: binding.Revision, expectedTransaction: binding.Transaction,
+                remainsVisibleAndBound: () => IsCurrent(binding));
+            return;
+        }
+        RequestRefresh();
+        AppDialog.Show("Pack button unavailable", "This pack tool changed or is no longer on the ribbon. Review it in My tools.");
+    }
+
+    internal static bool IsCurrent(PackRibbonBinding binding, bool requireVisible = true)
+    {
+        try
+        {
+            var current = new PackStore(MyTools.Store).ResolveMember(binding.Member.PackId, binding.Member.OriginalName);
+            if (current is null || requireVisible && current.Presentation.Hidden) return false;
+            var transaction = current.Presentation.TransactionMode;
+            return PackRibbonPlan.CanRun(binding, new PackRibbonMember(current.Pack.Id, current.Binding.OriginalName),
+                current.Binding.FinalName, current.Definition.ExecutionApprovalBinding(transaction), transaction);
+        }
+        catch (Exception) { return false; }
+    }
+}
