@@ -440,7 +440,7 @@ def running_job(
     if source.get("state") == "waiting_dialog":
         waiting = {"state": "waiting_dialog", "dialog": source.get("dialog")}
     elif (
-        source.get("state") or (data.get("state") if isinstance(data, dict) else None)
+        source.get("state") or (data.get("state") if isinstance(data, dict) else data)
     ) == "waiting_approval":
         waiting = {"state": "waiting_approval"}
     dialog = waiting.get("dialog")
@@ -1219,14 +1219,15 @@ class RevitChannel:
             while True:
                 response = await remote.fetch_job(job_id)
                 validate_job_identity(response, getattr(remote, "instance_info", {}))
-                if response.get("command") in PACK_COMMANDS and not _is_intermediate_response(
-                    response
-                ):
+                if response.get("command") in PACK_COMMANDS:
                     client = response.get("client")
                     if not isinstance(client, dict) or client.get("id") != current_client_id():
                         raise RevitChannelError("The pack job is not available for this caller.")
                 await current_progress_reporter().observe(response)
-                if not _is_intermediate_response(response):
+                waiting_approval = (
+                    response.get("partial") is True and response.get("data") == "waiting_approval"
+                )
+                if not waiting_approval and not _is_intermediate_response(response):
                     result = parse_response(json.dumps(response), response.get("command", ""))
                     if route is not None:
                         _clarify_required_document(original_job, result)

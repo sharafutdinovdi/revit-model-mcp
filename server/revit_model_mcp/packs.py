@@ -61,6 +61,7 @@ PACK_TOOLS = frozenset(
     {"revit_export_pack", "revit_install_pack", "revit_diff_packs", "revit_remove_pack"}
 )
 ToolNames = Annotated[list[ToolName], Field(max_length=100)]
+OUTPUT_LIMIT = 100_000_000
 
 
 class DiffSource(ClosedModel):
@@ -501,9 +502,9 @@ class PackTools:
             data["files"] = written
             try:
                 artifacts = [
-                    checked_artifact(artifact, INPUT_LIMIT) for artifact in data["artifacts"]
+                    checked_artifact(artifact, OUTPUT_LIMIT) for artifact in data["artifacts"]
                 ]
-                if sum(artifact["bytes"] for artifact in artifacts) > INPUT_LIMIT:
+                if sum(artifact["bytes"] for artifact in artifacts) > OUTPUT_LIMIT:
                     raise ToolError("Managed output exceeds the aggregate size limit.")
                 await asyncio.to_thread(ensure_exchange_root)
                 with directory(destination) as folder:
@@ -516,10 +517,10 @@ class PackTools:
                         written.append(await publish(self.transfer(target), artifact, path, folder))
             except ToolError as error:
                 reason = str(error)
-                skips = result.setdefault("skipped", [])
+                skips = response.setdefault("skipped", [])
                 skips.append({"what": "managed output delivery", "reason": reason})
-                result["skippedCount"] = max(len(skips), result.get("skippedCount", 0) + 1)
-                result["partial"] = True
+                response["skippedCount"] = max(len(skips), response.get("skippedCount", 0) + 1)
+                response["partial"] = True
                 data["fileDeliveryError"] = reason
             return response
 
@@ -552,6 +553,8 @@ async def unchanged(result: Result) -> Result:
 
 
 def job_state(response: Result) -> str | None:
+    if response.get("partial") is True and response.get("data") == "waiting_approval":
+        return "waiting_approval"
     data = response_data(response)
     return (
         response.get("state") or response.get("status") or data.get("state") or data.get("status")

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using RevitModelMcp.Core.Spreadsheets;
@@ -79,6 +80,34 @@ public sealed class PackRunFileTests
             await Assert.That(error!.Message).Contains("no Wrong sheet sheet");
         }
         finally { Directory.Delete(destination, recursive: true); }
+    }
+
+    [Test]
+    public async Task XlsxMarkTextUsesInvariantPlainNumbersAndUppercaseBoolean()
+    {
+        var destination = NewRoot();
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+            var publisher = new PackRunArtifacts(destination);
+            publisher.Declare([Output], "report", "Edited marks", ".xlsx", ["Element ID", "Mark"],
+                [["22", 102L], ["23", 103d], ["24", 0.00275d], ["25", true], ["26", false]], default, sheet: "Doors");
+            var saved = publisher.Publish([Output], default).Files.Single();
+            using var bytes = File.OpenRead(saved.Path);
+            using var staged = PackRunInputs.Stage(bytes, ".xlsx", saved.Sha256, default);
+            var rows = Validate(staged).ReadTable("doors").Rows;
+
+            await Assert.That(rows[0][0]).IsEqualTo(22L);
+            await Assert.That(rows.Select(row => row[1]).ToArray()).IsEquivalentTo(
+                new object?[] { "102", "103", "0.00275", "TRUE", "FALSE" });
+            await Assert.That(rows[0][1]).IsEqualTo("102");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+            Directory.Delete(destination, recursive: true);
+        }
     }
 
     [Test]

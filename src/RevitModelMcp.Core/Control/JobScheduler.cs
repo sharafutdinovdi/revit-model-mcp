@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text;
@@ -91,7 +92,7 @@ public sealed class JobScheduler
         Submit(jobId, clientId, clientName, command, payload, retry, targetDocument, JobOrigin.Pipe, false);
 
     internal JobSubmission Submit(string jobId, string clientId, string clientName, string command, string payload,
-        bool retry, string? targetDocument, JobOrigin origin, bool waitingApproval)
+        bool retry, string? targetDocument, JobOrigin origin, bool waitingApproval, string? correlationId = null)
     {
         if (string.IsNullOrWhiteSpace(jobId)) throw new ArgumentException("Job id is required.", nameof(jobId));
         if (string.IsNullOrWhiteSpace(clientId)) throw new ArgumentException("Client id is required.", nameof(clientId));
@@ -129,6 +130,13 @@ public sealed class JobScheduler
                 var accepted = CommandResponse<string>.PartialResult(command, waitingApproval ? "waiting_approval" : "accepted",
                     waitingApproval ? CodeConsent.WaitingMessage : "Command accepted and running.", 0);
                 accepted.JobId = jobId;
+                if (ControlExecutionPolicy.IsPackCommand(command))
+                {
+                    accepted.Client = new ClientIdentity { Id = entry.ClientId, Name = entry.ClientName };
+                    accepted.CorrelationId = correlationId;
+                    using var process = Process.GetCurrentProcess();
+                    accepted.Responder.ProcessId = process.Id;
+                }
                 try
                 {
                     if (persisted) WriteJournal(entry, waitingApproval);
@@ -435,7 +443,9 @@ public sealed class JobScheduler
                 var waiting = entry.State == JobState.WaitingApproval || entry.AwaitedApproval && entry.State != JobState.Running;
                 var running = entry.State == JobState.Running;
                 entry.State = running || waiting ? JobState.Abandoned : JobState.Cancelled;
-                TryStoreResult(entry, waiting ? ApprovalAbandoned(entry.Command, entry.JobId) : running ? runningResult : queuedResult);
+                TryStoreResult(entry, waiting
+                    ? ApprovalAbandoned(entry.Command, entry.JobId, new ClientIdentity { Id = entry.ClientId, Name = entry.ClientName })
+                    : running ? runningResult : queuedResult);
                 entry.CompletedUtc = _clock();
                 changed.Add(Snapshot(entry));
             }
@@ -580,7 +590,9 @@ public sealed class JobScheduler
             var unknown = CommandResponse<string>.Fail(metadata[0],
                 "Action outcome unknown after restart. Inspect the affected document before submitting another action.", 0);
             unknown.JobId = jobId;
-            result = metadata.Length == 4 ? ApprovalAbandoned(metadata[0], jobId) : CommandResponseJsonSerializer.Serialize(unknown);
+            result = metadata.Length == 4
+                ? ApprovalAbandoned(metadata[0], jobId, ReadApprovalClient(result))
+                : CommandResponseJsonSerializer.Serialize(unknown);
         }
         var entry = new Entry(jobId, "recovered", "unknown", metadata[0], "{}", new DateTimeOffset(File.GetLastWriteTimeUtc(journalPath), TimeSpan.Zero))
         {
@@ -594,11 +606,29 @@ public sealed class JobScheduler
         _jobs.Add(jobId, entry);
     }
 
-    private static string ApprovalAbandoned(string command, string jobId)
+    private static ClientIdentity? ReadApprovalClient(string result)
+    {
+        if (result.Length == 0) return null;
+        try
+        {
+            using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(result), XmlDictionaryReaderQuotas.Max);
+            var client = XElement.Load(reader).Element("client");
+            return client?.Element("id")?.Value is { Length: > 0 } id
+                ? new ClientIdentity { Id = id, Name = client?.Element("name")?.Value ?? "unknown" }
+                : null;
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+    }
+
+    private static string ApprovalAbandoned(string command, string jobId, ClientIdentity? client)
     {
         var response = CommandResponse<string>.Fail(command, "Approval was pending when Revit stopped. Nothing ran.", 0);
         response.Error = "abandoned";
         response.JobId = jobId;
+        response.Client = client;
         return CommandResponseJsonSerializer.Serialize(response);
     }
 

@@ -64,7 +64,8 @@ internal sealed class PackBridgeHandlers(IPackBridgeBackend backend, PackTransfe
             return new(review.Status, BoundReview(scope, review));
         }
         var plan = backend.ReviewMutation(application, request, ReadBytes(scope, request.Source!));
-        var bounded = BoundReview(scope, plan.Review);
+        var reviewForChat = PackChatReview.Mutation(plan.Review, ConsentSession.Refusal("get-tool") is null);
+        var bounded = BoundReview(scope, reviewForChat);
         if (plan.Review.Status is not ("install" or "update" or "remove" or "ready" or "downgrade")) return new(plan.Review.Status, bounded);
         var entry = AddReview(scope, plan, null, null);
         return new(plan.Review.Status, bounded, entry.Id, entry.Token);

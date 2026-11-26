@@ -75,7 +75,7 @@ internal sealed class ControlChannel
     {
         var waiting = ConsentSession.Mode == CodeConsentMode.Ask && (ConsentSession.ContainsCode(job) ||
             job.Kind == ControlJobKind.Pack && _packs.NeedsConsent(job, origin));
-        return _scheduler.Submit(jobId, job.ClientId, job.ClientName, job.Command, payload, job.Retry, job.TargetDocument, origin, waiting);
+        return _scheduler.Submit(jobId, job.ClientId, job.ClientName, job.Command, payload, job.Retry, job.TargetDocument, origin, waiting, job.CorrelationId);
     }
 
     internal JobSubmission SubmitTransport(ControlJobParseResult job, string payload, JobOrigin origin, out Task<string>? completion)

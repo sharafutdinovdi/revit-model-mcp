@@ -86,6 +86,29 @@ internal sealed record PackReview(
     [property: DataMember(Name = "diff", EmitDefaultValue = false)] PackDiff? Diff = null,
     [property: DataMember(Name = "reviewArtifact", EmitDefaultValue = false)] PackArtifact? ReviewArtifact = null);
 
+internal static class PackChatReview
+{
+    private const string SourceDisabled = "Source review is disabled by policy.";
+
+    internal static PackReview Mutation(PackReview review, bool canReadSource) => canReadSource ? review : review with
+    {
+        Members = review.Members.Select(member => member with { Before = null, After = null }).ToArray(),
+        Diff = review.Diff is null ? null : review.Diff with
+        {
+            Members = review.Diff.Members.Select(member => member with { Before = null, After = null }).ToArray()
+        },
+        ReviewArtifact = null,
+        Warnings = [.. review.Warnings, SourceDisabled]
+    };
+
+    internal static string? PrepareMessage(string? details, string? source, bool canReadSource)
+    {
+        if (details is null) return canReadSource ? null : SourceDisabled;
+        return "Show the following review and ask for explicit approval before confirming.\n" +
+            details + "\n\n" + (canReadSource ? source : SourceDisabled);
+    }
+}
+
 [DataContract]
 internal sealed record PackReceipt(
     [property: DataMember(Name = "operation", IsRequired = true)] string Operation,

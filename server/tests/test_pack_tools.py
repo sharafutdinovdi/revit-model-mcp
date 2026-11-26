@@ -9,10 +9,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import ValidationError
 
 from revit_model_mcp import packs
+from revit_model_mcp.actions import register_actions
 from revit_model_mcp.http_host import HttpHost
 from revit_model_mcp.pack_transfer import (
     CHUNK_BYTES,
@@ -310,6 +312,61 @@ def test_managed_run_waits_for_consent_and_resumes_once(exchange, monkeypatch):
         "pack-stage",
         "pack-run-queue",
     ]
+
+
+@pytest.mark.parametrize("delivery_fails", [True, False])
+def test_run_tool_delivers_large_output_or_reports_partial(exchange, monkeypatch, delivery_fails):
+    descriptor = {
+        "name": "doors.xlsx",
+        "sha256": digest(b""),
+        "bytes": 60_000_000,
+        "artifactId": ARTIFACT,
+    }
+    existing_skip = {"what": "element", "reason": "Missing Mark."}
+    completed = ok(artifacts=[descriptor])
+
+    if delivery_fails:
+        completed.update(skipped=[existing_skip], skippedCount=3)
+
+    def handle(route, payload):
+        if route == "pack-run-prepare":
+            return ok(preparationId=TRANSFER)
+        assert route == "pack-run-queue"
+        return completed
+
+    published = []
+
+    async def publish_output(send, artifact, path, folder):
+        assert path == exchange / descriptor["name"]
+        published.append(artifact)
+        if delivery_fails:
+            raise ToolError("Cannot publish workbook.")
+        return {key: artifact[key] for key in ("name", "sha256", "bytes")}
+
+    monkeypatch.setattr(packs, "publish", publish_output)
+    bridge = Bridge(handle)
+    server = MCPServer("pack-run-delivery-test")
+    register_actions(server, bridge.execute, lambda: bridge, bridge.service)
+    result = asyncio.run(
+        server.call_tool(
+            "revit_run_tool", {"name": "test", "args": {}, "output_dir": str(exchange)}
+        )
+    ).structured_content
+
+    assert published == [descriptor]
+    assert result["success"] is True
+    if delivery_fails:
+        assert result["partial"] is True
+        assert result["skippedCount"] == 4
+        assert result["skipped"] == [
+            existing_skip,
+            {"what": "managed output delivery", "reason": "Cannot publish workbook."},
+        ]
+        assert result["data"]["fileDeliveryError"] == "Cannot publish workbook."
+        assert result["data"]["files"] == []
+    else:
+        assert not result.get("partial")
+        assert result["data"]["files"][0]["bytes"] == 60_000_000
 
 
 def test_pack_sources_are_closed_and_never_coerce():

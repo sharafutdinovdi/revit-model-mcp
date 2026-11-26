@@ -94,8 +94,7 @@ internal sealed partial class PackBridge : IDisposable
                 case PackBridgeRoutes.PrepareFileRun:
                     var prepared = _handlers.PrepareRun(application, scope, ReadRunRequest(parsed), out var review);
                     var response = CommandResponse<PackFileRunPrepareResponse>.Ok(parsed.Command, prepared, 0);
-                    if (review is not null)
-                        response.Message = $"Show the following review and ask for explicit approval before confirming.\n{review.Details}\n\n{review.Source}";
+                    response.Message = PackChatReview.PrepareMessage(review?.Details, review?.Source, ConsentSession.Refusal("get-tool") is null);
                     output.Write(response);
                     break;
                 case PackBridgeRoutes.QueueFileRun:

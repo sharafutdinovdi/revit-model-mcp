@@ -267,6 +267,7 @@ internal sealed class ConsentSession
         var response = CommandResponse<string>.Fail(job.Command, message, 0, correlationId);
         response.Error = status;
         response.JobId = job.JobId;
+        response.Client = new ClientIdentity { Id = job.ClientId, Name = job.ClientName };
         response.Responder.ProcessId = Process.GetCurrentProcess().Id;
         return CommandResponseJsonSerializer.Serialize(response);
     }

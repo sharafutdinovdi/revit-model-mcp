@@ -1,12 +1,64 @@
 using System.Collections.Concurrent;
 using System.Text;
+using System.Text.Json;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Models;
+using RevitModelMcp.Core.Serialization;
 using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Core.Tests.Tools;
 
 public sealed class PackStoreTests
 {
+    [Test]
+    [Arguments("install")]
+    [Arguments("update")]
+    [Arguments("remove")]
+    public async Task ChatMutationReviewOmitsSavedAndIncomingSourceWhenGetToolIsDenied(string operation)
+    {
+        using var fixture = new StoreFixture();
+        var installed = Pack("1.0.0", [Share("demo_tool", "return 1701;")]);
+        if (operation != "install") fixture.Lifecycle.Apply(fixture.Lifecycle.ReviewInstall(installed), _ => { });
+        var incoming = Pack("2.0.0", [Share("demo_tool", "return 1702;")]);
+        var review = (operation == "remove"
+            ? fixture.Lifecycle.ReviewRemove(installed.Pack.Id)
+            : fixture.Lifecycle.ReviewInstall(incoming)).Review;
+        var allowed = Serialize(PackChatReview.Mutation(review, canReadSource: true));
+        var denied = Serialize(PackChatReview.Mutation(review, canReadSource: false));
+        using var parsed = JsonDocument.Parse(denied);
+        var data = parsed.RootElement.GetProperty("data");
+        var member = data.GetProperty("members")[0];
+
+        await Assert.That(review.Status).IsEqualTo(operation);
+        await Assert.That(allowed).Contains(operation == "remove" ? "return 1701;" : "return 1702;");
+        await Assert.That(denied).DoesNotContain("return 1701;");
+        await Assert.That(denied).DoesNotContain("return 1702;");
+        await Assert.That(member.TryGetProperty("before", out _)).IsFalse();
+        await Assert.That(member.TryGetProperty("after", out _)).IsFalse();
+        await Assert.That(member.GetProperty("finalName").GetString()).IsEqualTo("demo_tool");
+        await Assert.That(denied).Contains("Source review is disabled by policy.");
+
+        static string Serialize(PackReview reply) =>
+            CommandResponseJsonSerializer.Serialize(CommandResponse<PackReview>.Ok(PackBridgeRoutes.Review, reply, 0));
+    }
+
+    [Test]
+    public async Task ChatPrepareKeepsConfirmationDetailsWithoutSourceWhenGetToolIsDenied()
+    {
+        const string details = "Target model: Example";
+        const string source = "return 1701;";
+        var prepared = new PackFileRunPrepareResponse("needs_confirmation", ConfirmToken: "token");
+        var response = CommandResponse<PackFileRunPrepareResponse>.Ok(PackBridgeRoutes.PrepareFileRun, prepared, 0);
+        response.Message = PackChatReview.PrepareMessage(details, source, canReadSource: false);
+        var denied = CommandResponseJsonSerializer.Serialize(response);
+
+        await Assert.That(denied).Contains(details);
+        await Assert.That(denied).Contains("Source review is disabled by policy.");
+        await Assert.That(denied).Contains("\"confirmToken\":\"token\"");
+        await Assert.That(denied).DoesNotContain(source);
+        await Assert.That(PackChatReview.PrepareMessage(details, source, canReadSource: true)).Contains(source);
+    }
+
     [Test]
     public async Task Install_RetainsExactAcceptedFileAndBindsItsBytes()
     {

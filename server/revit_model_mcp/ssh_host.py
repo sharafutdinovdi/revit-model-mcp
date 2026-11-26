@@ -525,7 +525,9 @@ class SshPowerShellHost:
             "$owner = $job.clientId; "
             + caller_check
             + "$pending = @{ command = $job.command; success = $true; partial = $true; "
-            "message = 'Command accepted and running.'; data = @{ state = 'queued' } } | ConvertTo-Json -Compress; "
+            "message = 'Command accepted and running.'; data = @{ state = 'queued' } }; "
+            f"if ($job.command -in @({commands})) {{ $pending.client = @{{ id = $owner }} }}; "
+            "$pending = $pending | ConvertTo-Json -Compress; "
             "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pending)); exit }; "
             "if ((Get-Item -LiteralPath $path).LastWriteTimeUtc -lt [DateTime]::UtcNow.AddHours(-24)) { "
             "Remove-Item -LiteralPath $path; throw 'Job expired.' }; "

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
@@ -7,6 +8,41 @@ namespace RevitModelMcp.Core.Tests.Control;
 
 public sealed class JobSchedulerTests
 {
+    [Test]
+    [Arguments(false, "accepted")]
+    [Arguments(true, "waiting_approval")]
+    public async Task PackSubmissionPersistsCallerWithPendingState(bool waitingApproval, string state)
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var jobId = NewId();
+            var scheduler = new JobScheduler(resultDirectory: directory);
+            scheduler.Submit(jobId, "owner", "Owner", PackBridgeRoutes.Apply, "{}", false, null, JobOrigin.File, waitingApproval, "correlation");
+            var path = Path.Combine(directory, $"{jobId}.json");
+            using var pending = JsonDocument.Parse(File.ReadAllText(path));
+            await Assert.That(pending.RootElement.GetProperty("data").GetString()).IsEqualTo(state);
+            await Assert.That(pending.RootElement.GetProperty("client").GetProperty("id").GetString()).IsEqualTo("owner");
+            await Assert.That(pending.RootElement.GetProperty("correlationId").GetString()).IsEqualTo("correlation");
+            await Assert.That(pending.RootElement.GetProperty("responder").GetProperty("processId").GetInt32()).IsEqualTo(Environment.ProcessId);
+            if (!waitingApproval) return;
+
+            var restarted = new JobScheduler(resultDirectory: directory);
+            using var recovered = JsonDocument.Parse(restarted.Status(jobId)!.Result!);
+            await Assert.That(recovered.RootElement.GetProperty("error").GetString()).IsEqualTo("abandoned");
+            await Assert.That(recovered.RootElement.GetProperty("client").GetProperty("id").GetString()).IsEqualTo("owner");
+
+            scheduler.AbandonUnfinished("running", "queued");
+            using var stopped = JsonDocument.Parse(File.ReadAllText(path));
+            await Assert.That(stopped.RootElement.GetProperty("error").GetString()).IsEqualTo("abandoned");
+            await Assert.That(stopped.RootElement.GetProperty("client").GetProperty("id").GetString()).IsEqualTo("owner");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     [Test]
     public async Task RecentJobsIncludesJournalWithUnknownOutcomeWithoutReexecuting()
     {

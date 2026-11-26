@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import io
 import json
 import os
 import shlex
@@ -21,6 +22,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from revit_model_mcp import package_version
+from revit_model_mcp.http_host import HttpHost
+from revit_model_mcp.pipe_host import PipeJobHost
 from revit_model_mcp.revit_channel import (
     DEFAULT_PICKUP_TIMEOUT_SECONDS,
     ActivationError,
@@ -35,9 +38,11 @@ from revit_model_mcp.revit_channel import (
     RevitNotRunningError,
     SshUnavailableError,
     TransportUnavailableError,
+    current_client_id,
     matches_document,
     parse_response,
     resolve_instance,
+    revit_client_identity,
     select_instance,
 )
 from revit_model_mcp.ssh_host import (
@@ -2655,6 +2660,128 @@ def test_long_action_completed_before_budget_keeps_response_shape():
         assert host.response_timeout <= 50
 
     asyncio.run(check())
+
+
+def test_file_submission_accepts_correlated_waiting_approval_receipt():
+    host = FakeRemoteHost()
+    host.requires_identity = True
+    host.instance_info = {
+        "addinVersion": package_version(),
+        "commands": ["pack-apply", "jobs/persisted"],
+        "processId": 44,
+    }
+
+    async def finish(response_name, cleanup_names, download_artifact, output_path):
+        sent = json.loads(host.written_content)
+        response = {
+            "command": sent["command"],
+            "jobId": sent["jobId"],
+            "client": {"id": sent["clientId"]},
+            "correlationId": sent["correlationId"],
+            "responder": {"processId": sent["targetProcessId"]},
+            "success": False,
+            "partial": True,
+            "data": "waiting_approval",
+            "elapsedMs": 0,
+        }
+        return json.dumps(response), None
+
+    host.finish_job = finish
+    result = asyncio.run(RevitChannel(host).execute(Job("pack-apply", {"command": "pack-apply"})))
+    assert result["data"] == "waiting_approval"
+    assert result["jobId"] == json.loads(host.written_content)["jobId"]
+
+
+@pytest.mark.parametrize("transport", ["pipe", "http", "ssh"])
+def test_pack_status_is_pollable_only_by_the_owner(transport, tmp_path, monkeypatch):
+    owner = SimpleNamespace()
+    with revit_client_identity(owner):
+        owner_id = current_client_id()
+    job_id = "a" * 32
+    command = "pack-apply"
+    payload = {"command": "jobs", "fetchJobId": job_id, "waitSeconds": 0}
+    receipt = {"command": command, "jobId": job_id, "client": {"id": owner_id}, "success": False}
+    jobs = tmp_path / "jobs"
+    jobs.mkdir()
+
+    if transport == "pipe":
+        request = AsyncMock()
+        connection = SimpleNamespace(hello={}, request=request)
+        parent = SimpleNamespace(connection=AsyncMock(return_value=connection))
+        host = PipeJobHost(parent, {}, connection)
+    elif transport == "http":
+        host = HttpHost("https://revit.example", "token")
+        host._verified_token = host.token
+
+        def open_request(request, timeout):
+            assert request.selector == f"/jobs/{job_id}"
+            assert request.get_header("X-model-mcp-client-id") == current_client_id()
+            stream = io.BytesIO(json.dumps({"result": receipt}).encode())
+            stream.status = 202 if receipt.get("partial") else 200
+            stream.headers = {}
+            return stream
+
+        host._opener = SimpleNamespace(open=open_request)
+    else:
+        pwsh = shutil.which("pwsh")
+        if pwsh is None:
+            pytest.skip("PowerShell is not installed")
+        host = SshPowerShellHost("local", local=True)
+        host._directory = f"'{_ps_quote(str(tmp_path))}'"
+        build = host._build_command
+        monkeypatch.setattr(
+            host, "_build_command", lambda script, **kwargs: [pwsh, *build(script, **kwargs)[1:]]
+        )
+
+    selected = AsyncMock(return_value=(host, Job("jobs", payload)))
+    channel = RevitChannel(SimpleNamespace(select_job=selected))
+
+    async def poll():
+        cases = [
+            ("accepted", {"partial": True, "data": "accepted", "elapsedMs": 0}),
+            ("waiting_approval", {"partial": True, "data": "waiting_approval", "elapsedMs": 0}),
+            ("denied_in_revit", {"error": "denied_in_revit"}),
+            ("approval_expired", {"error": "approval_expired"}),
+        ]
+        for state, fields in cases:
+            receipt.update(fields)
+            if transport == "pipe":
+                request.return_value = {"type": "status", "result": receipt}
+            elif transport == "ssh":
+                (jobs / f"{job_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
+            with revit_client_identity(owner):
+                result = await channel.execute(Job("jobs", payload))
+            assert result["jobId"] == job_id
+            if receipt.get("partial"):
+                assert result["status"] == "running"
+                assert "revit_jobs" in result["message"]
+                if state == "waiting_approval":
+                    assert result["state"] == state
+            else:
+                assert result["error"] == state
+                assert result["success"] is False
+            with (
+                revit_client_identity(SimpleNamespace()),
+                pytest.raises(RevitChannelError, match="pack job is not available for this caller"),
+            ):
+                await channel.execute(Job("jobs", payload))
+            for key in fields:
+                receipt.pop(key)
+
+        if transport == "ssh":
+            (jobs / f"{job_id}.json").unlink()
+            (tmp_path / f"job_{job_id}.json").write_text(
+                json.dumps({"command": command, "clientId": owner_id}), encoding="utf-8"
+            )
+            with revit_client_identity(owner):
+                assert (await channel.execute(Job("jobs", payload)))["status"] == "running"
+            with (
+                revit_client_identity(SimpleNamespace()),
+                pytest.raises(RevitChannelError, match="pack job is not available for this caller"),
+            ):
+                await channel.execute(Job("jobs", payload))
+
+    asyncio.run(poll())
 
 
 def test_jobs_poll_waits_and_fetches_final_result_after_server_restart():

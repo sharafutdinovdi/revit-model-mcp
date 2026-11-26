@@ -169,6 +169,9 @@ internal sealed class PackRunInputs
     private static object? ConvertCell(object value, string type, bool csv) => type switch
     {
         "text" when value is string => value,
+        "text" when value is long integer => integer.ToString(CultureInfo.InvariantCulture),
+        "text" when value is double number => number.ToString("R", CultureInfo.InvariantCulture),
+        "text" when value is bool boolean => boolean ? "TRUE" : "FALSE",
         "integer" when value is long => value,
         "integer" when value is string text && long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) => number,
         "number" when value is long integer => (double)integer,
