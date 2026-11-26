@@ -125,6 +125,11 @@ It shows the returned value and log when present, truncated for display with **C
 ![Run form of an action tool with one text input, Preview and Run](screenshots/my-tools-run-form.png)
 ![Result window of a read tool with the returned value and Copy result](screenshots/my-tools-result.png)
 
+## Tool UI and Design Kit
+
+Saved tool forms, code views and result dialogs follow [the Model MCP Design Kit](design/ui-kit.md).
+MCP clients read the same rules at `revit://guides/ui-kit`.
+
 ## Ribbon and settings
 
 **My tools** is a pulldown on the Model MCP panel.

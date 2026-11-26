@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / "server" / "revit_model_mcp" / "guides" / "coordinator.md"
 SKILL = ROOT / "skills" / "revit-model-coordinator" / "SKILL.md"
 RESOURCE_URI = "revit://guides/coordinator"
+UI_KIT_GUIDE = ROOT / "server" / "revit_model_mcp" / "guides" / "ui-kit.md"
+UI_KIT_URI = "revit://guides/ui-kit"
 PROMPT_TOOLS = {
     "model_overview": {
         "revit_document_info",
@@ -207,10 +209,35 @@ def test_coordinator_guide_locates_saved_tool_settings():
     assert "Saved tools appear in Revit on the Model MCP tab under My tools." in guide
     assert (
         "Loose-tool file export and import, ribbon visibility and order, and label or icon changes "
-        "are managed in Revit in My tools > Settings; no MCP tool supports these operations."
+        "are managed in Revit in My tools; no MCP tool supports these operations."
     ) in guide
     assert "`revit_export_pack` reviews a manifest and ordered tools or an installed pack" in guide
     assert "`revit_install_pack` reviews a named exchange file and its SHA-256" in guide
+
+
+def test_ui_kit_guide_resource_matches_source():
+    resources = asyncio.run(mcp.list_resources())
+    assert any(
+        str(resource.uri) == UI_KIT_URI and resource.mime_type == "text/markdown"
+        for resource in resources
+    )
+    contents = asyncio.run(mcp.read_resource(UI_KIT_URI))
+    assert len(contents) == 1
+    assert contents[0].mime_type == "text/markdown"
+    assert contents[0].content == UI_KIT_GUIDE.read_text(encoding="utf-8")
+    for heading in (
+        "## Designing saved tools with `revit_save_tool`",
+        "## Pack form blocks",
+        "## Typography and WPF rendering",
+        "## Light and dark palettes",
+        "## Ergonomics and anti-noise rules",
+        "## BIM Icon Kit",
+        "## Custom add-in windows",
+    ):
+        assert heading in contents[0].content
+    for block in ("file", "table", "elements", "options", "preview"):
+        assert f"| `{block}`" in contents[0].content
+    assert UI_KIT_URI in mcp.instructions
 
 
 def test_generated_skill_matches_guide_and_has_frontmatter():

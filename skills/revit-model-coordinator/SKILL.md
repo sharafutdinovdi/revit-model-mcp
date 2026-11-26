@@ -284,10 +284,10 @@ Client reports and downloads publish new files atomically and refuse existing de
 ## Reusing successful procedures
 
 Saved tools appear in Revit on the Model MCP tab under My tools.
-My tools > Settings controls toolset selection and ribbon presentation.
+My tools > AI sets controls built-in toolset selection.
 The always-listed `revit_list_tools` reports the active preset and disabled sets.
-My tools > Settings enables workstation-disabled sets within the deployment selection.
-Loose-tool file export and import, ribbon visibility and order, and label or icon changes are managed in Revit in My tools > Settings; no MCP tool supports these operations.
+My tools > AI sets enables workstation-disabled sets within the deployment selection.
+Loose-tool file export and import, ribbon visibility and order, and label or icon changes are managed in Revit in My tools; no MCP tool supports these operations.
 
 After a successful multi-step or C# procedure requested by the user, offer once to save it as a My tools procedure with parameters.
 Do not offer again after a refusal or save automatically.
@@ -295,12 +295,16 @@ This offer does not authorize any action during a read-only coordinator workflow
 Only after the user's yes, prepare the C# source, description, mode, and a simple parameter schema and call `revit_save_tool`.
 When the user gives a human-readable button name, keep a short snake_case `name` matching `^[a-z][a-z0-9_]{2,47}$` and put the human name in `parameters.title`.
 A property `title` labels a form field without changing its argument key.
+Follow `revit://guides/ui-kit` when designing saved tool parameters and output so Revit renders predictable forms and calm engineering results.
+Use primitive parameter types, `enum`, `boolean`, and numeric bounds instead of opening ad-hoc WinForms, MessageBox, or unstyled WPF dialogs from saved C# code.
+Return a concise summary and structured data (including element IDs and skip reasons where relevant) rather than raw text dumps.
 Show the full returned source, schema, revision hash, mode, and confirmation text.
 Repeat the identical call with `confirm_token` only after the user explicitly confirms the reviewed definition.
 Never save without the user's yes or infer approval from a successful execution.
 Use `revit_list_tools` and `revit_get_tool` to review an existing procedure before reuse.
 Saved C# follows ExecuteCode policy and the workstation read-only lock.
 
+Use `revit://guides/ui-kit` for version 2 pack form blocks, icons, and result wording.
 For packs, `revit_export_pack` reviews a manifest and ordered tools or an installed pack before publication.
 `revit_install_pack` reviews a named exchange file and its SHA-256; `revit_diff_packs` compares snapshots without installing them.
 `revit_remove_pack` reviews removal and local edits that remain.

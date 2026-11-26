@@ -508,7 +508,9 @@ mcp = RevitMCPServer(
         "incomplete evidence. Also inspect partial, truncated and paging indicators. "
         "A lost reply does not prove rollback: recover the original request with revit_jobs before "
         "resubmitting. Progress notifications are not completion evidence. "
-        "The guide revit://guides/coordinator describes the recommended tool order."
+        "The guide revit://guides/coordinator describes the recommended tool order. "
+        "The guide revit://guides/ui-kit describes saved-tool parameters, pack form blocks, "
+        "and the Revit UI Design Kit."
     ),
 )
 
@@ -520,6 +522,15 @@ mcp = RevitMCPServer(
 )
 def coordinator_guide() -> str:
     return files("revit_model_mcp").joinpath("guides", "coordinator.md").read_text(encoding="utf-8")
+
+
+@mcp.resource(
+    "revit://guides/ui-kit",
+    mime_type="text/markdown",
+    description="Model MCP Design Kit for saved tools, pack form blocks, icons, typography and layout.",
+)
+def ui_kit_guide() -> str:
+    return files("revit_model_mcp").joinpath("guides", "ui-kit.md").read_text(encoding="utf-8")
 
 
 @mcp.prompt(

@@ -583,7 +583,7 @@
     },
     {
       "name": "revit_export_pack",
-      "description": "Build from ordered tools or export an installed pack. confirm_token requires a shown review and explicit yes. Creates one new client file. revit_jobs recovers jobId.",
+      "description": "Export ordered tools or an installed pack to a new client file. confirm_token: a shown review and explicit yes. revit_jobs recovers jobId. UI: revit://guides/ui-kit.",
       "toolset": "core",
       "access": "modifying",
       "annotations": {
@@ -1841,6 +1841,11 @@
       "uri": "revit://guides/coordinator",
       "name": "coordinator_guide",
       "description": "Guide for reviewing a Revit model: tool order, result fields and reporting conventions."
+    },
+    {
+      "uri": "revit://guides/ui-kit",
+      "name": "ui_kit_guide",
+      "description": "Model MCP Design Kit for saved tools, pack form blocks, icons, typography and layout."
     }
   ],
   "prompts": [

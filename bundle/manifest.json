@@ -170,7 +170,7 @@
     },
     {
       "name": "revit_export_pack",
-      "description": "Build from ordered tools or export an installed pack. confirm_token requires a shown review and explicit yes. Creates one new client file. revit_jobs recovers jobId."
+      "description": "Export ordered tools or an installed pack to a new client file. confirm_token: a shown review and explicit yes. revit_jobs recovers jobId. UI: revit://guides/ui-kit."
     },
     {
       "name": "revit_install_pack",

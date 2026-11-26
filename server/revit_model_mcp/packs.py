@@ -599,7 +599,7 @@ def register_packs(mcp, execute, host_provider) -> PackTools:
         process_id: ProcessId = None,
         confirm_token: str | None = None,
     ) -> Result:
-        """Build from ordered tools or export an installed pack. confirm_token requires a shown review and explicit yes. Creates one new client file. revit_jobs recovers jobId."""
+        """Export ordered tools or an installed pack to a new client file. confirm_token: a shown review and explicit yes. revit_jobs recovers jobId. UI: revit://guides/ui-kit."""
         return await service.export(output_path, pack_id, pack, tools, process_id, confirm_token)
 
     @register("Install Pack", destructive=True)
