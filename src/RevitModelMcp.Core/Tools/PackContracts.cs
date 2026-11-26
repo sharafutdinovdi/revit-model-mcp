@@ -98,6 +98,20 @@ internal sealed record PackReceipt(
     [property: DataMember(Name = "ribbonRefresh", EmitDefaultValue = false)] string? RibbonRefresh = null);
 
 [DataContract]
+internal sealed record InstalledPackSummary(
+    [property: DataMember(Name = "identity")] PackIdentity Identity,
+    [property: DataMember(Name = "name")] string Name,
+    [property: DataMember(Name = "untrustedAiInstruction", EmitDefaultValue = false)] string? AiInstruction);
+
+[DataContract]
+internal sealed record PackToolMembership(
+    [property: DataMember(Name = "name")] string Name,
+    [property: DataMember(Name = "packId", EmitDefaultValue = false)] string? PackId = null,
+    [property: DataMember(Name = "packName", EmitDefaultValue = false)] string? PackName = null,
+    [property: DataMember(Name = "packVersion", EmitDefaultValue = false)] string? PackVersion = null,
+    [property: DataMember(Name = "packMembership", EmitDefaultValue = false)] string? Membership = null);
+
+[DataContract]
 internal sealed record PackArtifact(
     [property: DataMember(Name = "artifactId", IsRequired = true)] string ArtifactId,
     [property: DataMember(Name = "name", IsRequired = true)] string Name,

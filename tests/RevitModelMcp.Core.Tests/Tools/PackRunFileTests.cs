@@ -9,18 +9,32 @@ public sealed class PackRunFileTests
 {
     private static readonly ToolFormBlock Input = new()
     {
-        Name = "workbook", Kind = "file", Direction = "in", Label = "Door schedule", Required = true, Extensions = [".csv", ".xlsx"]
+        Name = "workbook",
+        Kind = "file",
+        Direction = "in",
+        Label = "Door schedule",
+        Required = true,
+        Extensions = [".csv", ".xlsx"]
     };
 
     private static readonly ToolFormBlock Table = new()
     {
-        File = "workbook", Name = "doors", Kind = "table", Label = "Doors", Sheet = "Doors", UniqueKey = "Element ID",
+        File = "workbook",
+        Name = "doors",
+        Kind = "table",
+        Label = "Doors",
+        Sheet = "Doors",
+        UniqueKey = "Element ID",
         Columns = [new("Element ID", "integer", true), new("Mark", "text", true), new("Width", "number", false), new("Open", "boolean", false)]
     };
 
     private static readonly ToolFormBlock Output = new()
     {
-        Name = "report", Kind = "file", Direction = "out", Label = "Report", Extensions = [".csv", ".xlsx"]
+        Name = "report",
+        Kind = "file",
+        Direction = "out",
+        Label = "Report",
+        Extensions = [".csv", ".xlsx"]
     };
 
     [Test]

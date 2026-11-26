@@ -143,7 +143,9 @@ public partial class CatalogueWindow : Window
                 var tool = row.Tool!;
                 var action = new ActionJobContract
                 {
-                    Code = tool.Code, ToolRevision = tool.Revision, TransactionMode = row.Presentation.TransactionMode
+                    Code = tool.Code,
+                    ToolRevision = tool.Revision,
+                    TransactionMode = row.Presentation.TransactionMode
                 };
                 var compilation = CodeExecution.Execute(_application, null, null, action, new ActionCommandExecutor.ActionFailures(),
                     "catalogue", null, compileOnly: true);

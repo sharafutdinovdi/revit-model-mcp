@@ -14,10 +14,18 @@ internal sealed class DiscoveryCatalogue
         [DataMember(Name = "tools")] public string[] Tools { get; private set; } = [];
         public string Label => Name switch
         {
-            "core" => "Connection, jobs and My tools", "read" => "Model review", "actions" => "Model editing",
-            "documents" => "Documents", "views-sheets" => "Views and sheets", "family" => "Families",
-            "links" => "Links", "cad-mep" => "CAD and MEP", "export" => "Export and reports",
-            "batch" => "Batch processing", "code" => "Run C#", _ => Name
+            "core" => "Connection, jobs and My tools",
+            "read" => "Model review",
+            "actions" => "Model editing",
+            "documents" => "Documents",
+            "views-sheets" => "Views and sheets",
+            "family" => "Families",
+            "links" => "Links",
+            "cad-mep" => "CAD and MEP",
+            "export" => "Export and reports",
+            "batch" => "Batch processing",
+            "code" => "Run C#",
+            _ => Name
         };
     }
 

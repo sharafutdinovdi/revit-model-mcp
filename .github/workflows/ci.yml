@@ -200,6 +200,8 @@ jobs:
             $productName = (Get-Item "src/RevitModelMcp.Addin/bin/Release.R$year/$name").VersionInfo.ProductName
             if ($productName -ne 'Model MCP') { throw "R$year $name has product name '$productName', expected 'Model MCP'" }
           }
+      - name: Compile and verify first-party packs
+        run: dotnet run --project build/PackCompiler -c "Release.R${{ matrix.year }}" -p:RestoreLockedMode=true -- packs-gallery
       - name: Build in-Revit regression tests
         if: matrix.year == '22' || matrix.year == '27'
         shell: pwsh

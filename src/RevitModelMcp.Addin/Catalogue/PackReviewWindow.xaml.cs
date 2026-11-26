@@ -4,11 +4,11 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Threading;
 using RevitModelMcp.Consent;
-using TextBox = System.Windows.Controls.TextBox;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Policy;
+using TextBox = System.Windows.Controls.TextBox;
 using WpfVisibility = System.Windows.Visibility;
 
 namespace RevitModelMcp.Catalogue;
@@ -240,8 +240,13 @@ public partial class PackReviewWindow : Window
             var label = tool?.Label ?? member.OriginalName;
             var button = new DockPanel { Margin = new Thickness(4), MaxWidth = small ? 300 : 128 };
             var size = small ? 16 : 32;
-            var icon = new Image { Width = size, Height = size, Margin = new Thickness(0, 0, small ? 6 : 0, small ? 0 : 4),
-                Source = ToolIcons.Load(new ToolPresentation { SmallPng = tool?.Icon16 ?? "", LargePng = tool?.Icon32 ?? "" }, size, HouseTheme.IsDark(this)) };
+            var icon = new Image
+            {
+                Width = size,
+                Height = size,
+                Margin = new Thickness(0, 0, small ? 6 : 0, small ? 0 : 4),
+                Source = ToolIcons.Load(new ToolPresentation { SmallPng = tool?.Icon16 ?? "", LargePng = tool?.Icon32 ?? "" }, size, HouseTheme.IsDark(this))
+            };
             DockPanel.SetDock(icon, small ? Dock.Left : Dock.Top);
             button.Children.Add(icon);
             var caption = CatalogueChrome.Text(this, label + (more ? $"\nMore tools ({members.Length})" : ""), "Caption");

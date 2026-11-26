@@ -48,15 +48,11 @@ internal static class RibbonToolRunner
                     refusal = "Saved tool approval was not granted.";
                 var documentTitle = document is null ? "No active model" :
                     string.IsNullOrEmpty(document.PathName) ? document.Title : System.IO.Path.GetFileName(document.PathName);
-#if PACKS_INTEGRATED
                 var window = new PackRunWindow(tool, presentation, document is null ? "" : ReadCommandReader.DocumentId(document), documentTitle, refusal,
                     (definition, id, title, hashes, parent) => remainsVisibleAndBound?.Invoke() != false && ApproveManagedInputs(definition, id, title, hashes, parent),
                     (definition, hashes, completed) => new RibbonToolApproval(definition.Revision,
                         ConsentSession.ExecutionBinding(definition, presentation.TransactionMode), completed,
                         hashes.Count == 0 ? null : ConsentSession.InputBinding(hashes), remainsVisibleAndBound));
-#else
-                var window = new PackRunWindow(tool, presentation, document is null ? "" : ReadCommandReader.DocumentId(document), documentTitle, refusal);
-#endif
                 if (owner is not null) window.Owner = owner;
                 else new WindowInteropHelper(window).Owner = application.MainWindowHandle;
                 window.Show();

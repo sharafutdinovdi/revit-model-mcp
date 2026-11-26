@@ -232,7 +232,9 @@ internal sealed partial class PackRunWindow
         {
             var picker = new ComboBox
             {
-                ItemsSource = choices, SelectedItem = field.Option, IsEnabled = enabled,
+                ItemsSource = choices,
+                SelectedItem = field.Option,
+                IsEnabled = enabled,
                 ItemTemplate = (DataTemplate)FindResource("HouseStringChoice")
             };
             picker.SetResourceReference(StyleProperty, "HouseSelect");
@@ -359,11 +361,23 @@ internal sealed partial class PackRunWindow
     {
         var table = new DataGrid
         {
-            ItemsSource = rows, AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, CanUserDeleteRows = false,
-            CanUserReorderColumns = false, CanUserSortColumns = false, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
-            HeadersVisibility = DataGridHeadersVisibility.Column, RowHeight = 28, MaxHeight = 172, BorderThickness = new Thickness(0),
-            SelectionMode = DataGridSelectionMode.Single, EnableRowVirtualization = true, EnableColumnVirtualization = true,
-            Margin = new Thickness(0, 8, 0, 4), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto
+            ItemsSource = rows,
+            AutoGenerateColumns = false,
+            IsReadOnly = true,
+            CanUserAddRows = false,
+            CanUserDeleteRows = false,
+            CanUserReorderColumns = false,
+            CanUserSortColumns = false,
+            GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
+            HeadersVisibility = DataGridHeadersVisibility.Column,
+            RowHeight = 28,
+            MaxHeight = 172,
+            BorderThickness = new Thickness(0),
+            SelectionMode = DataGridSelectionMode.Single,
+            EnableRowVirtualization = true,
+            EnableColumnVirtualization = true,
+            Margin = new Thickness(0, 8, 0, 4),
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto
         };
         table.SetResourceReference(DataGrid.BackgroundProperty, "Raised");
         table.SetResourceReference(DataGrid.ForegroundProperty, "Text");

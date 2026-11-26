@@ -231,7 +231,8 @@ public sealed class JobScheduler
         {
             if (_running is not null) return;
             foreach (var queue in _clients.Values)
-                foreach (var entry in queue) entry.State = JobState.WaitingRevit;
+                foreach (var entry in queue)
+                    if (entry.State == JobState.Queued) entry.State = JobState.WaitingRevit;
         }
     }
 
@@ -243,13 +244,34 @@ public sealed class JobScheduler
         }
     }
 
+    internal void SuspendPackRun(string jobId)
+    {
+        lock (_sync)
+        {
+            if (_running?.JobId != jobId || _running.Command != PackBridgeRoutes.QueueFileRun)
+                throw new InvalidOperationException("The managed run does not own the Revit slot.");
+            _running = null;
+        }
+    }
+
+    internal bool ResumePackRun(string jobId)
+    {
+        lock (_sync)
+        {
+            if (!_jobs.TryGetValue(jobId, out var entry) || entry.State != JobState.Running) return false;
+            Enqueue(entry);
+            return true;
+        }
+    }
+
     public void Complete(string jobId, string result, bool success)
     {
         lock (_sync)
         {
             if (_running?.JobId != jobId) throw new InvalidOperationException("The job is not running.");
             if (_running.State != JobState.Abandoned)
-                _running.State = _running.CancelRequested ? JobState.Cancelled : success ? JobState.Done : JobState.Failed;
+                _running.State = _running.CancelRequested && (!success || _running.Command is not (PackBridgeRoutes.Apply or PackBridgeRoutes.QueueFileRun))
+                    ? JobState.Cancelled : success ? JobState.Done : JobState.Failed;
             try
             {
                 StoreResult(_running, result);
@@ -272,7 +294,8 @@ public sealed class JobScheduler
         {
             EvictExpired();
             if (!_jobs.TryGetValue(jobId, out var entry) ||
-                (entry.ClientId != clientId && !(isAction && IsDurable(entry.Command) && !entry.AwaitedApproval)))
+                (entry.ClientId != clientId && !(isAction && IsDurable(entry.Command) &&
+                    !ControlExecutionPolicy.IsPackCommand(entry.Command) && !entry.AwaitedApproval)))
                 return new(false, null, "Job not found for this client.");
             if (entry.State == JobState.WaitingApproval)
             {
@@ -299,7 +322,7 @@ public sealed class JobScheduler
                 return new(true, entry.State, "Queued job cancelled.");
             }
             if (entry.State == JobState.Running &&
-                (entry.Command is "execute-code" or "run-tool" or "tag-elements" ||
+                (entry.Command is "execute-code" or "run-tool" or "tag-elements" or PackBridgeRoutes.QueueFileRun ||
                  entry.CanCancel && (!isAction || entry.Command == "process-models")))
             {
                 entry.CancelRequested = true;

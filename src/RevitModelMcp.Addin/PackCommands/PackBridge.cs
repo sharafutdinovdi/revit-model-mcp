@@ -22,24 +22,16 @@ internal sealed partial class PackBridge : IDisposable
     private static readonly HashSet<string> EnvelopeFields = new(StringComparer.Ordinal)
         { "command", "jobId", "clientId", "clientName", "correlationId", "attempt", "targetProcessId", "targetDocument" };
     private readonly PackTransfers _transfers = new();
-    private readonly PackBridgeHandlers? _handlers;
+    private readonly PackBridgeHandlers _handlers;
 
-    internal PackBridge()
-    {
-        PackBridgeHandlers? handlers = null;
-        AttachHandlers(ref handlers);
-        _handlers = handlers;
-    }
+    internal PackBridge() => _handlers = new(new PackCatalogueBackend(), _transfers);
 
-    internal bool Available => _handlers is not null;
-
-    partial void AttachHandlers(ref PackBridgeHandlers? handlers);
+    internal bool Available => true;
 
     internal string? Refusal(ControlJobParseResult parsed, JobOrigin origin)
     {
         try
         {
-            if (!Available) return "Managed pack services are unavailable in this build.";
             if (parsed.ClientId == "unknown") return "Pack requests require a client identity.";
             if (ConsentSession.IsBatchWorker) return PolicyProvider.ReadOnlyMessage;
             var operation = parsed.Command;
@@ -70,22 +62,22 @@ internal sealed partial class PackBridge : IDisposable
     }
 
     internal bool NeedsConsent(ControlJobParseResult parsed, JobOrigin origin) => parsed.Command == PackBridgeRoutes.PrepareFileRun ||
-        parsed.Command == PackBridgeRoutes.Apply && _handlers?.ApplyNeedsConsent(Read<PackApplyRequest>(parsed), new(parsed.ClientId, origin)) == true;
+        parsed.Command == PackBridgeRoutes.Apply && _handlers.ApplyNeedsConsent(Read<PackApplyRequest>(parsed), new(parsed.ClientId, origin));
 
     internal ConsentReview PrepareConsent(UIApplication application, ControlJobParseResult parsed, JobOrigin origin)
     {
         if (application.Application.IsJournalPlaying()) throw new InvalidOperationException("Approval is unavailable during journal playback.");
-        var handlers = Handlers();
         var scope = new PackBridgeScope(parsed.ClientId, origin);
         return parsed.Command switch
         {
-            PackBridgeRoutes.Apply => handlers.ReviewApply(application, scope, Read<PackApplyRequest>(parsed)),
-            PackBridgeRoutes.PrepareFileRun => handlers.ReviewRun(application, scope, Read<PackFileRunPrepareRequest>(parsed)),
+            PackBridgeRoutes.Apply => _handlers.ReviewApply(application, scope, Read<PackApplyRequest>(parsed)),
+            PackBridgeRoutes.PrepareFileRun => _handlers.ReviewRun(application, scope, ReadRunRequest(parsed)),
             _ => throw new InvalidOperationException("This pack route does not request approval in Revit.")
         };
     }
 
-    internal void Execute(UIApplication application, ControlJobParseResult parsed, ScheduledJob job, JobOrigin origin, DateTimeOffset startedAt)
+    internal void Execute(UIApplication application, ControlJobParseResult parsed, ScheduledJob job, JobOrigin origin,
+        DateTimeOffset startedAt, Action<Func<CancellationToken, Action<UIApplication>>> runOutsideSlot)
     {
         var output = CommandResponseFileWriter.Create(startedAt.LocalDateTime, parsed.Command, ReadCommandReader.ReadResponder(application), parsed.CorrelationId);
         void Reply<T>(T data) => output.Write(CommandResponse<T>.Ok(parsed.Command, data, 0));
@@ -95,14 +87,22 @@ internal sealed partial class PackBridge : IDisposable
             var scope = new PackBridgeScope(job.ClientId, origin);
             switch (parsed.Command)
             {
-                case PackBridgeRoutes.Review: Reply(Handlers().Review(application, scope, Read<PackReviewRequest>(parsed))); break;
-                case PackBridgeRoutes.Apply: Reply(Handlers().Apply(application, scope, Read<PackApplyRequest>(parsed))); break;
-                case PackBridgeRoutes.Describe: Reply(Handlers().Describe(application, scope, Read<PackDescribeRequest>(parsed))); break;
-                case PackBridgeRoutes.Export: Reply(Handlers().Export(application, scope, Read<PackExportRequest>(parsed))); break;
-                case PackBridgeRoutes.PrepareFileRun: Reply(Handlers().PrepareRun(application, scope, Read<PackFileRunPrepareRequest>(parsed))); break;
-                case PackBridgeRoutes.QueueFileRun: Handlers().QueueRun(application, scope, Read<PackFileRunQueueRequest>(parsed), output); break;
-                case "pack-stage": Reply(_transfers.Stage(scope, Read<PackStageRequest>(parsed))); break;
-                case "pack-fetch": Reply(_transfers.Fetch(scope, Read<PackFetchRequest>(parsed))); break;
+                case PackBridgeRoutes.Review: Reply(_handlers.Review(application, scope, Read<PackReviewRequest>(parsed))); break;
+                case PackBridgeRoutes.Apply: Reply(_handlers.Apply(application, scope, Read<PackApplyRequest>(parsed))); break;
+                case PackBridgeRoutes.Describe: Reply(_handlers.Describe(application, scope, Read<PackDescribeRequest>(parsed))); break;
+                case PackBridgeRoutes.Export: Reply(_handlers.Export(application, scope, Read<PackExportRequest>(parsed))); break;
+                case PackBridgeRoutes.PrepareFileRun:
+                    var prepared = _handlers.PrepareRun(application, scope, ReadRunRequest(parsed), out var review);
+                    var response = CommandResponse<PackFileRunPrepareResponse>.Ok(parsed.Command, prepared, 0);
+                    if (review is not null)
+                        response.Message = $"Show the following review and ask for explicit approval before confirming.\n{review.Details}\n\n{review.Source}";
+                    output.Write(response);
+                    break;
+                case PackBridgeRoutes.QueueFileRun:
+                    _handlers.QueueRun(application, scope, Read<PackFileRunQueueRequest>(parsed), output, startedAt, runOutsideSlot);
+                    break;
+                case PackBridgeRoutes.Stage: Reply(_transfers.Stage(scope, Read<PackStageRequest>(parsed))); break;
+                case PackBridgeRoutes.Fetch: Reply(_transfers.Fetch(scope, Read<PackFetchRequest>(parsed))); break;
                 default: throw new InvalidOperationException("Unknown pack route.");
             }
         }
@@ -112,11 +112,15 @@ internal sealed partial class PackBridge : IDisposable
         }
     }
 
-    private PackBridgeHandlers Handlers() => _handlers ?? throw new InvalidOperationException("Managed pack services are unavailable in this build.");
+    private static PackFileRunPrepareRequest ReadRunRequest(ControlJobParseResult parsed)
+    {
+        var request = Read<PackFileRunPrepareRequest>(parsed);
+        return request with { DocumentId = request.DocumentId ?? parsed.TargetDocument };
+    }
 
     public void Dispose()
     {
-        _handlers?.Dispose();
+        _handlers.Dispose();
         _transfers.Dispose();
     }
 

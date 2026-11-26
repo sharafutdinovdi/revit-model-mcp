@@ -1944,6 +1944,8 @@ public sealed class ActionResultData
     [DataMember(Name = "tool", EmitDefaultValue = false)] internal ToolDefinition? Tool { get; set; }
     [DataMember(Name = "invalid", EmitDefaultValue = false)] internal List<InvalidTool>? Invalid { get; set; }
     [DataMember(Name = "tools", EmitDefaultValue = false)] internal List<ToolDefinition>? Tools { get; set; }
+    [DataMember(Name = "installedPacks", EmitDefaultValue = false)] internal RevitModelMcp.Core.Tools.InstalledPackSummary[]? InstalledPacks { get; set; }
+    [DataMember(Name = "packMembership", EmitDefaultValue = false)] internal RevitModelMcp.Core.Tools.PackToolMembership[]? PackMembership { get; set; }
     [DataMember(Name = "currentIndex", EmitDefaultValue = false)] public int? CurrentIndex { get; set; }
     [DataMember(Name = "currentPath", EmitDefaultValue = false)] public string? CurrentPath { get; set; }
     [DataMember(Name = "cancelled", EmitDefaultValue = false)] public bool? Cancelled { get; set; }
@@ -1952,6 +1954,11 @@ public sealed class ActionResultData
     [DataMember(Name = "done", EmitDefaultValue = false)] public int? Done { get; set; }
     [DataMember(Name = "failed", EmitDefaultValue = false)] public object? Failed { get; set; }
     [DataMember(Name = "skippedCount", EmitDefaultValue = false)] public int? SkippedCount { get; set; }
+    [DataMember(Name = "previewId", EmitDefaultValue = false)] internal string? PreviewId { get; set; }
+    [DataMember(Name = "artifacts", EmitDefaultValue = false)] internal RevitModelMcp.Core.Tools.PackArtifact[]? Artifacts { get; set; }
+    [DataMember(Name = "artifactError", EmitDefaultValue = false)] internal string? ArtifactError { get; set; }
+    [DataMember(Name = "inputDigests", EmitDefaultValue = false)] internal PackRunInputDigest[]? InputDigests { get; set; }
+    [DataMember(Name = "elementCounts", EmitDefaultValue = false)] internal Dictionary<string, int>? ElementCounts { get; set; }
     [IgnoreDataMember] public string? CodeError { get; set; }
     [IgnoreDataMember] public object? ReturnValue { get; set; }
     [DataMember(Name = "resultCompleteness", EmitDefaultValue = false)] public CodeResult? ResultCompleteness { get; set; }

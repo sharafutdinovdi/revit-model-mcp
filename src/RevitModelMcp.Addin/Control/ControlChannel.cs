@@ -15,13 +15,13 @@ using Autodesk.Revit.UI.Events;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Capture;
 using RevitModelMcp.Consent;
-using RevitModelMcp.PackCommands;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Batch;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
 using RevitModelMcp.Output;
+using RevitModelMcp.PackCommands;
 using RevitModelMcp.Policy;
 
 namespace RevitModelMcp.Control;
@@ -45,10 +45,14 @@ internal sealed class ControlChannel
     private volatile bool _stopped;
     private readonly HashSet<string> _saveReminderJobs = [];
     private readonly PackBridge _packs = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTimeOffset Started, long QueuedMs,
+        Action<UIApplication> Continue)> _packContinuations = new(StringComparer.Ordinal);
+    private bool _suspendedPackRun;
     internal ConsentSession Consent { get; } = new();
     internal Action? ConsentRibbonRefresh { get; set; }
     internal Action? RequestExecution { get; set; }
     private string? _visibleApproval;
+    private string? _requestedApproval;
 
     public ControlChannel(string channelDirectory)
     {
@@ -100,6 +104,18 @@ internal sealed class ControlChannel
         }
     }
 
+    internal void ReviewWaitingJob(UIApplication application, string jobId)
+    {
+        if (_scheduler.Status(jobId)?.State != JobState.WaitingApproval) return;
+        if (_visibleApproval == jobId)
+        {
+            Consent.ActivateWindow();
+            return;
+        }
+        _requestedApproval = jobId;
+        PumpConsent(application);
+    }
+
     private void PumpConsent(UIApplication application)
     {
         var active = _scheduler.ActiveJobs().Where(job => job.State == JobState.WaitingApproval).ToArray();
@@ -128,8 +144,9 @@ internal sealed class ControlChannel
                         ? _packs.PrepareConsent(application, parsed, _scheduler.Origin(job.JobId) ?? JobOrigin.Http)
                         : CodeReviews.Prepare(application, parsed);
                     _visibleApproval = job.JobId;
+                    if (_requestedApproval == job.JobId) _requestedApproval = null;
                     return review;
-                }, EndApproval, () => { _visibleApproval = null; RequestExecution?.Invoke(); }, RequestExecution);
+                }, EndApproval, () => { _visibleApproval = null; RequestExecution?.Invoke(); }, RequestExecution, _requestedApproval);
         }
         ConsentRibbonRefresh?.Invoke();
     }
@@ -286,6 +303,8 @@ internal sealed class ControlChannel
                 _fileProgressWrite.Reset();
                 _currentQueuedMs = Math.Max(0,
                     (long)(DateTimeOffset.UtcNow - _current.SubmittedUtc).TotalMilliseconds);
+                if (_packContinuations.TryGetValue(_current.JobId, out var continuation))
+                    (_currentStartedAt, _currentQueuedMs) = (continuation.Started, continuation.QueuedMs);
             }
             if (_current is null || _currentJob is null) return;
             ConsentSession.Current = Consent;
@@ -351,6 +370,8 @@ internal sealed class ControlChannel
                 }
                 else ProcessActiveSession(application);
             }
+            else if (_packContinuations.TryRemove(_current.JobId, out var continuation))
+                continuation.Continue(application);
             else if (!MatchesCurrentInstance(application, _currentJob))
                 TryWriteError(application, _currentJob.Command,
                     "The target document or process does not match this endpoint.", _currentStartedAt,
@@ -371,6 +392,14 @@ internal sealed class ControlChannel
             ConsentSession.CurrentOrigin = null;
             ConsentSession.CurrentInputs = null;
             ConsentSession.CurrentRequiresNative = false;
+            if (_suspendedPackRun)
+            {
+                _suspendedPackRun = false;
+                _current = null;
+                _currentJob = null;
+                _httpResponse = null;
+                _responseDeliveredAt = null;
+            }
             if (_current is not null && _session is null)
             {
                 var fallback = CommandResponse<object>.Fail(_current.Command,
@@ -549,7 +578,8 @@ internal sealed class ControlChannel
         }
         if (parsed.Kind == ControlJobKind.Pack)
         {
-            _packs.Execute(application, parsed, _current!, _scheduler.Origin(_current!.JobId) ?? JobOrigin.Http, startedAt);
+            if (parsed.Command == PackBridgeRoutes.Apply) _scheduler.MarkCancellable(_current!.JobId);
+            _packs.Execute(application, parsed, _current!, _scheduler.Origin(_current!.JobId) ?? JobOrigin.Http, startedAt, RunPackWork);
             return;
         }
         if (_current is not null && parsed.Kind != ControlJobKind.Invalid) StartTabActivity(application, _current, parsed);
@@ -573,6 +603,43 @@ internal sealed class ControlChannel
         if (parsed.Kind == ControlJobKind.ViewElements)
             StartSession(new ViewElementsSession(application, parsed, startedAt), application);
         else ReadCommandExecutor.Execute(application, parsed, startedAt);
+    }
+
+    private void RunPackWork(Func<CancellationToken, Action<UIApplication>> work)
+    {
+        var job = _current!;
+        var parsed = _currentJob!;
+        var started = _currentStartedAt;
+        var queuedMs = _currentQueuedMs;
+        _scheduler.SuspendPackRun(job.JobId);
+        _suspendedPackRun = true;
+        _ = Task.Run(() =>
+        {
+            using var cancellation = new CancellationTokenSource();
+            using var timer = new Timer(_ =>
+            {
+                if (File.Exists(Path.Combine(_channelDirectory, "jobs", $"{job.JobId}.cancel")))
+                    _scheduler.Cancel(job.JobId, job.ClientId, true);
+                if (_stopped || _scheduler.IsCancellationRequested(job.JobId))
+                {
+                    try { cancellation.Cancel(); }
+                    catch (ObjectDisposedException) { }
+                }
+            }, null, TimeSpan.Zero, TimeSpan.FromMilliseconds(100));
+            Action<UIApplication> continuation;
+            try { continuation = work(cancellation.Token); }
+            catch (Exception exception)
+            {
+                continuation = application => TryWriteError(application, parsed.Command,
+                    exception is OperationCanceledException ? "Managed file run cancelled." :
+                    exception is InvalidDataException ? exception.Message : "Managed file processing failed.",
+                    started, parsed.CorrelationId);
+            }
+            if (_stopped) return;
+            _packContinuations[job.JobId] = (started, queuedMs, continuation);
+            if (_scheduler.ResumePackRun(job.JobId)) RequestExecution?.Invoke();
+            else _packContinuations.TryRemove(job.JobId, out _);
+        });
     }
 
     private void StartSession(IControlSession session, UIApplication application)

@@ -14,8 +14,13 @@ internal static class PackExportWindow
     {
         var dialog = new Window
         {
-            Owner = owner, Title = "Export pack", Width = 460, SizeToContent = SizeToContent.Height,
-            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Icon = AppDialog.LoadAppIcon()
+            Owner = owner,
+            Title = "Export pack",
+            Width = 460,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false,
+            Icon = AppDialog.LoadAppIcon()
         };
         HouseTheme.Attach(dialog);
         var panel = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
@@ -39,8 +44,13 @@ internal static class PackExportWindow
         {
             var manifest = new PackManifest
             {
-                Id = id.Text.Trim(), Name = name.Text.Trim(), Version = version.Text.Trim(), Publisher = publisher.Text.Trim(),
-                Description = description.Text.Trim(), MinProductVersion = minimum.Text.Trim(), RevitYears = [],
+                Id = id.Text.Trim(),
+                Name = name.Text.Trim(),
+                Version = version.Text.Trim(),
+                Publisher = publisher.Text.Trim(),
+                Description = description.Text.Trim(),
+                MinProductVersion = minimum.Text.Trim(),
+                RevitYears = [],
                 AiInstruction = string.IsNullOrWhiteSpace(instruction.Text) ? null : instruction.Text.Trim()
             };
             try { manifest.ValidateV2(); }

@@ -16,15 +16,17 @@ internal interface IPackBridgeBackend
     PackMutation ReviewMutation(UIApplication application, PackReviewRequest request, byte[]? incoming);
     PackReview Diff(UIApplication application, PackReviewRequest request, byte[]? before, byte[]? after);
     PackExportPlan Describe(UIApplication application, PackDescribeRequest request);
-    ManagedPackRun DescribeRun(UIApplication application, PackFileRunPrepareRequest request, string client);
-    void QueueRun(UIApplication application, ManagedPackRun plan, IReadOnlyDictionary<string, Stream> inputs,
-        PackBridgeScope scope, PackTransfers transfers, CommandResponseFileWriter output, Action executionGate);
+    ManagedPackRun DescribeRun(UIApplication application, PackFileRunPrepareRequest request, PackBridgeScope scope, string client);
+    void QueueRun(ManagedPackRun plan, PackRunStagedInput[] inputs, string? transferId, PackBridgeScope scope,
+        PackTransfers transfers, CommandResponseFileWriter output, DateTimeOffset startedAt, Action stagingGate, Action<UIApplication> executionGate,
+        Action<Func<CancellationToken, Action<UIApplication>>> runOutsideSlot);
 }
 
 internal sealed record PackMutation(PackReview Review, Func<Action, PackReceipt> Apply);
 internal sealed record PackExportPlan(PackReview Review, Func<byte[]> Export, string[] PrivateDataFindings, bool ScanComplete);
 internal sealed record ManagedPackRun(PackFileRunPrepareRequest Request, ConsentReview Review, string DocumentId, string DocumentState,
-    bool RequiresConfirmation, bool RequiresPreview);
+    bool RequiresConfirmation, bool RequiresPreview, string PreviewBinding, ToolFormBlock[] Form, string ScalarArguments,
+    IReadOnlyDictionary<string, long[]> Elements, string InputBinding, string Transaction);
 
 internal sealed class PackBridgeHandlers(IPackBridgeBackend backend, PackTransfers transfers) : IDisposable
 {
@@ -158,8 +160,10 @@ internal sealed class PackBridgeHandlers(IPackBridgeBackend backend, PackTransfe
     internal ConsentReview ReviewRun(UIApplication application, PackBridgeScope scope, PackFileRunPrepareRequest request) =>
         DescribeRun(application, scope, request).Review;
 
-    internal PackFileRunPrepareResponse PrepareRun(UIApplication application, PackBridgeScope scope, PackFileRunPrepareRequest request)
+    internal PackFileRunPrepareResponse PrepareRun(UIApplication application, PackBridgeScope scope,
+        PackFileRunPrepareRequest request, out ConsentReview? review)
     {
+        review = null;
         var plan = DescribeRun(application, scope, request);
         var native = ConsentSession.Mode == CodeConsentMode.Ask;
         if (ConsentSession.CurrentRequiresNative && !native) throw new InvalidOperationException("The execution policy changed after approval.");
@@ -168,8 +172,11 @@ internal sealed class PackBridgeHandlers(IPackBridgeBackend backend, PackTransfe
         {
             var identity = scope.Client + ":" + scope.Origin + ":" + plan.DocumentId;
             if (request.ConfirmToken is null)
+            {
+                review = plan.Review;
                 return new("needs_confirmation", DocumentId: plan.DocumentId,
                     ConfirmToken: ConfirmationStore.Tokens.Issue("pack-run-prepare", identity, plan.Review.Binding, plan.DocumentState));
+            }
             var result = ConfirmationStore.Tokens.Consume(request.ConfirmToken, "pack-run-prepare", identity, plan.Review.Binding, plan.DocumentState);
             if (result != DocumentConfirmationResult.Valid)
                 throw new InvalidOperationException(ConfirmationStore.Rejection(result, "The model changed. Preview the run again."));
@@ -190,7 +197,8 @@ internal sealed class PackBridgeHandlers(IPackBridgeBackend backend, PackTransfe
         }
     }
 
-    internal void QueueRun(UIApplication application, PackBridgeScope scope, PackFileRunQueueRequest request, CommandResponseFileWriter output)
+    internal void QueueRun(UIApplication application, PackBridgeScope scope, PackFileRunQueueRequest request, CommandResponseFileWriter output,
+        DateTimeOffset startedAt, Action<Func<CancellationToken, Action<UIApplication>>> runOutsideSlot)
     {
         RunEntry entry;
         lock (_sync)
@@ -200,40 +208,36 @@ internal sealed class PackBridgeHandlers(IPackBridgeBackend backend, PackTransfe
                 throw new InvalidOperationException("The run preparation expired or does not belong to this client.");
             _runs.Remove(request.PreparationId);
         }
-        void Boundary()
+        void Boundary(UIApplication target)
         {
             if (RunRefusal(scope, entry.Native, entry.Deadline, entry.Generation) is string refusal) throw new InvalidOperationException(refusal);
             if (CancellationRequested()) throw new OperationCanceledException("Managed file run cancelled.");
-            var current = DescribeRun(application, scope, entry.Plan.Request);
+            var current = DescribeRun(target, scope, entry.Plan.Request);
             if (current.DocumentState != entry.Plan.DocumentState || current.Review.Binding != entry.Plan.Review.Binding)
                 throw new InvalidOperationException("The saved tool, inputs, or target model changed. Preview it again.");
         }
-        Boundary();
+        Boundary(application);
+        void StagingGate()
+        {
+            if (RunRefusal(scope, entry.Native, entry.Deadline, entry.Generation) is string refusal)
+                throw new InvalidOperationException(refusal);
+        }
         var expected = entry.Plan.Request.InputFiles;
         if (request.InputFiles.Length != expected.Length || request.InputFiles.Select(input => input.InputName).Distinct().Count() != expected.Length)
             throw new InvalidDataException("The staged input set differs from the reviewed input set.");
-        var inputStreams = new Dictionary<string, Stream>(StringComparer.Ordinal);
-        try
+        foreach (var input in request.InputFiles)
         {
-            foreach (var input in request.InputFiles)
-            {
-                var match = expected.SingleOrDefault(candidate => candidate.InputName == input.InputName);
-                if (match is null || match.Sha256 != input.File.Sha256 || !input.File.Name.EndsWith(match.Extension, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("A staged input differs from its reviewed digest or extension.");
-                inputStreams.Add(input.InputName, transfers.OpenInput(scope, input.File, entry.TransferId));
-            }
-            void ExecutionGate()
-            {
-                Boundary();
-                if (entry.Native) ConsentSession.MovePreparedGrant(entry.Plan.Review.Binding, entry.Deadline);
-                ConsentSession.CurrentInputs = ConsentSession.InputBinding(expected.ToDictionary(item => item.InputName, item => item.Sha256, StringComparer.Ordinal));
-            }
-            backend.QueueRun(application, entry.Plan, inputStreams, scope, transfers, output, ExecutionGate);
+            var match = expected.SingleOrDefault(candidate => candidate.InputName == input.InputName);
+            if (match is null || match.Sha256 != input.File.Sha256 || !input.File.Name.EndsWith(match.Extension, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("A staged input differs from its reviewed digest or extension.");
         }
-        finally
+        void ExecutionGate(UIApplication target)
         {
-            foreach (var stream in inputStreams.Values) stream.Dispose();
+            Boundary(target);
+            if (entry.Native) ConsentSession.MovePreparedGrant(entry.Plan.Review.Binding, entry.Deadline);
+            ConsentSession.CurrentInputs = entry.Plan.InputBinding;
         }
+        backend.QueueRun(entry.Plan, request.InputFiles, entry.TransferId, scope, transfers, output, startedAt, StagingGate, ExecutionGate, runOutsideSlot);
     }
 
     private ManagedPackRun DescribeRun(UIApplication application, PackBridgeScope scope, PackFileRunPrepareRequest request)
@@ -242,7 +246,7 @@ internal sealed class PackBridgeHandlers(IPackBridgeBackend backend, PackTransfe
             request.InputFiles.Any(input => !PackTransfers.IsDigest(input.Sha256) || input.Extension is not (".csv" or ".xlsx")))
             throw new InvalidDataException("Invalid managed file input digests or formats.");
         if (RunRefusal(scope, ConsentSession.Mode == CodeConsentMode.Ask, DateTimeOffset.MaxValue) is string refusal) throw new InvalidOperationException(refusal);
-        return backend.DescribeRun(application, request, ConsentSession.CurrentJob?.ClientName ?? scope.Client);
+        return backend.DescribeRun(application, request, scope, ConsentSession.CurrentJob?.ClientName ?? scope.Client);
     }
 
     private static string? RunRefusal(PackBridgeScope scope, bool native, DateTimeOffset deadline, int? generation = null) =>
@@ -267,9 +271,15 @@ internal sealed class PackBridgeHandlers(IPackBridgeBackend backend, PackTransfe
         if (buffer.Length <= 256 * 1024) return review;
         buffer.Position = 0;
         var artifact = transfers.Publish(scope, "pack-review.json", buffer, 100_000_000);
-        return review with { Partial = true, Skipped = ["Complete sources and diff are in the review artifact."],
-            SkippedCount = Math.Max(1, review.Members.Length), ReviewArtifact = artifact,
-            Members = review.Members.Select(member => member with { Before = null, After = null }).ToArray(), Diff = null };
+        return review with
+        {
+            Partial = true,
+            Skipped = ["Complete sources and diff are in the review artifact."],
+            SkippedCount = Math.Max(1, review.Members.Length),
+            ReviewArtifact = artifact,
+            Members = review.Members.Select(member => member with { Before = null, After = null }).ToArray(),
+            Diff = null
+        };
     }
 
     private ReviewEntry AddReview(PackBridgeScope scope, PackMutation? mutation, PackExportPlan? export, PackDescribeRequest? destination)

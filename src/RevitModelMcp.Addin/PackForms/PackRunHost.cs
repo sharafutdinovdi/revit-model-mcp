@@ -5,8 +5,8 @@ using RevitModelMcp.Capture;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
-using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Core.Query;
+using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Output;
 
 namespace RevitModelMcp.PackForms;
@@ -88,9 +88,15 @@ internal sealed class PackRunHost(string documentId,
                         if (arguments.Elements.TryGetValue(field.Name, out var ids)) ValidateElements(target.Document, field, ids);
                     var job = ControlJobParseResult.FromContract(new ControlJobContract
                     {
-                        Command = "run-tool", JobId = jobId, ClientId = ClientId, ClientName = "Ribbon",
-                        TargetDocument = documentId, Name = tool.Name, ToolArgs = arguments.Json,
-                        DryRun = preview, Transaction = transaction
+                        Command = "run-tool",
+                        JobId = jobId,
+                        ClientId = ClientId,
+                        ClientName = "Ribbon",
+                        TargetDocument = documentId,
+                        Name = tool.Name,
+                        ToolArgs = arguments.Json,
+                        DryRun = preview,
+                        Transaction = transaction
                     });
                     CommandResponse<ActionResultData>? result = null;
                     void Completed(CommandResponse<ActionResultData> response) => result = response;

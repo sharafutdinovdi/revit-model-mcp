@@ -5,9 +5,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using RevitModelMcp.Catalogue;
 using RevitModelMcp.Control;
 using RevitModelMcp.Ui.Kit;
-using RevitModelMcp.Catalogue;
 
 namespace RevitModelMcp.Consent;
 
@@ -41,7 +41,9 @@ internal sealed class ConsentWindow : Window
         header.Children.Add(new TextBlock { Text = heading, FontSize = 22, FontWeight = FontWeights.SemiBold });
         var warning = new Border
         {
-            Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 12, 0, 12), CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(12, 8, 12, 8),
+            Margin = new Thickness(0, 12, 0, 12),
+            CornerRadius = new CornerRadius(4),
             Child = new TextBlock
             {
                 Text = "Code is not sandboxed. It runs with your Windows permissions. Revit rollback cannot undo file, process, network, or explicit save effects.",
@@ -64,7 +66,10 @@ internal sealed class ConsentWindow : Window
         _deny.Click += (_, _) => Close();
         _approve = new PhysicalApprovalButton
         {
-            Content = action, IsEnabled = false, MinHeight = 32, Margin = new Thickness(8, 0, 0, 0),
+            Content = action,
+            IsEnabled = false,
+            MinHeight = 32,
+            Margin = new Thickness(8, 0, 0, 0),
             Style = (Style)FindResource("PrimaryButton")
         };
         _approve.Click += (_, _) =>

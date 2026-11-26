@@ -35,6 +35,7 @@ public sealed class ToolPresentationStore(string directory)
 
     public ToolPresentation Get(string name, string? title)
     {
+        using var storeLock = ToolStore.AcquirePresentationLock(directory);
         var fallback = Defaults(name, title);
         try
         {
@@ -55,6 +56,7 @@ public sealed class ToolPresentationStore(string directory)
 
     public void Save(string name, ToolPresentation presentation)
     {
+        using var storeLock = ToolStore.AcquirePresentationLock(directory);
         ToolStore.ValidateName(name);
         Validate(presentation);
         Directory.CreateDirectory(directory);
@@ -79,6 +81,7 @@ public sealed class ToolPresentationStore(string directory)
 
     public string? Delete(string name)
     {
+        using var storeLock = ToolStore.AcquirePresentationLock(directory);
         ToolStore.ValidateName(name);
         try
         {
@@ -94,6 +97,7 @@ public sealed class ToolPresentationStore(string directory)
 
     public bool Move(IReadOnlyCollection<string> names, string name, int direction, Func<string, string?> title)
     {
+        using var storeLock = ToolStore.AcquirePresentationLock(directory);
         if (names is null) throw new ArgumentNullException(nameof(names));
         if (title is null) throw new ArgumentNullException(nameof(title));
         if (direction is not (-1 or 1)) throw new ArgumentOutOfRangeException(nameof(direction));

@@ -8,8 +8,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Events;
 using Autodesk.Revit.UI;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
 using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Activity;
@@ -182,18 +180,7 @@ internal static class CodeExecution
         var key = CodeSource.CacheKey(code, action.TransactionMode);
         if (!Cache.TryGet(key, out var compiled) || compileOnly)
         {
-            var source = CodeSource.BuildSource(code);
-            var references = GetReferences();
-            var compilation = CSharpCompilation.Create("McpScript_" + key.Replace(":", "_").Substring(0, 16),
-                [CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest))],
-                references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
-                    optimizationLevel: OptimizationLevel.Release));
-            if (action.TransactionMode is "auto" or "group")
-            {
-                var tree = compilation.SyntaxTrees.Single();
-                var rewritten = new ScopeTrackingRewriter(compilation.GetSemanticModel(tree)).Visit(tree.GetRoot())!;
-                compilation = compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options));
-            }
+            var compilation = ScriptCompilation.Create(code, action.TransactionMode, GetReferences(), key);
             using var assemblyStream = new MemoryStream();
             using var symbolsStream = new MemoryStream();
             var emitted = compilation.Emit(assemblyStream, symbolsStream,
@@ -558,43 +545,6 @@ internal static class CodeExecution
         }
         if (action.ToolName is not null) result.Summary = $"{action.ToolName}: {result.Summary}";
         return result;
-    }
-
-    private sealed class ScopeTrackingRewriter(SemanticModel model) : CSharpSyntaxRewriter
-    {
-
-        public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
-        {
-            var visited = (InvocationExpressionSyntax)base.VisitInvocationExpression(node)!;
-            if (node.Expression is not MemberAccessExpressionSyntax member || member.Name.Identifier.ValueText != "Start")
-                return visited;
-            if (!IsScope(model.GetTypeInfo(member.Expression).Type)) return visited;
-            var visitedMember = (MemberAccessExpressionSyntax)visited.Expression;
-            return visited.WithExpression(visitedMember.WithExpression(Track(visitedMember.Expression)));
-        }
-
-        public override SyntaxNode? VisitConditionalAccessExpression(ConditionalAccessExpressionSyntax node)
-        {
-            var visited = (ConditionalAccessExpressionSyntax)base.VisitConditionalAccessExpression(node)!;
-            if (node.WhenNotNull is InvocationExpressionSyntax { Expression: MemberBindingExpressionSyntax member }
-                && member.Name.Identifier.ValueText == "Start" && IsScope(model.GetTypeInfo(node.Expression).Type))
-                return visited.WithExpression(Track(visited.Expression));
-            return visited;
-        }
-
-        private static bool IsScope(ITypeSymbol? type)
-        {
-            for (var current = type; current is not null; current = current.BaseType)
-            {
-                if (current.ToDisplayString() is "Autodesk.Revit.DB.Transaction" or "Autodesk.Revit.DB.SubTransaction"
-                    or "Autodesk.Revit.DB.TransactionGroup" or "Autodesk.Revit.DB.EditScope") return true;
-            }
-            return false;
-        }
-
-        private static ExpressionSyntax Track(ExpressionSyntax scope) => SyntaxFactory.InvocationExpression(
-            SyntaxFactory.ParseExpression("global::RevitModelMcp.Control.ScriptContext.TrackScope"),
-            SyntaxFactory.ArgumentList(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(scope))));
     }
 
     private static IEnumerable<Assembly> GetBoundAssemblies() =>

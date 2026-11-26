@@ -335,7 +335,8 @@ internal sealed class ToolStore
 
     internal ToolStore(string directory) : this(directory,
         SamePath(directory, DefaultDirectory) ? LegacyDirectory : null,
-        SamePath(directory, DefaultDirectory) ? LegacyPresentationDirectory : null) { }
+        SamePath(directory, DefaultDirectory) ? LegacyPresentationDirectory : null)
+    { }
 
     internal ToolStore(string directory, string? legacyDirectory, string? legacyPresentationDirectory)
     {

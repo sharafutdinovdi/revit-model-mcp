@@ -24,7 +24,7 @@ internal sealed class ConsentSession
     private readonly HashSet<string> _ribbonBindings = new(StringComparer.Ordinal);
     private ConsentWindow? _window;
     private bool _stopping;
-    private int _generation;
+    private volatile int _generation;
     private volatile bool _enabled;
     [ThreadStatic] internal static ConsentSession? Current;
     [ThreadStatic] internal static ScheduledJob? CurrentJob;
@@ -113,10 +113,11 @@ internal sealed class ConsentSession
     internal bool HasGrant(string jobId) => _grants.Has(jobId);
 
     internal void Pump(UIApplication application, JobScheduler scheduler, Func<ScheduledJob, string?> refusal,
-        Func<ScheduledJob, ConsentReview?> prepare, Action<ScheduledJob, string, string> end, Action wake, Action? poll)
+        Func<ScheduledJob, ConsentReview?> prepare, Action<ScheduledJob, string, string> end, Action wake, Action? poll, string? requested)
     {
         if (_stopping) return;
-        var pending = scheduler.ActiveJobs().Where(job => job.State == JobState.WaitingApproval).ToArray();
+        var pending = scheduler.ActiveJobs().Where(job => job.State == JobState.WaitingApproval)
+            .OrderBy(job => job.JobId != requested);
         if (_window is not null) return;
         foreach (var job in pending)
         {
@@ -164,6 +165,7 @@ internal sealed class ConsentSession
         ActivityRecorder.RecordSystemNotice($"Code review: {job.Command}; client {job.ClientName}; request {job.JobId}; {outcome}; binding {review.Binding[..12]}.");
 
     internal void DismissWindow() => _window?.Close();
+    internal void ActivateWindow() => _window?.Activate();
 
     internal static Document? ResolveTarget(UIApplication application, string? reference)
     {
@@ -232,17 +234,9 @@ internal sealed class ConsentSession
         CurrentRequiresNative = true;
     }
 
-    internal static string ExecutionBinding(ToolDefinition tool, string transaction) =>
-        CodeSource.CodeHash(tool.ApprovalBinding() + ":" + transaction);
+    internal static string ExecutionBinding(ToolDefinition tool, string transaction) => tool.ExecutionApprovalBinding(transaction);
 
-    internal static string ExecutionBinding(ActionJobContract action)
-    {
-#if PACKS_INTEGRATED
-        return action.ToolApprovalBinding ?? "";
-#else
-        return action.ToolApprovalBinding is null ? "" : CodeSource.CodeHash(action.ToolApprovalBinding + ":" + action.TransactionMode);
-#endif
-    }
+    internal static string ExecutionBinding(ActionJobContract action) => action.ToolApprovalBinding ?? "";
 
     private static string RibbonBinding(string? definition, string transaction, string? inputs) =>
         new CodeConsentBinding("run-tool", "", "", transaction, false, null, "", Definition: definition, Inputs: inputs).Fingerprint();

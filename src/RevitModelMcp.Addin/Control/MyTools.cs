@@ -19,8 +19,8 @@ internal static class MyTools
 
     internal static void PrepareRun(ActionJobContract action)
     {
-        var (tool, presentation) = Store.GetWithPresentation(action.Name ?? throw new ArgumentException("name is required."));
-        if (tool.PackTransaction is not null) action.TransactionMode = presentation.TransactionMode;
+        var tool = Store.Get(action.Name ?? throw new ArgumentException("name is required."));
+        if (tool.PackTransaction is not null) action.TransactionMode = tool.PackTransaction;
         action.Args = ToolArguments.Validate(tool.Parameters, action.ToolArgs);
         action.ToolConfirmationText = ToolSession.RunText(tool, action.Args);
         action.ToolName = tool.Name;
@@ -70,8 +70,21 @@ internal static class MyTools
 
     private static ActionResultData List()
     {
+        using var storeLock = Store.AcquireStoreLock();
         var tools = Store.List(out var invalid);
-        return new ActionResultData { Tools = tools.Select(tool => tool with { Code = "" }).ToList(), Invalid = invalid, Summary = "Listed saved tools." };
+        var catalogue = new PackStore(Store).Catalogue();
+        return new ActionResultData
+        {
+            Tools = tools.Select(tool => tool with { Code = "", Pack = null }).ToList(),
+            Invalid = invalid,
+            InstalledPacks = catalogue.Select(pack => new InstalledPackSummary(
+                PackStore.Identity(pack.Exchange), pack.Exchange.Pack.Name, pack.Exchange.Pack.AiInstruction)).ToArray(),
+            PackMembership = catalogue.SelectMany(pack => pack.Members.Where(member => member.Disposition != "missing")
+                .Select(member => member.Disposition == "managed"
+                    ? new PackToolMembership(member.FinalName, pack.Exchange.Pack.Id, pack.Exchange.Pack.Name, pack.Exchange.Pack.Version)
+                    : new PackToolMembership(member.FinalName, Membership: $"modified, was {pack.Exchange.Pack.Id}"))).ToArray(),
+            Summary = "Listed saved tools and installed packs."
+        };
     }
 
     private static ActionResultData Save(UIApplication application, ActionJobContract action, ControlJobParseResult job)

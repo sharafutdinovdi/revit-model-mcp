@@ -11,6 +11,8 @@ internal static class PackBridgeRoutes
     internal const string Export = "pack-export";
     internal const string PrepareFileRun = "pack-run-prepare";
     internal const string QueueFileRun = "pack-run-queue";
+    internal const string Stage = "pack-stage";
+    internal const string Fetch = "pack-fetch";
 }
 
 [DataContract]

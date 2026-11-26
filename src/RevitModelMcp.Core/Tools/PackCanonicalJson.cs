@@ -416,7 +416,11 @@ internal static class PackCanonicalJson
                 builder.Append(escaped switch
                 {
                     '"' or '\\' or '/' => escaped,
-                    'b' => '\b', 'f' => '\f', 'n' => '\n', 'r' => '\r', 't' => '\t',
+                    'b' => '\b',
+                    'f' => '\f',
+                    'n' => '\n',
+                    'r' => '\r',
+                    't' => '\t',
                     'u' => HexCharacter(),
                     _ => throw Invalid()
                 });

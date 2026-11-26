@@ -284,8 +284,10 @@ internal sealed class PackRunDirectory(string path, FileStream lease, IDisposabl
             foreach (var directory in Directory.EnumerateDirectories(root))
             {
                 var name = System.IO.Path.GetFileName(directory);
-                if ((!name.StartsWith("input-", StringComparison.Ordinal) && !name.StartsWith("output-", StringComparison.Ordinal)) ||
-                    !Guid.TryParseExact(name.Substring(name.IndexOf('-') + 1), "N", out _)) continue;
+                if (!name.StartsWith("input-", StringComparison.Ordinal) &&
+                    !name.StartsWith("output-", StringComparison.Ordinal) &&
+                    !name.StartsWith("transfer-", StringComparison.Ordinal)) continue;
+                if (!Guid.TryParseExact(name.Substring(name.IndexOf('-') + 1), "N", out _)) continue;
                 var marker = System.IO.Path.Combine(directory, ".active");
                 if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0 || !File.Exists(marker) ||
                     (File.GetAttributes(marker) & FileAttributes.ReparsePoint) != 0 || File.GetLastWriteTimeUtc(marker) > cutoff) continue;

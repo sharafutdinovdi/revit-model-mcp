@@ -62,7 +62,8 @@ internal static class PackCatalogueActions
         }
         var window = new PackReviewWindow(plan.Review, fileName,
             (allowDowngrade, replacements) => (plan = lifecycle.ReviewInstall(bytes, allowDowngrade, replacements)).Review,
-            cancellationToken => ApplyAsync(lifecycle, plan, member => Compile(application, member), cancellationToken)) { Owner = owner };
+            cancellationToken => ApplyAsync(lifecycle, plan, member => Compile(application, member), cancellationToken))
+        { Owner = owner };
         return window.ShowDialog() == true ? window.Outcome : null;
     }
 
@@ -73,7 +74,8 @@ internal static class PackCatalogueActions
         var lifecycle = CreateLifecycle(application, Refusal);
         var plan = lifecycle.ReviewRemove(manifest.Id);
         var window = new PackReviewWindow(plan.Review, manifest.Name, apply: cancellationToken =>
-            ApplyAsync(lifecycle, plan, _ => throw new InvalidOperationException("Removing a pack cannot compile tools."), cancellationToken)) { Owner = owner };
+            ApplyAsync(lifecycle, plan, _ => throw new InvalidOperationException("Removing a pack cannot compile tools."), cancellationToken))
+        { Owner = owner };
         return window.ShowDialog() == true ? window.Outcome : null;
     }
 

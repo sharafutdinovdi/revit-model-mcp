@@ -40,6 +40,29 @@ public sealed class PackConsentTests
     }
 
     [Test]
+    public async Task ManagedRunReleasesTheSlotAndResumesTheSameJob()
+    {
+        var scheduler = new JobScheduler();
+        const string managed = "managed";
+        const string read = "read";
+        scheduler.Submit(managed, "owner", "Owner", PackBridgeRoutes.QueueFileRun, "{}");
+        scheduler.Submit(read, "reader", "Reader", "ping", "{}");
+        await Assert.That(scheduler.TakeNext()?.JobId).IsEqualTo(managed);
+        scheduler.SuspendPackRun(managed);
+        await Assert.That(scheduler.Status(managed)?.State).IsEqualTo(JobState.Running);
+        await Assert.That(scheduler.TakeNext()?.JobId).IsEqualTo(read);
+        await Assert.That(scheduler.Cancel(managed, "reader", true).Cancelled).IsFalse();
+        await Assert.That(scheduler.Cancel(managed, "owner").Cancelled).IsTrue();
+        scheduler.Complete(read, "{}", true);
+        await Assert.That(scheduler.ResumePackRun(managed)).IsTrue();
+        scheduler.MarkWaiting();
+        await Assert.That(scheduler.TakeNext()?.JobId).IsEqualTo(managed);
+        await Assert.That(scheduler.IsCancellationRequested(managed)).IsTrue();
+        scheduler.Complete(managed, "{}", false);
+        await Assert.That(scheduler.Status(managed)?.State).IsEqualTo(JobState.Cancelled);
+    }
+
+    [Test]
     [Arguments("lock")]
     [Arguments("cancel")]
     [Arguments("target")]

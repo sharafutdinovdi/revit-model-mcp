@@ -221,6 +221,13 @@ Import only code that has been read or comes from a trusted author.
 
 ![Import review listing one new tool and one that replaces an existing tool](screenshots/my-tools-import.png)
 
+Chat exchange uses the `Documents/Model MCP/Packs` folder on the computer running the AI-side server.
+The server creates it on first use.
+`REVIT_MCP_EXCHANGE_ROOT` can select an existing user-scoped folder instead.
+The local and SSH transports accept file names or absolute paths inside this folder; HTTP accepts basenames only.
+Install and diff require the `.mcptools.json` file in this folder.
+Exports create a new file in the same folder and never replace an existing file.
+
 The version 1 file is one flat UTF-8 JSON object without a BOM.
 Import tolerates a leading UTF-8 BOM and files up to 4 MB.
 Each tool inside a pack has the same 4 MB limit.

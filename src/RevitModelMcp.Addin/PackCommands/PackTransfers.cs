@@ -35,7 +35,8 @@ internal sealed class PackTransfers : IDisposable
     private readonly object _sync = new();
     private readonly Dictionary<string, Transfer> _transfers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ArtifactFile> _artifacts = new(StringComparer.Ordinal);
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"ModelMcp-{Guid.NewGuid():N}");
+    private PackRunDirectory? _runDirectory;
+    private bool _disposed;
     private long _bytes;
 
     internal string Grant(PackBridgeScope scope, IReadOnlyList<PackTransferInput> inputs, long maximumBytes, Func<string?> refusal)
@@ -125,7 +126,7 @@ internal sealed class PackTransfers : IDisposable
         }
     }
 
-    internal Stream OpenInput(PackBridgeScope scope, PackArtifact artifact, string? transferId = null)
+    internal Stream OpenInput(PackBridgeScope scope, PackArtifact artifact, string? transferId = null, bool verifyDigest = true)
     {
         lock (_sync)
         {
@@ -133,7 +134,7 @@ internal sealed class PackTransfers : IDisposable
             if (!_artifacts.TryGetValue(artifact.ArtifactId, out var file) || file.Scope != scope || file.Downloadable || file.Metadata != artifact ||
                 transferId is not null && (!_transfers.TryGetValue(transferId, out var transfer) || !transfer.Files.ContainsValue(file)))
                 throw new InvalidOperationException("The staged input does not belong to this request.");
-            return OpenVerified(file);
+            return verifyDigest ? OpenVerified(file) : OpenSafe(file.Path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         }
     }
 
@@ -173,17 +174,12 @@ internal sealed class PackTransfers : IDisposable
         }
     }
 
-    private string NewPath(string id)
-    {
-        Directory.CreateDirectory(_root);
-        if ((File.GetAttributes(_root) & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("The artifact directory is not available.");
-        return Path.Combine(_root, id);
-    }
+    private string NewPath(string id) => Path.Combine(
+        (_runDirectory ??= PackRunDirectory.Create(PackRunDirectory.Root, "transfer-")).Path, id);
 
     private FileStream OpenSafe(string path, FileMode mode, FileAccess access, FileShare share)
     {
-        if ((File.GetAttributes(_root) & FileAttributes.ReparsePoint) != 0 ||
+        if (_runDirectory is null || (File.GetAttributes(_runDirectory.Path) & FileAttributes.ReparsePoint) != 0 ||
             (File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) != 0)
             throw new IOException("The managed artifact is not a regular file.");
         return new FileStream(path, mode, access, share);
@@ -226,6 +222,7 @@ internal sealed class PackTransfers : IDisposable
 
     private void Sweep()
     {
+        if (_disposed) throw new ObjectDisposedException(nameof(PackTransfers));
         var now = DateTimeOffset.UtcNow;
         foreach (var entry in _transfers.Where(item => item.Value.Deadline <= now).ToArray())
         {
@@ -237,7 +234,7 @@ internal sealed class PackTransfers : IDisposable
 
     private void Remove(ArtifactFile file)
     {
-        if (Directory.Exists(_root) && (File.GetAttributes(_root) & FileAttributes.ReparsePoint) == 0)
+        if (_runDirectory is not null && (File.GetAttributes(_runDirectory.Path) & FileAttributes.ReparsePoint) == 0)
             File.Delete(file.Path);
         _artifacts.Remove(file.Metadata.ArtifactId);
         _bytes -= file.Metadata.Bytes;
@@ -247,11 +244,11 @@ internal sealed class PackTransfers : IDisposable
     {
         lock (_sync)
         {
-            foreach (var file in _transfers.Values.SelectMany(transfer => transfer.Files.Values)) Remove(file);
-            foreach (var file in _artifacts.Values.ToArray()) Remove(file);
+            if (_disposed) return;
+            _disposed = true;
+            _artifacts.Clear();
             _transfers.Clear();
-            if (Directory.Exists(_root) && (File.GetAttributes(_root) & FileAttributes.ReparsePoint) == 0)
-                Directory.Delete(_root, recursive: false);
+            _runDirectory?.Dispose();
         }
     }
 

@@ -21,8 +21,12 @@ internal sealed class CodeConsentRibbon : ICommand
         _wake = wake;
         _button = new RibbonToggleButton
         {
-            Id = "ModelMcpCodeConsent", Text = "Code", ShowText = true, Size = RibbonItemSize.Large,
-            ShowToolTipOnDisabled = true, CommandHandler = this
+            Id = "ModelMcpCodeConsent",
+            Text = "Code",
+            ShowText = true,
+            Size = RibbonItemSize.Large,
+            ShowToolTipOnDisabled = true,
+            CommandHandler = this
         };
         _button.ToolTip = new RibbonToolTip { Title = "Code", Content = "Allow requests for code approval in this Revit session." };
     }

@@ -52,7 +52,9 @@ internal static class ActionCommandExecutor
             ReadCommandReader.ReadResponder(application), job.CorrelationId).Write(response);
     }
 
-    public static void Execute(UIApplication application, ControlJobParseResult job, DateTimeOffset startedAt, RibbonToolApproval? ribbonApproval = null)
+    public static void Execute(UIApplication application, ControlJobParseResult job, DateTimeOffset startedAt,
+        RibbonToolApproval? ribbonApproval = null, Action<ActionJobContract>? managedGate = null,
+        Action<CommandResponse<ActionResultData>>? managedCompleted = null)
     {
         ActivityPaneAutoShow.EnsureShown();
         if (job.Command is "save-tool" or "delete-tool" or "list-tools" or "get-tool")
@@ -136,13 +138,14 @@ internal static class ActionCommandExecutor
             if (job.Command == "run-tool")
             {
                 MyTools.PrepareRun(job.Action!);
+                managedGate?.Invoke(job.Action!);
                 if (ribbonApproval is null && PackForms.PackRunArguments.Active is null && MyTools.Store.Get(job.Action!.Name!).Form is { Length: > 0 })
                     throw new InvalidOperationException("This tool has a managed form. Use managed inputs or open the form in Revit.");
             }
             if (ribbonApproval is not null)
             {
                 if (job.Command != "run-tool" || job.Action is null ||
-                    (ConsentSession.ExecutionBinding(job.Action) != ribbonApproval.Binding && job.Action.ToolApprovalBinding != ribbonApproval.Binding) ||
+                    ConsentSession.ExecutionBinding(job.Action) != ribbonApproval.Binding ||
                     job.Action.ToolRevision != ribbonApproval.Revision || ribbonApproval.RemainsVisibleAndBound?.Invoke() == false)
                     throw new InvalidOperationException("The tool changed. Review it again before running.");
             }
@@ -168,7 +171,7 @@ internal static class ActionCommandExecutor
                 if (ConsentSession.ExecutionRefusal(job.Command, origin) is string refusal) throw new InvalidOperationException(refusal);
                 var native = ConsentSession.Mode == CodeConsentMode.Ask;
                 var definitionBinding = ConsentSession.ExecutionBinding(action);
-                if (!native && ribbonApproval is null && (action.ConfirmToken is not null || (job.Command == "run-tool"
+                if (!native && ribbonApproval is null && managedGate is null && (action.ConfirmToken is not null || (job.Command == "run-tool"
                     ? MyTools.Session.RequiresConfirmation(action.ToolName!, definitionBinding, action.ToolMode, action.DryRun)
                     : !action.DryRun)))
                     data = ConfirmationStore.Gate(job.Command,
@@ -280,6 +283,11 @@ internal static class ActionCommandExecutor
             UndoTracker.Restore(changes.UndoStateAtStart);
         responder.ActiveDocument = ReadCommandReader.ReadResponder(application).ActiveDocument;
         ribbonApproval?.Completed(response);
+        if (managedCompleted is not null)
+        {
+            managedCompleted(response);
+            return;
+        }
         CommandResponseFileWriter.Create(startedAt.LocalDateTime, job.Command,
             responder, job.CorrelationId).Write(response);
     }

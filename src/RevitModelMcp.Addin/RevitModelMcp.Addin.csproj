@@ -121,7 +121,15 @@
     <Resource Include="Resources\Icons\*.png"/>
     <EmbeddedResource Include="Catalogue/Toolsets.json" LogicalName="RevitModelMcp.Catalogue.Toolsets.json"/>
     <EmbeddedResource Include="../../docs/script-library.md" LogicalName="RevitModelMcp.ScriptLibrary.md"/>
+    <Content Include="../../packs-gallery/**/*.mcptools.json;../../packs-gallery/**/*.csv"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
   </ItemGroup>
+
+  <Target Name="WritePackCompilerReferences" AfterTargets="Build">
+    <WriteLinesToFile File="$(IntermediateOutputPath)pack-compiler.references"
+                      Lines="@(IntermediateAssembly->'%(FullPath)');@(ReferencePath->'%(FullPath)')"
+                      Overwrite="true" WriteOnlyWhenDifferent="true"/>
+  </Target>
 
   <Target Name="PinMergedRevitApiReferences"
           AfterTargets="RepackAddinFiles"

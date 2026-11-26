@@ -5,8 +5,8 @@ using Nice3point.Revit.Extensions;
 using RevitModelMcp.Capture;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
-using RevitModelMcp.Policy;
 using RevitModelMcp.PackForms;
+using RevitModelMcp.Policy;
 
 // The script compiler imports this namespace in both source forms.
 namespace RevitModelMcp.Control;

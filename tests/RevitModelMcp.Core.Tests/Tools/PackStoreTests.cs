@@ -1,5 +1,5 @@
-using System.Text;
 using System.Collections.Concurrent;
+using System.Text;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Tools;
 
@@ -108,7 +108,10 @@ public sealed class PackStoreTests
         var presentation = new ToolPresentationStore(fixture.Tools.PresentationDirectory);
         presentation.Save("demo_tool", presentation.Get("demo_tool", null) with
         {
-            Label = "Edited label", Hidden = true, Order = 12, LastArguments = """{"keep":9,"drop":1}"""
+            Label = "Edited label",
+            Hidden = true,
+            Order = 12,
+            LastArguments = """{"keep":9,"drop":1}"""
         });
         var updated = Pack("2.0.0", [Share("demo_tool") with
         {
@@ -171,6 +174,61 @@ public sealed class PackStoreTests
         await Assert.That(committed.Single().Members.Select(member => member.Disposition).ToArray()).IsEquivalentTo(["managed", "managed"]);
         await Assert.That(order.ToArray().SequenceEqual(new[] { "demo_tool", "extra_tool" })).IsTrue();
         await Assert.That(() => competing.Apply(second, _ => { })).Throws<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task PresentationSaveAndCatalogueRead_ShareTheStoreLock()
+    {
+        using var fixture = new StoreFixture();
+        using var writerEntered = new ManualResetEventSlim();
+        using var readerEntered = new ManualResetEventSlim();
+        using var allowWrite = new ManualResetEventSlim();
+        var store = fixture.Tools;
+        var original = Definition("demo_tool");
+        var replacement = Definition(original.Name, "return 2;");
+        store.Save(original);
+        var presentation = new ToolPresentationStore(store.PresentationDirectory);
+        var writer = Task.Run(() =>
+        {
+            using var storeLock = store.AcquireStoreLock();
+            store.Save(replacement);
+            writerEntered.Set();
+            if (!allowWrite.Wait(TimeSpan.FromSeconds(2))) throw new TimeoutException();
+            presentation.Save(original.Name, ToolPresentationStore.Defaults(original.Name, "Replacement"));
+        });
+        var reader = Task.Run(() =>
+        {
+            if (!writerEntered.Wait(TimeSpan.FromSeconds(2))) throw new TimeoutException();
+            readerEntered.Set();
+            return new ToolPresentationStore(store.PresentationDirectory).Get(original.Name, null);
+        });
+        try
+        {
+            await Assert.That(readerEntered.Wait(TimeSpan.FromSeconds(2))).IsTrue();
+            var completed = await Task.WhenAny(reader, Task.Delay(100));
+            await Assert.That(ReferenceEquals(completed, reader)).IsFalse();
+        }
+        finally { allowWrite.Set(); }
+        await writer;
+        await Assert.That((await reader).Label).IsEqualTo("Replacement");
+        var snapshot = store.GetWithPresentation(original.Name);
+        await Assert.That(snapshot.Definition.Revision).IsEqualTo(replacement.Revision);
+        await Assert.That(snapshot.Presentation.Label).IsEqualTo("Replacement");
+    }
+
+    [Test]
+    public async Task Install_RefusesWhenPermanentRibbonCapacityIsFull()
+    {
+        using var fixture = new StoreFixture();
+        var store = fixture.Tools;
+        using var storeLock = store.AcquireStoreLock();
+        store.EnsureKey();
+        var entries = Enumerable.Range(0, PackRibbonPlan.PackCapacity)
+            .Select(index => new PackRegistration(new($"acme.pack-{index}", "1.0.0", ""), "", "", []))
+            .ToArray();
+        PackJournal.WriteSigned(store, PackStore.RegistryFile, ToolJson.Serialize(new PackRegistry("full", entries)));
+        var incoming = Pack("1.0.0", [Share("demo_tool")]);
+        await Assert.That(() => fixture.Lifecycle.ReviewInstall(incoming)).Throws<InvalidOperationException>();
     }
 
     [Test]
@@ -309,8 +367,12 @@ public sealed class PackStoreTests
 
     private static ToolDefinition Definition(string name, string code = "return 1;") => new()
     {
-        Name = name, Description = "Sample tool.", Parameters = """{"type":"object"}""", Mode = "read",
-        Code = ToolDefinition.Normalize(code), Revision = ToolDefinition.Hash(code)
+        Name = name,
+        Description = "Sample tool.",
+        Parameters = """{"type":"object"}""",
+        Mode = "read",
+        Code = ToolDefinition.Normalize(code),
+        Revision = ToolDefinition.Hash(code)
     };
 
     private static ToolShare Share(string name, string code = "return 1;") => ToolShare.From(Definition(name, code),
@@ -318,8 +380,13 @@ public sealed class PackStoreTests
 
     private static PackManifest Manifest(string version, string id = "acme.sample") => new()
     {
-        Id = id, Name = "Sample tools", Version = version, MinProductVersion = "2.2.0",
-        Publisher = "Acme", Description = "Sample tools.", RevitYears = [2022, 2026]
+        Id = id,
+        Name = "Sample tools",
+        Version = version,
+        MinProductVersion = "2.2.0",
+        Publisher = "Acme",
+        Description = "Sample tools.",
+        RevitYears = [2022, 2026]
     };
 
     private static PackExchange Pack(string version, ToolShare[] tools, string id = "acme.sample") => ToolShare.CreatePack(Manifest(version, id), tools);

@@ -14,7 +14,9 @@ internal static class CatalogueChrome
 
     internal static TextBlock Text(Window window, string text, string style = "BodyText") => new()
     {
-        Text = text, TextWrapping = TextWrapping.Wrap, Style = (Style)window.FindResource(style)
+        Text = text,
+        TextWrapping = TextWrapping.Wrap,
+        Style = (Style)window.FindResource(style)
     };
 
     internal static TextBlock Name(Window window, string text, string style = "BodyText", string? tooltip = null)

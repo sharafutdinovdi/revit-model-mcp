@@ -7,8 +7,8 @@ using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Policy;
-using MenuItem = System.Windows.Controls.MenuItem;
 using Grid = System.Windows.Controls.Grid;
+using MenuItem = System.Windows.Controls.MenuItem;
 using WpfVisibility = System.Windows.Visibility;
 
 namespace RevitModelMcp.Catalogue;
@@ -166,8 +166,12 @@ public partial class CatalogueWindow
         var refusal = EditRefusal() ?? (row.Tool is null ? row.Reason : row.Pack is null && !onRibbon && _slots.Count >= ToolRibbonSlots.Capacity ? "The My tools menu holds 24 tools. Take one off first." : null);
         var toggle = new ToggleButton
         {
-            Style = (Style)FindResource("HouseSwitch"), IsChecked = onRibbon, Content = compact ? null : "On ribbon",
-            IsEnabled = refusal is null, ToolTip = refusal ?? "Show on the ribbon", VerticalAlignment = VerticalAlignment.Center
+            Style = (Style)FindResource("HouseSwitch"),
+            IsChecked = onRibbon,
+            Content = compact ? null : "On ribbon",
+            IsEnabled = refusal is null,
+            ToolTip = refusal ?? "Show on the ribbon",
+            VerticalAlignment = VerticalAlignment.Center
         };
         Identify(toggle, $"Tool.{row.Name}.Ribbon", "On ribbon: " + row.Label);
         ToolTipService.SetShowOnDisabled(toggle, true);

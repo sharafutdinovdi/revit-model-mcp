@@ -1,11 +1,11 @@
 using System.Globalization;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
-using System.Text;
 using System.Windows.Documents;
 using System.Windows.Media;
-using RevitModelMcp.Core.Control;
 using RevitModelMcp.Catalogue;
+using RevitModelMcp.Core.Control;
 using RevitModelMcp.Ui.Kit;
 
 namespace RevitModelMcp.Control;
@@ -45,8 +45,12 @@ public partial class ToolCodeWindow : Window
         }
         var text = new TextBox
         {
-            Text = numbered.ToString(), IsReadOnly = true, AcceptsReturn = true, FontSize = 13,
-            TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            Text = numbered.ToString(),
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            FontSize = 13,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
         text.SetResourceReference(FontFamilyProperty, "MonoFont");
         text.SetResourceReference(BackgroundProperty, "Raised");

@@ -2,7 +2,9 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Spreadsheets;
+using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Core.Tests.Spreadsheets;
 
@@ -197,8 +199,11 @@ public sealed class SpreadsheetTests
         var relativePath = $"packs-gallery/{folder}/{folder}.mcptools.json";
         while (!File.Exists(Path.Combine(directory.FullName, relativePath)))
             directory = directory.Parent ?? throw new FileNotFoundException("The gallery pack is missing.");
-        using var file = File.OpenRead(Path.Combine(directory.FullName, relativePath));
-        using var document = JsonDocument.Parse(file);
+        var bytes = File.ReadAllBytes(Path.Combine(directory.FullName, relativePath));
+        var verified = ToolShare.ParsePack(bytes);
+        await Assert.That(verified.Pack.Id).IsEqualTo($"modelmcp.{folder}");
+        await Assert.That(FirstPartyPacks.Pins[verified.Pack.Id]).Contains(verified.Fingerprint);
+        using var document = JsonDocument.Parse(bytes);
         var envelope = document.RootElement;
         var pack = envelope.GetProperty("pack");
         await Assert.That(envelope.GetProperty("formatVersion").GetInt32()).IsEqualTo(2);
@@ -214,6 +219,43 @@ public sealed class SpreadsheetTests
             await Assert.That(tool.GetProperty("code").GetString()!).DoesNotContain("workbookPath");
             if (tool.GetProperty("mode").GetString() == "action")
                 await Assert.That(tool.GetProperty("form").EnumerateArray().Any(block => block.GetProperty("kind").GetString() == "preview")).IsTrue();
+        }
+    }
+
+    [Test]
+    public async Task DoorSchedulesPassesExistingPackImport()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        const string relativePath = "packs-gallery/door-schedules/door-schedules.mcptools.json";
+        while (!File.Exists(Path.Combine(directory.FullName, relativePath)))
+            directory = directory.Parent ?? throw new FileNotFoundException("The door schedules pack fixture is missing.");
+        var bytes = File.ReadAllBytes(Path.Combine(directory.FullName, relativePath));
+        var exchange = ToolShare.ParsePack(bytes);
+        var root = Path.Combine(Path.GetTempPath(), $"gallery-pack-{Guid.NewGuid():N}");
+        try
+        {
+            var store = new ToolStore(root);
+            var lifecycle = new PackLifecycle(store, "2.2.0", 2026, () => null);
+            var plan = lifecycle.ReviewInstall(bytes);
+            await Assert.That(plan.Review.Manifest?.Name).IsEqualTo("Door schedules");
+            await Assert.That(plan.Review.Manifest?.Publisher).IsEqualTo("Model MCP examples");
+            await Assert.That(plan.Review.PublisherTrust).IsEqualTo("pinned");
+            var installed = lifecycle.Apply(plan, member =>
+                (ToolShare.FromMember(member).ToDefinition(member.Name, "", "", "") with { PackTransaction = member.Transaction }).Validate());
+            await Assert.That(installed.FinalNames).IsEquivalentTo(exchange.Tools.Select(member => member.Name));
+            foreach (var member in exchange.Tools)
+            {
+                var (definition, presentation) = store.GetWithPresentation(member.Name);
+                await Assert.That(definition.Code).IsEqualTo(member.Code);
+                if (member.Mode == "action")
+                    await Assert.That(definition.Form!.Any(block => block.Kind == "preview")).IsTrue();
+                if (member.Icon32 is not null)
+                    await Assert.That(presentation.LargePng).IsEqualTo(member.Icon32);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
         }
     }
 

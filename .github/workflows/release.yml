@@ -77,6 +77,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "R$year locked restore failed" }
             dotnet build src/RevitModelMcp.Addin -c "Release.R$year" -p:DeployAddin=false "-p:Version=$env:RELEASE_VERSION" --no-restore
             if ($LASTEXITCODE -ne 0) { throw "R$year build failed" }
+            dotnet run --project build/PackCompiler -c "Release.R$year" -p:RestoreLockedMode=true -- packs-gallery
+            if ($LASTEXITCODE -ne 0) { throw "R$year first-party pack verification failed" }
             $assembly = "src/RevitModelMcp.Addin/bin/Release.R$year/RevitModelMcp.dll"
             $assemblyVersion = [System.Reflection.AssemblyName]::GetAssemblyName($assembly).Version.ToString(3)
             $expectedVersion = $env:RELEASE_VERSION.Split('-')[0]

@@ -23,7 +23,6 @@ internal sealed class PackLifecyclePlan(
 internal sealed class PackLifecycle(ToolStore store, string productVersion, int revitYear,
     Func<string?> mutationRefusal, IReadOnlyDictionary<string, IReadOnlyList<string>>? pins = null)
 {
-    private const int PackCapacity = 99;
     private readonly PackStore _packs = new(store);
 
     internal PackLifecyclePlan ReviewInstall(PackExchange exchange, bool allowDowngrade = false,
@@ -139,8 +138,8 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
         var comparison = identityBefore is null ? 1 : PackManifest.CompareVersions(identity.Version, identityBefore.Version);
         var status = identityBefore is null ? "install" : identityBefore.Fingerprint == identity.Fingerprint ? "alreadyInstalled" :
             comparison == 0 ? "conflict" : comparison < 0 && !allowDowngrade ? "downgradeRequired" : "update";
-        if (status == "install" && entries.Length >= PackCapacity)
-            throw new InvalidOperationException("The installed pack panel limit is 99.");
+        if (status == "install" && !PackRibbonPlan.FitsPermanently(entries.Length, addsPack: true))
+            throw new InvalidOperationException($"The installed pack panel limit is {PackRibbonPlan.PackCapacity}.");
         var incoming = exchange.Tools.Select(member => member.Name).ToArray();
         var allowedChoices = matches.Where(entry => entry.Value.Exists && !entry.Value.Matches && entry.Value.Exchange is not null &&
                 incoming.Contains(entry.Key, StringComparer.Ordinal)).Select(entry => entry.Key);

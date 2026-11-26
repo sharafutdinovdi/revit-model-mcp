@@ -14,6 +14,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="RevitModelMcp" />
     <InternalsVisibleTo Include="RevitModelMcp.Core.Tests" />
+    <InternalsVisibleTo Include="PackCompiler" />
     <EmbeddedResource Include="Tools/first-party-pins.json" />
   </ItemGroup>
 

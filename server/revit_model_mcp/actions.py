@@ -1175,8 +1175,13 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
     async def revit_list_tools() -> dict[str, Any]:
         """List saved tools, packs and disabled sets. My tools > Settings enables built-ins. revit_get_tool reviews saved schemas."""
         result = await send("list-tools")
-        if isinstance(data := result.get("data"), dict) and hasattr(mcp, "toolset_summary"):
-            data.update(mcp.toolset_summary())
+        if isinstance(data := result.get("data"), dict):
+            membership = {entry["name"]: entry for entry in data.pop("packMembership", [])}
+            for tool in data.get("tools", []):
+                if entry := membership.get(tool["name"]):
+                    tool.update(entry)
+            if hasattr(mcp, "toolset_summary"):
+                data.update(mcp.toolset_summary())
         return result
 
     @action

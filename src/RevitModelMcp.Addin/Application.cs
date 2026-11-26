@@ -77,6 +77,7 @@ public sealed class Application : ExternalApplication
 #endif
         Policy.PolicyProvider.ApplyProcessEnvironment();
         PluginLog.Start();
+        Core.Tools.PackRunDirectory.ScheduleCleanup();
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
         System.Windows.Threading.Dispatcher.CurrentDispatcher.UnhandledException += OnDispatcherUnhandledException;
         _instance = this;
@@ -89,6 +90,7 @@ public sealed class Application : ExternalApplication
         {
             FileChannelEnabled = fileChannelEnabled
         };
+        _controlChannel.RequestExecution = RequestExecution;
         Application.DialogBoxShowing += _controlChannel.OnDialog;
         _eventHandler = new ControlExternalEventHandler(_controlChannel);
         _externalEvent = Autodesk.Revit.UI.ExternalEvent.Create(_eventHandler);
@@ -165,6 +167,7 @@ public sealed class Application : ExternalApplication
         Application.ControlledApplication.DocumentChanged += OnDocumentChanged;
         ActivityHost.Scheduler = _controlChannel.Scheduler;
         ActivityHost.CancelJob = _controlChannel.CancelJob;
+        ActivityHost.ReviewJob = _controlChannel.ReviewWaitingJob;
         RegisterActivityPane();
         if (!fileChannelEnabled)
             ActivityRecorder.RecordSystemNotice(fileChannelWarning + " Use Repair channel permissions on the Model MCP ribbon.", failed: true);

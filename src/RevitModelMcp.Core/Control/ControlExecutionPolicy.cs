@@ -5,11 +5,12 @@ public static class ControlExecutionPolicy
     internal static readonly string[] PackCommands =
     [
         PackBridgeRoutes.Review, PackBridgeRoutes.Apply, PackBridgeRoutes.Describe, PackBridgeRoutes.Export,
-        PackBridgeRoutes.PrepareFileRun, PackBridgeRoutes.QueueFileRun, "pack-stage", "pack-fetch"
+        PackBridgeRoutes.PrepareFileRun, PackBridgeRoutes.QueueFileRun, PackBridgeRoutes.Stage, PackBridgeRoutes.Fetch
     ];
 
     internal static bool IsPackCommand(string command) => command is PackBridgeRoutes.Review or PackBridgeRoutes.Apply or
-        PackBridgeRoutes.Describe or PackBridgeRoutes.Export or PackBridgeRoutes.PrepareFileRun or PackBridgeRoutes.QueueFileRun or "pack-stage" or "pack-fetch";
+        PackBridgeRoutes.Describe or PackBridgeRoutes.Export or PackBridgeRoutes.PrepareFileRun or PackBridgeRoutes.QueueFileRun or
+        PackBridgeRoutes.Stage or PackBridgeRoutes.Fetch;
 
     internal static bool IsManagedRun(string command) => command is PackBridgeRoutes.PrepareFileRun or PackBridgeRoutes.QueueFileRun;
 

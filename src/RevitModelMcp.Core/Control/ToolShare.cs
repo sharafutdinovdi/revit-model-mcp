@@ -180,8 +180,11 @@ internal sealed record ToolShare
         ValidateIcon(member.Icon32, 32);
         var normalized = member with
         {
-            Code = code, Description = PackCanonicalJson.NormalizeText(member.Description),
-            Parameters = parameters, TestedRevitYears = member.TestedRevitYears.ToArray(), Form = form
+            Code = code,
+            Description = PackCanonicalJson.NormalizeText(member.Description),
+            Parameters = parameters,
+            TestedRevitYears = member.TestedRevitYears.ToArray(),
+            Form = form
         };
         var fingerprint = CodeSource.CodeHash(PackCanonicalJson.Write(MemberObject(normalized, includeFingerprint: false)));
         if (verify) VerifyFingerprint(member.Fingerprint, fingerprint);
@@ -268,7 +271,8 @@ internal sealed record ToolShare
     {
         var schema = PackCanonicalJson.Write(new Dictionary<string, object?>
         {
-            ["type"] = "object", ["properties"] = new Dictionary<string, object?> { [block.Name] = rules }
+            ["type"] = "object",
+            ["properties"] = new Dictionary<string, object?> { [block.Name] = rules }
         });
         var arguments = new Dictionary<string, object?>(StringComparer.Ordinal);
         var choices = new HashSet<object>();
@@ -312,14 +316,20 @@ internal sealed record ToolShare
             "publisherUrl", "homepage", "support", "licence", "aiInstruction", "icon16", "icon32");
         return new PackManifest
         {
-            Id = Read<string>(fields, "id"), Name = Read<string>(fields, "name"), Version = Read<string>(fields, "version"),
-            Publisher = Read<string>(fields, "publisher"), Description = Read<string>(fields, "description"),
+            Id = Read<string>(fields, "id"),
+            Name = Read<string>(fields, "name"),
+            Version = Read<string>(fields, "version"),
+            Publisher = Read<string>(fields, "publisher"),
+            Description = Read<string>(fields, "description"),
             MinProductVersion = Read<string>(fields, "minProductVersion"),
             RevitYears = Read<List<object?>>(fields, "revitYears").Select(ReadInteger).ToArray(),
-            PublisherUrl = Optional<string>(fields, "publisherUrl"), Homepage = Optional<string>(fields, "homepage"),
-            Support = Optional<string>(fields, "support"), Licence = Optional<string>(fields, "licence"),
+            PublisherUrl = Optional<string>(fields, "publisherUrl"),
+            Homepage = Optional<string>(fields, "homepage"),
+            Support = Optional<string>(fields, "support"),
+            Licence = Optional<string>(fields, "licence"),
             AiInstruction = Optional<string>(fields, "aiInstruction"),
-            Icon16 = Optional<string>(fields, "icon16"), Icon32 = Optional<string>(fields, "icon32")
+            Icon16 = Optional<string>(fields, "icon16"),
+            Icon32 = Optional<string>(fields, "icon32")
         };
     }
 
@@ -343,11 +353,16 @@ internal sealed record ToolShare
             "extensions", "direction", "required", "file", "columns", "sheet", "uniqueKey", "category", "choices", "default");
         return new ToolFormBlock
         {
-            Kind = Read<string>(fields, "kind"), Name = Read<string>(fields, "name"), Label = Read<string>(fields, "label"),
-            Direction = Optional<string>(fields, "direction"), Required = fields.ContainsKey("required") ? Read<bool>(fields, "required") : null,
+            Kind = Read<string>(fields, "kind"),
+            Name = Read<string>(fields, "name"),
+            Label = Read<string>(fields, "label"),
+            Direction = Optional<string>(fields, "direction"),
+            Required = fields.ContainsKey("required") ? Read<bool>(fields, "required") : null,
             Extensions = Optional<List<object?>>(fields, "extensions")?.Select(extension => extension as string ??
                 throw new ArgumentException("File extensions must be strings.")).ToArray(),
-            File = Optional<string>(fields, "file"), Sheet = Optional<string>(fields, "sheet"), UniqueKey = Optional<string>(fields, "uniqueKey"),
+            File = Optional<string>(fields, "file"),
+            Sheet = Optional<string>(fields, "sheet"),
+            UniqueKey = Optional<string>(fields, "uniqueKey"),
             Columns = Optional<List<object?>>(fields, "columns")?.Select(ReadColumn).ToArray(),
             Category = Optional<string>(fields, "category"),
             Choices = Optional<List<object?>>(fields, "choices")?.ToArray()!,
@@ -363,7 +378,9 @@ internal sealed record ToolShare
 
     private static Dictionary<string, object?> PackObject(PackManifest manifest, object tools) => new()
     {
-        ["format"] = PackFormat, ["formatVersion"] = PackExchange.Version, ["pack"] = PresentFields(
+        ["format"] = PackFormat,
+        ["formatVersion"] = PackExchange.Version,
+        ["pack"] = PresentFields(
             ("id", manifest.Id), ("name", manifest.Name), ("version", manifest.Version), ("publisher", manifest.Publisher),
             ("description", manifest.Description), ("minProductVersion", manifest.MinProductVersion), ("revitYears", manifest.RevitYears),
             ("publisherUrl", manifest.PublisherUrl), ("homepage", manifest.Homepage), ("support", manifest.Support), ("licence", manifest.Licence),
