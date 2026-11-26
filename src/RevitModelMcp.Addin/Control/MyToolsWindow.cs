@@ -22,13 +22,31 @@ public sealed class MyToolsCommand : ExternalCommand
         try
         {
             window.ShowDialog();
-            if (window.ToolToRun is string name) RibbonToolRunner.Run(Application, name);
+            if (window.ManagedToolToRun is { } managed)
+                RibbonToolRunner.Run(Application, managed.Name, expectedBinding: managed.Revision, expectedTransaction: managed.Transaction,
+                    remainsVisibleAndBound: () => PackRibbon.IsCurrent(managed, requireVisible: false));
+            else if (window.ToolToRun is string name)
+                RibbonToolRunner.Run(Application, name);
         }
-        finally { MyToolsRibbon.Refresh(); }
+        finally
+        {
+            MyToolsRibbon.Refresh();
+            PackRibbon.Reconcile(Application);
+        }
     }
 }
 
-
+[Transaction(TransactionMode.Manual)]
+[UsedImplicitly]
+public sealed class ToolsetSettingsCommand : ExternalCommand
+{
+    public override void Execute()
+    {
+        var window = new SettingsWindow();
+        new WindowInteropHelper(window).Owner = Application.MainWindowHandle;
+        window.ShowDialog();
+    }
+}
 internal static class AppDialog
 {
     internal static System.Windows.Media.Imaging.BitmapImage LoadAppIcon()

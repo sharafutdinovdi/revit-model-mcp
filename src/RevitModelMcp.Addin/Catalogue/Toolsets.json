@@ -1,6 +1,6 @@
 {
   "sets": [
-    {"name":"core","tools":["revit_ping","revit_set_read_only","revit_list_instances","revit_documents","revit_document_info","revit_ui_state","revit_jobs","revit_cancel_job","revit_undo_last"]},
+    {"name":"core","tools":["revit_ping","revit_set_read_only","revit_list_instances","revit_documents","revit_document_info","revit_ui_state","revit_jobs","revit_cancel_job","revit_undo_last","revit_list_tools","revit_get_tool","revit_run_tool","revit_save_tool","revit_delete_tool","revit_export_pack","revit_install_pack","revit_diff_packs","revit_remove_pack"]},
     {"name":"read","tools":["revit_list_catalog","revit_aggregate_elements","revit_query_elements","revit_element_details","revit_list_relations","revit_model_health","revit_model_audit","revit_list_warnings","revit_links_status","revit_shared_coordinates","revit_parameter_fill_check","revit_model_snapshot","revit_schedule_data"]},
     {"name":"actions","tools":["revit_set_parameter","revit_update_parameters","revit_move","revit_rotate","revit_copy","revit_mirror","revit_change_type","revit_delete","revit_run_actions"]},
     {"name":"documents","tools":["revit_open_document","revit_activate_document","revit_new_document","revit_close_document","revit_save_document","revit_sync_document"]},
@@ -10,7 +10,7 @@
     {"name":"cad-mep","tools":["revit_link_cad","revit_walls_from_cad","revit_create_wall","revit_create_mep_run"]},
     {"name":"export","tools":["revit_export","revit_export_nwc","revit_nwc_settings_check","revit_issue_register"]},
     {"name":"batch","tools":["revit_batch_start","revit_batch_status","revit_batch_cancel","revit_batch_fetch","revit_build_report","revit_audit_report","revit_process_models"]},
-    {"name":"code","tools":["revit_execute_code","revit_api_lookup","revit_save_tool","revit_list_tools","revit_get_tool","revit_run_tool","revit_delete_tool"]}
+    {"name":"code","tools":["revit_execute_code","revit_api_lookup"]}
   ],
   "presets": [
     {"name":"preset:audit","tools":["read","documents"]},
@@ -19,6 +19,6 @@
     {"name":"preset:sheets","tools":["read","views-sheets","documents","export"]},
     {"name":"preset:batch","tools":["read","batch","documents","code","export"]}
   ],
-  "controls": ["revit_cancel_job","revit_delete_tool","revit_document_info","revit_documents","revit_get_tool","revit_jobs","revit_list_instances","revit_list_tools","revit_ping","revit_run_tool","revit_save_tool","revit_set_read_only","revit_ui_state","revit_undo_last"],
+  "controls": ["revit_cancel_job","revit_delete_tool","revit_document_info","revit_documents","revit_get_tool","revit_jobs","revit_list_instances","revit_list_tools","revit_ping","revit_run_tool","revit_save_tool","revit_set_read_only","revit_ui_state","revit_undo_last","revit_export_pack","revit_install_pack","revit_diff_packs","revit_remove_pack"],
   "alwaysOn": "core"
 }

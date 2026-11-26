@@ -8,7 +8,9 @@ using JetBrains.Annotations;
 using Nice3point.Revit.Extensions;
 using Nice3point.Revit.Toolkit.External;
 using RevitModelMcp.Activity;
+using RevitModelMcp.Catalogue;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Control;
 
@@ -46,7 +48,8 @@ internal static class MyToolsRibbon
         foreach (var button in Buttons)
             button.SetAvailabilityController<SavedToolAvailability>();
         menu.AddSeparator();
-        menu.AddPushButton<MyToolsCommand>("Settings").SetAvailabilityController<ZeroDocumentAvailability>();
+        menu.AddPushButton<MyToolsCommand>("Manage my tools").SetAvailabilityController<ZeroDocumentAvailability>();
+        menu.AddPushButton<ToolsetSettingsCommand>("Settings").SetAvailabilityController<ZeroDocumentAvailability>();
         Refresh();
         PaneTheme.Changed += Refresh;
     }
@@ -60,12 +63,15 @@ internal static class MyToolsRibbon
 
     internal static void Refresh()
     {
+        PackRibbon.RequestRefresh();
         if (Buttons.Count == 0) return;
         try
         {
             var tools = MyTools.Store.List();
             var titles = tools.ToDictionary(tool => tool.Name, tool => ToolArguments.Title(tool.Parameters));
-            _names = ToolRibbonSlots.Assign(tools.Select(tool => tool.Name), name => MyTools.Presentation.Get(name, titles[name]));
+            var managed = PackRibbon.ManagedNames(new PackStore(MyTools.Store).Catalogue());
+            _names = ToolRibbonSlots.Assign(tools.Select(tool => tool.Name).Where(name => !managed.Contains(name)),
+                name => MyTools.Presentation.Get(name, titles[name]));
             for (var index = 0; index < Buttons.Count; index++)
             {
                 var button = Buttons[index];
@@ -84,13 +90,25 @@ internal static class MyToolsRibbon
         {
             _names = [];
             foreach (var button in Buttons) button.Visible = false;
-            PluginLog.Warn("My tools ribbon could not be refreshed. Open Settings to review the store.");
+            PluginLog.Warn("My tools ribbon could not be refreshed. Open My tools to review the store.");
         }
     }
 
     internal static void Run(UIApplication application, int slot)
     {
-        if (slot < _names.Count) RibbonToolRunner.Run(application, _names[slot]);
+        if ((uint)slot >= _names.Count) return;
+        var name = _names[slot];
+        try
+        {
+            if (new PackStore(MyTools.Store).Owner(name) is null)
+            {
+                RibbonToolRunner.Run(application, name);
+                return;
+            }
+        }
+        catch (Exception) { }
+        Refresh();
+        AppDialog.Show("Saved tool button unavailable", "Review the current tool in My tools.");
     }
 }
 

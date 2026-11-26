@@ -75,6 +75,32 @@ public sealed class ToolsetSettingsStoreTests
     }
 
     [Test]
+    public async Task CoordinatorPresetPersistsAsOneSelectionAndManualChangesRemainCustom()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "toolsets.json");
+            var store = new ToolsetSettingsStore(path);
+            var presets = ToolsetSettingsStore.Presets;
+            await Assert.That(presets.Count).IsEqualTo(8);
+            var coordinator = presets.Single(preset => preset.Label == "BIM coordinator");
+            store.Save(coordinator.Sets!);
+            var saved = new ToolsetSettingsStore(path).Load(out var diagnostic);
+            await Assert.That(string.Join(",", saved)).IsEqualTo("core,read,documents,links,export,batch");
+            await Assert.That(diagnostic).IsNull();
+
+            store.Save(saved.Append("code"));
+            var custom = new HashSet<string>(store.Load(out _), StringComparer.Ordinal);
+            await Assert.That(presets.Any(preset => custom.SetEquals(preset.Sets ?? ToolsetSettingsStore.KnownNames))).IsFalse();
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Test]
     public async Task PingSerializesAnEmptySelectionWithoutChangingPong()
     {
         var response = ReadCommandResponseFactory.Ping(0);

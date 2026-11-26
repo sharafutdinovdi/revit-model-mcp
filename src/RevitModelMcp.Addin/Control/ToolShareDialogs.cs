@@ -37,6 +37,7 @@ internal static class ToolShareDialogs
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
         KitTheme.Apply(dialog);
+        HouseTheme.Attach(dialog);
         return dialog;
     }
 
@@ -92,10 +93,10 @@ internal static class ToolShareDialogs
     private static string CountAction(string action, int count, bool ellipsis = false) =>
         (count == 1 ? $"{action} tool" : $"{action} {count} tools") + (ellipsis ? "…" : "");
 
-    internal static string Export(UIApplication application, Window owner, string? name = null, PackManifest? pack = null, PackManifest? selection = null)
+    internal static string Export(UIApplication application, Window owner, string? name = null, PackManifest? pack = null)
     {
         if (PolicyProvider.Refusal("get-tool") is string refusal) throw new InvalidOperationException(refusal);
-        var shares = MyTools.Store.List().Where(tool => selection is null || tool.Pack == selection)
+        var shares = MyTools.Store.List()
             .Select(tool => ToolShare.From(tool, MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters))))
             .OrderBy(share => share.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
         var dialog = Dialog(owner, "Export tools", 560, 560);
@@ -180,9 +181,34 @@ internal static class ToolShareDialogs
         };
         if (picker.ShowDialog(owner) != true) return "Export canceled.";
         if (PolicyProvider.Refusal("get-tool") is string writeRefusal) throw new InvalidOperationException(writeRefusal);
-        ToolStore.AtomicWrite(picker.FileName, single ? selectedShares[0].ToFileText() : ToolShare.ToPackText(selectedShares, pack));
+        var text = pack is not null ? ToolShare.ToPackText(ToolShare.CreatePack(pack, selectedShares))
+            : single ? selectedShares[0].ToFileText() : ToolShare.ToPackText(selectedShares);
+        ToolStore.AtomicWrite(picker.FileName, text);
         ActivityRecorder.RecordSystemNotice(single ? $"Exported saved tool {selectedShares[0].Label}." : $"Exported {selectedShares.Length} saved tools.");
         return $"Exported {selectedShares.Length} {(single ? "tool" : "tools")} to {Path.GetFileName(picker.FileName)}.";
+    }
+
+    internal static string ExportInstalledPack(UIApplication application, Window owner, string packId)
+    {
+        if (PolicyProvider.Refusal("get-tool") is string refusal) throw new InvalidOperationException(refusal);
+        var store = new PackStore(MyTools.Store);
+        var exchange = store.Get(packId).Exchange;
+        var manifest = exchange.Pack;
+        var sources = exchange.Tools.Select(member => ToolShare.FromMember(member)).Append(new ToolShare
+        {
+            Name = manifest.Id,
+            Label = manifest.Name,
+            Description = string.Join("\n", manifest.Description, manifest.Publisher, manifest.PublisherUrl, manifest.Homepage, manifest.Support, manifest.AiInstruction)
+        }).ToArray();
+        var findings = ToolShare.FindPrivateDataBatch(sources, LocalTerms(application));
+        if (findings.Any(result => result.Incomplete || result.Data?.TotalCount > 0) && !ConfirmExport(owner, findings)) return "Export canceled.";
+        var picker = new SaveFileDialog { FileName = packId + ".mcptools.json", Filter = "Model MCP pack (*.mcptools.json)|*.mcptools.json", OverwritePrompt = true };
+        if (picker.ShowDialog(owner) != true) return "Export canceled.";
+        if (PolicyProvider.Refusal("get-tool") is string writeRefusal) throw new InvalidOperationException(writeRefusal);
+        if (store.Get(packId).Exchange.Fingerprint != exchange.Fingerprint)
+            throw new InvalidOperationException("This pack changed during export review. Open the pack again.");
+        ToolStore.AtomicWrite(picker.FileName, ToolShare.ToPackText(exchange));
+        return $"Exported {manifest.Name} {manifest.Version} to {Path.GetFileName(picker.FileName)}.";
     }
 
     private static List<(string Kind, string Term)> LocalTerms(UIApplication application)
@@ -259,6 +285,7 @@ internal static class ToolShareDialogs
         internal string? Error { get; set; }
         internal string State { get; set; } = "";
         internal string? ReviewedRevision { get; set; }
+        internal PackIdentity? ReviewedOwner { get; set; }
         internal CheckBox Check { get; } = new();
         internal TextBlock Status { get; } = Text("");
         internal TextBlock DetailError { get; } = Text("");
@@ -267,7 +294,7 @@ internal static class ToolShareDialogs
         internal bool Eligible => Refusal is null && Error is null && State is "New" or "Replaces existing";
     }
 
-    internal static (string? Name, string Status, bool Error) Import(UIApplication application, Window owner, int? revitYear)
+    internal static (string? Name, string Status, bool Error) Import(UIApplication application, Window owner)
     {
         ImportGate();
         var picker = new OpenFileDialog { Multiselect = true, Filter = "Model MCP tools (*.mcptool.json;*.mcptools.json;*.json)|*.mcptool.json;*.mcptools.json;*.json" };
@@ -280,7 +307,7 @@ internal static class ToolShareDialogs
             {
                 if (new FileInfo(file).Length > ToolShare.MaxPackBytes) throw new ArgumentException("Tool file exceeds 16 MB.");
                 var bytes = File.ReadAllBytes(file);
-                var parsed = ToolShare.ParseFile(bytes, out var manifest).ToArray();
+                var parsed = ToolShare.ParseFile(bytes).ToArray();
                 for (var index = 0; index < parsed.Length; index++)
                 {
                     var entry = parsed[index];
@@ -289,13 +316,6 @@ internal static class ToolShareDialogs
                         try { ToolIcons.Decode(share.Icon16, 16); ToolIcons.Decode(share.Icon32, 32); }
                         catch (Exception exception) { parsed[index] = entry with { Refusal = exception.Message }; }
                     }
-                }
-                if (manifest is not null)
-                {
-                    using var sha = System.Security.Cryptography.SHA256.Create();
-                    var digest = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
-                    var review = new PackReviewWindow(manifest, parsed, Path.GetFileName(file), digest, revitYear) { Owner = owner };
-                    if (review.ShowDialog() != true) return (null, "Import canceled.", false);
                 }
                 foreach (var entry in parsed)
                 {
@@ -362,6 +382,7 @@ internal static class ToolShareDialogs
             var oldState = entry.State;
             entry.Error = entry.Refusal;
             entry.ReviewedRevision = null;
+            entry.ReviewedOwner = null;
             if (entry.Refusal is null && entry.Share is ToolShare share)
             {
                 try
@@ -374,11 +395,13 @@ internal static class ToolShareDialogs
                     entry.State = (share with { Name = entry.Name }).ImportState(previous,
                         previous is null ? null : MyTools.Presentation.Get(previous.Name, ToolArguments.Title(previous.Parameters)),
                         invalidNames.Contains(entry.Name));
+                    if (entry.State == "Replaces existing") entry.ReviewedOwner = new PackStore(MyTools.Store).Owner(entry.Name);
                 }
                 catch (Exception exception) when (exception is ArgumentException or InvalidOperationException) { entry.Error = exception.Message; }
             }
             if (entry.Error is not null) entry.State = "Cannot import";
-            entry.Status.Text = entry.State;
+            var owner = entry.ReviewedOwner?.Id;
+            entry.Status.Text = owner is null ? entry.State : "Replaces a member of " + owner;
             entry.Status.SetResourceReference(TextBlock.ForegroundProperty, entry.State == "Cannot import" ? "Error" : entry.State == "Replaces existing" ? "Warning" : "Muted");
             entry.DetailError.Text = entry.Error ?? "";
             entry.DetailError.SetResourceReference(TextBlock.ForegroundProperty, "Error");
@@ -551,10 +574,13 @@ internal static class ToolShareDialogs
         var compilation = CodeExecution.Execute(application, null, null, action, new ActionCommandExecutor.ActionFailures(), "import", job.JobId, compileOnly: true);
         if (compilation.CodeError is not null)
             throw new ArgumentException(compilation.CodeError + "\n" + string.Join("\n", compilation.Diagnostics?.Select(diagnostic => $"Line {diagnostic.Line}: {diagnostic.Message}") ?? []));
+        using var storeLock = MyTools.Store.AcquireStoreLock();
         ImportGate();
-        if (Installed(entry.Name)?.Revision != entry.ReviewedRevision) throw new InvalidOperationException("The installed tool changed during review.");
+        if (Installed(entry.Name)?.Revision != entry.ReviewedRevision || new PackStore(MyTools.Store).Owner(entry.Name) != entry.ReviewedOwner)
+            throw new InvalidOperationException("The installed tool or owning pack changed during review.");
         var tools = MyTools.Store.List();
-        var slots = ToolRibbonSlots.Assign(tools.Select(tool => tool.Name), name =>
+        var managed = PackRibbon.ManagedNames(new PackStore(MyTools.Store).Catalogue());
+        var slots = ToolRibbonSlots.Assign(tools.Select(tool => tool.Name).Where(name => !managed.Contains(name)), name =>
         {
             var tool = tools.First(candidate => candidate.Name == name);
             return MyTools.Presentation.Get(name, ToolArguments.Title(tool.Parameters));
@@ -563,7 +589,7 @@ internal static class ToolShareDialogs
         if (previous is null)
             presentation = presentation with
             {
-                Hidden = share.Pack is not null || slots.Count >= ToolRibbonSlots.Capacity,
+                Hidden = slots.Count >= ToolRibbonSlots.Capacity,
                 Order = tools.Select(tool => MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters)).Order).DefaultIfEmpty(-1).Max() + 1
             };
         MyTools.Store.Save(definition);

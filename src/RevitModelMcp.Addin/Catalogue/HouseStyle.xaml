@@ -27,6 +27,8 @@
     <SolidColorBrush x:Key="IconAccent" Color="#1F4E79" />
     <BitmapImage x:Key="HouseBriefcase" UriSource="pack://application:,,,/RevitModelMcp;component/Resources/Icons/Mytools32.png" />
     <BitmapImage x:Key="HouseBriefcaseDark" UriSource="pack://application:,,,/RevitModelMcp;component/Resources/Icons/Mytools32-dark.png" />
+    <BitmapImage x:Key="HouseLogo" UriSource="pack://application:,,,/RevitModelMcp;component/Resources/Icons/Logo32.png" />
+    <BitmapImage x:Key="HouseLogoDark" UriSource="pack://application:,,,/RevitModelMcp;component/Resources/Icons/Logo32-dark.png" />
     <DataTemplate x:Key="HouseChoiceLabel">
         <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" TextTrimming="CharacterEllipsis" />
     </DataTemplate>

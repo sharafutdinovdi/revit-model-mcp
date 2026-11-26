@@ -28,6 +28,7 @@ internal static class HouseTheme
     internal static void Attach(Window window)
     {
         window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        window.Icon = Control.AppDialog.LoadAppIcon();
         const string path = "/RevitModelMcp;component/Catalogue/HouseStyle.xaml";
         if (!window.Resources.MergedDictionaries.Any(dictionary => dictionary.Source?.OriginalString.EndsWith("/Catalogue/HouseStyle.xaml", StringComparison.OrdinalIgnoreCase) == true))
             window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(path, UriKind.Relative) });
@@ -56,8 +57,16 @@ internal static class HouseTheme
                 }
             }
             palette["HouseDark"] = dark;
-            if (dark) palette["HouseBriefcase"] = window.FindResource("HouseBriefcaseDark");
-            else palette.Remove("HouseBriefcase");
+            if (dark)
+            {
+                palette["HouseBriefcase"] = window.FindResource("HouseBriefcaseDark");
+                palette["HouseLogo"] = window.FindResource("HouseLogoDark");
+            }
+            else
+            {
+                palette.Remove("HouseBriefcase");
+                palette.Remove("HouseLogo");
+            }
         }
         void OnSystemChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => Refresh();
         PaneTheme.Changed += Refresh;

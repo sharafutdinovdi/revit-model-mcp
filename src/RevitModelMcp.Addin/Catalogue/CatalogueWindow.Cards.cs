@@ -6,6 +6,7 @@ using RevitModelMcp.Activity;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Tools;
+using RevitModelMcp.Policy;
 using MenuItem = System.Windows.Controls.MenuItem;
 using Grid = System.Windows.Controls.Grid;
 using WpfVisibility = System.Windows.Visibility;
@@ -14,126 +15,56 @@ namespace RevitModelMcp.Catalogue;
 
 public partial class CatalogueWindow
 {
-    private readonly ToolsetSettingsStore _toolsetSettings = new(ToolsetSettingsStore.DefaultPath);
-    private HashSet<string> _enabledSets = new(StringComparer.Ordinal);
     private int _packColumns = 2;
 
     private void InitializeCatalogue()
     {
-        PageGlyph.Content = CatalogueChrome.Briefcase(32);
+        PageGlyph.Content = CatalogueChrome.Logo(32);
         CatalogueFooter.Content = CatalogueChrome.Footer(this);
-        BuiltInHeading.Content = CatalogueChrome.Section(this, "Built-in sets", "Already installed");
         SizeChanged += (_, args) =>
         {
-            BuiltInSets.Columns = args.NewSize.Width < 680 ? 2 : 3;
             var columns = args.NewSize.Width < 680 ? 1 : 2;
             if (columns == _packColumns) return;
             _packColumns = columns;
             LayoutPacks();
         };
-        try
-        {
-            var catalogue = DiscoveryCatalogue.Load();
-            _enabledSets = new HashSet<string>(_toolsetSettings.Load(out var diagnostic), StringComparer.Ordinal);
-            foreach (var set in catalogue.Sets) BuiltInSets.Children.Add(BuildSetCard(catalogue, set));
-            UpdateDiscovery(catalogue);
-            if (diagnostic is not null) SetNotice(diagnostic, true);
-        }
-        catch (Exception exception) { SetNotice("Built-in sets could not be loaded. " + exception.Message, true); }
-    }
-
-    private void UpdateDiscovery(DiscoveryCatalogue catalogue)
-    {
-        var all = catalogue.ResolveEnvironment(null);
-        var baseline = catalogue.CountTools(all, all);
-        try
-        {
-            var environment = catalogue.ResolveEnvironment(Environment.GetEnvironmentVariable("REVIT_MCP_TOOLSETS"));
-            var effective = catalogue.CountTools(_enabledSets, environment);
-            DiscoveryCount.Text = $"{baseline} → {effective}";
-            DiscoveryCount.ToolTip = "Calculated from the Revit selection and this process's environment. Your AI app can use a different environment.";
-            DiscoveryDelta.Content = CatalogueChrome.Badge(CatalogueChrome.Text(this, $"{baseline - effective} fewer", "Caption"));
-        }
-        catch (InvalidOperationException exception)
-        {
-            DiscoveryCount.Text = "";
-            DiscoveryDelta.Content = null;
-            SetNotice(exception.Message, true);
-        }
-    }
-
-    private Border BuildSetCard(DiscoveryCatalogue catalogue, DiscoveryCatalogue.Toolset set)
-    {
-        var title = CatalogueChrome.Text(this, set.Label);
-        title.FontWeight = FontWeights.SemiBold;
-        var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        label.Children.Add(title);
-        label.Children.Add(CatalogueChrome.Text(this, CatalogueChrome.ToolCount(set.Tools.Length), "Caption"));
-        var dock = new DockPanel();
-        FrameworkElement state;
-        if (set.Name == catalogue.AlwaysOn)
-            state = CatalogueChrome.Badge(CatalogueChrome.Text(this, "Always on", "Caption"));
-        else
-        {
-            var toggle = new ToggleButton { IsChecked = _enabledSets.Contains(set.Name), Style = (Style)FindResource("HouseSwitch") };
-            toggle.Content = toggle.IsChecked == true ? "On" : "Off";
-            Identify(toggle, $"MyTools.Set.{set.Name}", set.Label);
-            toggle.Click += (_, _) =>
-            {
-                var previous = _enabledSets.Contains(set.Name);
-                var requested = toggle.IsChecked == true;
-                toggle.IsEnabled = false;
-                try
-                {
-                    _toolsetSettings.Save(requested ? _enabledSets.Append(set.Name) : _enabledSets.Where(name => name != set.Name));
-                    if (requested) _enabledSets.Add(set.Name);
-                    else _enabledSets.Remove(set.Name);
-                    toggle.Content = requested ? "On" : "Off";
-                    SetNotice("Selection saved. Refresh tools in your AI app if it still shows the previous list.");
-                    UpdateDiscovery(catalogue);
-                }
-                catch (Exception exception)
-                {
-                    toggle.IsChecked = previous;
-                    SetNotice($"Could not save {set.Label}. Select the switch again to retry. {exception.Message}", true);
-                }
-                finally { toggle.IsEnabled = true; }
-            };
-            state = toggle;
-        }
-        state.Margin = new Thickness(4, 0, 0, 0);
-        DockPanel.SetDock(state, Dock.Right); dock.Children.Add(state); dock.Children.Add(label);
-        return new Border { Style = (Style)FindResource("SetCard"), Child = dock, Margin = new Thickness(0, 0, 8, 8) };
     }
 
     private static bool Matches(ToolRow row, string query) =>
         row.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 || row.Label.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
         row.Description.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
-        (row.Tool?.Pack?.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) ?? -1) >= 0 ||
-        (row.Tool?.Pack?.Publisher.IndexOf(query, StringComparison.OrdinalIgnoreCase) ?? -1) >= 0;
+        (row.Pack?.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) ?? -1) >= 0 ||
+        (row.Pack?.Publisher.IndexOf(query, StringComparison.OrdinalIgnoreCase) ?? -1) >= 0;
 
     private void RenderPacks(IReadOnlyList<ToolRow> filtered, string? focus)
     {
-        var total = _rows.Select(row => row.Tool?.Pack).OfType<PackManifest>().Distinct().Count();
+        var total = _packs.Count;
         PacksHeading.Content = CatalogueChrome.Section(this, total == 0 ? "Installed packs" : $"Installed packs {total}");
         ((FrameworkElement)PacksHeading.Content).Margin = new Thickness(0);
         EmptyState.Visibility = total == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         PackCards.Children.Clear();
-        foreach (var pack in filtered.Where(row => row.Tool?.Pack is not null).GroupBy(row => row.Tool!.Pack!)
-                     .OrderBy(group => group.Key.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(group => group.Key.Version, StringComparer.Ordinal))
+        foreach (var pack in _packs.OrderBy(pack => pack.Exchange.Pack.Name, StringComparer.CurrentCultureIgnoreCase)
+                     .ThenBy(pack => pack.Exchange.Pack.Id, StringComparer.Ordinal))
         {
-            var rows = pack.ToArray();
-            var manifest = pack.Key;
+            var manifest = pack.Exchange.Pack;
+            var rows = filtered.Where(row => row.Pack?.Id == manifest.Id).ToArray();
+            var query = Search.Text.Trim();
+            if (rows.Length == 0 && manifest.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 &&
+                manifest.Publisher.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0) continue;
             var body = new StackPanel();
-            var members = _rows.Where(row => row.Tool?.Pack == manifest).ToArray();
-            var heading = PackReviewWindow.PackHeading(this, manifest, $"{manifest.Publisher} · {CatalogueChrome.ToolCount(members.Length)}");
-            var details = Button(manifest.Name, () => new PackReviewWindow(manifest, members.Select(row => ToolShare.From(row.Tool!, row.Presentation)).ToArray()) { Owner = this }.ShowDialog(), style: "HouseLinkButton");
+            var heading = PackReviewWindow.PackHeading(this, manifest, $"{manifest.Publisher} · {CatalogueChrome.ToolCount(pack.Members.Length)}");
+            var details = Button(manifest.Name, () =>
+            {
+                var review = new PackReview("details", "details", pack.Members, [], false, [], 0,
+                    new PackIdentity(manifest.Id, manifest.Version, pack.Exchange.Fingerprint), manifest);
+                new PackReviewWindow(review, manifest.Name) { Owner = this }.ShowDialog();
+            }, style: "HouseLinkButton");
             details.Content = heading;
             details.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             details.ToolTip = $"{manifest.Name} {manifest.Version}\n{manifest.Publisher}";
             Identify(details, $"Pack.{manifest.Id}.Details", manifest.Name);
             Button overflow = null!;
-            overflow = Button("⋯", () => OpenPackMenu(manifest, members, overflow), $"Pack.{manifest.Id}.Menu", "IconButton");
+            overflow = Button("⋯", () => OpenPackMenu(manifest, overflow), $"Pack.{manifest.Id}.Menu", "IconButton");
             Identify(overflow, $"Pack.{manifest.Id}.Menu", "Actions for " + manifest.Name);
             overflow.ToolTip = "Pack actions";
             overflow.VerticalAlignment = VerticalAlignment.Center;
@@ -148,13 +79,19 @@ public partial class CatalogueWindow
         }
         PackCards.Margin = new Thickness(0, 0, -8, -8);
         OwnHeading.Visibility = _rows.Count == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
-        OwnLabel.Visibility = _rows.Any(row => row.Tool?.Pack is null) ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        OwnLabel.Visibility = _rows.Any(row => row.Pack is null) ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         LayoutPacks();
     }
 
-    private void OpenPackMenu(PackManifest manifest, IReadOnlyList<ToolRow> members, FrameworkElement target)
+    private void OpenPackMenu(PackManifest manifest, FrameworkElement target)
     {
         var menu = CreateMenu(target);
+        var exportRefusal = PolicyProvider.Refusal("get-tool");
+        var export = new MenuItem { Header = "Export installed version…", IsEnabled = exportRefusal is null, ToolTip = exportRefusal };
+        Identify(export, "Pack.Menu.Export", "Export installed version");
+        ToolTipService.SetShowOnDisabled(export, true);
+        export.Click += (_, _) => Execute(() => SetNotice(ToolShareDialogs.ExportInstalledPack(_application, this, manifest.Id)));
+        menu.Items.Add(export);
         var refusal = EditRefusal("delete-tool");
         var remove = new MenuItem { Header = "Remove…", IsEnabled = refusal is null, ToolTip = refusal };
         Identify(remove, "Pack.Menu.Remove", "Remove pack");
@@ -162,9 +99,10 @@ public partial class CatalogueWindow
         ToolTipService.SetShowOnDisabled(remove, true);
         remove.Click += (_, _) => Execute(() =>
         {
-            var names = string.Join("\n", members.Select(row => $"{row.Label} ({row.Name})"));
-            DeleteTools(members, $"Remove {manifest.Name}?",
-                $"This deletes the following saved tools and all their revisions. Deletion cannot be undone.\n\n{names}", "Remove pack");
+            var result = PackCatalogueActions.Remove(_application, this, manifest);
+            if (result is null) return;
+            Refresh();
+            SetNotice(result);
         });
         menu.Items.Add(remove);
         menu.IsOpen = true;
@@ -224,8 +162,8 @@ public partial class CatalogueWindow
 
     private ToggleButton RibbonSwitch(ToolRow row, bool compact = false)
     {
-        var onRibbon = _slots.Contains(row.Name);
-        var refusal = EditRefusal() ?? (row.Tool is null ? row.Reason : !onRibbon && _slots.Count >= ToolRibbonSlots.Capacity ? "The ribbon holds 24 tools. Take one off first." : null);
+        var onRibbon = row.Pack is not null ? !row.Presentation.Hidden : _slots.Contains(row.Name);
+        var refusal = EditRefusal() ?? (row.Tool is null ? row.Reason : row.Pack is null && !onRibbon && _slots.Count >= ToolRibbonSlots.Capacity ? "The My tools menu holds 24 tools. Take one off first." : null);
         var toggle = new ToggleButton
         {
             Style = (Style)FindResource("HouseSwitch"), IsChecked = onRibbon, Content = compact ? null : "On ribbon",
@@ -240,7 +178,7 @@ public partial class CatalogueWindow
             {
                 var on = toggle.IsChecked == true;
                 var order = _rows.Where(candidate => candidate.Tool is not null).Select(candidate => candidate.Presentation.Order).DefaultIfEmpty(-1).Max() + 1;
-                Change(row, presentation => presentation with { Hidden = !on, Order = on ? order : presentation.Order });
+                Change(row, presentation => presentation with { Hidden = !on, Order = on && row.Pack is null ? order : presentation.Order });
             }
             catch (Exception exception)
             {
@@ -253,9 +191,8 @@ public partial class CatalogueWindow
 
     private void ExportPack()
     {
-        var packs = _rows.Select(row => row.Tool?.Pack).OfType<PackManifest>().Distinct().OrderBy(pack => pack.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
-        var export = PackExportWindow.Prompt(this, packs);
-        if (export is null) return;
-        SetNotice(ToolShareDialogs.Export(_application, this, pack: export.Manifest, selection: export.Selection));
+        var manifest = PackExportWindow.Prompt(this);
+        if (manifest is null) return;
+        SetNotice(ToolShareDialogs.Export(_application, this, pack: manifest));
     }
 }
