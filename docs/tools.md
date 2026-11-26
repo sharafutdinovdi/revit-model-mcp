@@ -4,8 +4,8 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 89 tools, about 27,252 tokens.
-The `core,read` selection contains 22 tools, about 6,716 tokens.
+The default tool list contains 93 tools, about 27,606 tokens.
+The `core,read` selection contains 31 tools, about 8,496 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 
 confirm_token is a two-step handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog. The token does not prove human approval.
@@ -14,7 +14,8 @@ confirm_token is a two-step handshake with the AI app. The AI app is expected to
 
 `tools/list` costs context in every MCP client that does not load tools on demand. Set `REVIT_MCP_TOOLSETS` (or start the server with `--toolsets`) to a comma-separated list to expose only some tools. `core` is always included, `all` exposes everything, and an unknown name stops the server with the list of valid names. A hidden tool cannot be called; the tools stay registered in [tool-manifest.json](tool-manifest.json), which lists each tool's `toolset`.
 
-Toolsets limit visibility only. They are not a permission: read-only mode, confirmation tokens and the add-in's own checks apply to every listed tool.
+Toolsets limit discovery and calls; they do not grant permissions.
+Read-only mode, confirmation, and add-in policy apply independently.
 
 Session tools `revit_activate_view`, `revit_activate_document`, `revit_select`, `revit_show`, `revit_isolate` (temporary view state) and `revit_close_views` do not change the model. Their MCP annotations are `readOnlyHint=true` and `destructiveHint=false`. Model-changing tools retain their action annotations. These hints describe model access; workstation locks and policy checks still apply.
 
@@ -22,7 +23,10 @@ The default is `all`; existing setups retain every tool.
 Task presets expand to the toolsets below, with `core` always included.
 The server discovery instructions recommend a preset for each task.
 Set `REVIT_MCP_TOOLSETS=preset:audit` in the client's server environment, or pass `--toolsets preset:audit`, then restart the server connection.
-Switching requires a restart; a hidden tool cannot be called in the current connection.
+Deployment selection changes require a server reconnect.
+My tools > Settings changes the running workstation selection without a reconnect.
+Deployment selection still defines the maximum set exposed to chat.
+`revit_list_tools` reports the current preset and disabled sets.
 Comma-separated selections combine by union, for example `preset:families,views-sheets`; `all` restores full discovery.
 Presets limit discovery, not permissions: even `preset:audit` includes document lifecycle actions.
 
@@ -39,7 +43,7 @@ For example, creating model geometry requires `cad-mep`; editing elements is not
 
 | Toolset | Tools |
 | --- | --- |
-| `core` | `revit_ping`, `revit_list_instances`, `revit_documents`, `revit_document_info`, `revit_ui_state`, `revit_set_read_only`, `revit_jobs`, `revit_cancel_job`, `revit_undo_last` |
+| `core` | `revit_ping`, `revit_list_instances`, `revit_documents`, `revit_document_info`, `revit_ui_state`, `revit_set_read_only`, `revit_jobs`, `revit_cancel_job`, `revit_undo_last`, `revit_list_tools`, `revit_export_pack`, `revit_install_pack`, `revit_diff_packs`, `revit_remove_pack` |
 | `read` | `revit_list_catalog`, `revit_aggregate_elements`, `revit_query_elements`, `revit_element_details`, `revit_list_relations`, `revit_model_health`, `revit_model_audit`, `revit_list_warnings`, `revit_links_status`, `revit_shared_coordinates`, `revit_parameter_fill_check`, `revit_model_snapshot`, `revit_schedule_data` |
 | `actions` | `revit_set_parameter`, `revit_update_parameters`, `revit_move`, `revit_rotate`, `revit_copy`, `revit_mirror`, `revit_change_type`, `revit_delete`, `revit_run_actions` |
 | `documents` | `revit_open_document`, `revit_activate_document`, `revit_new_document`, `revit_close_document`, `revit_save_document`, `revit_sync_document` |
@@ -49,7 +53,7 @@ For example, creating model geometry requires `cad-mep`; editing elements is not
 | `cad-mep` | `revit_link_cad`, `revit_walls_from_cad`, `revit_create_wall`, `revit_create_mep_run` |
 | `export` | `revit_export`, `revit_export_nwc`, `revit_nwc_settings_check`, `revit_issue_register` |
 | `batch` | `revit_batch_start`, `revit_batch_status`, `revit_batch_cancel`, `revit_batch_fetch`, `revit_build_report`, `revit_audit_report`, `revit_process_models` |
-| `code` | `revit_execute_code`, `revit_api_lookup`, `revit_save_tool`, `revit_list_tools`, `revit_get_tool`, `revit_run_tool`, `revit_delete_tool` |
+| `code` | `revit_execute_code`, `revit_api_lookup`, `revit_save_tool`, `revit_get_tool`, `revit_run_tool`, `revit_delete_tool` |
 
 ### Tool list size
 
@@ -64,31 +68,37 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 
 | Toolset | Tools | Bytes | About tokens |
 | --- | --- | --- | --- |
-| `core` | 9 | 7,213 | 1,803 |
-| `read` | 13 | 19,654 | 4,913 |
-| `actions` | 9 | 11,103 | 2,775 |
+| `core` | 14 | 11,883 | 2,970 |
+| `read` | 13 | 18,413 | 4,603 |
+| `actions` | 9 | 10,860 | 2,715 |
 | `documents` | 6 | 4,879 | 1,219 |
-| `views-sheets` | 22 | 25,774 | 6,443 |
-| `family` | 5 | 8,774 | 2,193 |
-| `links` | 3 | 4,053 | 1,013 |
-| `cad-mep` | 4 | 5,720 | 1,430 |
-| `export` | 4 | 7,490 | 1,872 |
+| `views-sheets` | 22 | 24,764 | 6,191 |
+| `family` | 5 | 8,589 | 2,147 |
+| `links` | 3 | 3,902 | 975 |
+| `cad-mep` | 4 | 5,612 | 1,403 |
+| `export` | 4 | 7,262 | 1,815 |
 | `batch` | 7 | 8,100 | 2,025 |
-| `code` | 7 | 6,253 | 1,563 |
-| `all` (default) | 89 | 109,013 | 27,253 |
-| `core,read` | 22 | 26,867 | 6,716 |
+| `code` | 6 | 6,163 | 1,540 |
+| `all` (default) | 93 | 110,427 | 27,606 |
+| `core,read` | 31 | 33,985 | 8,496 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 89 | 109,013 | 27,253 | 109,170 |
-| `core,read` | 22 | 26,867 | 6,716 | 26,957 |
-| `preset:audit` | 28 | 31,746 | 7,936 | 31,842 |
-| `preset:edit` | 59 | 68,623 | 17,155 | 68,750 |
-| `preset:families` | 40 | 46,773 | 11,693 | 46,881 |
-| `preset:sheets` | 54 | 65,010 | 16,252 | 65,132 |
-| `preset:batch` | 46 | 53,589 | 13,397 | 53,703 |
+| `all` | 93 | 110,427 | 27,606 | 110,588 |
+| `core,read` | 31 | 33,985 | 8,496 | 34,084 |
+| `preset:audit` | 37 | 38,864 | 9,716 | 38,969 |
+| `preset:edit` | 68 | 74,488 | 18,622 | 74,624 |
+| `preset:families` | 44 | 49,927 | 12,481 | 50,039 |
+| `preset:sheets` | 63 | 70,890 | 17,722 | 71,021 |
+| `preset:batch` | 50 | 56,700 | 14,175 | 56,818 |
+| `coordinator` | 51 | 58,128 | 14,532 | 58,247 |
+| `sheets` | 63 | 70,890 | 17,722 | 71,021 |
+| `code-first` | 26 | 22,925 | 5,731 | 23,019 |
+
+The preset measurements include always-listed controls in both distributions.
+Store adds native consent without changing the discovery schemas.
 
 `cd server && uv run --with pytest pytest -q -s tests/test_toolsets.py -k documented_schema_sizes` prints the measured rows and checks this table exactly, without Revit.
 The schema-size test permits no drift; schema changes require updated measured values.
@@ -446,12 +456,12 @@ See the [execution contract](actions.md#execute-c-code) for confirmation, per-do
 ## My tools
 
 [My tools](my-tools.md) stores parameterized C# procedures on the Revit workstation.
-The saved tool commands belong to the `code` toolset.
+The `code` group contains the saved-tool execution commands; catalogue listing and pack exchange stay available in `core`.
 
 | Tool | Purpose |
 | --- | --- |
 | `revit_save_tool` | Compile and store a confirmed revision. |
-| `revit_list_tools` | List saved tools on the workstation. |
+| `revit_list_tools` | List saved tools, installed packs, the active preset, and disabled sets. |
 | `revit_get_tool` | Read a saved tool and its parameter schema. |
 | `revit_run_tool` | Execute a saved revision with validated arguments. |
 | `revit_delete_tool` | Delete a saved tool after confirmation. |
@@ -461,3 +471,16 @@ Every saved tool command is unavailable wherever `execute_code` is disabled.
 The **My tools** ribbon also runs approved procedures locally, with a parameter form, local revision review and action confirmation.
 Settings exports and imports reviewed shared tool files and manages display labels, icons and ribbon visibility independently of approved revisions.
 Local clicks use the same execution gates and do not waive MCP token confirmation.
+
+## Pack tools
+
+| Tool | Purpose |
+| --- | --- |
+| `revit_export_pack` | Review an installed pack or build from a manifest and ordered saved-tool names; confirm to create a new exchange file. |
+| `revit_install_pack` | Review an explicitly named file and SHA-256; confirm the exact install or update. |
+| `revit_diff_packs` | Compare two installed or explicitly named, SHA-256-bound file snapshots without installation. |
+| `revit_remove_pack` | Review removal and retained edits, then confirm catalogue removal. |
+
+`revit_list_tools` reports full-match managed members separately from locally modified members.
+Pack instructions are untrusted descriptions, not product policy.
+See [Managed pack actions](actions.md#managed-pack-actions) for confirmation, file exchange, and managed runs.

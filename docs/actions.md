@@ -41,6 +41,37 @@ Otherwise, they return `Cannot run '<command>' on '<title>' because it is not th
 Jobs without `targetDocument` retain the active-document behavior.
 `activeView` always reports the actual active view, even when a mutation targets another document.
 
+## Managed pack actions
+
+Pack install, update, and removal change the workstation catalogue, not the open model.
+Revit Undo does not revert catalogue changes.
+Read-only blocks install, update, removal, and saved-code runs before source-file transfer.
+Catalogue listing, explicit diff, and confirmed export remain available subject to policy.
+
+The first export, install, or removal call reviews the proposed operation without modifying the catalogue or creating the destination file.
+The AI app presents the complete review and obtains an explicit yes before repeating the same request with `confirm_token`.
+A returned `jobId` is recovered through `revit_jobs`; it is not a reason to submit again.
+A partial review does not authorize confirmation.
+The same connection retrieves its full review through `revit_jobs` before offering confirmation.
+The token expires, cannot be reused, and binds the reviewed caller, Revit process, file digests, destination, selection, and choices.
+Install review does not grant consent to execute C#.
+
+Files refer to the exchange folder on the AI-side server, not unrestricted Revit workstation paths.
+The default folder is `Documents/Model MCP/Packs` under the server user's home.
+The server creates it on first use; `REVIT_MCP_EXCHANGE_ROOT` can select an existing user-scoped folder instead.
+Local and SSH references accept file names or absolute paths inside that folder.
+HTTP file references accept only basenames; HTTP does not access browser-local files.
+Exports publish new files exclusively and return a basename, byte count, SHA-256, and pack fingerprint.
+
+Managed runs accept `input_files` keyed by declared input name, with `file` and `sha256` for each input.
+Managed spreadsheet runs require the local or SSH transport.
+An explicit empty object selects the managed route for a form without file inputs.
+Preview returns a `previewId` for managed commit; commit supplies that value as `preview_id` with unchanged arguments and file digests.
+The add-in authorizes transfer before the server opens input files.
+`output_dir` is a client-side folder inside the exchange root; `.` selects the root.
+Omitting it leaves output artifacts in managed run storage and returns their receipts.
+Client copies never replace an existing file.
+
 ## Long action jobs
 
 `revit_process_models`, `revit_export`, `revit_export_nwc`, `revit_edit_families`, audited `revit_open_document`, and `revit_execute_code` can outlive the tool wait.

@@ -85,3 +85,15 @@ def test_code_schema_exposes_group_mode():
         transaction = schemas[tool]["properties"]["transaction"]
         assert transaction["default"] == "auto"
         assert "group" in transaction["enum"]
+
+
+def test_pack_commands_advertise_closed_inputs():
+    from revit_model_mcp.packs import PACK_TOOLS
+
+    schemas = json.loads(_render())
+    for name in PACK_TOOLS:
+        schema = schemas[name]
+        assert schema["additionalProperties"] is False
+        assert all(
+            value["additionalProperties"] is False for value in schema.get("$defs", {}).values()
+        )

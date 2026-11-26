@@ -1870,6 +1870,84 @@
     ],
     "type": "object"
   },
+  "revit_diff_packs": {
+    "$defs": {
+      "DiffSource": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "pack_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": null,
+      "readOnlyHint": true
+    },
+    "properties": {
+      "after": {
+        "$ref": "#/$defs/DiffSource"
+      },
+      "before": {
+        "$ref": "#/$defs/DiffSource"
+      },
+      "process_id": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "after",
+      "before"
+    ],
+    "type": "object"
+  },
   "revit_document_info": {
     "annotations": {
       "destructiveHint": false,
@@ -2795,6 +2873,207 @@
     ],
     "type": "object"
   },
+  "revit_export_pack": {
+    "$defs": {
+      "Manifest": {
+        "additionalProperties": false,
+        "properties": {
+          "aiInstruction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "description": {
+            "type": "string"
+          },
+          "homepage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "icon16": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "icon32": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "id": {
+            "maxLength": 80,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "minProductVersion": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "publisherUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "revitYears": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "support": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "id",
+          "minProductVersion",
+          "name",
+          "publisher",
+          "revitYears",
+          "version"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": null,
+      "readOnlyHint": false
+    },
+    "properties": {
+      "confirm_token": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "output_path": {
+        "type": "string"
+      },
+      "pack": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Manifest"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "pack_id": {
+        "anyOf": [
+          {
+            "maxLength": 80,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "process_id": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "tools": {
+        "anyOf": [
+          {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]{2,47}$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "output_path"
+    ],
+    "type": "object"
+  },
   "revit_export_view": {
     "annotations": {
       "destructiveHint": false,
@@ -2929,6 +3208,72 @@
     },
     "required": [
       "name"
+    ],
+    "type": "object"
+  },
+  "revit_install_pack": {
+    "additionalProperties": false,
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": null,
+      "readOnlyHint": false
+    },
+    "properties": {
+      "allow_downgrade": {
+        "default": false,
+        "type": "boolean"
+      },
+      "confirm_token": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "file": {
+        "type": "string"
+      },
+      "process_id": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "replace_modified": {
+        "anyOf": [
+          {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]{2,47}$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "sha256": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "file",
+      "sha256"
     ],
     "type": "object"
   },
@@ -5449,6 +5794,49 @@
     ],
     "type": "object"
   },
+  "revit_remove_pack": {
+    "additionalProperties": false,
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": null,
+      "readOnlyHint": false
+    },
+    "properties": {
+      "confirm_token": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "pack_id": {
+        "maxLength": 80,
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$",
+        "type": "string"
+      },
+      "process_id": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "pack_id"
+    ],
+    "type": "object"
+  },
   "revit_rotate": {
     "annotations": {
       "destructiveHint": true,
@@ -5585,6 +5973,25 @@
     "type": "object"
   },
   "revit_run_tool": {
+    "$defs": {
+      "InputFile": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "sha256"
+        ],
+        "type": "object"
+      }
+    },
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": false,
@@ -5622,9 +6029,45 @@
         "default": false,
         "type": "boolean"
       },
+      "input_files": {
+        "anyOf": [
+          {
+            "additionalProperties": {
+              "$ref": "#/$defs/InputFile"
+            },
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
       "name": {
         "pattern": "^[a-z][a-z0-9_]{2,47}$",
         "type": "string"
+      },
+      "output_dir": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "preview_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
       },
       "process_id": {
         "anyOf": [

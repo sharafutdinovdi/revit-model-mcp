@@ -31,6 +31,7 @@ from revit_model_mcp.revit_channel import (
     SubmissionRefusedError,
     TransportUnavailableError,
     _progress_reporter,
+    current_client_id,
     is_active_document_selector,
     matches_document,
     resolve_document_selector,
@@ -331,6 +332,8 @@ class HttpHost:
         proof_probe: bool = False,
     ):
         headers = {"Accept": "application/json, image/png"}
+        if path.startswith("/jobs/") and (method == "GET" or path.endswith("/cancel")):
+            headers["X-Model-MCP-Client-Id"] = current_client_id()
         if extra_headers is not None:
             headers.update(extra_headers)
         if body is not None:

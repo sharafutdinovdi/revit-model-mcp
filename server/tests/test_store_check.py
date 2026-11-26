@@ -156,6 +156,31 @@ def test_store_registry_import_without_update_module(staged_store):
     assert {tool["name"] for tool in actual["tools"]} == {tool.name for tool in registry()[0]}
 
 
+def test_store_pack_profiles_match_regular(staged_store):
+    script = """
+import asyncio
+from mcp.types import ListToolsResult
+from revit_model_mcp.server import mcp
+tools = asyncio.run(mcp.list_tools())
+print(ListToolsResult(tools=tools).model_dump_json(by_alias=True, exclude_none=True))
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=staged_store,
+        env={**os.environ, "PYTHONPATH": str(staged_store)},
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    from mcp.types import ListToolsResult
+
+    regular = ListToolsResult(tools=registry()[0]).model_dump_json(by_alias=True, exclude_none=True)
+    actual = result.stdout.rstrip("\n")
+    assert actual == regular
+    assert len(actual.encode("utf-8")) <= 111_000
+
+
 def test_store_audit_tools_and_imports_without_update_module(staged_store):
     snapshots = staged_store / "snapshots"
     snapshots.mkdir()
@@ -248,13 +273,14 @@ def test_every_tool_has_reviewed_access_annotations():
         "revit_activate_view",
         "revit_close_views",
         "revit_list_tools",
+        "revit_diff_packs",
         "revit_get_tool",
         "revit_select",
         "revit_show",
         "revit_isolate",
     }
     tools, live = registry()
-    assert len(tools) == 89
+    assert len(tools) == 93
     assert {tool["name"] for tool in live if tool["annotations"]["readOnlyHint"]} == read_only
     assert all(
         isinstance(tool["annotations"][hint], bool)

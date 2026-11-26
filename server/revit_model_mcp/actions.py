@@ -13,6 +13,7 @@ from mcp.types import ToolAnnotations
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, create_model, model_validator
 
 from revit_model_mcp.errors import unavailable
+from revit_model_mcp.pack_transfer import InputFile
 from revit_model_mcp.policy import policy_gate
 from revit_model_mcp.revit_channel import (
     DEFAULT_TIMEOUT_SECONDS,
@@ -83,7 +84,7 @@ Document = Annotated[
     str | None,
     Field(
         validation_alias=AliasChoices("document", "targetDocument"),
-        description="Title or file name substring of the target open document; needed when several are open.",
+        description="Open document title/file substring; required when ambiguous.",
     ),
 ]
 
@@ -792,7 +793,7 @@ async def _send_action(
     return result
 
 
-def register_actions(mcp, execute, host_provider) -> None:
+def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
     confirmation_processes: dict[str, int] = {}
 
     async def send(
@@ -1172,8 +1173,11 @@ def register_actions(mcp, execute, host_provider) -> None:
 
     @action
     async def revit_list_tools() -> dict[str, Any]:
-        """List saved tools and schemas without source."""
-        return await send("list-tools")
+        """List saved tools, packs and disabled sets. My tools > Settings enables built-ins. revit_get_tool reviews saved schemas."""
+        result = await send("list-tools")
+        if isinstance(data := result.get("data"), dict) and hasattr(mcp, "toolset_summary"):
+            data.update(mcp.toolset_summary())
+        return result
 
     @action
     async def revit_get_tool(
@@ -1194,8 +1198,23 @@ def register_actions(mcp, execute, host_provider) -> None:
         ] = None,
         timeout_seconds: Annotated[int, Field(ge=30, le=3600)] = 600,
         process_id: ProcessId = None,
+        input_files: dict[str, InputFile] | None = None,
+        output_dir: str | None = None,
+        preview_id: str | None = None,
     ) -> dict[str, Any]:
-        """Run saved C#. First run per session needs confirm_token, even read/dry_run. Action commits need a token. Read/dry_run roll back. transaction=group allows script-owned transactions and edit scopes in one Undo group. Uses execute_code gates; store runs need machine ExecuteCode=confirm, even read/dry_run. Timeouts may follow commit."""
+        """Run saved C#; review via revit_get_tool. First run and commits need consent; read/dry_run rolls back. Managed forms use input_files (even {}), output_dir and preview_id. Store needs ExecuteCode=confirm. Timeouts may follow commit; use revit_jobs for jobId."""
+        if any(value is not None for value in (input_files, output_dir, preview_id)):
+            return await pack_tools.run(
+                name,
+                args,
+                dry_run,
+                confirm_token,
+                document,
+                process_id,
+                input_files or {},
+                output_dir,
+                preview_id,
+            )
         return await send(
             "run-tool",
             name=name,
@@ -1226,7 +1245,7 @@ def register_actions(mcp, execute, host_provider) -> None:
         timeout_seconds: Annotated[int, Field(ge=30, le=3600)] = 600,
         max_seconds: Annotated[int, Field(ge=1)] | None = None,
     ) -> dict[str, Any]:
-        """Run a C# body or public static Script.Execute(ScriptContext ctx) on the Revit thread. revit_api_lookup supplies API metadata. Auto owns a Transaction; group lets scripts own Transactions and edit scopes inside one Undo group. Close all scopes before returning; transaction="none" is refused. Needs confirm_token except dry_run, which rolls back."""
+        """Run a C# body or public static Script.Execute(ScriptContext ctx). docs/script-library.md describes helpers; revit_api_lookup resolves unfamiliar members. auto owns a Transaction; group permits script-owned scopes. All scopes must close; transaction="none" is refused. Needs confirm_token except dry_run (rollback)."""
         forced_auto = dry_run and transaction == "none"
         if forced_auto:
             transaction = "auto"

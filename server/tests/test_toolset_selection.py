@@ -88,8 +88,8 @@ async def _listed(client):
 @pytest.mark.parametrize(
     ("environment", "enabled", "expected_groups", "size"),
     [
-        ("preset:audit", ["read", "export"], ("read",), 27),
-        ("preset:sheets", ["actions", "views-sheets", "export"], ("views-sheets", "export"), 40),
+        ("preset:audit", ["read", "export"], ("read",), 31),
+        ("preset:sheets", ["actions", "views-sheets", "export"], ("views-sheets", "export"), 44),
     ],
 )
 def test_profile_intersection_retains_controls(
@@ -117,7 +117,7 @@ def test_profile_intersection_retains_controls(
             disabled = sorted(set(TOOLSETS) - set(enabled) - {"core"})
             assert initialized.instructions.splitlines() == [
                 "Original instructions.",
-                f"Switched-off toolsets: {', '.join(disabled)}. Enable them in My tools in Revit.",
+                f"Switched-off toolsets: {', '.join(disabled)}. Enable them in My tools > Settings in Revit.",
             ]
             assert revit.notifications == []
 
@@ -133,7 +133,7 @@ def test_first_contact_without_a_selection_lists_all_tools(monkeypatch, ping_err
             initialized,
         ):
             assert initialized.instructions == "Original instructions."
-            assert len(await _listed(client)) == 89
+            assert len(await _listed(client)) == 93
             assert revit.notifications == []
 
     asyncio.run(check())
@@ -142,20 +142,20 @@ def test_first_contact_without_a_selection_lists_all_tools(monkeypatch, ping_err
 def test_selection_timeout_and_missing_field_keep_the_last_catalogue(monkeypatch):
     async def check():
         async with _connect(monkeypatch, enabled=[]) as (client, revit, _):
-            assert len(await _listed(client)) == 14
+            assert len(await _listed(client)) == 18
             revit.reachable = False
-            assert len(await _listed(client)) == 14
+            assert len(await _listed(client)) == 18
             revit.reachable = True
             revit.metadata = False
             revit.ping_error = ResponseTimeoutError("No reply.")
-            assert len(await _listed(client)) == 14
+            assert len(await _listed(client)) == 18
             revit.ping_error = None
             revit.enabled = None
-            assert len(await _listed(client)) == 14
+            assert len(await _listed(client)) == 18
             assert revit.notifications == []
 
             revit.started = "second"
-            assert len(await _listed(client)) == 89
+            assert len(await _listed(client)) == 93
 
     asyncio.run(check())
 
@@ -165,9 +165,9 @@ def test_registration_updates_selection_without_a_revit_thread_reply(monkeypatch
         async with _connect(
             monkeypatch, enabled=list(TOOLSETS), ping_error=ResponseTimeoutError("Modal window.")
         ) as (client, revit, _):
-            assert len(await _listed(client)) == 89
+            assert len(await _listed(client)) == 93
             revit.enabled = ["read", "documents", "views-sheets", "export", "code"]
-            assert len(await _listed(client)) == 61
+            assert len(await _listed(client)) == 65
             response = await client.call_tool("revit_move", {})
             assert response.is_error
             assert "actions toolset is switched off" in response.content[0].text
@@ -185,7 +185,7 @@ def test_calls_refresh_selection_and_refuse_before_reaching_revit(monkeypatch):
                 response = await client.call_tool("revit_list_views", {})
                 assert response.is_error
                 assert response.content[0].text == (
-                    "The views-sheets toolset is switched off. Enable it in My tools in Revit."
+                    "The views-sheets toolset is switched off. Enable it in My tools > Settings in Revit."
                 )
             assert "list-views" not in revit.commands
             assert revit.notifications == ["notifications/tools/list_changed"]
@@ -224,7 +224,7 @@ def test_modern_discovery_and_subscription_report_selection(monkeypatch):
             assert "Switched-off toolsets: actions" in discovered.instructions
             async with listen(client, tools_list_changed=True) as subscription:
                 revit.enabled = ["export"]
-                assert len(await _listed(client)) == 18
+                assert len(await _listed(client)) == 22
                 assert isinstance(await asyncio.wait_for(anext(subscription), 3), ToolsListChanged)
 
     asyncio.run(check())

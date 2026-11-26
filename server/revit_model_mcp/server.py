@@ -25,12 +25,14 @@ from revit_model_mcp.actions import env_flag, redact_model_paths, register_actio
 from revit_model_mcp.batch import register_batch
 from revit_model_mcp.errors import unavailable
 from revit_model_mcp.http_host import HttpHost
+from revit_model_mcp.packs import PACK_TOOLS, register_packs
 from revit_model_mcp.pipe_host import LocalPipeHost
 from revit_model_mcp.policy import policy_refusal
 from revit_model_mcp.revit_channel import (
     CHANNEL_DIRECTORY,
     DEFAULT_HOST,
     DEFAULT_TIMEOUT_SECONDS,
+    PACK_COMMANDS,
     Job,
     RevitChannel,
     RevitChannelError,
@@ -44,6 +46,7 @@ from revit_model_mcp.toolsets import (
     ALWAYS_ON,
     ENVIRONMENT_VARIABLE,
     PRESETS,
+    RIBBON_PRESETS,
     SWITCHABLE_TOOLS,
     TOOLSETS,
     apply_toolsets,
@@ -82,7 +85,7 @@ TimeoutSeconds = Annotated[
     int,
     Field(
         validation_alias=AliasChoices("timeout_seconds", "timeoutSeconds"),
-        description="Seconds to wait for a result (default 120).",
+        description="Result wait in seconds.",
     ),
 ]
 GroupBy = Annotated[
@@ -231,14 +234,14 @@ Document = Annotated[
     str | None,
     Field(
         validation_alias=AliasChoices("document", "targetDocument"),
-        description="Session documentId, full path, title/file substring; selects among several Revit instances.",
+        description="doc: ID/path/title across several Revit instances.",
     ),
 ]
 ProcessId = Annotated[
     int | None,
     Field(
         validation_alias=AliasChoices("process_id", "processId"),
-        description="Process ID; must also match document.",
+        description="Revit PID; must match document.",
     ),
 ]
 _addressed_process_id: contextvars.ContextVar[int | None] = contextvars.ContextVar(
@@ -330,6 +333,7 @@ class RevitMCPServer(MCPServer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._enabled_toolsets: frozenset[str] | None = None
+        self._deployment_toolsets = frozenset(TOOLSETS)
         self._toolsets_by_process: dict[tuple[int, str | None, str | None], frozenset[str]] = {}
         self._toolset_lock = asyncio.Lock()
         self.middleware.append(self._refresh_toolsets)
@@ -345,33 +349,42 @@ class RevitMCPServer(MCPServer):
 
         async with self._toolset_lock:
             try:
-                instance = await asyncio.wait_for(self._toolset_instance(), 5)
+                instances = await asyncio.wait_for(self._toolset_instances(), 5)
             except (RevitChannelError, TimeoutError):
-                instance = None
+                instances = []
 
             previous = self._enabled_toolsets
             enabled = previous if previous is not None else frozenset(TOOLSETS)
-            if instance is not None:
-                identity = (
-                    instance["processId"],
-                    instance.get("startedUtc"),
-                    instance.get("instanceId"),
+            if instances:
+                refreshed = {}
+                for instance in instances:
+                    identity = (
+                        instance["processId"],
+                        instance.get("startedUtc"),
+                        instance.get("instanceId"),
+                    )
+                    names = instance.get("enabledToolsets")
+                    if "enabledToolsets" not in instance and len(instances) == 1:
+                        try:
+                            with revit_client_identity(context.session):
+                                ping = await channel.execute(
+                                    Job.ping().for_process(identity[0]), 3, 3
+                                )
+                            names = ping.get("enabledToolsets")
+                        except (RevitChannelError, TimeoutError):
+                            pass
+                    if isinstance(names, list) and all(
+                        isinstance(name, str) and name in TOOLSETS for name in names
+                    ):
+                        refreshed[identity] = frozenset(names) | {ALWAYS_ON}
+                    elif identity in self._toolsets_by_process:
+                        refreshed[identity] = self._toolsets_by_process[identity]
+                self._toolsets_by_process = refreshed
+                enabled = (
+                    frozenset.intersection(*refreshed.values())
+                    if refreshed
+                    else frozenset(TOOLSETS)
                 )
-                enabled = self._toolsets_by_process.get(identity, frozenset(TOOLSETS))
-                names = instance.get("enabledToolsets")
-                if "enabledToolsets" not in instance:
-                    try:
-                        with revit_client_identity(context.session):
-                            ping = await channel.execute(Job.ping().for_process(identity[0]), 3, 3)
-                        names = ping.get("enabledToolsets")
-                    except (RevitChannelError, TimeoutError):
-                        pass
-                if isinstance(names, list) and all(
-                    isinstance(name, str) and name in TOOLSETS for name in names
-                ):
-                    enabled = frozenset(names) | {ALWAYS_ON}
-                    self._toolsets_by_process[identity] = enabled
-
             self._enabled_toolsets = enabled
             if not discovery and previous is not None and enabled != previous:
                 await self._subscriptions.publish(ToolsListChanged())
@@ -384,7 +397,7 @@ class RevitMCPServer(MCPServer):
                 instructions = result.get("instructions") or ""
                 result["instructions"] = (
                     f"{instructions}\nSwitched-off toolsets: {', '.join(sorted(disabled))}. "
-                    "Enable them in My tools in Revit."
+                    "Enable them in My tools > Settings in Revit."
                 ).lstrip()
             if method == "initialize":
                 result["capabilities"]["tools"]["listChanged"] = True
@@ -392,7 +405,7 @@ class RevitMCPServer(MCPServer):
         return await call_next(context)
 
     @staticmethod
-    async def _toolset_instance():
+    async def _toolset_instances():
         # Discovery reads registration without submitting a Revit-thread job.
         if isinstance(host, LocalPipeHost):
             instances = host.heartbeats()
@@ -404,20 +417,42 @@ class RevitMCPServer(MCPServer):
             ]
         else:
             instances = await host.list_revit_instances()
-        return instances[0] if len(instances) == 1 else None
+        return instances
+
+    def toolset_summary(self):
+        live = self._enabled_toolsets if self._enabled_toolsets is not None else frozenset(TOOLSETS)
+        enabled = live & self._deployment_toolsets
+        active = (
+            "all"
+            if live == TOOLSETS.keys()
+            else next(
+                (name for name, groups in RIBBON_PRESETS.items() if live == {ALWAYS_ON, *groups}),
+                "custom",
+            )
+        )
+        return {
+            "activePreset": active,
+            "disabledToolsets": sorted(TOOLSETS.keys() - enabled),
+            "deploymentDisabledToolsets": sorted(TOOLSETS.keys() - self._deployment_toolsets),
+        }
 
     def _disabled_toolset(self, name):
         group = SWITCHABLE_TOOLS.get(name)
-        if group is not None and self._enabled_toolsets is not None:
-            if group not in self._enabled_toolsets:
-                return group
+        if group is not None and (
+            group not in self._deployment_toolsets
+            or (self._enabled_toolsets is not None and group not in self._enabled_toolsets)
+        ):
+            return group
         return None
 
     async def list_tools(self):
         return [
             tool.model_copy(
                 update={
-                    "input_schema": _without_generated_titles(tool.input_schema),
+                    "input_schema": {
+                        **_without_generated_titles(tool.input_schema),
+                        **({"additionalProperties": False} if tool.name in PACK_TOOLS else {}),
+                    },
                     "output_schema": _without_generated_titles(tool.output_schema),
                 }
             )
@@ -427,13 +462,17 @@ class RevitMCPServer(MCPServer):
 
     async def call_tool(self, name, arguments, context=None):
         if (group := self._disabled_toolset(name)) is not None:
-            raise ToolError(f"The {group} toolset is switched off. Enable it in My tools in Revit.")
+            raise ToolError(
+                f"The {group} toolset is switched off. Enable it in My tools > Settings in Revit."
+            )
         tool = self._tool_manager.get_tool(name)
         if tool is not None:
             accepted = _accepted_argument_names(tool)
             unknown = sorted(key for key in arguments if key not in accepted)
             if unknown:
                 raise ToolError(_unknown_argument_message(name, unknown, accepted))
+            if name in PACK_TOOLS and any(value is None for value in arguments.values()):
+                raise ToolError("Omit optional pack fields instead of supplying null.")
         return await super().call_tool(name, arguments, context)
 
 
@@ -734,7 +773,7 @@ async def _execute(
     timeout_seconds: int,
     document: str | None,
 ) -> dict[str, Any]:
-    if (blocked := policy_refusal(job.command)) is not None:
+    if job.command not in PACK_COMMANDS and (blocked := policy_refusal(job.command)) is not None:
         raise ToolError(blocked)
     try:
         result = await channel.execute(
@@ -760,9 +799,11 @@ async def _execute(
 
 
 def addressed_tool(function):
-    function.__doc__ = (
-        function.__doc__ or ""
-    ) + " skipped means incomplete; skippedCount is the total skipped."
+    function.__doc__ = (function.__doc__ or "") + (
+        " skipped means incomplete; skippedCount is the total skipped."
+        if function.__name__ == "revit_export_view"
+        else " skippedCount counts omissions."
+    )
     title = {
         "revit_ping": "Check Revit Connection",
         "revit_jobs": "List Revit Jobs",
@@ -862,7 +903,17 @@ async def revit_jobs(
     job = Job.jobs()
     if job_id is not None:
         job = Job("jobs", {"command": "jobs", "fetchJobId": job_id, "waitSeconds": wait_seconds})
-    return await _execute(job, timeout_seconds, document)
+    target = pack_tools.job_target(job_id, _addressed_process_id.get())
+    if target is not None:
+        if document is not None and document != target.document:
+            raise ToolError("The job belongs to a different target document.")
+        if (result := pack_tools.local_result(job_id)) is not None:
+            return await pack_tools.finish_job(job_id, result)
+        job = Job(job.command, job.payload, expected_instance=target.generation).for_process(
+            target.process
+        )
+    result = await _execute(job, timeout_seconds, document)
+    return await pack_tools.finish_job(job_id, result)
 
 
 @addressed_tool
@@ -1618,7 +1669,8 @@ async def revit_family_audit(
     return result
 
 
-register_actions(mcp, _execute, lambda: host)
+pack_tools = register_packs(mcp, _execute, lambda: host)
+register_actions(mcp, _execute, lambda: host, pack_tools)
 register_batch(mcp, lambda: host, lambda: channel)
 
 
