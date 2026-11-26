@@ -1,29 +1,28 @@
 {
   "format": "revit-model-mcp/tool-pack",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "pack": {
-    "id": "examples.door-schedules",
+    "id": "modelmcp.door-schedules",
     "name": "Door schedules",
-    "version": "1.0.0",
+    "version": "2.0.0",
+    "minProductVersion": "2.2.0",
     "publisher": "Model MCP examples",
-    "description": "Exchange door schedules and door marks with Excel.",
-    "icon": "Mytools"
+    "description": "Export a door schedule, update marks by element ID, or compare a file with the target model.",
+    "revitYears": [],
+    "aiInstruction": "Use an export from the same model. Preview updates before applying. The Mark-key comparison reports duplicate model marks as ambiguous."
   },
   "tools": [
     {
       "format": "revit-model-mcp/tool",
-      "formatVersion": 1,
+      "formatVersion": 2,
       "name": "export_door_schedule",
       "label": "Export door schedule",
-      "description": "Write a new Excel workbook with door instance marks and dimensions.",
+      "description": "Create a new workbook of door marks and dimensions.",
       "mode": "read",
       "testedRevitYears": [],
       "transaction": "auto",
-      "parameters": "{\"type\":\"object\",\"title\":\"Export door schedule\",\"additionalProperties\":false,\"properties\":{\"level\":{\"type\":\"string\",\"description\":\"Level filter\",\"enum\":[\"All levels\",\"Active view level\",\"Lowest level\",\"Highest level\"]}}}",
-      "code": "using System;\nusing System.Collections.Generic;\nusing System.Globalization;\nusing System.Linq;\nusing Autodesk.Revit.DB;\nusing Nice3point.Revit.Extensions;\n\npublic static class Script\n{\n    public static object Execute(ScriptContext ctx)\n    {\n        var document = ctx.Document;\n        var filter = ctx.Args.TryGetValue(\"level\", out var levelOption) ? (string)levelOption : \"All levels\";\n        var levels = Lib.Levels();\n        long? targetLevel = null;\n        if (filter == \"Active view level\")\n        {\n            var level = ctx.UiDocument?.ActiveView?.GenLevel;\n            if (level == null) throw new InvalidOperationException(\"The active view does not have a level. Choose another level filter.\");\n            targetLevel = long.Parse(level.Id.ToString(), CultureInfo.InvariantCulture);\n        }\n        else if (filter == \"Lowest level\" || filter == \"Highest level\")\n        {\n            if (levels.Count == 0) throw new InvalidOperationException(\"The model has no levels.\");\n            targetLevel = filter == \"Lowest level\" ? levels[0].Id : levels[levels.Count - 1].Id;\n        }\n\n        var levelNames = levels.ToDictionary(level => level.Id, level => level.Name);\n        var rows = new List<object[]>();\n        foreach (var row in Lib.Query(\"OST_Doors\", \"ALL_MODEL_MARK\", \"FAMILY_WIDTH_PARAM\", \"FAMILY_HEIGHT_PARAM\"))\n        {\n            ctx.ThrowIfCancellationRequested();\n            var door = document.GetElement(row.Id.ToElementId());\n            var levelId = long.Parse(door.LevelId.ToString(), CultureInfo.InvariantCulture);\n            if (targetLevel.HasValue && targetLevel.Value != levelId) continue;\n            levelNames.TryGetValue(levelId, out var level);\n            var type = document.GetElement(door.GetTypeId())?.Name;\n            rows.Add(new object[] { row.Id.ToString(CultureInfo.InvariantCulture), row.Values[\"ALL_MODEL_MARK\"],\n                level, type, row.Values[\"FAMILY_WIDTH_PARAM\"], row.Values[\"FAMILY_HEIGHT_PARAM\"] });\n        }\n        return new\n        {\n            checkedCount = rows.Count, appliedCount = rows.Count, skippedCount = 0,\n            actionLabel = \"Export workbook\", heading = \"Workbook export finished\",\n            files = new { workbook = Lib.Table(new[] { \"Element ID\", \"Mark\", \"Level\", \"Type\", \"Width (mm)\", \"Height (mm)\" }, rows) }\n        };\n    }\n}\n",
-      "icon16": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACJklEQVR4nJ1TzWsTURCfeW83HxKSKm49CCkUsfSlhGDJyYN4LiiiW4+CCAr+AyqU6sGiVjwIghePnqIHe/bgQhEFg5dkY1ECFj2Y1R5stHGzb0Ze82EStaADs8v7mN/8Zub3AP7NcKcNqZS6IIQ4QESDZ4yIH6vV6h0AMAei+9820btYLBbHAOA2M2cQ0eq6RMRdlmUtK6Weuq4rDeBgYuw6FwoFJwzDVd/3p0Zp5nK514jYIKKm4zinPc/TfXYwDPAymUweTqVSQRAEwnEcCoJgLyKuAcAjy7LORlH0JJFIuOVy2YCwNZpNax154xcZvPmoU6sbTE9XFqSUk0R0k5nPA0AGAD6b5NYogJSSoTSvfzFEXavBXbMyPahUKie11v0eWCPx9NW249njV87Rp7cPP7zALQMyO4tWKnWE6/W6Yxo7GCCGZooo0412Exjn5L6Dq9m5S7th8SqWJ13yvGfalDfKWAwumBl0WsfWV66fYKD3KKEM1wCgVNIAyHar1Z//H0tARIw1mz/2H1s4CqwPMeC9iTMQExuXM7IN1Np4Hodmg3dioLeSe9ISohtI7VvrK0vL/OW7y1K+asdk+dvY1ClBejO07aE+oPkYHSil1oC3tTEymti2K3cxppR6k8/nx3ux/RJs26YwDLO5mZkHoNQmC2EjswYiBiDTPMba4wwBTsTj8Z4S//KYzH7nQXXuoJEDsgBgInrn+/59o7nfmP6P/QTicOS4RIIGpAAAAABJRU5ErkJggg==",
-      "icon32": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEPElEQVR4nM1XTWwbRRR+b3Z27cVx/sQhQiguJcrBKInAQaIIyXAoP1FLJaRw4AISqBKnHilcjC9Ve6y4VJU4cOCUU6IQgkRVGamkUkmrJFIkQoDYChSUqDF2krVnZ+eh2axRqthr1w6CTxrveOfte997896bXYTGQGgPBP8x8LiEjZGRkW7LslQzJTs7OxCLxdjKykoJADwAYACg2iGA+ieZTJoAMM8Ye5aItDI9GoKIFCJqwz9Xq9WJ9fX1rcnJSWNqakrfCwWrpw8AugDgFAD0NjMewACAPsMwxiORyNzw8PDj2rgm0U4EKJVK9VQqlUJgPBmNRktSSuScP5RgtXv7+/u9iHgPEfs45+B53h0hxMTa2tp2s0hgCIFN3zXDGFheXt4L8yKZTHYh4u/B34Jpms8IIX6QUr7RjAQLDxAAIpoBMRZcDw//nmmanIh0uF0p5atCiO8syxo3TfPr2nY0ssWaEQjCHjq0DCK6RBS1bVuTeE8Iscw590kkk8mBoCqOVB2DY4DjOAYRRRhjj7mum+ec3wWAp6WUegvHAWBuaGgoUgvqcRNAANgFgAUAKAKAAAATERURFT3P0+EftiwrVq9L8g6N+wpXV1e10dNjY2PxcrlM8Xjc95Jz3u04zqruEdFotG4S8kcwhk16vbe0tKQj8A9GR0ddRKSwSLNHIKCTiAAyjZ45Uh1BBYWCNRPQzcafpM6bkM5wgKyC+h2ubnV0RICIcG9vTw29fjWSeKJ/IdEnbyde++gE6Lr2yXQO1qogaY/s7hRF+M0nz1x8HnJZeRwkWNiiTiDbHjDW5y9UkTmn3d3iHLdjJwzObwyevXjGJ5FpmBOdE9CwLMc/1/PTV4tPlaxznrP7OSKLIzOmB89+/L4v1Dgxm4K1KphKnTdzuazMz1z6gKT4npkRBkjXTt6qxAE+DaqD8GBkatXQFLxVAouL1910OsM3etxraPAXlVtVoOjDX76NlgNbCiBbE6eHKqgTAkLYfpQS5y70/qrEl9yOT3jV/TIp753C7JXZmqcnJy/3AOz4z3giivnp7F+9riu3DvoBtUWAiNBx/vAS72ai8KB6w4z1PufulzaU8t7enL18R1fBkP3AEFbXTeXujpBCP1+QeSzx5if37v926y2zsuUFR3X7OWD+2U8EYEinfBer8hVtXOeEXwWNyGvlrMNGhIfLsHT/hdhPP57Kf3NlA9Jpvrh4XRtn6/OfVQsz1kvKlYOATkIPPS/MXHq5v7QpiMBoews0EEv6pIN87osK1JDL1TwPFGdV4asgAQ6haAwQ4nZoFHjImt5P5nlefyqV4kIIxhir2991tiulUK/7DwZzKbfjh3S1TsBxHJ00JmPMJqLVSuXAeaWUNtaYsVJH5ojYpZSqBDpbygEM3nBuB284LX3hNOIU6FgIdOK/8mkWBr11hz7Z/n/ANtfaQd1q+Buomfq1I7Kc2AAAAABJRU5ErkJggg==",
-      "fingerprint": "59dd23b3999d3ef8b9bc800505ca9085f25a0efd3554348c8b510f0c1fea6f08",
+      "parameters": "{\"additionalProperties\":false,\"properties\":{\"level\":{\"description\":\"Limit the export to doors on the selected level.\",\"enum\":[\"All levels\",\"Active view level\",\"Lowest level\",\"Highest level\"],\"type\":\"string\"}},\"title\":\"Export door schedule\",\"type\":\"object\"}",
+      "code": "using System;\nusing System.Collections.Generic;\nusing System.Globalization;\nusing System.Linq;\nusing Autodesk.Revit.DB;\nusing Nice3point.Revit.Extensions;\n\npublic static class Script\n{\n    public static object Execute(ScriptContext ctx)\n    {\n        var document = ctx.Document;\n        var filter = ctx.Args.TryGetValue(\"level\", out var levelOption) ? (string)levelOption : \"All levels\";\n        var levels = Lib.Levels();\n        long? targetLevel = null;\n        if (filter == \"Active view level\")\n        {\n            var level = ctx.UiDocument?.ActiveView?.GenLevel;\n            if (level == null) throw new InvalidOperationException(\"The active view does not have a level. Choose another level filter.\");\n            targetLevel = long.Parse(level.Id.ToString(), CultureInfo.InvariantCulture);\n        }\n        else if (filter == \"Lowest level\" || filter == \"Highest level\")\n        {\n            if (levels.Count == 0) throw new InvalidOperationException(\"The model has no levels.\");\n            targetLevel = filter == \"Lowest level\" ? levels[0].Id : levels[levels.Count - 1].Id;\n        }\n\n        var levelNames = levels.ToDictionary(level => level.Id, level => level.Name);\n        var rows = new List<object[]>();\n        foreach (var row in Lib.Query(\"OST_Doors\", \"ALL_MODEL_MARK\", \"FAMILY_WIDTH_PARAM\", \"FAMILY_HEIGHT_PARAM\"))\n        {\n            ctx.ThrowIfCancellationRequested();\n            var door = document.GetElement(row.Id.ToElementId());\n            var levelId = long.Parse(door.LevelId.ToString(), CultureInfo.InvariantCulture);\n            if (targetLevel.HasValue && targetLevel.Value != levelId) continue;\n            levelNames.TryGetValue(levelId, out var level);\n            var type = document.GetElement(door.GetTypeId())?.Name;\n            rows.Add(new object[] { row.Id.ToString(CultureInfo.InvariantCulture), row.Values[\"ALL_MODEL_MARK\"],\n                level, type, row.Values[\"FAMILY_WIDTH_PARAM\"], row.Values[\"FAMILY_HEIGHT_PARAM\"] });\n        }\n        Lib.WriteTable(\"workbook\", \"Door schedule\", \".xlsx\", new[] { \"Element ID\", \"Mark\", \"Level\", \"Type\", \"Width (mm)\", \"Height (mm)\" }, rows, \"Doors\");\n        return Lib.Receipt(rows.Count, rows.Count, 0, \"Export door schedule\", \"Door schedule prepared\",\n            rows.Select((row, index) => new object[] { index + 2, row[0], \"Exported\", row[1] }));\n    }\n}\n",
       "form": [
         {
           "kind": "options",
@@ -41,72 +40,200 @@
           "kind": "file",
           "name": "workbook",
           "label": "Output workbook",
+          "direction": "out",
           "extensions": [
             ".xlsx"
-          ],
-          "direction": "out"
-        },
-        {
-          "kind": "preview",
-          "name": "preview",
-          "label": "What will change",
-          "preview": true
+          ]
         }
-      ]
+      ],
+      "icon16": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACJklEQVR4nJ1TzWsTURCfeW83HxKSKm49CCkUsfSlhGDJyYN4LiiiW4+CCAr+AyqU6sGiVjwIghePnqIHe/bgQhEFg5dkY1ECFj2Y1R5stHGzb0Ze82EStaADs8v7mN/8Zub3AP7NcKcNqZS6IIQ4QESDZ4yIH6vV6h0AMAei+9820btYLBbHAOA2M2cQ0eq6RMRdlmUtK6Weuq4rDeBgYuw6FwoFJwzDVd/3p0Zp5nK514jYIKKm4zinPc/TfXYwDPAymUweTqVSQRAEwnEcCoJgLyKuAcAjy7LORlH0JJFIuOVy2YCwNZpNax154xcZvPmoU6sbTE9XFqSUk0R0k5nPA0AGAD6b5NYogJSSoTSvfzFEXavBXbMyPahUKie11v0eWCPx9NW249njV87Rp7cPP7zALQMyO4tWKnWE6/W6Yxo7GCCGZooo0412Exjn5L6Dq9m5S7th8SqWJ13yvGfalDfKWAwumBl0WsfWV66fYKD3KKEM1wCgVNIAyHar1Z//H0tARIw1mz/2H1s4CqwPMeC9iTMQExuXM7IN1Np4Hodmg3dioLeSe9ISohtI7VvrK0vL/OW7y1K+asdk+dvY1ClBejO07aE+oPkYHSil1oC3tTEymti2K3cxppR6k8/nx3ux/RJs26YwDLO5mZkHoNQmC2EjswYiBiDTPMba4wwBTsTj8Z4S//KYzH7nQXXuoJEDsgBgInrn+/59o7nfmP6P/QTicOS4RIIGpAAAAABJRU5ErkJggg==",
+      "icon32": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEPElEQVR4nM1XTWwbRRR+b3Z27cVx/sQhQiguJcrBKInAQaIIyXAoP1FLJaRw4AISqBKnHilcjC9Ve6y4VJU4cOCUU6IQgkRVGamkUkmrJFIkQoDYChSUqDF2krVnZ+eh2axRqthr1w6CTxrveOfte997896bXYTGQGgPBP8x8LiEjZGRkW7LslQzJTs7OxCLxdjKykoJADwAYACg2iGA+ieZTJoAMM8Ye5aItDI9GoKIFCJqwz9Xq9WJ9fX1rcnJSWNqakrfCwWrpw8AugDgFAD0NjMewACAPsMwxiORyNzw8PDj2rgm0U4EKJVK9VQqlUJgPBmNRktSSuScP5RgtXv7+/u9iHgPEfs45+B53h0hxMTa2tp2s0hgCIFN3zXDGFheXt4L8yKZTHYh4u/B34Jpms8IIX6QUr7RjAQLDxAAIpoBMRZcDw//nmmanIh0uF0p5atCiO8syxo3TfPr2nY0ssWaEQjCHjq0DCK6RBS1bVuTeE8Iscw590kkk8mBoCqOVB2DY4DjOAYRRRhjj7mum+ec3wWAp6WUegvHAWBuaGgoUgvqcRNAANgFgAUAKAKAAAATERURFT3P0+EftiwrVq9L8g6N+wpXV1e10dNjY2PxcrlM8Xjc95Jz3u04zqruEdFotG4S8kcwhk16vbe0tKQj8A9GR0ddRKSwSLNHIKCTiAAyjZ45Uh1BBYWCNRPQzcafpM6bkM5wgKyC+h2ubnV0RICIcG9vTw29fjWSeKJ/IdEnbyde++gE6Lr2yXQO1qogaY/s7hRF+M0nz1x8HnJZeRwkWNiiTiDbHjDW5y9UkTmn3d3iHLdjJwzObwyevXjGJ5FpmBOdE9CwLMc/1/PTV4tPlaxznrP7OSKLIzOmB89+/L4v1Dgxm4K1KphKnTdzuazMz1z6gKT4npkRBkjXTt6qxAE+DaqD8GBkatXQFLxVAouL1910OsM3etxraPAXlVtVoOjDX76NlgNbCiBbE6eHKqgTAkLYfpQS5y70/qrEl9yOT3jV/TIp753C7JXZmqcnJy/3AOz4z3giivnp7F+9riu3DvoBtUWAiNBx/vAS72ai8KB6w4z1PufulzaU8t7enL18R1fBkP3AEFbXTeXujpBCP1+QeSzx5if37v926y2zsuUFR3X7OWD+2U8EYEinfBer8hVtXOeEXwWNyGvlrMNGhIfLsHT/hdhPP57Kf3NlA9Jpvrh4XRtn6/OfVQsz1kvKlYOATkIPPS/MXHq5v7QpiMBoews0EEv6pIN87osK1JDL1TwPFGdV4asgAQ6haAwQ4nZoFHjImt5P5nlefyqV4kIIxhir2991tiulUK/7DwZzKbfjh3S1TsBxHJ00JmPMJqLVSuXAeaWUNtaYsVJH5ojYpZSqBDpbygEM3nBuB284LX3hNOIU6FgIdOK/8mkWBr11hz7Z/n/ANtfaQd1q+Buomfq1I7Kc2AAAAABJRU5ErkJggg==",
+      "fingerprint": "f08541c922cdd188caee791892391ce57d6326943d3c5e23d12cb3964e2a4852"
     },
     {
       "format": "revit-model-mcp/tool",
-      "formatVersion": 1,
+      "formatVersion": 2,
       "name": "update_door_marks",
       "label": "Update door marks",
-      "description": "Preview and update door instance marks from an Excel or CSV file.",
+      "description": "Preview and update door instance marks from a worksheet or CSV file.",
       "mode": "action",
       "testedRevitYears": [],
       "transaction": "auto",
-      "parameters": "{\"type\":\"object\",\"title\":\"Update door marks\",\"additionalProperties\":false,\"properties\":{\"workbook\":{\"type\":\"string\",\"description\":\"Requires Element ID and Mark columns.\"},\"workbookPath\":{\"type\":\"string\",\"description\":\"Managed run input file\"},\"elements\":{\"type\":\"string\",\"description\":\"JSON array of scoped element IDs\"},\"report\":{\"type\":\"boolean\",\"description\":\"Write an Excel report\"}}}",
-      "code": "using System;\nusing System.Collections.Generic;\nusing System.Globalization;\nusing System.Linq;\nusing Autodesk.Revit.DB;\nusing Nice3point.Revit.Extensions;\n\npublic static class Script\n{\n    public static object Execute(ScriptContext ctx)\n    {\n        var table = Lib.ReadTable(Argument(\"workbook\"), Argument(\"workbookPath\"));\n        var idColumn = Array.FindIndex(table.Columns, name => name.Equals(\"Element ID\", StringComparison.OrdinalIgnoreCase) || name.Equals(\"ID\", StringComparison.OrdinalIgnoreCase));\n        var markColumn = Array.FindIndex(table.Columns, name => name.Equals(\"Mark\", StringComparison.OrdinalIgnoreCase));\n        if (idColumn < 0 || markColumn < 0) throw new InvalidOperationException(\"The workbook requires Element ID and Mark columns.\");\n        var document = ctx.Document;\n        var doors = new HashSet<long>(Lib.Query(\"OST_Doors\").Select(door => door.Id));\n        var scopeText = Argument(\"elements\");\n        var scope = scopeText == null ? null : new HashSet<long>(scopeText.Trim('[', ']').Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)\n            .Select(text => long.Parse(text, CultureInfo.InvariantCulture)));\n        var seen = new HashSet<long>();\n        var details = new List<object[]>();\n        var changed = 0;\n        var skipped = 0;\n        for (var index = 0; index < table.Rows.Count; index++)\n        {\n            ctx.ThrowIfCancellationRequested();\n            var row = table.Rows[index];\n            var rawId = Cell(row, idColumn);\n            var mark = Cell(row, markColumn);\n            var validId = long.TryParse(rawId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0;\n            var why = validId ? null : \"Element ID is missing or invalid\";\n            var previous = \"\";\n            if (why == null)\n            {\n                if (!seen.Add(id)) why = \"Duplicate element ID\";\n                else if (string.IsNullOrWhiteSpace(mark)) why = \"Mark is blank\";\n                else if (!doors.Contains(id)) why = \"Door not found\";\n                else if (scope != null && !scope.Contains(id)) why = \"Outside the selected scope\";\n                else\n                {\n                    var door = document.GetElement(id.ToElementId());\n                    var parameter = door.get_Parameter(BuiltInParameter.ALL_MODEL_MARK);\n                    if (door.GroupId != ElementId.InvalidElementId) why = \"Door is in a group\";\n                    else if (parameter == null || parameter.IsReadOnly) why = \"Mark is not writable\";\n                    else\n                    {\n                        previous = Lib.GetParameter(id, \"ALL_MODEL_MARK\") as string ?? \"\";\n                        if (previous == mark) why = \"Mark is unchanged\";\n                        else if (!Lib.SetParameter(id, \"ALL_MODEL_MARK\", mark)) why = \"Revit rejected the mark\";\n                    }\n                }\n            }\n            if (why != null) skipped++;\n            else changed++;\n            details.Add(new object[] { index + 2, validId ? id.ToString(CultureInfo.InvariantCulture) : \"\",\n                why == null ? \"Ready\" : \"Skipped\", why ?? (previous + \" → \" + mark) });\n        }\n        var export = ctx.Args.TryGetValue(\"report\", out var option) && (bool)option;\n        var action = changed == 1 ? \"Update 1 door\" : \"Update \" + changed + \" doors\";\n        return new\n        {\n            checkedCount = table.Rows.Count, appliedCount = changed, skippedCount = skipped,\n            actionLabel = changed == 0 && export ? \"Write report\" : action, rows = details,\n            files = new { reportFile = export ? Lib.Table(new[] { \"Source row\", \"Element ID\", \"Status\", \"Change or reason\" }, details) : null }\n        };\n\n        string Argument(string name) => ctx.Args.TryGetValue(name, out var value) ? value as string : null;\n        string Cell(object[] row, int index) => index < row.Length ? Convert.ToString(row[index], CultureInfo.InvariantCulture) ?? \"\" : \"\";\n    }\n}\n",
-      "icon16": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACJklEQVR4nJ1TzWsTURCfeW83HxKSKm49CCkUsfSlhGDJyYN4LiiiW4+CCAr+AyqU6sGiVjwIghePnqIHe/bgQhEFg5dkY1ECFj2Y1R5stHGzb0Ze82EStaADs8v7mN/8Zub3AP7NcKcNqZS6IIQ4QESDZ4yIH6vV6h0AMAei+9820btYLBbHAOA2M2cQ0eq6RMRdlmUtK6Weuq4rDeBgYuw6FwoFJwzDVd/3p0Zp5nK514jYIKKm4zinPc/TfXYwDPAymUweTqVSQRAEwnEcCoJgLyKuAcAjy7LORlH0JJFIuOVy2YCwNZpNax154xcZvPmoU6sbTE9XFqSUk0R0k5nPA0AGAD6b5NYogJSSoTSvfzFEXavBXbMyPahUKie11v0eWCPx9NW249njV87Rp7cPP7zALQMyO4tWKnWE6/W6Yxo7GCCGZooo0412Exjn5L6Dq9m5S7th8SqWJ13yvGfalDfKWAwumBl0WsfWV66fYKD3KKEM1wCgVNIAyHar1Z//H0tARIw1mz/2H1s4CqwPMeC9iTMQExuXM7IN1Np4Hodmg3dioLeSe9ISohtI7VvrK0vL/OW7y1K+asdk+dvY1ClBejO07aE+oPkYHSil1oC3tTEymti2K3cxppR6k8/nx3ux/RJs26YwDLO5mZkHoNQmC2EjswYiBiDTPMba4wwBTsTj8Z4S//KYzH7nQXXuoJEDsgBgInrn+/59o7nfmP6P/QTicOS4RIIGpAAAAABJRU5ErkJggg==",
-      "icon32": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEPElEQVR4nM1XTWwbRRR+b3Z27cVx/sQhQiguJcrBKInAQaIIyXAoP1FLJaRw4AISqBKnHilcjC9Ve6y4VJU4cOCUU6IQgkRVGamkUkmrJFIkQoDYChSUqDF2krVnZ+eh2axRqthr1w6CTxrveOfte997896bXYTGQGgPBP8x8LiEjZGRkW7LslQzJTs7OxCLxdjKykoJADwAYACg2iGA+ieZTJoAMM8Ye5aItDI9GoKIFCJqwz9Xq9WJ9fX1rcnJSWNqakrfCwWrpw8AugDgFAD0NjMewACAPsMwxiORyNzw8PDj2rgm0U4EKJVK9VQqlUJgPBmNRktSSuScP5RgtXv7+/u9iHgPEfs45+B53h0hxMTa2tp2s0hgCIFN3zXDGFheXt4L8yKZTHYh4u/B34Jpms8IIX6QUr7RjAQLDxAAIpoBMRZcDw//nmmanIh0uF0p5atCiO8syxo3TfPr2nY0ssWaEQjCHjq0DCK6RBS1bVuTeE8Iscw590kkk8mBoCqOVB2DY4DjOAYRRRhjj7mum+ec3wWAp6WUegvHAWBuaGgoUgvqcRNAANgFgAUAKAKAAAATERURFT3P0+EftiwrVq9L8g6N+wpXV1e10dNjY2PxcrlM8Xjc95Jz3u04zqruEdFotG4S8kcwhk16vbe0tKQj8A9GR0ddRKSwSLNHIKCTiAAyjZ45Uh1BBYWCNRPQzcafpM6bkM5wgKyC+h2ubnV0RICIcG9vTw29fjWSeKJ/IdEnbyde++gE6Lr2yXQO1qogaY/s7hRF+M0nz1x8HnJZeRwkWNiiTiDbHjDW5y9UkTmn3d3iHLdjJwzObwyevXjGJ5FpmBOdE9CwLMc/1/PTV4tPlaxznrP7OSKLIzOmB89+/L4v1Dgxm4K1KphKnTdzuazMz1z6gKT4npkRBkjXTt6qxAE+DaqD8GBkatXQFLxVAouL1910OsM3etxraPAXlVtVoOjDX76NlgNbCiBbE6eHKqgTAkLYfpQS5y70/qrEl9yOT3jV/TIp753C7JXZmqcnJy/3AOz4z3giivnp7F+9riu3DvoBtUWAiNBx/vAS72ai8KB6w4z1PufulzaU8t7enL18R1fBkP3AEFbXTeXujpBCP1+QeSzx5if37v926y2zsuUFR3X7OWD+2U8EYEinfBer8hVtXOeEXwWNyGvlrMNGhIfLsHT/hdhPP57Kf3NlA9Jpvrh4XRtn6/OfVQsz1kvKlYOATkIPPS/MXHq5v7QpiMBoews0EEv6pIN87osK1JDL1TwPFGdV4asgAQ6haAwQ4nZoFHjImt5P5nlefyqV4kIIxhir2991tiulUK/7DwZzKbfjh3S1TsBxHJ00JmPMJqLVSuXAeaWUNtaYsVJH5ojYpZSqBDpbygEM3nBuB284LX3hNOIU6FgIdOK/8mkWBr11hz7Z/n/ANtfaQd1q+Buomfq1I7Kc2AAAAABJRU5ErkJggg==",
-      "fingerprint": "99a38a988e92467822ec549d68d3d1d000792207ff63aed9713fc13850781f70",
+      "parameters": "{\"additionalProperties\":false,\"properties\":{\"report\":{\"description\":\"Write a workbook with the complete row results.\",\"type\":\"boolean\"}},\"title\":\"Update door marks\",\"type\":\"object\"}",
+      "code": "using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing Autodesk.Revit.DB;\nusing Nice3point.Revit.Extensions;\n\npublic static class Script\n{\n    public static object Execute(ScriptContext ctx)\n    {\n        var table = Lib.ReadTable(\"doors\");\n        var scopedIds = Lib.InputElements(\"elements\");\n        var scope = scopedIds == null ? null : new HashSet<long>(scopedIds);\n        var doors = Lib.Query(\"OST_Doors\", \"ALL_MODEL_MARK\").ToDictionary(door => door.Id);\n        var rows = new List<object[]>();\n        var applied = 0;\n        var skipped = 0;\n        for (var index = 0; index < table.Rows.Count; index++)\n        {\n            ctx.ThrowIfCancellationRequested();\n            var row = table.Rows[index];\n            var id = (long)row[0];\n            var mark = (string)row[1];\n            string status;\n            string detail;\n            if (!doors.TryGetValue(id, out var door) || (scope != null && !scope.Contains(id)))\n            {\n                status = \"Skipped\";\n                detail = \"Door not found in the selected scope.\";\n                skipped++;\n            }\n            else if (ctx.Document.GetElement(id.ToElementId()).GroupId != ElementId.InvalidElementId)\n            {\n                status = \"Skipped\";\n                detail = \"The door belongs to a group.\";\n                skipped++;\n            }\n            else if (string.IsNullOrWhiteSpace(mark))\n            {\n                status = \"Skipped\";\n                detail = \"Enter a nonblank mark.\";\n                skipped++;\n            }\n            else if (ctx.Document.GetElement(id.ToElementId()).get_Parameter(BuiltInParameter.ALL_MODEL_MARK) is not Parameter parameter || parameter.IsReadOnly)\n            {\n                status = \"Skipped\";\n                detail = \"The door has no writable built-in Mark parameter.\";\n                skipped++;\n            }\n            else if (string.Equals(door.Values[\"ALL_MODEL_MARK\"] as string, mark, StringComparison.Ordinal))\n            {\n                status = \"Unchanged\";\n                detail = \"The mark already matches.\";\n            }\n            else if (Lib.SetParameter(id, \"ALL_MODEL_MARK\", mark))\n            {\n                status = \"Accepted\";\n                detail = (door.Values[\"ALL_MODEL_MARK\"] as string ?? \"(empty)\") + \" to \" + mark;\n                applied++;\n            }\n            else\n            {\n                status = \"Skipped\";\n                detail = \"Revit could not set the built-in Mark parameter.\";\n                skipped++;\n            }\n            rows.Add(new object[] { index + 2, id.ToString(System.Globalization.CultureInfo.InvariantCulture), status, detail });\n        }\n        if (!ctx.Args.TryGetValue(\"report\", out var report) || (bool)report)\n            Lib.WriteTable(\"result\", \"Door mark results\", \".xlsx\", new[] { \"Row\", \"Element ID\", \"Status\", \"Detail\" }, rows);\n        else\n            Lib.OmitOutput(\"result\");\n        return Lib.Receipt(table.Rows.Count, applied, skipped, \"Apply door marks\", \"Door mark results\", rows);\n    }\n}\n",
       "form": [
         {
           "kind": "file",
           "name": "workbook",
-          "label": "Excel workbook",
+          "label": "Door schedule file",
+          "direction": "in",
           "extensions": [
             ".xlsx",
             ".csv"
           ],
-          "direction": "in"
+          "required": true
+        },
+        {
+          "kind": "table",
+          "name": "doors",
+          "label": "Door rows",
+          "file": "workbook",
+          "sheet": "Doors",
+          "columns": [
+            {
+              "name": "Element ID",
+              "type": "integer",
+              "required": true
+            },
+            {
+              "name": "Mark",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "uniqueKey": "Element ID"
         },
         {
           "kind": "elements",
           "name": "elements",
-          "label": "Elements",
+          "label": "Door scope",
           "category": "OST_Doors"
         },
         {
           "kind": "options",
           "name": "report",
-          "label": "Write an Excel report",
+          "label": "Write a report",
           "default": true
         },
         {
           "kind": "file",
-          "name": "reportFile",
-          "label": "Excel report destination",
+          "name": "result",
+          "label": "Report destination",
+          "direction": "out",
           "extensions": [
             ".xlsx"
-          ],
-          "direction": "out"
+          ]
         },
         {
           "kind": "preview",
           "name": "preview",
-          "label": "What will change",
-          "preview": true
+          "label": "What will change"
         }
-      ]
+      ],
+      "icon16": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACJklEQVR4nJ1TzWsTURCfeW83HxKSKm49CCkUsfSlhGDJyYN4LiiiW4+CCAr+AyqU6sGiVjwIghePnqIHe/bgQhEFg5dkY1ECFj2Y1R5stHGzb0Ze82EStaADs8v7mN/8Zub3AP7NcKcNqZS6IIQ4QESDZ4yIH6vV6h0AMAei+9820btYLBbHAOA2M2cQ0eq6RMRdlmUtK6Weuq4rDeBgYuw6FwoFJwzDVd/3p0Zp5nK514jYIKKm4zinPc/TfXYwDPAymUweTqVSQRAEwnEcCoJgLyKuAcAjy7LORlH0JJFIuOVy2YCwNZpNax154xcZvPmoU6sbTE9XFqSUk0R0k5nPA0AGAD6b5NYogJSSoTSvfzFEXavBXbMyPahUKie11v0eWCPx9NW249njV87Rp7cPP7zALQMyO4tWKnWE6/W6Yxo7GCCGZooo0412Exjn5L6Dq9m5S7th8SqWJ13yvGfalDfKWAwumBl0WsfWV66fYKD3KKEM1wCgVNIAyHar1Z//H0tARIw1mz/2H1s4CqwPMeC9iTMQExuXM7IN1Np4Hodmg3dioLeSe9ISohtI7VvrK0vL/OW7y1K+asdk+dvY1ClBejO07aE+oPkYHSil1oC3tTEymti2K3cxppR6k8/nx3ux/RJs26YwDLO5mZkHoNQmC2EjswYiBiDTPMba4wwBTsTj8Z4S//KYzH7nQXXuoJEDsgBgInrn+/59o7nfmP6P/QTicOS4RIIGpAAAAABJRU5ErkJggg==",
+      "icon32": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEPElEQVR4nM1XTWwbRRR+b3Z27cVx/sQhQiguJcrBKInAQaIIyXAoP1FLJaRw4AISqBKnHilcjC9Ve6y4VJU4cOCUU6IQgkRVGamkUkmrJFIkQoDYChSUqDF2krVnZ+eh2axRqthr1w6CTxrveOfte997896bXYTGQGgPBP8x8LiEjZGRkW7LslQzJTs7OxCLxdjKykoJADwAYACg2iGA+ieZTJoAMM8Ye5aItDI9GoKIFCJqwz9Xq9WJ9fX1rcnJSWNqakrfCwWrpw8AugDgFAD0NjMewACAPsMwxiORyNzw8PDj2rgm0U4EKJVK9VQqlUJgPBmNRktSSuScP5RgtXv7+/u9iHgPEfs45+B53h0hxMTa2tp2s0hgCIFN3zXDGFheXt4L8yKZTHYh4u/B34Jpms8IIX6QUr7RjAQLDxAAIpoBMRZcDw//nmmanIh0uF0p5atCiO8syxo3TfPr2nY0ssWaEQjCHjq0DCK6RBS1bVuTeE8Iscw590kkk8mBoCqOVB2DY4DjOAYRRRhjj7mum+ec3wWAp6WUegvHAWBuaGgoUgvqcRNAANgFgAUAKAKAAAATERURFT3P0+EftiwrVq9L8g6N+wpXV1e10dNjY2PxcrlM8Xjc95Jz3u04zqruEdFotG4S8kcwhk16vbe0tKQj8A9GR0ddRKSwSLNHIKCTiAAyjZ45Uh1BBYWCNRPQzcafpM6bkM5wgKyC+h2ubnV0RICIcG9vTw29fjWSeKJ/IdEnbyde++gE6Lr2yXQO1qogaY/s7hRF+M0nz1x8HnJZeRwkWNiiTiDbHjDW5y9UkTmn3d3iHLdjJwzObwyevXjGJ5FpmBOdE9CwLMc/1/PTV4tPlaxznrP7OSKLIzOmB89+/L4v1Dgxm4K1KphKnTdzuazMz1z6gKT4npkRBkjXTt6qxAE+DaqD8GBkatXQFLxVAouL1910OsM3etxraPAXlVtVoOjDX76NlgNbCiBbE6eHKqgTAkLYfpQS5y70/qrEl9yOT3jV/TIp753C7JXZmqcnJy/3AOz4z3giivnp7F+9riu3DvoBtUWAiNBx/vAS72ai8KB6w4z1PufulzaU8t7enL18R1fBkP3AEFbXTeXujpBCP1+QeSzx5if37v926y2zsuUFR3X7OWD+2U8EYEinfBer8hVtXOeEXwWNyGvlrMNGhIfLsHT/hdhPP57Kf3NlA9Jpvrh4XRtn6/OfVQsz1kvKlYOATkIPPS/MXHq5v7QpiMBoews0EEv6pIN87osK1JDL1TwPFGdV4asgAQ6haAwQ4nZoFHjImt5P5nlefyqV4kIIxhir2991tiulUK/7DwZzKbfjh3S1TsBxHJ00JmPMJqLVSuXAeaWUNtaYsVJH5ojYpZSqBDpbygEM3nBuB284LX3hNOIU6FgIdOK/8mkWBr11hz7Z/n/ANtfaQd1q+Buomfq1I7Kc2AAAAABJRU5ErkJggg==",
+      "fingerprint": "9a800c43863278b40905b87975e1ea80ca518a5f2ff0c2f6747ba7f07036c340"
+    },
+    {
+      "format": "revit-model-mcp/tool",
+      "formatVersion": 2,
+      "name": "compare_door_schedule",
+      "label": "Compare door schedule",
+      "description": "Compare worksheet marks with the built-in Mark of each matching door.",
+      "mode": "read",
+      "testedRevitYears": [],
+      "transaction": "auto",
+      "parameters": "{\"additionalProperties\":false,\"properties\":{},\"title\":\"Compare door schedule\",\"type\":\"object\"}",
+      "code": "var table = Lib.ReadTable(\"doors\");\nvar doors = Lib.Query(\"OST_Doors\", \"ALL_MODEL_MARK\");\nvar valid = doors.ToDictionary(door => door.Id);\nvar rows = new List<object[]>();\nvar skipped = 0;\nvar differences = 0;\nfor (var index = 0; index < table.Rows.Count; index++)\n{\n    ctx.ThrowIfCancellationRequested();\n    var row = table.Rows[index];\n    var key = (long)row[0];\n    string status;\n    string detail;\n    if (!valid.TryGetValue(key, out var match))\n    {\n        status = \"Skipped\";\n        detail = \"The door is not in the target model.\";\n        skipped++;\n    }\n    else if (string.Equals(match.Values[\"ALL_MODEL_MARK\"] as string, (string)row[1], StringComparison.Ordinal))\n    {\n        status = \"Match\";\n        detail = \"The model matches the file.\";\n    }\n    else\n    {\n        status = \"Different\";\n        detail = (match.Values[\"ALL_MODEL_MARK\"] as string ?? \"(empty)\") + \" in model; \" + (string)row[1] + \" in file.\";\n        differences++;\n    }\n    rows.Add(new object[] { index + 2, Convert.ToString(key, System.Globalization.CultureInfo.InvariantCulture), status, detail });\n}\nLib.WriteTable(\"result\", \"Door comparison\", \".xlsx\", new[] { \"Row\", \"Element ID\", \"Status\", \"Detail\" }, rows);\nreturn Lib.Receipt(rows.Count, rows.Count - skipped, skipped, \"Compare schedules\", $\"Door schedule comparison ({differences} different)\", rows);\n",
+      "form": [
+        {
+          "kind": "file",
+          "name": "workbook",
+          "label": "Door schedule file",
+          "direction": "in",
+          "extensions": [
+            ".xlsx",
+            ".csv"
+          ],
+          "required": true
+        },
+        {
+          "kind": "table",
+          "name": "doors",
+          "label": "Door rows",
+          "file": "workbook",
+          "sheet": "Doors",
+          "columns": [
+            {
+              "name": "Element ID",
+              "type": "integer",
+              "required": true
+            },
+            {
+              "name": "Mark",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "uniqueKey": "Element ID"
+        },
+        {
+          "kind": "file",
+          "name": "result",
+          "label": "Comparison destination",
+          "direction": "out",
+          "extensions": [
+            ".xlsx"
+          ]
+        }
+      ],
+      "fingerprint": "48d9ad164fa0b6453e08b025f6f494aae0b832eaa3f952b86313a8d678774ff9"
+    },
+    {
+      "format": "revit-model-mcp/tool",
+      "formatVersion": 2,
+      "name": "compare_doors_by_mark",
+      "label": "Compare doors by mark",
+      "description": "Compare by unique Mark; report duplicate model matches without choosing a door.",
+      "mode": "read",
+      "testedRevitYears": [],
+      "transaction": "auto",
+      "parameters": "{\"additionalProperties\":false,\"properties\":{},\"title\":\"Compare doors by mark\",\"type\":\"object\"}",
+      "code": "var table = Lib.ReadTable(\"doors\");\nvar doors = Lib.Query(\"OST_Doors\", \"ALL_MODEL_MARK\");\nvar valid = doors.Where(door => door.Values[\"ALL_MODEL_MARK\"] is string mark && !string.IsNullOrWhiteSpace(mark))\n    .GroupBy(door => (string)door.Values[\"ALL_MODEL_MARK\"], StringComparer.Ordinal)\n    .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);\nvar rows = new List<object[]>();\nvar skipped = 0;\nvar differences = 0;\nfor (var index = 0; index < table.Rows.Count; index++)\n{\n    ctx.ThrowIfCancellationRequested();\n    var row = table.Rows[index];\n    var key = (string)row[0];\n    string status;\n    string detail;\n    if (!valid.TryGetValue(key, out var matches) || matches.Length != 1)\n    {\n        status = \"Skipped\";\n        detail = matches == null ? \"No door has this mark.\" : \"More than one door has this mark.\";\n        skipped++;\n    }\n    else if (matches[0].Id == (long)row[1])\n    {\n        status = \"Match\";\n        detail = \"The model matches the file.\";\n    }\n    else\n    {\n        status = \"Different\";\n        detail = \"This mark belongs to element \" + matches[0].Id.ToString(System.Globalization.CultureInfo.InvariantCulture);\n        differences++;\n    }\n    rows.Add(new object[] { index + 2, Convert.ToString(key, System.Globalization.CultureInfo.InvariantCulture), status, detail });\n}\nLib.WriteTable(\"result\", \"Door comparison\", \".xlsx\", new[] { \"Row\", \"Mark\", \"Status\", \"Detail\" }, rows);\nreturn Lib.Receipt(rows.Count, rows.Count - skipped, skipped, \"Compare schedules\", $\"Door schedule comparison ({differences} different)\", rows);\n",
+      "form": [
+        {
+          "kind": "file",
+          "name": "workbook",
+          "label": "Door schedule file",
+          "direction": "in",
+          "extensions": [
+            ".xlsx",
+            ".csv"
+          ],
+          "required": true
+        },
+        {
+          "kind": "table",
+          "name": "doors",
+          "label": "Door rows",
+          "file": "workbook",
+          "sheet": "Doors",
+          "columns": [
+            {
+              "name": "Mark",
+              "type": "text",
+              "required": true
+            },
+            {
+              "name": "Element ID",
+              "type": "integer",
+              "required": true
+            }
+          ],
+          "uniqueKey": "Mark"
+        },
+        {
+          "kind": "file",
+          "name": "result",
+          "label": "Comparison destination",
+          "direction": "out",
+          "extensions": [
+            ".xlsx"
+          ]
+        }
+      ],
+      "fingerprint": "58546c6ef1ca3e84581defd6690fb58e1227030c1d776fe6a68f5b4d13862739"
     }
-  ]
+  ],
+  "fingerprint": "40f9098fdcca8236fdb59f498e5c2d7296327827ae129fec65b7cbd23e8dd167"
 }

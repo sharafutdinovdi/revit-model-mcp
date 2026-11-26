@@ -6,6 +6,7 @@ using RevitModelMcp.Capture;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Policy;
+using RevitModelMcp.PackForms;
 
 // The script compiler imports this namespace in both source forms.
 namespace RevitModelMcp.Control;
@@ -165,6 +166,10 @@ public static class Lib
     public static IReadOnlyList<ViewListItem> Views(string? type = null, string? nameContains = null)
         => ReadCommandReader.ReadViews(Document, type, nameContains).Views;
 
+
+    /// <summary>Reads persistent model warnings grouped by description.</summary>
+    /// <returns>The total warning count and matching groups.</returns>
+    public static ModelWarningsData Warnings() => ModelWarningReader.Read(Document, null, includeElements: false);
     /// <summary>Lists sheets and their placed views and schedules.</summary>
     /// <returns>The sheets ordered by number.</returns>
     public static IReadOnlyList<SheetListItem> Sheets()
@@ -234,12 +239,91 @@ public static class Lib
         }
     }
 
-    /// <summary>Reads the table supplied by a spreadsheet form field.</summary>
-    /// <param name="inline">The inline table argument, or <see langword="null" /> for a spill file.</param>
-    /// <param name="path">The registered input path for this run, or <see langword="null" /> for inline data.</param>
-    /// <returns>The table with named columns and typed cells.</returns>
-    public static RevitModelMcp.Core.Spreadsheets.SpreadsheetTable ReadTable(string? inline, string? path) =>
-        RevitModelMcp.PackForms.PackRunArguments.ReadTable(inline, path);
+    /// <summary>Reads the validated cells supplied for a declared input table.</summary>
+    /// <param name="inputName">The table block name or the input file block name when it binds one table.</param>
+    /// <returns>The headers and typed rows in declaration order.</returns>
+    public static RevitModelMcp.Core.Spreadsheets.SpreadsheetTable ReadTable(string inputName)
+    {
+        ValidateName(inputName, nameof(inputName));
+        _ = Context;
+        var table = ManagedRun.Inputs.ReadTable(inputName);
+        var rows = new object?[table.Rows.Count][];
+        for (var index = 0; index < rows.Length; index++) rows[index] = (object?[])table.Rows[index].Clone();
+        return new RevitModelMcp.Core.Spreadsheets.SpreadsheetTable((string[])table.Columns.Clone(), rows);
+    }
+
+    /// <summary>Reads the explicit instance IDs supplied for a declared element field.</summary>
+    /// <param name="inputName">The element block name.</param>
+    /// <returns>The selected IDs, or <see langword="null" /> when the field uses the tool's default scope.</returns>
+    public static IReadOnlyList<long>? InputElements(string inputName)
+    {
+        ValidateName(inputName, nameof(inputName));
+        _ = Context;
+        var run = ManagedRun;
+        var field = run.Form.FirstOrDefault(block => block.Kind == "elements" && block.Name == inputName) ??
+            throw new ArgumentException("No element input is declared with that name.", nameof(inputName));
+        if (!run.Elements.TryGetValue(inputName, out var ids)) return null;
+        PackRunHost.ValidateElements(Document, field, ids);
+        return Array.AsReadOnly(ids);
+    }
+
+    /// <summary>Declares a literal workbook or CSV to publish after the model operation.</summary>
+    /// <param name="outputName">The output file block name.</param>
+    /// <param name="basename">The file name without its extension or a directory component.</param>
+    /// <param name="extension">The declared <c>.xlsx</c> or <c>.csv</c> extension.</param>
+    /// <param name="columns">The column names in cell order.</param>
+    /// <param name="rows">The rows with one cell per column.</param>
+    /// <param name="sheet">The XLSX worksheet name, or <see langword="null" /> for the default.</param>
+    public static void WriteTable(string outputName, string basename, string extension, string[] columns, IEnumerable<object?[]> rows, string? sheet = null)
+    {
+        if (columns is null) throw new ArgumentNullException(nameof(columns));
+        if (rows is null) throw new ArgumentNullException(nameof(rows));
+        var context = Context;
+        var run = ManagedRun;
+        run.Artifacts.Declare(run.Form, outputName, basename, extension, columns, CheckCancellation(), default, sheet);
+
+        IEnumerable<object?[]> CheckCancellation()
+        {
+            context.ThrowIfCancellationRequested();
+            foreach (var row in rows)
+            {
+                context.ThrowIfCancellationRequested();
+                yield return row;
+            }
+        }
+    }
+
+    /// <summary>Records an output the user chose not to produce.</summary>
+    /// <param name="outputName">The output file block name.</param>
+    public static void OmitOutput(string outputName)
+    {
+        _ = Context;
+        var run = ManagedRun;
+        run.Artifacts.Omit(run.Form, outputName);
+    }
+
+    /// <summary>Creates a run receipt with a bounded sample of detailed rows.</summary>
+    /// <param name="checkedCount">The number of source rows checked.</param>
+    /// <param name="appliedCount">The number of rows ready in preview or applied in a run.</param>
+    /// <param name="skippedCount">The number of skipped source rows.</param>
+    /// <param name="actionLabel">The commit button label after preview.</param>
+    /// <param name="heading">The receipt heading.</param>
+    /// <param name="rows">The detailed rows in source row, element, status, and reason order.</param>
+    /// <returns>The sheet-independent receipt with counts and up to 100 details.</returns>
+    public static object Receipt(int checkedCount, int appliedCount, int skippedCount, string actionLabel, string heading,
+        IEnumerable<object?[]> rows)
+    {
+        if (rows is null) throw new ArgumentNullException(nameof(rows));
+        if (checkedCount < 0 || appliedCount < 0 || skippedCount < 0 || appliedCount > checkedCount || skippedCount > checkedCount - appliedCount)
+            throw new ArgumentOutOfRangeException(nameof(checkedCount), "Receipt counts are inconsistent.");
+        var sample = rows.Take(100).ToArray();
+        if (sample.Any(row => row.Length != 4)) throw new ArgumentException("Each receipt detail must have four cells.", nameof(rows));
+        var omittedCount = Math.Max(0, checkedCount - sample.Length);
+        return new { checkedCount, appliedCount, skippedCount, actionLabel, heading, rows = sample, omittedCount };
+    }
+
+    private static PackRunArguments ManagedRun => PackRunArguments.Active ??
+        throw new InvalidOperationException("This operation requires a managed run form.");
 
     private static ScriptContext Context => ScriptContext.Current ??
         throw new InvalidOperationException("Lib requires an active script on the Revit thread.");

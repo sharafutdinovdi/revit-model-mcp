@@ -1,9 +1,13 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace RevitModelMcp.Core.Spreadsheets;
 
-public sealed record SpreadsheetTable(string[] Columns, IReadOnlyList<object?[]> Rows);
+public sealed record SpreadsheetTable(string[] Columns, IReadOnlyList<object?[]> Rows)
+{
+    internal (int Rows, int Cells, int Text) ReadBudget { get; init; }
+}
 
 public static partial class Spreadsheet
 {
@@ -15,16 +19,34 @@ public static partial class Spreadsheet
     internal const int MaxTextLength = 32 * 1024 * 1024 / sizeof(char);
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
-    public static SpreadsheetTable Read(Stream input, string extension, CancellationToken cancellationToken = default)
+    public static SpreadsheetTable Read(Stream input, string extension, CancellationToken cancellationToken = default) =>
+        ReadCore(input, extension, null, true, cancellationToken);
+
+    internal static SpreadsheetTable ReadSelected(Stream input, string extension, string? sheet, CancellationToken cancellationToken) =>
+        ReadCore(input, extension, sheet, false, cancellationToken);
+
+    private static SpreadsheetTable ReadCore(Stream input, string extension, string? sheet, bool inferCsv, CancellationToken cancellationToken)
     {
         if (input is null) throw new ArgumentNullException(nameof(input));
         if (!input.CanSeek || input.Length > MaxFileBytes) throw new InvalidDataException("Spreadsheet exceeds the file size limit or cannot be inspected.");
-        if (string.Equals(extension, ".xlsx", StringComparison.OrdinalIgnoreCase)) return ReadWorkbook(input, cancellationToken);
-        if (string.Equals(extension, ".csv", StringComparison.OrdinalIgnoreCase)) return ReadCsv(input, cancellationToken);
-        throw new InvalidDataException("Only XLSX and UTF-8 CSV files are supported.");
+        if (string.Equals(extension, ".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            var start = input.Position;
+            var workbook = input.ReadByte() == 'P' && input.ReadByte() == 'K';
+            input.Position = start;
+            if (!workbook) throw new InvalidDataException("This is not an XLSX workbook. Save it as XLSX or choose another file.");
+            return ReadWorkbook(input, sheet, cancellationToken);
+        }
+        if (string.Equals(extension, ".csv", StringComparison.OrdinalIgnoreCase))
+            return ReadCsv(input, inferCsv, cancellationToken);
+        throw new InvalidDataException("Only XLSX and CSV files are supported.");
     }
 
-    public static void WriteNew(string path, SpreadsheetTable table, CancellationToken cancellationToken = default)
+    public static void WriteNew(string path, SpreadsheetTable table, CancellationToken cancellationToken = default) =>
+        WriteNewAndHash(path, table, MaxFileBytes, null, cancellationToken);
+
+    internal static (long Bytes, string Sha256) WriteNewAndHash(string path, SpreadsheetTable table,
+        long limit, string? sheet, CancellationToken cancellationToken)
     {
         if (table is null) throw new ArgumentNullException(nameof(table));
         var extension = Path.GetExtension(path);
@@ -34,6 +56,8 @@ public static partial class Spreadsheet
 
         var temporary = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $".{Guid.NewGuid():N}.tmp");
         var created = false;
+        long length;
+        string digest;
         try
         {
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
@@ -47,13 +71,19 @@ public static partial class Spreadsheet
                     budget.AddRow(row);
                 }
                 ValidateHeaders(table.Columns);
-                if (workbook) WriteWorkbook(output, table, cancellationToken);
-                else WriteCsv(output, table, cancellationToken);
-                if (output.Length > MaxFileBytes) throw new InvalidDataException("Output exceeds the file size limit.");
+                var bounded = new EntryStream(null, _ => cancellationToken.ThrowIfCancellationRequested(), output, limit: limit);
+                if (workbook) WriteWorkbook(bounded, table, sheet ?? "Sheet1", cancellationToken);
+                else WriteCsv(bounded, table, cancellationToken);
+                length = output.Length;
+                output.Flush();
+                output.Position = 0;
+                using var hash = SHA256.Create();
+                digest = BitConverter.ToString(hash.ComputeHash(output)).Replace("-", "").ToLowerInvariant();
             }
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporary, path);
             created = false;
+            return (length, digest);
         }
         finally
         {
@@ -103,6 +133,7 @@ public static partial class Spreadsheet
         private int _rows;
         private int _cells;
         private int _textLength;
+        internal (int Rows, int Cells, int Text) Totals => (_rows, _cells, _textLength);
 
         internal void AddRow(object?[] row)
         {

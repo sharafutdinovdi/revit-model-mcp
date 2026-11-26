@@ -23,26 +23,31 @@ internal sealed partial class PackRunWindow
         var finished = _receipt is not null;
         var canInteract = _entryRefusal is null && !_selecting;
         var stopping = _cancellation?.IsCancellationRequested == true;
-        var status = busy ? stopping ? "Stopping…" : "Running" : finished ? "Finished" : _entryRefusal is not null ? "Refused" :
+        var locked = (_entryRefusal ?? _error)?.IndexOf("read-only", StringComparison.OrdinalIgnoreCase) >= 0;
+        var status = busy ? stopping ? "Stopping…" : "Running" : finished ? _receipt!.Skipped + (long)_receipt.Omitted > 0
+            ? "Finished with skips" : "Finished" : locked ? "Read-only lock" : _entryRefusal is not null ? "Refused" :
             _tool.Mode == "action" ? "Changes model" : _fields.Any(field => field.Block.Direction == "out") ? "Writes a file" : "Read only";
         StatusLabel.Text = status;
-        StatusLabel.SetResourceReference(ForegroundProperty, finished ? "Success" : _entryRefusal is not null ? "Error" : "Link");
-        StatusBadge.SetResourceReference(Border.BackgroundProperty, finished ? "SuccessBg" : _entryRefusal is not null ? "ErrorBg" : "SelectedTint");
+        var warning = locked || finished && _receipt!.Skipped + (long)_receipt.Omitted > 0;
+        StatusLabel.SetResourceReference(ForegroundProperty, warning ? "Warning" : finished ? "Success" : _entryRefusal is not null ? "Error" : "Link");
+        StatusBadge.SetResourceReference(Border.BackgroundProperty, warning ? "WarningBg" : finished ? "SuccessBg" : _entryRefusal is not null ? "ErrorBg" : "SelectedTint");
         Announce(StatusLabel);
         Primary.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-        Primary.Content = finished ? "Done" : _preview?.Action ?? _presentation.Label;
-        Primary.IsEnabled = finished || canInteract && CanRun && (!_needsPreview || _preview is not null);
-        Secondary.Content = busy ? stopping ? "Stopping…" : "Stop" : "Cancel";
+        Primary.Content = finished ? "Close" : _needsPreview && _preview is null ? "Preview changes" : _preview?.Action ?? _presentation.Label;
+        Primary.IsEnabled = finished || canInteract && !locked && CanRun && (_tool.Mode != "action" || _preview?.Applied != 0);
+        Secondary.Content = busy ? stopping ? "Stopping…" : "Stop" : locked ? "Close" : "Cancel";
         Secondary.Visibility = finished ? Visibility.Collapsed : Visibility.Visible;
         Secondary.IsEnabled = !_selecting && !stopping;
         ActionMessage.Text = busy ? "Stop takes effect at the next safe point." :
-            _preview is not null && !finished ? "Preview only. No model changes yet." : "";
+            locked ? "The read-only lock applies to Model MCP tools on this workstation." :
+            _preview is not null && !finished ? "Preview only. No model changes yet." :
+            _fields.Any(field => field.Error is not null) ? "The file was checked when selected. No model changes." : "";
         Announce(ActionMessage);
 
         var error = _entryRefusal ?? _error;
         if (error is not null)
         {
-            var message = Text(error);
+            var message = Text(locked ? "Read-only is on. Saved tools cannot run, even for preview. No model changes were made." : error);
             message.SetResourceReference(ForegroundProperty, "Error");
             AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Assertive);
             var card = Card(message);
@@ -53,6 +58,7 @@ internal sealed partial class PackRunWindow
 
         if (busy) RenderProgress(stopping);
         else if (finished) RenderReceipt(_receipt!);
+        else if (locked) Add(Card(Text("If permitted, turn off Read-only on the Model MCP ribbon, then reopen this tool.")));
         else RenderInputs(canInteract);
     }
 
@@ -93,13 +99,17 @@ internal sealed partial class PackRunWindow
         if (!_needsPreview) return;
         var panel = new StackPanel();
         var title = Text("What will change", "SectionHeading");
-        var previewButton = MakeButton(_preview is null ? "Preview changes" : "Preview again");
-        previewButton.IsEnabled = enabled && CanRun;
-        previewButton.Click += async (_, _) => await RunAsync(true);
-        panel.Children.Add(EndAction(title, previewButton));
+        if (_preview is not null)
+        {
+            var previewButton = MakeButton("Preview again");
+            previewButton.IsEnabled = enabled && CanRun;
+            previewButton.Click += async (_, _) => await RunAsync(true);
+            panel.Children.Add(EndAction(title, previewButton));
+        }
+        else panel.Children.Add(title);
         if (_preview is null)
         {
-            panel.Children.Add(Text("No preview yet", "Caption"));
+            panel.Children.Add(Text(CanRun ? "No preview yet" : "No preview yet. Choose a valid file to continue.", "Caption"));
         }
         else
         {
@@ -108,12 +118,10 @@ internal sealed partial class PackRunWindow
             counts.Children.Add(Badge($"{_preview.Applied:N0} ready", "Success", "SuccessBg"));
             counts.Children.Add(Badge($"{_preview.Skipped:N0} skipped", "Warning", "WarningBg"));
             panel.Children.Add(counts);
-            var firstReady = _preview.Rows.FirstOrDefault(row => row.Status != "Skipped");
-            var skips = _preview.Rows.Where(row => row.Status == "Skipped").ToArray();
-            var sample = firstReady is null ? skips : new[] { firstReady }.Concat(skips).ToArray();
-            if (sample.Length != 0) panel.Children.Add(RowTable(sample));
-            if (firstReady is not null || _preview.Skipped != 0)
-                panel.Children.Add(Text($"Showing {(firstReady is null ? 0 : 1):N0} of {_preview.Applied:N0} ready rows and {skips.Length:N0} of {_preview.Skipped:N0} skipped rows.", "Caption"));
+            if (_preview.Rows.Count != 0) panel.Children.Add(RowTable(_preview.Rows));
+            if (_preview.Applied == 0 && _tool.Mode == "action") panel.Children.Add(Text("No changes are ready to apply.", "Caption"));
+            foreach (var input in _previewArguments!.Inputs.Hashes)
+                panel.Children.Add(Text($"{input.Key} SHA-256: {input.Value}", "Caption"));
             if (_preview.Detail is not null) panel.Children.Add(Text(_preview.Detail, "Caption"));
         }
         Add(Card(panel));
@@ -123,10 +131,12 @@ internal sealed partial class PackRunWindow
     {
         var output = field.Block.Direction == "out";
         var panel = NamedField(field);
-        var fullPath = output ? Path.Combine(field.OutputDirectory, field.OutputName) : field.Input?.Path;
-        var name = CatalogueChrome.Name(this, fullPath is null ? "No file selected" : Path.GetFileName(fullPath), tooltip: fullPath);
+        var fullPath = output ? _outputRoot ?? PackRunArguments.RunRoot : field.InputPath;
+        var name = CatalogueChrome.Name(this, output ? "A new folder for each run" :
+            field.RejectedName ?? (fullPath is null ? "No file selected" : Path.GetFileName(fullPath)), tooltip: fullPath);
         var path = new Border { Child = name, Focusable = fullPath is not null, ToolTip = fullPath, Margin = new Thickness(0, 0, 8, 0) };
         path.SetResourceReference(StyleProperty, "HousePathField");
+        if (field.Error is not null) path.SetResourceReference(Border.BorderBrushProperty, "Error");
         AutomationProperties.SetName(path, $"{field.Block.Label}: {name.Text}");
         AutomationProperties.SetHelpText(path, fullPath ?? "No file selected");
         var button = MakeButton(output ? "Change…" : "Choose file…");
@@ -140,13 +150,33 @@ internal sealed partial class PackRunWindow
         panel.Children.Add(EndAction(path, button));
         if (output)
         {
-            panel.Children.Add(CatalogueChrome.Name(this, $"Folder: {field.OutputDirectory}", "Caption", field.OutputDirectory));
+            panel.Children.Add(CatalogueChrome.Name(this, $"Folder: {fullPath}", "Caption", fullPath));
             return panel;
         }
-        var description = _parameters.TryGetValue(field.Block.Name, out var parameter) ? parameter.Description : "";
+        var columns = _tool.Form!.Where(block => block.Kind == "table" && block.File == field.Block.Name)
+            .SelectMany(block => block.Columns!).Where(column => column.Required).Select(column => column.Name).Distinct().ToArray();
         var summary = field.Input is null ? string.Join(", ", PackField.ExtensionsFor(field.Block)) :
-            $"{field.Input.Bytes / 1024d:0.0} KiB · {field.Input.Table.Rows.Count:N0} rows found";
-        panel.Children.Add(Text(string.IsNullOrEmpty(description) ? summary : $"{summary} · {description}", "Caption"));
+            $"{field.Input.Bytes / 1_000_000d:0.###} MB · File checked";
+        if (columns.Length != 0) summary += $" · Requires {string.Join(", ", columns)}";
+        panel.Children.Add(Text(summary, "Caption"));
+        if (field.Error is not null)
+        {
+            var message = Text(field.Error);
+            message.SetResourceReference(ForegroundProperty, "Error");
+            AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Assertive);
+            var error = Card(message);
+            error.Margin = new Thickness(0, 8, 0, 0);
+            error.SetResourceReference(Border.BackgroundProperty, "ErrorBg");
+            panel.Children.Add(error);
+            Announce(message);
+        }
+        if (field.Block.Required == false && (field.Input is not null || field.Error is not null))
+        {
+            var clear = MakeButton("Continue without this file");
+            clear.IsEnabled = enabled;
+            clear.Click += (_, _) => ClearOptionalFile(field);
+            panel.Children.Add(clear);
+        }
         return panel;
     }
 
@@ -209,7 +239,7 @@ internal sealed partial class PackRunWindow
             AutomationProperties.SetName(picker, field.Block.Label);
             picker.SelectionChanged += (_, _) =>
             {
-                if (picker.SelectedItem is not string value || Equals(value, field.Option)) return;
+                if (picker.SelectedItem is not object value || Equals(value, field.Option)) return;
                 field.Option = value;
                 WorkflowChanged();
                 Dispatcher.BeginInvoke(new Action(Render));
@@ -254,8 +284,8 @@ internal sealed partial class PackRunWindow
             label.FontWeight = FontWeights.SemiBold;
             label.Margin = new Thickness(0, 8, 0, 0);
             input.Children.Add(label);
-            var path = field.Block.Direction == "out" ? Path.Combine(field.OutputDirectory, field.OutputName) : field.Input?.Path;
-            input.Children.Add(CatalogueChrome.Name(this, field.Summary, "Caption", path));
+            var path = field.Block.Direction == "out" ? _outputRoot ?? PackRunArguments.RunRoot : field.InputPath;
+            input.Children.Add(CatalogueChrome.Name(this, field.Block.Direction == "out" ? "A new folder for this run" : field.Summary, "Caption", path));
         }
         Add(Card(input));
     }
@@ -264,15 +294,17 @@ internal sealed partial class PackRunWindow
     {
         var summary = new StackPanel();
         var heading = Text(receipt.Heading, "SectionHeading");
-        summary.Children.Add(receipt.Skipped == 0 ? heading : EndAction(heading, Badge("Finished with skips", "Warning", "WarningBg")));
+        summary.Children.Add(heading);
         if (receipt.CountsAvailable)
         {
-            var counters = new UniformGrid { Columns = 3, Margin = new Thickness(0, 8, 0, 0) };
+            var counters = new UniformGrid { Columns = 4, Margin = new Thickness(0, 8, 0, 0) };
             counters.Children.Add(Counter(receipt.Checked, "Rows checked", first: true));
             counters.Children.Add(Counter(receipt.Applied, receipt.Committed ? "Rows updated" : "Rows processed"));
             counters.Children.Add(Counter(receipt.Skipped, "Rows skipped"));
+            counters.Children.Add(Counter(receipt.Omitted, "Omitted details"));
             summary.Children.Add(counters);
         }
+        else if (receipt.Omitted > 0) summary.Children.Add(Counter(receipt.Omitted, "Omitted details or files"));
         if (receipt.Detail is not null) summary.Children.Add(Text(receipt.Detail, "Caption"));
         if (receipt.CanUndo)
         {
@@ -283,9 +315,10 @@ internal sealed partial class PackRunWindow
         }
         Add(Card(summary));
 
-        foreach (var path in receipt.Files)
+        foreach (var artifact in receipt.Files)
         {
-            var name = CatalogueChrome.Name(this, Path.GetFileName(path), tooltip: path);
+            var path = artifact.Path;
+            var name = CatalogueChrome.Name(this, artifact.Name, tooltip: path);
             name.FontWeight = FontWeights.SemiBold;
             var file = new StackPanel();
             file.Children.Add(Text(Path.GetExtension(path).Equals(".xlsx", StringComparison.OrdinalIgnoreCase) ? "Excel report" : "CSV report", "SectionHeading"));
@@ -298,6 +331,7 @@ internal sealed partial class PackRunWindow
             file.Children.Add(EndAction(name, open));
             var folder = Path.GetDirectoryName(path)!;
             file.Children.Add(CatalogueChrome.Name(this, $"Folder: {folder}", "Caption", path));
+            file.Children.Add(Text($"{artifact.Bytes:N0} bytes · SHA-256: {artifact.Sha256}", "Caption"));
             Add(Card(file));
         }
         if (receipt.OutputError is not null)

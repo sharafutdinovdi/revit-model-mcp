@@ -6,7 +6,7 @@ namespace RevitModelMcp.Core.Spreadsheets;
 
 public static partial class Spreadsheet
 {
-    private static void WriteWorkbook(Stream output, SpreadsheetTable table, CancellationToken cancellationToken)
+    private static void WriteWorkbook(Stream output, SpreadsheetTable table, string sheet, CancellationToken cancellationToken)
     {
         using var archive = new ZipArchive(output, ZipArchiveMode.Create, true);
         var count = 0;
@@ -34,7 +34,7 @@ public static partial class Spreadsheet
             writer.WriteStartElement("workbook", SpreadsheetNamespace);
             writer.WriteStartElement("sheets", SpreadsheetNamespace);
             writer.WriteStartElement("sheet", SpreadsheetNamespace);
-            writer.WriteAttributeString("name", "Sheet1");
+            writer.WriteAttributeString("name", sheet);
             writer.WriteAttributeString("sheetId", "1");
             writer.WriteAttributeString("r", "id", DocumentRelationships, "rId1");
             writer.WriteEndElement();

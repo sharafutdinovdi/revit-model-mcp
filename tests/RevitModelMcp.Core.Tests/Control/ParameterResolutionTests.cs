@@ -83,6 +83,18 @@ public sealed class ParameterResolutionTests
     }
 
     [Test]
+    public async Task LibraryBuiltInIdIgnoresNamedShadowButPlainMarkReportsAmbiguity()
+    {
+        var doorMark = Candidates[0] with { Id = "DOOR_NUMBER", BuiltInName = "DOOR_NUMBER", BuiltInId = -1001203 };
+        var shadow = new ParameterCandidate("123", "Mark", "String", "instance", "project", null);
+        await Assert.That(ParameterResolution.Resolve("ALL_MODEL_MARK", null, [shadow, doorMark], ParseBuiltInId,
+            preferInstance: true)).IsEqualTo(doorMark);
+        var ambiguous = Assert.Throws<ArgumentException>(() => ParameterResolution.Resolve("Mark", null, [shadow, doorMark], ParseBuiltInId,
+            preferInstance: true));
+        await Assert.That(ambiguous.Message).Contains("ambiguous");
+    }
+
+    [Test]
     public async Task Resolve_ExplicitIdentifierIgnoresNameAndHasNoFallback()
     {
         await Assert.That(ParameterResolution.Resolve("Wrong", "321", Candidates).Name).IsEqualTo("Comments");
