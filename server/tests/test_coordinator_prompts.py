@@ -206,9 +206,11 @@ def test_coordinator_guide_locates_saved_tool_settings():
     guide = contents[0].content
     assert "Saved tools appear in Revit on the Model MCP tab under My tools." in guide
     assert (
-        "File export, import, ribbon visibility and order, and later label or icon changes are "
-        "managed in Revit in My tools > Settings; no MCP tool supports these operations."
+        "Loose-tool file export and import, ribbon visibility and order, and label or icon changes "
+        "are managed in Revit in My tools > Settings; no MCP tool supports these operations."
     ) in guide
+    assert "`revit_export_pack` reviews a manifest and ordered tools or an installed pack" in guide
+    assert "`revit_install_pack` reviews a named exchange file and its SHA-256" in guide
 
 
 def test_generated_skill_matches_guide_and_has_frontmatter():

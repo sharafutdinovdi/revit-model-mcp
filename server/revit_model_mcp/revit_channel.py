@@ -40,6 +40,13 @@ CLIENT_ID = uuid.uuid4().hex
 _client_name: contextvars.ContextVar[str] = contextvars.ContextVar(
     "revit_client_name", default="unknown"
 )
+_client_id: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "revit_client_id", default=CLIENT_ID
+)
+
+
+def current_client_id() -> str:
+    return _client_id.get()
 
 
 def _dialog_wait_message(dialog: dict[str, Any]) -> str:
@@ -244,10 +251,16 @@ def revit_client_identity(session):
     params = getattr(session, "client_params", None)
     name = getattr(getattr(params, "client_info", None), "name", None)
     token = _client_name.set(name or "unknown")
+    identifier = getattr(session, "_rmm_client_id", None)
+    if session is not None and not isinstance(identifier, str):
+        identifier = uuid.uuid4().hex
+        session._rmm_client_id = identifier
+    scope = _client_id.set(identifier if isinstance(identifier, str) else CLIENT_ID)
     try:
         yield
     finally:
         _client_name.reset(token)
+        _client_id.reset(scope)
 
 
 def with_client_identity(function):
@@ -282,6 +295,19 @@ def with_client_identity(function):
     wrapped.__annotations__ = {**hints, "ctx": Context}
     return wrapped
 
+
+PACK_COMMANDS = frozenset(
+    {
+        "pack-review",
+        "pack-apply",
+        "pack-describe",
+        "pack-export",
+        "pack-stage",
+        "pack-fetch",
+        "pack-run-prepare",
+        "pack-run-queue",
+    }
+)
 
 ACTION_COMMANDS = frozenset(
     {
@@ -333,11 +359,27 @@ ACTION_COMMANDS = frozenset(
         "save-tool",
         "delete-tool",
         "run-tool",
+        "pack-apply",
+        "pack-export",
+        "pack-run-queue",
     }
 )
 
 
-LONG_ACTION_COMMANDS = frozenset({"process-models", "export", "export-nwc", "edit-families"})
+LONG_ACTION_COMMANDS = frozenset(
+    {
+        "process-models",
+        "export",
+        "export-nwc",
+        "edit-families",
+        "pack-review",
+        "pack-apply",
+        "pack-describe",
+        "pack-export",
+        "pack-run-prepare",
+        "pack-run-queue",
+    }
+)
 
 
 def configured_pickup_timeout_seconds() -> int:
@@ -397,8 +439,18 @@ def running_job(
         source = data
     if source.get("state") == "waiting_dialog":
         waiting = {"state": "waiting_dialog", "dialog": source.get("dialog")}
+    elif (
+        source.get("state") or (data.get("state") if isinstance(data, dict) else None)
+    ) == "waiting_approval":
+        waiting = {"state": "waiting_approval"}
     dialog = waiting.get("dialog")
-    waiting_message = _dialog_wait_message(dialog) + ". " if isinstance(dialog, dict) else ""
+    waiting_message = (
+        _dialog_wait_message(dialog) + ". "
+        if isinstance(dialog, dict)
+        else "Revit is waiting for native approval. "
+        if waiting.get("state") == "waiting_approval"
+        else ""
+    )
     identity = identity or {}
     documents = [entry for entry in identity.get("documents", []) if isinstance(entry, dict)]
     active_document = next((entry for entry in documents if entry.get("isActive")), None)
@@ -531,6 +583,7 @@ class Job:
     payload: dict[str, Any]
     output_path: str | None = None
     unmatched_active_selector: bool = False
+    expected_instance: tuple[object, object] | None = None
 
     @property
     def is_action(self) -> bool:
@@ -940,6 +993,11 @@ def select_instance(instances: list[dict[str, Any]], job: Job) -> tuple[dict[str
         selected = matches[0]
     else:
         selected = resolve_instance(instances, document, action=job.is_action)
+    if job.expected_instance is not None and job.expected_instance != (
+        selected.get("instanceId"),
+        selected.get("startedUtc"),
+    ):
+        raise RevitChannelError("The reviewed Revit process generation changed.")
     if (
         document
         and (process_id is not None or isinstance(selected.get("documents"), list))
@@ -1078,7 +1136,7 @@ class RevitChannel:
             )
             return result
         except ReadOnlyRefusedError as error:
-            if job.command in ACTION_COMMANDS or (
+            if job.command in ACTION_COMMANDS | PACK_COMMANDS or (
                 job.command == "jobs" and job.payload.get("requestCancellation")
             ):
                 return refused_response(job.command, error)
@@ -1161,6 +1219,12 @@ class RevitChannel:
             while True:
                 response = await remote.fetch_job(job_id)
                 validate_job_identity(response, getattr(remote, "instance_info", {}))
+                if response.get("command") in PACK_COMMANDS and not _is_intermediate_response(
+                    response
+                ):
+                    client = response.get("client")
+                    if not isinstance(client, dict) or client.get("id") != current_client_id():
+                        raise RevitChannelError("The pack job is not available for this caller.")
                 await current_progress_reporter().observe(response)
                 if not _is_intermediate_response(response):
                     result = parse_response(json.dumps(response), response.get("command", ""))
@@ -1223,7 +1287,7 @@ class RevitChannel:
             try:
                 result = await channel._execute_serial(job, timeout_seconds, pickup_timeout_seconds)
             except ReadOnlyRefusedError as error:
-                if not job.is_action:
+                if not job.is_action and job.command not in PACK_COMMANDS:
                     raise
                 result = refused_response(job.command, error)
             _clarify_required_document(job, result)
@@ -1281,7 +1345,7 @@ class RevitChannel:
                 "correlationId": correlation_id,
                 "jobId": job_id,
                 "attempt": "retry" if job.payload.get("jobId") else "initial",
-                "clientId": CLIENT_ID,
+                "clientId": current_client_id(),
                 "clientName": _client_name.get(),
             },
         )
@@ -1573,7 +1637,7 @@ def _is_intermediate_response(response: dict[str, Any]) -> bool:
     data = data if isinstance(data, dict) else {}
     state = response.get("state", data.get("state"))
     if state is not None:
-        return state in {"queued", "waiting_revit", "running", "waiting_dialog"}
+        return state in {"queued", "waiting_revit", "running", "waiting_dialog", "waiting_approval"}
     if isinstance(response.get("progress", data.get("progress")), dict):
         return True
     if response.get("error") == "Pending":
@@ -1611,7 +1675,7 @@ def parse_response(content: str, expected_command: str) -> dict[str, Any]:
             "Invalid response: field success is missing or has the wrong type."
         )
     if response["success"] is False:
-        if expected_command in ACTION_COMMANDS:
+        if expected_command in ACTION_COMMANDS | PACK_COMMANDS:
             return with_error_code(response)
         if _is_intermediate_response(response) or (
             response.get("partial") is True

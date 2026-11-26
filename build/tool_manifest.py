@@ -30,6 +30,18 @@ CONFIRMATION = {
         "First run in each Revit session, including read mode and dry_run; every committed action run.",
     ),
     "revit_delete_tool": ("always", "Every deletion of a saved tool."),
+    "revit_export_pack": (
+        "always",
+        "Every export after review of contents and destination.",
+    ),
+    "revit_install_pack": (
+        "always",
+        "Every install, update, or downgrade after full review.",
+    ),
+    "revit_remove_pack": (
+        "always",
+        "Every removal after review of matching and retained tools.",
+    ),
     "revit_set_read_only": (
         "conditional",
         "Turning off the workstation read-only lock.",
@@ -65,6 +77,9 @@ CONFIRMATION = {
 
 IRREVERSIBLE = {
     "revit_delete_tool",
+    "revit_export_pack",
+    "revit_install_pack",
+    "revit_remove_pack",
     "revit_run_tool",
     "revit_remove_links",
     "revit_save_document",
@@ -77,6 +92,22 @@ IRREVERSIBLE = {
 }
 
 FILE_SYSTEM = {
+    "revit_export_pack": (
+        "read_write",
+        "Approved saved tools and one new client exchange file.",
+    ),
+    "revit_install_pack": (
+        "read_write",
+        "Explicit client exchange file and the Revit user pack store.",
+    ),
+    "revit_diff_packs": (
+        "read",
+        "Installed pack snapshots or explicitly named client exchange files.",
+    ),
+    "revit_remove_pack": (
+        "write",
+        "Removes matching members and pack state from the Revit user store.",
+    ),
     "revit_save_tool": (
         "write",
         "Approved C# revisions in the Windows user tools folder.",

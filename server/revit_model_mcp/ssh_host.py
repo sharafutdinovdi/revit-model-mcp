@@ -24,6 +24,7 @@ from revit_model_mcp.artifact_download import preflight_artifact_target, save_ar
 from revit_model_mcp.revit_channel import (
     ACTIVATION_TASK,
     CHANNEL_DIRECTORY,
+    PACK_COMMANDS,
     ActivationError,
     Job,
     JobPickupStatus,
@@ -33,6 +34,7 @@ from revit_model_mcp.revit_channel import (
     RevitNotRunningError,
     SshUnavailableError,
     TransportUnavailableError,
+    current_client_id,
     matches_document,
     resolve_document_selector,
     select_instance,
@@ -508,18 +510,28 @@ class SshPowerShellHost:
     async def fetch_job(self, job_id: str) -> dict[str, Any]:
         if not re.fullmatch(r"[0-9a-fA-F]{32}", job_id):
             raise RevitChannelError("Invalid action job id.")
+        caller = _ps_quote(current_client_id())
+        commands = ",".join(f"'{name}'" for name in sorted(PACK_COMMANDS))
+        caller_check = (
+            f"if ($job.command -in @({commands}) -and $owner -ne '{caller}') "
+            "{ throw 'The pack job is not available for this caller.' }; "
+        )
         output = await self._run(
             _ps_response_reader() + f"$path = Join-Path ({self._directory}) 'jobs/{job_id}.json'; "
             "if (-not (Test-Path -LiteralPath $path)) { "
             f"$queued = Join-Path ({self._directory}) 'job_{job_id}.json'; "
             "if (-not (Test-Path -LiteralPath $queued)) { throw 'Job not found or expired.' }; "
             "$job = Get-Content -LiteralPath $queued -Raw | ConvertFrom-Json; "
-            "$pending = @{ command = $job.command; success = $true; partial = $true; "
+            "$owner = $job.clientId; "
+            + caller_check
+            + "$pending = @{ command = $job.command; success = $true; partial = $true; "
             "message = 'Command accepted and running.'; data = @{ state = 'queued' } } | ConvertTo-Json -Compress; "
             "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pending)); exit }; "
             "if ((Get-Item -LiteralPath $path).LastWriteTimeUtc -lt [DateTime]::UtcNow.AddHours(-24)) { "
             "Remove-Item -LiteralPath $path; throw 'Job expired.' }; "
-            "[Convert]::ToBase64String((Read-ResponseBytes $path))"
+            "$bytes = Read-ResponseBytes $path; "
+            "$job = [Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xfeff) | ConvertFrom-Json; "
+            "$owner = $job.client.id; " + caller_check + "[Convert]::ToBase64String($bytes)"
         )
         return json.loads(base64.b64decode(output, validate=True).decode("utf-8-sig"))
 
@@ -559,6 +571,11 @@ class SshPowerShellHost:
             f"if ($heartbeat.processId -ne {process_id} -or ([DateTime]$heartbeat.startedUtc).ToUniversalTime() -ne [DateTime]::Parse('{identity}').ToUniversalTime() -or $heartbeat.fileChannelVersion -ne 2 "
             "-or ([DateTime]$heartbeat.updatedUtc).ToUniversalTime() -lt [DateTime]::UtcNow.AddSeconds(-60)) { throw 'Selected Revit identity changed or heartbeat expired.' }; "
         )
+        if command in PACK_COMMANDS and (instance_id := self._instance.get("instanceId")):
+            identity_check += (
+                f"if ($heartbeat.instanceId -ne '{_ps_quote(str(instance_id))}') "
+                "{ throw 'Selected Revit process generation changed.' }; "
+            )
         pattern = f"response_*_{_ps_quote(command)}*.json"
         job_id = json.loads(content).get("jobId")
         if not isinstance(job_id, str) or not re.fullmatch(r"[0-9a-fA-F]{32}", job_id):

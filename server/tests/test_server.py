@@ -67,6 +67,8 @@ EXPECTED_TOOLS = {
     "revit_batch_start",
     "revit_batch_status",
     "revit_batch_cancel",
+    "revit_export_pack",
+    "revit_diff_packs",
     "revit_batch_fetch",
 }
 ACTION_TOOL_NAMES = {
@@ -79,6 +81,8 @@ ACTION_TOOL_NAMES = {
     "revit_get_tool",
     "revit_run_tool",
     "revit_delete_tool",
+    "revit_install_pack",
+    "revit_remove_pack",
     "revit_select",
     "revit_show",
     "revit_isolate",
@@ -625,6 +629,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 tool.name
                 not in {
                     "revit_capture_elements",
+                    "revit_export_pack",
                     "revit_export_view",
                     "revit_model_health",
                     "revit_issue_register",
@@ -1217,6 +1222,7 @@ def test_in_process_read_tool_titles():
             tool.name
             not in {
                 "revit_capture_elements",
+                "revit_export_pack",
                 "revit_export_view",
                 "revit_model_health",
                 "revit_issue_register",
