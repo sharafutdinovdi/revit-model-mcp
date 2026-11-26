@@ -21,16 +21,20 @@ internal sealed class ElementFieldReader
     {
         public readonly IEnumerable<string> Source;
         public readonly string[] Requested;
-        public readonly KeyValuePair<string, FieldKind>[] Fields;
+        public readonly (string Name, FieldKind Kind, BuiltInParameter? BuiltIn)[] Fields;
 
         public FieldSelection(IEnumerable<string> fields)
         {
             Source = fields;
             Requested = fields.ToArray();
             Fields = Requested.Distinct(StringComparer.OrdinalIgnoreCase)
-                .Select(field => new KeyValuePair<string, FieldKind>(field,
-                    IsBuiltInField(field) && Enum.TryParse<FieldKind>(field, true, out var kind)
-                        ? kind : FieldKind.Parameter))
+                .Select(field =>
+                {
+                    var kind = IsBuiltInField(field) && Enum.TryParse<FieldKind>(field, true, out var parsedKind)
+                        ? parsedKind : FieldKind.Parameter;
+                    return (field, kind,
+                        kind == FieldKind.Parameter ? RevitValueReader.ParseBuiltInParameterName(field) : null);
+                })
                 .ToArray();
         }
     }
@@ -60,10 +64,9 @@ internal sealed class ElementFieldReader
             selection = new FieldSelection(fields);
             _fieldSelections.Add(selection);
         }
-        foreach (var requestedField in selection.Fields)
+        foreach (var (field, kind, builtIn) in selection.Fields)
         {
-            var field = requestedField.Key;
-            if (requestedField.Value == FieldKind.Id)
+            if (kind == FieldKind.Id)
             {
                 record.Values[field] = new PreparedQueryValue
                 {
@@ -75,7 +78,7 @@ internal sealed class ElementFieldReader
 
             try
             {
-                record.Values[field] = ReadValue(element, field, requestedField.Value);
+                record.Values[field] = ReadValue(element, field, kind, builtIn);
             }
             catch (Exception exception)
             {
@@ -106,7 +109,7 @@ internal sealed class ElementFieldReader
         };
     }
 
-    private PreparedQueryValue ReadValue(Element element, string field, FieldKind kind)
+    private PreparedQueryValue ReadValue(Element element, string field, FieldKind kind, BuiltInParameter? builtIn)
     {
         if (kind == FieldKind.Category)
         {
@@ -160,12 +163,12 @@ internal sealed class ElementFieldReader
             return new PreparedQueryValue { Text = hasWarnings ? "true" : "false", Number = hasWarnings ? 1 : 0 };
         }
 
-        return ReadParameter(element, field);
+        return ReadParameter(element, field, builtIn);
     }
 
-    private PreparedQueryValue ReadParameter(Element element, string name)
+    private PreparedQueryValue ReadParameter(Element element, string name, BuiltInParameter? builtIn)
     {
-        var parameter = FindParameter(element, name);
+        var parameter = FindParameter(element, name, builtIn);
         var source = "instance";
         if (parameter is null)
         {
@@ -175,7 +178,7 @@ internal sealed class ElementFieldReader
                 type = _document.GetElement(typeId);
                 _typeElements.Add(typeId, type);
             }
-            parameter = type is null ? null : FindParameter(type, name);
+            parameter = type is null ? null : FindParameter(type, name, builtIn);
             source = "type";
         }
 
@@ -225,10 +228,15 @@ internal sealed class ElementFieldReader
         return RevitValueReader.IsValidId(id) ? _document.GetElement(id)?.Name : null;
     }
 
-    private static Parameter? FindParameter(Element element, string name)
+    private static Parameter? FindParameter(Element element, string name, BuiltInParameter? builtIn)
     {
-        return element.Parameters.Cast<Parameter>().FirstOrDefault(parameter =>
-            string.Equals(parameter.Definition?.Name, name, StringComparison.OrdinalIgnoreCase));
+        foreach (Parameter parameter in element.Parameters)
+        {
+            if (string.Equals(parameter.Definition?.Name, name, StringComparison.OrdinalIgnoreCase))
+                return parameter;
+        }
+
+        return builtIn is not null ? element.get_Parameter(builtIn.Value) : null;
     }
 
     private static PreparedQueryValue Text(string? value) => new() { Text = value };

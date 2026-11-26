@@ -1295,18 +1295,10 @@ internal static class ActionMutations
     internal static (Parameter Parameter, ParameterCandidate Candidate) ResolveParameter(
         List<(Parameter Parameter, ParameterCandidate Candidate)> found, string name, string? parameterId, bool preferInstance = false)
     {
-#if REVIT2023_OR_GREATER
-        Func<string, long?>? parseBuiltInId = preferInstance ? ParseBuiltInParameterId : null;
-#else
-        Func<string, long?> parseBuiltInId = ParseBuiltInParameterId;
-#endif
         var selected = ParameterResolution.Resolve(name, parameterId, found.Select(item => item.Candidate),
-            preferInstance, parseBuiltInId);
+            static requested => (long?)RevitValueReader.ParseBuiltInParameterName(requested), preferInstance);
         return found.First(item => item.Candidate == selected);
     }
-
-    private static long? ParseBuiltInParameterId(string name)
-        => Enum.TryParse<BuiltInParameter>(name, ignoreCase: true, out var parameter) ? (long)parameter : null;
 
     private static double ParameterDouble(Parameter parameter, double value, bool useScriptUnits)
     {
