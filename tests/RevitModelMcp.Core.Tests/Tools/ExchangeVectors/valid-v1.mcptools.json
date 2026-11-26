@@ -1,0 +1,24 @@
+{
+  "format": "revit-model-mcp/tool-pack",
+  "formatVersion": 1,
+  "tools": [
+    {
+      "format": "revit-model-mcp/tool",
+      "formatVersion": 1,
+      "name": "read_schedule",
+      "label": "Read schedule",
+      "description": "Read schedule rows.",
+      "mode": "read",
+      "testedRevitYears": [
+        2022,
+        2026
+      ],
+      "transaction": "auto",
+      "parameters": "{\"type\":\"object\"}",
+      "code": "return 0;\n",
+      "icon16": "",
+      "icon32": "",
+      "fingerprint": "5659b1e778b5089f13832cc47b15a3e1e6811ff91dcb16257e5d163be66e6e38"
+    }
+  ]
+}
