@@ -27,9 +27,8 @@ public sealed class ToolShareTests
     }
 
     [Test]
-    public async Task NamedPackAndFormsSurviveImportStoreAndExport()
+    public async Task LegacyStandaloneFormsSurviveImportStoreAndExport()
     {
-        var manifest = new PackManifest { Id = "office.doors", Name = "Door schedules", Version = "1.4.0", Publisher = "Studio North BIM", Homepage = "https://example.org" };
         var share = Share() with
         {
             Form =
@@ -41,9 +40,8 @@ public sealed class ToolShareTests
                 new ToolFormBlock { Kind = "preview", Name = "preview", Label = "Preview", Preview = true }
             ]
         };
-        var file = ToolShare.ToPackText([share], manifest);
-        var parsed = ToolShare.ParseFile(Bytes(file), out var parsedManifest).Single().Share!;
-        await Assert.That(parsedManifest).IsEqualTo(manifest);
+        var file = share.ToFileText();
+        var parsed = ToolShare.Parse(Bytes(file));
         await Assert.That(parsed.Fingerprint()).IsEqualTo(share.Fingerprint());
         var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         try
@@ -53,8 +51,8 @@ public sealed class ToolShareTests
             store.Save(definition);
             var saved = store.Get(parsed.Name);
             var exported = ToolShare.From(saved, parsed.ApplyTo(new ToolPresentation()));
-            await Assert.That(exported.Pack).IsEqualTo(manifest);
-            await Assert.That(ToolShare.ToPackText([exported], exported.Pack)).IsEqualTo(file);
+            await Assert.That(exported.Pack).IsNull();
+            await Assert.That(exported.ToFileText()).IsEqualTo(file);
             await Assert.That(saved.ApprovalBinding()).IsNotEqualTo((saved with { Form = null }).ApprovalBinding());
             var loose = ToolShare.ParseFile(Bytes(ToolShare.ToPackText([Share()])), out var absentManifest).Single().Share!;
             await Assert.That(absentManifest is null && loose.Pack is null && loose.Form is null).IsTrue();
@@ -71,11 +69,19 @@ public sealed class ToolShareTests
     }
 
     [Test]
-    public async Task PackRejectsDuplicateMetadataAndInvalidFormTypes()
+    public async Task PrototypeNamedPacksRequireReviewedV2Export()
     {
-        var manifest = new PackManifest { Id = "office.doors", Name = "Door schedules", Version = "1.0.0", Publisher = "Studio North BIM" };
-        var duplicated = ToolShare.ToPackText([Share()], manifest).Replace("\"id\":", "\"id\":\"duplicate\",\"id\":", StringComparison.Ordinal);
-        await Assert.That(() => ToolShare.ParseFile(Bytes(duplicated))).Throws<ArgumentException>();
+        var namedDraft = ToolShare.ToPackText([Share()]).Replace("\"tools\":",
+            "\"pack\":{\"id\":\"office.doors\",\"name\":\"Door schedules\",\"version\":\"1.0.0\",\"publisher\":\"Studio North BIM\"},\"tools\":",
+            StringComparison.Ordinal);
+        var refusal = Assert.Throws<ArgumentException>(() => ToolShare.ParseFile(Bytes(namedDraft)));
+        await Assert.That(refusal.Message).Contains("re-export");
+        await Assert.That(refusal.Message).Contains("Install pack");
+    }
+
+    [Test]
+    public async Task LegacyFormRejectsInvalidFieldTypes()
+    {
         var share = Share() with { Form = [new ToolFormBlock { Kind = "preview", Name = "preview", Label = "Preview", Preview = true }] };
         var invalid = share.ToFileText().Replace("\"preview\":true", "\"preview\":\"true\"", StringComparison.Ordinal);
         await Assert.That(Refusal(Bytes(invalid))).Contains("Invalid preview");
