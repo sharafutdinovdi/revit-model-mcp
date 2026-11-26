@@ -32,6 +32,21 @@ public static class CodeSource
 
     public static bool IsCompilationUnit(string code) => ScriptClass.IsMatch(code);
 
+    internal static void ValidateDisplayText(string value)
+    {
+        for (var index = 0; index < value.Length; index++)
+        {
+            var character = value[index];
+            if (character is '\t' or '\n' or '\r') continue;
+            if (char.IsControl(character) || character is '\u2028' or '\u2029' ||
+                char.IsLowSurrogate(character) ||
+                char.IsHighSurrogate(character) && (index + 1 == value.Length || !char.IsLowSurrogate(value[index + 1])) ||
+                CharUnicodeInfo.GetUnicodeCategory(value, index) == UnicodeCategory.Format)
+                throw new InvalidDataException($"Source or review text contains an unsupported character at position {index + 1}.");
+            if (char.IsHighSurrogate(character)) index++;
+        }
+    }
+
     public static bool CancellationRequested(bool requested, TimeSpan elapsed, int? maxSeconds) =>
         requested || maxSeconds.HasValue && elapsed.TotalSeconds >= maxSeconds.Value;
 

@@ -10,6 +10,7 @@ using Autodesk.Revit.UI.Events;
 using Nice3point.Revit.Extensions;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Capture;
+using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Batch;
 using RevitModelMcp.Core.Control;
@@ -99,7 +100,7 @@ internal static class ActionCommandExecutor
         try
         {
             if (ReadOnlyMode || Environment.GetEnvironmentVariable("REVIT_MCP_BATCH_WORKER") == "1") throw new InvalidOperationException(PolicyProvider.ReadOnlyMessage);
-            if (PolicyProvider.Refusal(job.Command) is { } policyRefusal) throw new InvalidOperationException(policyRefusal);
+            if (ConsentSession.Refusal(job.Command) is { } policyRefusal) throw new InvalidOperationException(policyRefusal);
             if (job.Error is not null) throw new ArgumentException(job.Error);
             if (job.Command is "open-document" or "close-document" or "save-document" or "sync-document" or "activate-document" or "activate-view" or "close-views" or "new-document")
             {
@@ -132,17 +133,25 @@ internal static class ActionCommandExecutor
                     responder, job.CorrelationId).Write(response);
                 return;
             }
-            if (job.Command == "run-tool") MyTools.PrepareRun(job.Action!);
+            if (job.Command == "run-tool")
+            {
+                MyTools.PrepareRun(job.Action!);
+                if (ribbonApproval is null && PackForms.PackRunArguments.Active is null && MyTools.Store.Get(job.Action!.Name!).Form is { Length: > 0 })
+                    throw new InvalidOperationException("This tool has a managed form. Use managed inputs or open the form in Revit.");
+            }
             if (ribbonApproval is not null)
             {
-                if (job.Command != "run-tool" || job.Action?.ToolApprovalBinding != ribbonApproval.Binding ||
-                    job.Action.ToolRevision != ribbonApproval.Revision)
+                if (job.Command != "run-tool" || job.Action is null ||
+                    (ConsentSession.ExecutionBinding(job.Action) != ribbonApproval.Binding && job.Action.ToolApprovalBinding != ribbonApproval.Binding) ||
+                    job.Action.ToolRevision != ribbonApproval.Revision || ribbonApproval.RemainsVisibleAndBound?.Invoke() == false)
                     throw new InvalidOperationException("The tool changed. Review it again before running.");
             }
             document = job.Command is "execute-code" or "run-tool" && job.TargetDocument is null
                 ? application.ActiveUIDocument?.Document
                 : ResolveDocument(application, job.TargetDocument);
             responder = ReadCommandReader.ReadResponder(application, document);
+            if (job.Command is "execute-code" or "run-tool")
+                ConsentSession.RequireExecutionAdmission(job.Command, ribbonApproval is not null);
             CommandResponseFileWriter.Create(startedAt.LocalDateTime, job.Command, responder, job.CorrelationId)
                 .Write(CommandResponse<string>.PartialResult(job.Command, "accepted", "Command accepted and running.", stopwatch.ElapsedMilliseconds));
             if (document is not null && !(job.Command == "execute-code" && job.Action?.TransactionMode == "none"))
@@ -155,8 +164,12 @@ internal static class ActionCommandExecutor
             if (job.Command is "export" or "export-nwc") action.ConfirmOverwrites = true;
             if (job.Command is "execute-code" or "run-tool")
             {
-                if (ribbonApproval is null && (action.ConfirmToken is not null || (job.Command == "run-tool"
-                    ? MyTools.Session.RequiresConfirmation(action.ToolName!, action.ToolRevision!, action.ToolMode, action.DryRun)
+                var origin = ribbonApproval is not null ? JobOrigin.Ribbon : ConsentSession.CurrentOrigin ?? JobOrigin.Http;
+                if (ConsentSession.ExecutionRefusal(job.Command, origin) is string refusal) throw new InvalidOperationException(refusal);
+                var native = ConsentSession.Mode == CodeConsentMode.Ask;
+                var definitionBinding = ConsentSession.ExecutionBinding(action);
+                if (!native && ribbonApproval is null && (action.ConfirmToken is not null || (job.Command == "run-tool"
+                    ? MyTools.Session.RequiresConfirmation(action.ToolName!, definitionBinding, action.ToolMode, action.DryRun)
                     : !action.DryRun)))
                     data = ConfirmationStore.Gate(job.Command,
                         document is null ? "none" : DocumentConfirmationBinding.Identity(document.PathName, document.Title),
@@ -164,8 +177,8 @@ internal static class ActionCommandExecutor
                         action.ToolConfirmationText ?? $"Run C# code (SHA-256 {DocumentConfirmationBinding.CodeHash(action.Code!)[..12]}, {action.Code!.Length} characters, transaction {action.TransactionMode}) on '{document?.Title ?? "no document"}'. The code has full Revit API access and the user's file and network rights. Review it before confirming.",
                         action.ToolName is null ? "Needs confirmation to run C# code." : $"Needs confirmation to run {action.ToolName} ({action.ToolRevision}).",
                         "The confirmation state changed. Repeat the call without confirm_token to get a new one.");
-                if (ribbonApproval is null && job.Command == "run-tool" && data is null)
-                    MyTools.Session.Confirm(action.ToolName!, action.ToolRevision!);
+                if (!native && ribbonApproval is null && job.Command == "run-tool" && data is null)
+                    MyTools.Session.Confirm(action.ToolName!, definitionBinding);
                 if (data is null)
                 {
                     var output = CommandResponseFileWriter.Create(startedAt.LocalDateTime, job.Command,
@@ -185,8 +198,15 @@ internal static class ActionCommandExecutor
                         }
                     }
                     using var dialogs = new CallDialogs(application, PublishDialog);
-                    data = CodeExecution.Execute(application, document, uiDocument, action, failures, job.ClientName, job.JobId,
-                        ribbonSource: ribbonApproval is not null, cooperativeCancellation: true);
+                    var previousRibbonBinding = ConsentSession.CurrentRibbonBinding;
+                    ConsentSession.CurrentRibbonBinding = ribbonApproval?.InputBinding;
+                    try
+                    {
+                        data = CodeExecution.Execute(application, document, uiDocument, action, failures, job.ClientName, job.JobId,
+                            ribbonSource: ribbonApproval is not null, cooperativeCancellation: true,
+                            remainsVisibleAndBound: ribbonApproval?.RemainsVisibleAndBound);
+                    }
+                    finally { ConsentSession.CurrentRibbonBinding = previousRibbonBinding; }
                     dialogs.Finish();
                     data.Dialogs = dialogs.Records.Count > 0 ? dialogs.Records.ToList() : null;
                 }
@@ -290,7 +310,8 @@ internal static class ActionCommandExecutor
             if (job.Error is not null) throw new ArgumentException(job.Error);
             var request = job.Action?.ProcessModels ?? throw new ArgumentException("process is required.");
             if (PolicyProvider.Refusal("process-models") is { } processRefusal) throw new InvalidOperationException(processRefusal);
-            if (request.Code is not null && PolicyProvider.Refusal("execute-code") is { } codeRefusal) throw new InvalidOperationException(codeRefusal);
+            if (request.Code is not null && ConsentSession.ExecutionRefusal("process-models", ConsentSession.CurrentOrigin ?? JobOrigin.Http) is { } codeRefusal)
+                throw new InvalidOperationException(codeRefusal);
             foreach (var stepRefusal in (request.Steps ?? []).Select(step => PolicyProvider.Refusal(step.Command)))
                 if (stepRefusal is not null) throw new InvalidOperationException(stepRefusal);
             var paths = request.Paths ?? Directory.EnumerateFiles(request.Folder!, request.Pattern ?? "*.rvt",
@@ -508,7 +529,7 @@ internal static class ActionCommandExecutor
                     TransactionMode = request.Code.Transaction ?? "auto",
                     DryRun = request.DryRun
                 };
-                var code = CodeExecution.Execute(application, document, null, codeAction, failures, job.ClientName, job.JobId);
+                var code = CodeExecution.Execute(application, document, null, codeAction, failures, job.ClientName, job.JobId, processModels: true);
                 result.Code = new ProcessModelCodeResult
                 {
                     ReturnValue = code.ReturnValue,

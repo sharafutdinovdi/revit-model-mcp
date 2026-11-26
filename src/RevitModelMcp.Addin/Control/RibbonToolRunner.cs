@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Autodesk.Revit.UI;
 using RevitModelMcp.Capture;
+using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Output;
@@ -22,13 +23,13 @@ using Visibility = System.Windows.Visibility;
 
 namespace RevitModelMcp.Control;
 
-internal sealed record RibbonToolApproval(string Revision, string Binding, Action<CommandResponse<ActionResultData>> Completed);
+internal sealed record RibbonToolApproval(string Revision, string Binding, Action<CommandResponse<ActionResultData>> Completed,
+    string? InputBinding = null, Func<bool>? RemainsVisibleAndBound = null);
 
 internal static class RibbonToolRunner
 {
-    private static readonly ToolRibbonSession Session = new();
-
-    internal static void Run(UIApplication application, string name, Window? owner = null)
+    internal static void Run(UIApplication application, string name, Window? owner = null, string? expectedBinding = null,
+        string? expectedTransaction = null, Func<bool>? remainsVisibleAndBound = null)
     {
         try
         {
@@ -36,12 +37,26 @@ internal static class RibbonToolRunner
             var document = application.ActiveUIDocument?.Document;
             var tool = MyTools.Store.Get(name);
             var presentation = MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters));
+            if (remainsVisibleAndBound?.Invoke() == false ||
+                (expectedBinding is not null && ConsentSession.ExecutionBinding(tool, presentation.TransactionMode) != expectedBinding) ||
+                (expectedTransaction is not null && presentation.TransactionMode != expectedTransaction))
+                throw new InvalidOperationException("The saved tool changed. Refresh the ribbon and review the active revision.");
             if (tool.Form is { Length: > 0 })
             {
                 refusal ??= document is null ? "No active Revit document." : null;
-                if (refusal is null && !Approve()) refusal = "Saved tool approval was not granted.";
-                var window = new PackRunWindow(tool, presentation, document is null ? "" : ReadCommandReader.DocumentId(document),
-                    document is null ? "No active model" : string.IsNullOrEmpty(document.PathName) ? document.Title : System.IO.Path.GetFileName(document.PathName), refusal);
+                if (refusal is null && !tool.Form.Any(block => block.Kind == "file" && block.Direction == "in") && !Approve())
+                    refusal = "Saved tool approval was not granted.";
+                var documentTitle = document is null ? "No active model" :
+                    string.IsNullOrEmpty(document.PathName) ? document.Title : System.IO.Path.GetFileName(document.PathName);
+#if PACKS_INTEGRATED
+                var window = new PackRunWindow(tool, presentation, document is null ? "" : ReadCommandReader.DocumentId(document), documentTitle, refusal,
+                    (definition, id, title, hashes, parent) => remainsVisibleAndBound?.Invoke() != false && ApproveManagedInputs(definition, id, title, hashes, parent),
+                    (definition, hashes, completed) => new RibbonToolApproval(definition.Revision,
+                        ConsentSession.ExecutionBinding(definition, presentation.TransactionMode), completed,
+                        hashes.Count == 0 ? null : ConsentSession.InputBinding(hashes), remainsVisibleAndBound));
+#else
+                var window = new PackRunWindow(tool, presentation, document is null ? "" : ReadCommandReader.DocumentId(document), documentTitle, refusal);
+#endif
                 if (owner is not null) window.Owner = owner;
                 else new WindowInteropHelper(window).Owner = application.MainWindowHandle;
                 window.Show();
@@ -53,17 +68,14 @@ internal static class RibbonToolRunner
 
             bool Approve()
             {
-                if (!Session.RequiresReview(tool.ApprovalBinding(), presentation.TransactionMode)) return true;
-                var year = int.Parse(application.Application.VersionNumber, CultureInfo.InvariantCulture);
-                if (!Review(tool, presentation, year, owner, application.MainWindowHandle)) return false;
-                Session.Confirm(tool.ApprovalBinding(), presentation.TransactionMode);
-                return true;
+                if (application.Application.IsJournalPlaying()) return false;
+                return ConsentSession.ApproveRibbon(tool, presentation, document!.Title, null, owner, application.MainWindowHandle);
             }
             var form = new ToolParameterForm(tool.Parameters);
             if (form.Fields.Count != 0)
             {
                 var parameters = new ToolParametersWindow(tool, form, (arguments, preview, transaction, formOwner) =>
-                    Execute(application, tool, arguments, preview, transaction, formOwner));
+                    Execute(application, tool, arguments, preview, transaction, formOwner, remainsVisibleAndBound));
                 if (owner is not null) parameters.Owner = owner;
                 else new WindowInteropHelper(parameters).Owner = application.MainWindowHandle;
                 parameters.ShowDialog();
@@ -72,7 +84,7 @@ internal static class RibbonToolRunner
             var transactionMode = presentation.TransactionMode;
             if (tool.Mode == "action" && !KitDialog.Show($"Run {presentation.Label}?",
                     "This tool changes the active model.", "Run tool", owner, ownerHandle: application.MainWindowHandle)) return;
-            Execute(application, tool, "{}", false, transactionMode, owner);
+            Execute(application, tool, "{}", false, transactionMode, owner, remainsVisibleAndBound);
         }
         catch (Exception exception)
         {
@@ -82,16 +94,28 @@ internal static class RibbonToolRunner
 
     internal static string? FormRefusal()
     {
-        ActionCommandExecutor.ReadOnlyLock.Refresh();
-        if (Environment.GetEnvironmentVariable("REVIT_MCP_BATCH_WORKER") == "1") return PolicyProvider.ReadOnlyMessage;
-        return ToolRibbonSession.Refusal(ActionCommandExecutor.ReadOnlyMode, PolicyProvider.ReadOnlyMessage,
-            PolicyProvider.Refusal("run-tool"));
+        return ConsentSession.ExecutionRefusal("run-tool", JobOrigin.Ribbon);
     }
 
-    private static void Execute(UIApplication application, ToolDefinition tool, string arguments, bool preview, string transaction, Window? owner)
+    internal static bool ApproveManagedInputs(ToolDefinition tool, string documentId, string documentTitle,
+        IReadOnlyDictionary<string, string> inputHashes, Window? owner)
+    {
+        if (FormRefusal() is not null || !documentId.StartsWith("doc:", StringComparison.Ordinal)) return false;
+        var current = MyTools.Store.Get(tool.Name);
+        if (current.ApprovalBinding() != tool.ApprovalBinding()) return false;
+        var presentation = MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters));
+        return ConsentSession.ApproveRibbon(tool, presentation, documentTitle, ConsentSession.InputBinding(inputHashes), owner,
+            Autodesk.Windows.ComponentManager.ApplicationWindow);
+    }
+
+    private static void Execute(UIApplication application, ToolDefinition tool, string arguments, bool preview, string transaction, Window? owner,
+        Func<bool>? remainsVisibleAndBound)
     {
         ToolArguments.Validate(tool.Parameters, arguments);
+        if (remainsVisibleAndBound?.Invoke() == false) throw new InvalidOperationException("The saved tool changed. Review it again.");
         var presentation = MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters));
+        if (!ConsentSession.ApproveRibbon(tool, presentation with { TransactionMode = transaction },
+                application.ActiveUIDocument?.Document.Title ?? "No active model", null, owner, application.MainWindowHandle)) return;
         MyTools.Presentation.Save(tool.Name, presentation with
         {
             LastArguments = arguments,
@@ -107,7 +131,8 @@ internal static class RibbonToolRunner
         });
         job.ClientName = "Ribbon";
         CommandResponse<ActionResultData>? response = null;
-        var approval = new RibbonToolApproval(tool.Revision, tool.ApprovalBinding(), result => response = result);
+        var approval = new RibbonToolApproval(tool.Revision, ConsentSession.ExecutionBinding(tool, transaction),
+            result => response = result, RemainsVisibleAndBound: remainsVisibleAndBound);
         var delivery = ResponseDelivery.Current;
         var cursor = Mouse.OverrideCursor;
         var status = new Window
@@ -157,83 +182,6 @@ internal static class RibbonToolRunner
         AutomationProperties.SetName(control, name);
     }
 
-    private static bool Review(ToolDefinition tool, ToolPresentation presentation, int year, Window? owner, IntPtr ownerHandle)
-    {
-        var dialog = new Window
-        {
-            Title = "Review saved tool",
-            Icon = AppDialog.LoadAppIcon(),
-            Width = 480,
-            SizeToContent = SizeToContent.Height,
-            ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
-        if (owner is not null) dialog.Owner = owner;
-        else new WindowInteropHelper(dialog).Owner = ownerHandle;
-        KitTheme.Apply(dialog);
-        TextBlock Text(string text, string token = "Text", double size = 12.5)
-        {
-            var block = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap };
-            block.SetResourceReference(TextBlock.ForegroundProperty, token);
-            return block;
-        }
-        var root = new DockPanel { Margin = new Thickness(16) };
-        var footer = new DockPanel { Margin = new Thickness(0, 16, 0, 0), LastChildFill = false };
-        var code = new Button { Content = "View code" };
-        Identify(code, "Review.ViewCode", "View code");
-        var refusal = PolicyProvider.Refusal("get-tool");
-        code.IsEnabled = refusal is null; code.ToolTip = refusal; ToolTipService.SetShowOnDisabled(code, true);
-        code.Click += (_, _) =>
-        {
-            if (PolicyProvider.Refusal("get-tool") is string denied) { KitDialog.Inform("Saved tool refused", denied, dialog); return; }
-            new ToolCodeWindow(tool, presentation.Label) { Owner = dialog }.ShowDialog();
-        };
-        DockPanel.SetDock(code, Dock.Left); footer.Children.Add(code);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true };
-        var approve = new Button { Content = "Approve and run", Style = (Style)dialog.FindResource("PrimaryButton"), Margin = new Thickness(8, 0, 0, 0) };
-        Identify(cancel, "Review.Cancel", "Cancel"); Identify(approve, "Review.Approve", "Approve and run");
-        approve.Click += (_, _) => dialog.DialogResult = true;
-        actions.Children.Add(cancel); actions.Children.Add(approve); DockPanel.SetDock(actions, Dock.Right); footer.Children.Add(actions);
-        DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
-        var content = new StackPanel();
-        var headline = Text(presentation.Label, size: 13); headline.FontWeight = FontWeights.SemiBold; content.Children.Add(headline);
-        var name = Text(tool.Name, "Muted", 11.5); name.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont"); content.Children.Add(name);
-        var pack = tool.Pack;
-        if (pack is not null)
-        {
-            var context = Text($"Pack: {pack.Name}\nDeclared publisher: {pack.Publisher}", "Muted");
-            context.Margin = new Thickness(0, 8, 0, 0);
-            content.Children.Add(context);
-        }
-        var firstRun = Text(pack is null ? "First run of this revision in this Revit session." :
-            "First run of this tool. Approval applies to this revision in this Revit session.", "Muted");
-        firstRun.Margin = new Thickness(0, 12, 0, 12);
-        content.Children.Add(firstRun);
-        var facts = new System.Windows.Controls.Grid();
-        facts.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
-        facts.ColumnDefinitions.Add(new ColumnDefinition());
-        void Fact(string caption, string value, bool mono = false)
-        {
-            var index = facts.RowDefinitions.Count; facts.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var key = Text(caption, "Muted", 11.5); key.Margin = new Thickness(0, 0, 8, 6);
-            var detail = Text(value); detail.Margin = new Thickness(0, 0, 0, 6);
-            if (mono) { detail.FontSize = 11.5; detail.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont"); }
-            System.Windows.Controls.Grid.SetRow(key, index); System.Windows.Controls.Grid.SetRow(detail, index); System.Windows.Controls.Grid.SetColumn(detail, 1);
-            facts.Children.Add(key); facts.Children.Add(detail);
-        }
-        Fact("Mode", tool.Mode == "action" ? "Changes the model" : "Read only");
-        Fact("Saved", DateTimeOffset.TryParse(tool.Created, CultureInfo.InvariantCulture, DateTimeStyles.None, out var saved) ? saved.LocalDateTime.ToString("dd MMM yyyy", CultureInfo.GetCultureInfo("en")) : tool.Created);
-        Fact("Revision", tool.Revision[..Math.Min(12, tool.Revision.Length)], true);
-        if (!string.IsNullOrEmpty(tool.ReplacedRevision)) Fact("Replaces", tool.ReplacedRevision[..Math.Min(12, tool.ReplacedRevision.Length)], true);
-        Fact("Tested in", tool.TestedRevitYears.Length == 0 ? "Not recorded" : "Revit " + string.Join(", ", tool.TestedRevitYears));
-        content.Children.Add(facts);
-        if (!tool.TestedRevitYears.Contains(year)) content.Children.Add(Text($"This tool has not been tested in Revit {year}.", "Warning"));
-        var warning = Text("Saved C# has full Revit API access and your file and network rights. Read mode and Preview are not a sandbox. Read the code before you approve.");
-        warning.Margin = new Thickness(0, 12, 0, 0); content.Children.Add(warning);
-        root.Children.Add(content); dialog.Content = root; dialog.Loaded += (_, _) => cancel.Focus();
-        return dialog.ShowDialog() == true;
-    }
 
     private static void ShowResult(CommandResponse<ActionResultData> response, string name, string label, bool preview, Window? owner)
     {

@@ -44,7 +44,8 @@ public enum ControlJobKind
     BatchPrePass,
     BatchOpen,
     BatchSnapshot,
-    BatchClose
+    BatchClose,
+    Pack
 }
 
 public sealed class ControlJobParseResult
@@ -98,6 +99,7 @@ public sealed class ControlJobParseResult
     public bool IncludeLinked { get; internal set; }
     public bool IncludeUnplacedViews { get; internal set; } = true;
     public ActionJobContract? Action { get; internal set; }
+    internal string? PackPayload { get; set; }
     public string? Error { get; }
     public Exception? Cause { get; }
     public static ControlJobParseResult Invalid(string command, string error, Exception? cause = null)
@@ -209,6 +211,7 @@ public sealed class ControlJobParseResult
             "family-audit" => ParseFamilyAudit(job),
             "nwc-settings-check" => ParseNwcSettingsCheck(job.SettingsXml, trustedNetworkRoots),
             "compare-link-datums" => ParseCompareLinkDatums(job),
+            _ when ControlExecutionPolicy.IsPackCommand(command) => Create(ControlJobKind.Pack, command),
             _ when ActionJobParser.IsAction(command) => ActionJobParser.Parse(command, job, trustedNetworkRoots),
             _ => Invalid(command, $"Unknown command: {command}.")
         };
@@ -474,9 +477,10 @@ public static class ControlJobParser
                 content = WorksetsProperty.Replace(content, "\"visibilityWorksets\"");
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
             var job = JobSerializer.ReadObject(stream) as ControlJobContract;
-            return job is null
-                ? ControlJobParseResult.Invalid("invalid", "The job JSON is empty.")
-                : ControlJobParseResult.FromContract(job, trustedNetworkRoots);
+            if (job is null) return ControlJobParseResult.Invalid("invalid", "The job JSON is empty.");
+            var result = ControlJobParseResult.FromContract(job, trustedNetworkRoots);
+            if (result.Kind == ControlJobKind.Pack) result.PackPayload = content;
+            return result;
         }
         catch (Exception exception)
         {

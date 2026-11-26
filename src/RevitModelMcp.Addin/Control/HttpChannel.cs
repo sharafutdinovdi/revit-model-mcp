@@ -223,12 +223,14 @@ internal sealed class HttpChannel : IDisposable
                     ["revitVersion"] = _version,
                     ["addinVersion"] = Application.AddinVersion,
                     ["protocolVersion"] = Application.ProtocolVersion,
-                    ["commands"] = Application.SupportedCommands,
+                    ["commands"] = _channel.HasPackRoutes
+                        ? Application.SupportedCommands.Concat(ControlExecutionPolicy.PackCommands).Distinct(StringComparer.Ordinal).ToArray()
+                        : Application.SupportedCommands,
                     ["documentName"] = _documentName,
                     ["processId"] = _processId,
                     ["startedUtc"] = ChannelDirectory.StartedUtc,
                     ["readOnly"] = ActionCommandExecutor.ReadOnlyLock.State,
-                    ["policy"] = PolicyProvider.Summary()
+                    ["policy"] = Consent.ConsentSession.Summary()
                 };
                 if (toolsetDiagnostic is null) health["enabledToolsets"] = enabledToolsets;
                 await JsonAsync(context, 200, health).ConfigureAwait(false);
@@ -246,6 +248,12 @@ internal sealed class HttpChannel : IDisposable
                         await ExpiredAsync(context, path.Substring(6)).ConfigureAwait(false);
                     else
                         await JsonAsync(context, 404, new() { ["error"] = "Job not found or expired." }).ConfigureAwait(false);
+                    return;
+                }
+                if (ControlExecutionPolicy.IsPackCommand(existing.Command.Command) &&
+                    !string.Equals(context.Request.Headers["X-Model-MCP-Client-Id"], existing.Command.ClientId, StringComparison.Ordinal))
+                {
+                    await JsonAsync(context, 404, new() { ["error"] = "Job not found or expired." }).ConfigureAwait(false);
                     return;
                 }
                 await SendStatusAsync(context, existing, 0).ConfigureAwait(false);
@@ -450,17 +458,12 @@ internal sealed class HttpChannel : IDisposable
     private async Task<HttpJob?> SubmitAsync(HttpListenerContext context, ControlJobParseResult command, string payload)
     {
         RemoveExpiredResults();
-        if (ReadOnlyGatePolicy.RefusesSubmission(command.Command) && ActionCommandExecutor.ReadOnlyMode)
+        if (_channel.AdmissionRefusal(command, JobOrigin.Http) is string refusal)
         {
-            await JsonAsync(context, 403, new() { ["error"] = PolicyProvider.ReadOnlyMessage, ["correlationId"] = command.CorrelationId ?? string.Empty }).ConfigureAwait(false);
+            await JsonAsync(context, 403, new() { ["error"] = refusal, ["correlationId"] = command.CorrelationId ?? string.Empty }).ConfigureAwait(false);
             return null;
         }
-        if (PolicyProvider.Refusal(command.Command) is { } policyRefusal)
-        {
-            await JsonAsync(context, 403, new() { ["error"] = policyRefusal, ["correlationId"] = command.CorrelationId ?? string.Empty }).ConfigureAwait(false);
-            return null;
-        }
-        var submitted = _channel.SubmitHttp(command, payload, out var completion);
+        var submitted = _channel.SubmitTransport(command, payload, JobOrigin.Http, out var completion);
         if (submitted.Job is null)
         {
             var body = new Dictionary<string, object>

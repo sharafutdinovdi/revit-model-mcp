@@ -35,7 +35,7 @@ internal static class ReadCommandExecutor
             if (job.Kind == ControlJobKind.Ping)
             {
                 stopwatch.Stop();
-                var response = ReadCommandResponseFactory.Ping(stopwatch.ElapsedMilliseconds, PolicyProvider.Summary());
+                var response = ReadCommandResponseFactory.Ping(stopwatch.ElapsedMilliseconds, Consent.ConsentSession.Summary());
                 response.ReadOnly = ActionCommandExecutor.ReadOnlyLock.State;
                 var enabledToolsets = ToolsetSettings.Load(out var diagnostic);
                 if (diagnostic is null) response.EnabledToolsets = enabledToolsets;
