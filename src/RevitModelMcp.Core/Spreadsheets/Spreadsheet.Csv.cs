@@ -5,9 +5,31 @@ namespace RevitModelMcp.Core.Spreadsheets;
 
 public static partial class Spreadsheet
 {
-    private static SpreadsheetTable ReadCsv(Stream input, CancellationToken cancellationToken)
+    private static SpreadsheetTable ReadCsv(Stream input, bool inferValues, CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(input, new UTF8Encoding(true, true), false, 4096, true);
+        var start = input.Position;
+        var first = input.ReadByte();
+        var second = input.ReadByte();
+        var encoding = (first, second) switch
+        {
+            (0xFF, 0xFE) => new UnicodeEncoding(false, false, true),
+            (0xFE, 0xFF) => new UnicodeEncoding(true, false, true),
+            _ => (Encoding)new UTF8Encoding(true, true)
+        };
+        if (encoding is UTF8Encoding) input.Position = start;
+        var dataStart = input.Position;
+        char separator;
+        try
+        {
+            using var headerReader = new StreamReader(input, encoding, false, 4096, true);
+            separator = CsvSeparator(headerReader, cancellationToken);
+        }
+        catch (DecoderFallbackException exception)
+        {
+            throw new InvalidDataException("Save the CSV as UTF-8 or UTF-16 and choose it again.", exception);
+        }
+        input.Position = dataStart;
+        using var reader = new StreamReader(input, encoding, false, 4096, true);
         var budget = new TableBudget(cancellationToken);
         var rows = new List<object?[]>();
         var row = new List<object?>();
@@ -34,10 +56,11 @@ public static partial class Spreadsheet
                     else Append(character);
                     continue;
                 }
-                if (character is ',' or '\r' or '\n')
+                if (character == '\0') throw new InvalidDataException("This is not a text CSV file. Save it as CSV and choose it again.");
+                if (character == separator || character is '\r' or '\n')
                 {
                     FinishCell();
-                    if (character == ',') continue;
+                    if (character == separator) continue;
                     if (character == '\r' && reader.Peek() == '\n') reader.Read();
                     FinishRow();
                 }
@@ -49,7 +72,7 @@ public static partial class Spreadsheet
         }
         catch (DecoderFallbackException exception)
         {
-            throw new InvalidDataException("CSV must be valid UTF-8.", exception);
+            throw new InvalidDataException("Save the CSV as UTF-8 or UTF-16 and choose it again.", exception);
         }
         if (quoted && !closed) throw new InvalidDataException("CSV contains an unclosed quoted field.");
         if (hasField || row.Count != 0)
@@ -57,10 +80,11 @@ public static partial class Spreadsheet
             FinishCell();
             FinishRow();
         }
-        return WithHeaders(rows);
+        return WithHeaders(rows) with { ReadBudget = budget.Totals };
 
         void Append(char value)
         {
+            if (value == '\0') throw new InvalidDataException("This is not a text CSV file. Save it as CSV and choose it again.");
             if (cell.Length == MaxCellLength) throw new InvalidDataException("CSV exceeds the cell length limit.");
             hasField = true;
             cell.Append(value);
@@ -70,7 +94,7 @@ public static partial class Spreadsheet
         {
             if (row.Count == MaxColumns) throw new InvalidDataException("CSV exceeds the column limit.");
             var text = cell.ToString();
-            row.Add(rows.Count == 0 || quoted ? text : CsvValue(text));
+            row.Add(rows.Count == 0 || quoted || !inferValues ? text : CsvValue(text));
             cell.Clear();
             quoted = closed = hasField = false;
         }
@@ -84,15 +108,43 @@ public static partial class Spreadsheet
         }
     }
 
+    private static char CsvSeparator(StreamReader reader, CancellationToken token)
+    {
+        var quoted = false;
+        var commas = 0;
+        var semicolons = 0;
+        var tabs = 0;
+        var length = 0;
+        while (reader.Read() is var next && next >= 0)
+        {
+            if (++length > MaxColumns * (2 * MaxCellLength + 3))
+                throw new InvalidDataException("The CSV header is too large.");
+            if ((length & 4095) == 0) token.ThrowIfCancellationRequested();
+            if (next == '"') quoted = !quoted;
+            if (quoted) continue;
+            if (next is '\r' or '\n') break;
+            if (next == ',') commas++;
+            if (next == ';') semicolons++;
+            if (next == '\t') tabs++;
+        }
+        return tabs > commas && tabs > semicolons ? '\t' : semicolons > commas ? ';' : ',';
+    }
+
     private static object? CsvValue(string value)
     {
         if (value.Length == 0) return null;
         if (bool.TryParse(value, out var boolean)) return boolean;
         if (value.Length > 1 && value[0] == '0' && char.IsDigit(value[1])) return value;
         if (long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var integer)) return integer;
-        if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) &&
-            !double.IsInfinity(number) && !double.IsNaN(number)) return number;
+        if (TryCsvNumber(value, out var number)) return number;
         return value;
+    }
+
+    internal static bool TryCsvNumber(string value, out double number)
+    {
+        if (value.IndexOf(',') >= 0 && value.IndexOf('.') < 0) value = value.Replace(',', '.');
+        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number) &&
+               !double.IsInfinity(number) && !double.IsNaN(number);
     }
 
     private static void WriteCsv(Stream output, SpreadsheetTable table, CancellationToken cancellationToken)

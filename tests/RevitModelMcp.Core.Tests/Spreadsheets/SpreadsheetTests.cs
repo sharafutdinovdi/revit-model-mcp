@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
-using RevitModelMcp.Core.Control;
+using System.Text.Json;
 using RevitModelMcp.Core.Spreadsheets;
 
 namespace RevitModelMcp.Core.Tests.Spreadsheets;
@@ -13,13 +13,13 @@ public sealed class SpreadsheetTests
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
 
     [Test]
-    public async Task XlsxUsesWorkbookOrderAndReadsLiteralAndCachedCells()
+    public async Task XlsxUsesWorkbookOrderAndReadsLiteralCells()
     {
         using var stream = Workbook($"""
             <worksheet xmlns="{SheetNamespace}"><sheetData>
               <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t>Mark</t></is></c><c r="C1" t="inlineStr"><is><t>Active</t></is></c><c r="D1" t="inlineStr"><is><t>Height</t></is></c></row>
-              <row r="2"><c r="A2"><v>98765432109876543</v></c><c r="B2" t="inlineStr"><is><r><t>D-</t></r><r><t>01</t></r></is></c><c r="C2" t="b"><v>1</v></c><c r="D2"><f>1+2</f><v>3.25</v></c></row>
-              <row r="4"><c r="A4"><v>42</v></c><c r="D4"><f>10+20</f></c></row>
+              <row r="2"><c r="A2"><v>98765432109876543</v></c><c r="B2" t="inlineStr"><is><r><t>D-</t></r><r><t>01</t></r></is></c><c r="C2" t="b"><v>1</v></c><c r="D2"><v>3.25</v></c></row>
+              <row r="4"><c r="A4"><v>42</v></c><c r="D4"/></row>
             </sheetData></worksheet>
             """);
         var table = Spreadsheet.Read(stream, ".xlsx");
@@ -28,6 +28,53 @@ public sealed class SpreadsheetTests
         await Assert.That(table.Rows[0]).IsEquivalentTo(new object?[] { 98765432109876543L, "D-01", true, 3.25 });
         await Assert.That(table.Rows[1].Length).IsEqualTo(0);
         await Assert.That(table.Rows[2][3]).IsNull();
+    }
+
+    [Test]
+    public async Task XlsxRejectsFormulasEvenWithCachedValues()
+    {
+        using var stream = Workbook($"""
+            <worksheet xmlns="{SheetNamespace}"><sheetData>
+              <row><c t="s"><v>0</v></c></row>
+              <row><c><f>1+2</f><v>3</v></c></row>
+            </sheetData></worksheet>
+            """);
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => Task.FromResult(Spreadsheet.Read(stream, ".xlsx")));
+        await Assert.That(error!.Message).Contains("formulas");
+    }
+
+    [Test]
+    public async Task XlsxRejectsLinksInNonselectedWorksheet()
+    {
+        using var stream = Workbook($"""
+            <worksheet xmlns="{SheetNamespace}"><sheetData><row><c t="s"><v>0</v></c></row></sheetData></worksheet>
+            """, archive =>
+        {
+            using var writer = new StreamWriter(archive.CreateEntry("xl/worksheets/_rels/sheet1.xml.rels").Open());
+            writer.Write($"""
+                <Relationships xmlns="{PackageRelationships}"><Relationship Id="rId1" Target="https://example.test/elsewhere"
+                    TargetMode="External" Type="{OfficeRelationships}/hyperlink" /></Relationships>
+                """);
+        });
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => Task.FromResult(Spreadsheet.Read(stream, ".xlsx")));
+        await Assert.That(error!.Message).Contains("external links");
+    }
+
+    [Test]
+    [Arguments(false, "1900-01-02")]
+    [Arguments(true, "1904-01-03")]
+    public async Task XlsxReadsDatesInTheWorkbookEpoch(bool epoch1904, string expected)
+    {
+        using var stream = Workbook($"""
+            <worksheet xmlns="{SheetNamespace}"><sheetData>
+              <row><c t="s"><v>0</v></c></row><row><c s="0"><v>2</v></c></row>
+            </sheetData></worksheet>
+            """, archive =>
+        {
+            using var writer = new StreamWriter(archive.CreateEntry("xl/styles.xml").Open());
+            writer.Write($"""<styleSheet xmlns="{SheetNamespace}"><cellXfs count="1"><xf numFmtId="14"/></cellXfs></styleSheet>""");
+        }, epoch1904, includeStyles: true);
+        await Assert.That(Spreadsheet.Read(stream, ".xlsx").Rows[0][0]).IsEqualTo(expected);
     }
 
     [Test]
@@ -142,46 +189,38 @@ public sealed class SpreadsheetTests
     }
 
     [Test]
-    public async Task RunTableJsonMatchesBothInlineAndSpillReaders()
-    {
-        var values = new object?[] { 98765432109876543L, true, 1.5, null, "Д-1" };
-        var json = SpreadsheetJson.Write(new SpreadsheetTable(["ID", "Active", "Width", "Height", "Mark"], [values]));
-        var inline = SpreadsheetJson.Read(json);
-        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        var spill = SpreadsheetJson.Read(stream);
-        await Assert.That(inline.Rows[0]).IsEquivalentTo(spill.Rows[0]);
-        await Assert.That(inline.Rows[0][0]).IsEqualTo(values[0]);
-        await Assert.That(inline.Rows[0][1]).IsEqualTo(values[1]);
-        await Assert.That(inline.Rows[0][3]).IsNull();
-        await Assert.That(inline.Rows[0][4]).IsEqualTo(values[4]);
-    }
-
-    [Test]
-    public async Task DoorSchedulesPassesExistingPackImport()
+    [Arguments("door-schedules", "Door schedules", "export_door_schedule,update_door_marks,compare_door_schedule,compare_doors_by_mark")]
+    [Arguments("model-checks", "Model checks", "check_door_count,check_empty_door_marks,check_model_warnings,check_views_not_on_sheets")]
+    public async Task GalleryPacksUseV2(string folder, string name, string members)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        const string relativePath = "packs-gallery/door-schedules/door-schedules.mcptools.json";
+        var relativePath = $"packs-gallery/{folder}/{folder}.mcptools.json";
         while (!File.Exists(Path.Combine(directory.FullName, relativePath)))
-            directory = directory.Parent ?? throw new FileNotFoundException("The door schedules pack fixture is missing.");
-        var bytes = File.ReadAllBytes(Path.Combine(directory.FullName, relativePath));
-        var entries = ToolShare.ParseFile(bytes, out var pack);
-        await Assert.That(pack?.Name).IsEqualTo("Door schedules");
-        await Assert.That(pack?.Publisher).IsEqualTo("Model MCP examples");
-        await Assert.That(entries.Select(entry => entry.Name)).IsEquivalentTo(new[] { "export_door_schedule", "update_door_marks" });
-        foreach (var entry in entries)
+            directory = directory.Parent ?? throw new FileNotFoundException("The gallery pack is missing.");
+        using var file = File.OpenRead(Path.Combine(directory.FullName, relativePath));
+        using var document = JsonDocument.Parse(file);
+        var envelope = document.RootElement;
+        var pack = envelope.GetProperty("pack");
+        await Assert.That(envelope.GetProperty("formatVersion").GetInt32()).IsEqualTo(2);
+        await Assert.That(envelope.GetProperty("fingerprint").GetString()!.Length).IsEqualTo(64);
+        await Assert.That(pack.GetProperty("name").GetString()).IsEqualTo(name);
+        await Assert.That(pack.GetProperty("publisher").GetString()).IsEqualTo("Model MCP examples");
+        var tools = envelope.GetProperty("tools").EnumerateArray().ToArray();
+        await Assert.That(tools.Select(tool => tool.GetProperty("name").GetString()!)).IsEquivalentTo(members.Split(','));
+        foreach (var tool in tools)
         {
-            await Assert.That(entry.Refusal).IsNull();
-            var share = entry.Share!;
-            share.ToDefinition(entry.Name, "", "", "").Validate();
-            await Assert.That(share.Form!.Any(block => block.Kind == "preview")).IsTrue();
-            await Assert.That(share.Icon32.Length).IsGreaterThan(0);
+            await Assert.That(tool.GetProperty("formatVersion").GetInt32()).IsEqualTo(2);
+            await Assert.That(tool.GetProperty("fingerprint").GetString()!.Length).IsEqualTo(64);
+            await Assert.That(tool.GetProperty("code").GetString()!).DoesNotContain("workbookPath");
+            if (tool.GetProperty("mode").GetString() == "action")
+                await Assert.That(tool.GetProperty("form").EnumerateArray().Any(block => block.GetProperty("kind").GetString() == "preview")).IsTrue();
         }
     }
 
     private static MemoryStream Csv(string contents, bool bom = false) =>
         new(bom ? [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(contents)] : Encoding.UTF8.GetBytes(contents));
 
-    private static MemoryStream Workbook(string worksheet, Action<ZipArchive>? add = null)
+    private static MemoryStream Workbook(string worksheet, Action<ZipArchive>? add = null, bool epoch1904 = false, bool includeStyles = false)
     {
         var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, true))
@@ -190,13 +229,16 @@ public sealed class SpreadsheetTests
                 <Relationships xmlns="{PackageRelationships}"><Relationship Id="rId1" Target="xl/workbook.xml" Type="{OfficeRelationships}/officeDocument" /></Relationships>
                 """);
             Part("xl/workbook.xml", $"""
-                <workbook xmlns="{SheetNamespace}" xmlns:r="{OfficeRelationships}"><sheets><sheet r:id="rId2"/><sheet r:id="rId1"/></sheets></workbook>
+                <workbook xmlns="{SheetNamespace}" xmlns:r="{OfficeRelationships}"><workbookPr date1904="{(epoch1904 ? 1 : 0)}"/>
+                  <sheets><sheet name="First" r:id="rId2"/><sheet name="Other" r:id="rId1"/></sheets>
+                </workbook>
                 """);
             Part("xl/_rels/workbook.xml.rels", $"""
                 <Relationships xmlns="{PackageRelationships}">
                   <Relationship Id="rId1" Target="worksheets/sheet1.xml" Type="{OfficeRelationships}/worksheet"/>
                   <Relationship Id="rId2" Target="/xl/worksheets/sheet2.xml" Type="{OfficeRelationships}/worksheet"/>
                   <Relationship Id="rId3" Target="sharedStrings.xml" Type="{OfficeRelationships}/sharedStrings"/>
+                  {(includeStyles ? $"<Relationship Id=\"rId4\" Target=\"styles.xml\" Type=\"{OfficeRelationships}/styles\"/>" : "")}
                 </Relationships>
                 """);
             Part("xl/worksheets/sheet1.xml", $"<worksheet xmlns=\"{SheetNamespace}\"/>");

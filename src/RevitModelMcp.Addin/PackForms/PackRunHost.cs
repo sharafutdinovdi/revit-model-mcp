@@ -5,12 +5,15 @@ using RevitModelMcp.Capture;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
+using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Core.Query;
 using RevitModelMcp.Output;
 
 namespace RevitModelMcp.PackForms;
 
-internal sealed class PackRunHost(string documentId) : IExternalEventHandler, IDisposable
+internal sealed class PackRunHost(string documentId,
+    Func<ToolDefinition, IReadOnlyDictionary<string, string>, Action<CommandResponse<ActionResultData>>, RibbonToolApproval>? makeApproval = null)
+    : IExternalEventHandler, IDisposable
 {
     private const string ClientId = "pack-form";
     private readonly JobScheduler _jobs = new();
@@ -23,9 +26,7 @@ internal sealed class PackRunHost(string documentId) : IExternalEventHandler, ID
     internal Task<long[]?> SelectionAsync(string? categoryName, bool pick) => InvokeAsync<long[]?>(application =>
     {
         var uiDocument = RequireActiveDocument(application);
-        var categoryId = string.IsNullOrEmpty(categoryName) ? null : CategoryNameResolver.Resolve(categoryName!,
-            uiDocument.Document.Settings.Categories.Cast<Category>(), QueryFilterBuilder.GetRevitCategoryNames,
-            QueryFilterBuilder.GetBuiltInCategoryName).Id;
+        var categoryId = CategoryId(uiDocument.Document, categoryName);
         bool Matches(Element element) => element is not ElementType && (categoryId is null || element.Category?.Id == categoryId);
 
         if (!pick)
@@ -44,6 +45,29 @@ internal sealed class PackRunHost(string documentId) : IExternalEventHandler, ID
         }
     });
 
+    internal static void ValidateElements(Document document, ToolFormBlock field, IReadOnlyList<long> ids)
+    {
+        var categoryId = CategoryId(document, field.Category);
+        var unique = new HashSet<long>();
+        foreach (var id in ids)
+        {
+            if (id <= 0 || !unique.Add(id))
+                throw new ArgumentException($"Choose unique element instance IDs for {field.Label}.");
+            Element? element;
+            try { element = document.GetElement(ActionCommandExecutor.CreateId(id)); }
+            catch (Exception exception) when (exception is OverflowException or Autodesk.Revit.Exceptions.ArgumentException)
+            {
+                element = null;
+            }
+            if (element is null || element is ElementType || categoryId is not null && element.Category?.Id != categoryId)
+                throw new ArgumentException($"{field.Label} contains an element that no longer matches this model. Select the elements again.");
+        }
+    }
+
+    private static ElementId? CategoryId(Document document, string? categoryName) => string.IsNullOrEmpty(categoryName) ? null :
+        CategoryNameResolver.Resolve(categoryName!, document.Settings.Categories.Cast<Category>(), QueryFilterBuilder.GetRevitCategoryNames,
+            QueryFilterBuilder.GetBuiltInCategoryName).Id;
+
     internal async Task<CommandResponse<ActionResultData>> RunAsync(ToolDefinition tool, string transaction,
         PackRunArguments arguments, bool preview, Action running)
     {
@@ -59,7 +83,9 @@ internal sealed class PackRunHost(string documentId) : IExternalEventHandler, ID
                 var success = false;
                 try
                 {
-                    RequireActiveDocument(application);
+                    var target = RequireActiveDocument(application);
+                    foreach (var field in arguments.Form.Where(block => block.Kind == "elements"))
+                        if (arguments.Elements.TryGetValue(field.Name, out var ids)) ValidateElements(target.Document, field, ids);
                     var job = ControlJobParseResult.FromContract(new ControlJobContract
                     {
                         Command = "run-tool", JobId = jobId, ClientId = ClientId, ClientName = "Ribbon",
@@ -67,7 +93,11 @@ internal sealed class PackRunHost(string documentId) : IExternalEventHandler, ID
                         DryRun = preview, Transaction = transaction
                     });
                     CommandResponse<ActionResultData>? result = null;
-                    var approval = new RibbonToolApproval(tool.Revision, tool.ApprovalBinding(), response => result = response);
+                    void Completed(CommandResponse<ActionResultData> response) => result = response;
+                    var hashes = arguments.Inputs.Hashes;
+                    if (hashes.Count != 0 && makeApproval is null)
+                        throw new InvalidOperationException("Approval for the selected files is unavailable. Reopen this tool.");
+                    var approval = makeApproval?.Invoke(tool, hashes, Completed) ?? new RibbonToolApproval(tool.Revision, tool.ApprovalBinding(), Completed);
                     var previousDelivery = ResponseDelivery.Current;
                     var previousCancellation = ResponseDelivery.CancellationRequested;
                     var previousInput = PackRunArguments.Active;

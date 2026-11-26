@@ -14,7 +14,7 @@ public static partial class Spreadsheet
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
     private const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
 
-    private static SpreadsheetTable ReadWorkbook(Stream input, CancellationToken cancellationToken)
+    private static SpreadsheetTable ReadWorkbook(Stream input, string? sheetName, CancellationToken cancellationToken)
     {
         using var archive = new ZipArchive(input, ZipArchiveMode.Read, true);
         if (archive.Entries.Count > 256) throw new InvalidDataException("Workbook has too many ZIP entries.");
@@ -23,30 +23,41 @@ public static partial class Spreadsheet
         foreach (var entry in archive.Entries)
         {
             ValidatePart(entry.FullName.TrimEnd('/'));
+            if (entry.FullName.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) &&
+                entry.FullName.IndexOf("vba", StringComparison.OrdinalIgnoreCase) >= 0)
+                throw new InvalidDataException("Remove macros and save the workbook as XLSX.");
             if (!entries.TryAdd(entry.FullName, entry)) throw new InvalidDataException("Workbook has duplicate ZIP entries.");
             if (entry.Length > MaxEntryBytes || (declaredBytes += entry.Length) > MaxExpandedBytes) ExpansionExceeded();
         }
 
         var expandedBytes = 0;
-        var workbookPart = Relationships("_rels/.rels").Values.SingleOrDefault(relation => relation.Type == DocumentRelationships + "/officeDocument").Target;
+        var workbookPart = FindPart(Relationships("_rels/.rels"), "officeDocument");
         if (workbookPart is null) throw new InvalidDataException("Workbook relationship is missing.");
         var separator = workbookPart.LastIndexOf('/');
         var workbookFolder = workbookPart.Substring(0, separator + 1);
         var workbookName = workbookPart.Substring(separator + 1);
         var workbookRelationships = Relationships(workbookFolder + "_rels/" + workbookName + ".rels", workbookFolder);
-        string? firstSheetId = null;
-        var sheetCount = 0;
+        var sheets = new List<(string? Name, string? Id)>();
+        var sheetNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var epoch1904 = false;
         Visit(workbookPart, reader =>
         {
+            if (Is(reader, "workbookPr") && reader.Depth == 1)
+                epoch1904 = reader.GetAttribute("date1904") is "1" or "true";
             if (!Is(reader, "sheet") || reader.Depth != 2) return;
-            if (++sheetCount > 32) throw new InvalidDataException("Workbook has too many sheets.");
-            if (sheetCount == 1) firstSheetId = reader.GetAttribute("id", DocumentRelationships);
+            if (sheets.Count == 32) throw new InvalidDataException("Workbook has too many sheets.");
+            var name = reader.GetAttribute("name");
+            if (string.IsNullOrWhiteSpace(name) || !sheetNames.Add(name!))
+                throw new InvalidDataException("The workbook contains a missing or duplicate worksheet name.");
+            sheets.Add((name, reader.GetAttribute("id", DocumentRelationships)));
         });
-        if (firstSheetId is null || !workbookRelationships.TryGetValue(firstSheetId, out var sheet) ||
-            sheet.Type != DocumentRelationships + "/worksheet") throw new InvalidDataException("First worksheet is missing.");
+        var selected = sheetName is null ? 0 : sheets.FindIndex(sheet => string.Equals(sheet.Name, sheetName, StringComparison.OrdinalIgnoreCase));
+        if (selected < 0)
+            throw new InvalidDataException($"The workbook has no {sheetName} sheet. Rename the worksheet or choose another workbook.");
+        if (sheets.Count == 0) throw new InvalidDataException("This workbook has no worksheet.");
 
         var sharedStrings = new List<string>();
-        var sharedPart = workbookRelationships.Values.SingleOrDefault(relation => relation.Type == DocumentRelationships + "/sharedStrings").Target;
+        var sharedPart = FindPart(workbookRelationships, "sharedStrings");
         var sharedBudget = new TableBudget(cancellationToken);
         if (sharedPart is not null)
         {
@@ -59,31 +70,45 @@ public static partial class Spreadsheet
                 sharedStrings.Add(text);
             });
         }
+        var dates = new WorkbookDates(epoch1904);
+        if (FindPart(workbookRelationships, "styles") is string stylesPart) Visit(stylesPart, dates.ReadStyle);
 
-        var rows = new List<object?[]>();
+        var selectedRows = new List<object?[]>();
         var budget = new TableBudget(cancellationToken);
-        Visit(sheet.Target, reader =>
+        for (var sheetIndex = 0; sheetIndex < sheets.Count; sheetIndex++)
         {
-            if (!Is(reader, "row") || reader.Depth != 2) return;
-            var rowNumber = rows.Count + 1;
-            if (reader.GetAttribute("r") is string rowReference &&
-                (!int.TryParse(rowReference, NumberStyles.None, CultureInfo.InvariantCulture, out rowNumber) || rowNumber <= rows.Count || rowNumber > MaxRows))
-                throw new InvalidDataException("Worksheet row reference is out of order or exceeds the row limit.");
-            while (rows.Count < rowNumber - 1) Add([]);
-            var row = new List<object?>();
-            using var cells = reader.ReadSubtree();
-            while (cells.Read())
+            if (sheets[sheetIndex].Id is not string sheetId || !workbookRelationships.TryGetValue(sheetId, out var sheet))
+                throw new InvalidDataException("A worksheet is missing from the workbook.");
+            if (sheet.Type != DocumentRelationships + "/worksheet")
             {
-                CheckDepth(cells, 2);
-                if (!Is(cells, "c") || cells.Depth != 1) continue;
-                var reference = cells.GetAttribute("r");
-                var column = reference is null ? row.Count : ReadColumn(reference, rowNumber);
-                if (column < row.Count || column >= MaxColumns) throw new InvalidDataException("Worksheet cell reference is out of order or exceeds the column limit.");
-                while (row.Count < column) row.Add(null);
-                row.Add(ReadCell(cells, sharedStrings));
+                if (sheetIndex == selected) throw new InvalidDataException("Choose a workbook with a data worksheet.");
+                continue;
             }
-            Add(row.ToArray());
-        });
+            var lastRow = 0;
+            var keep = sheetIndex == selected;
+            Visit(sheet.Target, reader =>
+            {
+                if (!Is(reader, "row") || reader.Depth != 2) return;
+                var rowNumber = lastRow + 1;
+                if (reader.GetAttribute("r") is string rowReference &&
+                    (!int.TryParse(rowReference, NumberStyles.None, CultureInfo.InvariantCulture, out rowNumber) || rowNumber <= lastRow || rowNumber > MaxRows))
+                    throw new InvalidDataException("Worksheet row reference is out of order or exceeds the row limit.");
+                while (++lastRow < rowNumber) Add([], keep);
+                var row = new List<object?>();
+                using var cells = reader.ReadSubtree();
+                while (cells.Read())
+                {
+                    CheckDepth(cells, 2);
+                    if (!Is(cells, "c") || cells.Depth != 1) continue;
+                    var reference = cells.GetAttribute("r");
+                    var column = reference is null ? row.Count : ReadColumn(reference, rowNumber);
+                    if (column < row.Count || column >= MaxColumns) throw new InvalidDataException("Worksheet cell reference is out of order or exceeds the column limit.");
+                    while (row.Count < column) row.Add(null);
+                    row.Add(ReadCell(cells, sharedStrings, dates));
+                }
+                Add(row.ToArray(), keep);
+            });
+        }
 
         foreach (var entry in entries.Values)
         {
@@ -95,12 +120,25 @@ public static partial class Spreadsheet
                 stream.CopyTo(Stream.Null);
             }
         }
-        return WithHeaders(rows);
+        return WithHeaders(selectedRows) with { ReadBudget = budget.Totals };
 
-        void Add(object?[] row)
+        void Add(object?[] row, bool keep)
         {
             budget.AddRow(row);
-            rows.Add(row);
+            if (keep) selectedRows.Add(row);
+        }
+
+        static string? FindPart(Dictionary<string, (string Type, string Target)> relationships, string type)
+        {
+            var relationshipType = DocumentRelationships + "/" + type;
+            string? target = null;
+            foreach (var relation in relationships.Values)
+            {
+                if (relation.Type != relationshipType) continue;
+                if (target is not null) throw new InvalidDataException("The workbook has duplicate relationships for a required part.");
+                target = relation.Target;
+            }
+            return target;
         }
 
         Dictionary<string, (string Type, string Target)> Relationships(string part, string folder = "")
@@ -109,11 +147,11 @@ public static partial class Spreadsheet
             Visit(part, reader =>
             {
                 if (reader.NodeType != XmlNodeType.Element || reader.Depth != 1 || reader.LocalName != "Relationship" || reader.NamespaceURI != PackageRelationships) return;
-                if (string.Equals(reader.GetAttribute("TargetMode"), "External", StringComparison.OrdinalIgnoreCase)) return;
                 var id = reader.GetAttribute("Id") ?? throw new InvalidDataException("Relationship ID is missing.");
                 var target = reader.GetAttribute("Target") ?? throw new InvalidDataException("Relationship target is missing.");
                 var type = reader.GetAttribute("Type") ?? throw new InvalidDataException("Relationship type is missing.");
-                if (type != DocumentRelationships + "/officeDocument" && type != DocumentRelationships + "/worksheet" && type != DocumentRelationships + "/sharedStrings") return;
+                if (!type.StartsWith(DocumentRelationships + "/", StringComparison.Ordinal) ||
+                    type.Substring(DocumentRelationships.Length + 1) is not ("officeDocument" or "worksheet" or "sharedStrings" or "chartsheet" or "styles")) return;
                 target = target.StartsWith("/", StringComparison.Ordinal) ? target.Substring(1) : folder + target;
                 ValidatePart(target);
                 if (!relationships.TryAdd(id, (type, target))) throw new InvalidDataException("Relationship ID is duplicated.");
@@ -147,6 +185,16 @@ public static partial class Spreadsheet
                 while (reader.Read())
                 {
                     CheckDepth(reader);
+                    if (reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == PackageRelationships &&
+                        reader.LocalName == "Relationship" && reader.GetAttribute("TargetMode") is string mode &&
+                        string.Equals(mode, "External", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Remove external links from the workbook and choose it again.");
+                    if (reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == ContentTypes &&
+                        reader.GetAttribute("ContentType") is string type &&
+                        (type.IndexOf("macroEnabled", StringComparison.OrdinalIgnoreCase) >= 0 || type.IndexOf("vbaProject", StringComparison.OrdinalIgnoreCase) >= 0))
+                        throw new InvalidDataException("Remove macros and save the workbook as XLSX.");
+                    if (Is(reader, "f"))
+                        throw new InvalidDataException("The workbook contains formulas. Replace formulas with values and choose it again.");
                     process(reader);
                 }
             }
@@ -186,14 +234,16 @@ public static partial class Spreadsheet
         return column - 1;
     }
 
-    private static object? ReadCell(XmlReader cell, List<string> sharedStrings)
+    private static object? ReadCell(XmlReader cell, List<string> sharedStrings, WorkbookDates dates)
     {
         var type = cell.GetAttribute("t");
+        var style = cell.GetAttribute("s");
         var text = default(string);
         using var reader = cell.ReadSubtree();
         while (reader.Read())
         {
             CheckDepth(reader, 3);
+            if (Is(reader, "f")) throw new InvalidDataException("The workbook contains formulas. Replace formulas with values and choose it again.");
             if (reader.Depth != 1) continue;
             if (Is(reader, "is") && type == "inlineStr") text = ReadTextRuns(reader);
             else if (Is(reader, "v")) text = ReadText(reader);
@@ -205,7 +255,7 @@ public static partial class Spreadsheet
                 ? sharedStrings[index] : throw new InvalidDataException("Workbook contains an invalid shared string index."),
             "inlineStr" or "str" or "d" or "e" => text,
             "b" => text switch { "0" => false, "1" => true, _ => throw new InvalidDataException("Workbook contains an invalid boolean cell.") },
-            null or "n" => text.Length == 0 ? null : Number(text),
+            null or "n" => text.Length == 0 ? null : dates.Format(style, Number(text)),
             _ => throw new InvalidDataException("Workbook contains an unsupported cell type.")
         };
     }
@@ -253,7 +303,7 @@ public static partial class Spreadsheet
 
     private static void ExpansionExceeded() => throw new InvalidDataException("Workbook exceeds the ZIP expansion limit.");
 
-    private sealed class EntryStream(Stream? input, Action<int> countBytes, Stream? output = null, ZipArchiveEntry? entry = null) : Stream
+    private sealed class EntryStream(Stream? input, Action<int> countBytes, Stream? output = null, ZipArchiveEntry? entry = null, long limit = MaxEntryBytes) : Stream
     {
         private int _bytes;
 #if !NETFRAMEWORK
@@ -306,7 +356,11 @@ public static partial class Spreadsheet
 #endif
         private void Count(int count)
         {
-            if ((_bytes += count) > MaxEntryBytes) ExpansionExceeded();
+            if ((_bytes += count) > limit)
+            {
+                if (limit == MaxEntryBytes) ExpansionExceeded();
+                throw new InvalidDataException("The output exceeds its file size limit.");
+            }
             countBytes(count);
         }
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();

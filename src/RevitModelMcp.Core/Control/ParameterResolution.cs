@@ -36,14 +36,20 @@ public static class ParameterResolution
         if (parameterId is not null) ValidateIdentifier(parameterId);
         var aliases = parameterId is null ? ParameterNames.BuiltInCandidates(parameter) : [];
         var sharedGuid = preferInstance && parameterId is null && Guid.TryParse(parameter, out var guid) ? guid : (Guid?)null;
-        var matches = candidates.Where(candidate => parameterId is not null
-                ? SameIdentifier(candidate.Id, parameterId) ||
+        var explicitBuiltInId = preferInstance && BuiltInNamePattern.IsMatch(parameterId ?? parameter)
+            ? parseBuiltInId?.Invoke(parameterId ?? parameter) : null;
+        var aliasIds = explicitBuiltInId is null && preferInstance && parseBuiltInId is not null
+            ? new HashSet<long>(aliases.Select(parseBuiltInId).OfType<long>()) : null;
+        var matches = candidates.Where(candidate => explicitBuiltInId is long exactId
+                ? candidate.BuiltInId == exactId || candidate.BuiltInId is null && SameIdentifier(candidate.Id, parameterId ?? parameter)
+                : parameterId is not null ? SameIdentifier(candidate.Id, parameterId) ||
                   candidate.ParameterElementId is > 0 &&
                   SameIdentifier(candidate.ParameterElementId.Value.ToString(CultureInfo.InvariantCulture), parameterId)
                 : string.Equals(candidate.Name, parameter, StringComparison.OrdinalIgnoreCase) ||
                   sharedGuid is not null && candidate.Kind == "shared" &&
                   Guid.TryParse(candidate.Id, out var candidateGuid) && candidateGuid == sharedGuid ||
-                  candidate.BuiltInName is not null && aliases.Contains(candidate.BuiltInName, StringComparer.OrdinalIgnoreCase))
+                  candidate.BuiltInName is not null && aliases.Contains(candidate.BuiltInName, StringComparer.OrdinalIgnoreCase) ||
+                  candidate.BuiltInId is long builtInId && aliasIds?.Contains(builtInId) == true)
             .GroupBy(candidate => (candidate.Owner, candidate.Id)).Select(group => group.First())
             .OrderBy(candidate => candidate.Owner, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Id, StringComparer.Ordinal)
