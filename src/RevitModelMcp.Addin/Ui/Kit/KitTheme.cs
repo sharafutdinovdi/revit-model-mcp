@@ -4,8 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
-using RevitModelMcp.Activity;
 using Microsoft.Win32;
+using RevitModelMcp.Activity;
 
 namespace RevitModelMcp.Ui.Kit;
 
@@ -50,7 +50,7 @@ internal static class KitTheme
         window.UseLayoutRounding = true;
         window.SnapsToDevicePixels = true;
         TextOptions.SetTextFormattingMode(window, TextFormattingMode.Ideal);
-        TextOptions.SetTextRenderingMode(window, TextRenderingMode.Auto);
+        TextOptions.SetTextRenderingMode(window, IsDark ? TextRenderingMode.Grayscale : TextRenderingMode.Auto);
         TextOptions.SetTextHintingMode(window, TextHintingMode.Auto);
         RenderOptions.SetClearTypeHint(window, ClearTypeHint.Enabled);
 
@@ -65,6 +65,7 @@ internal static class KitTheme
             var replacement = LoadPalette();
             dictionaries[dictionaries.IndexOf(palette)] = replacement;
             palette = replacement;
+            TextOptions.SetTextRenderingMode(window, IsDark ? TextRenderingMode.Grayscale : TextRenderingMode.Auto);
             ApplyChrome(window);
         }
 

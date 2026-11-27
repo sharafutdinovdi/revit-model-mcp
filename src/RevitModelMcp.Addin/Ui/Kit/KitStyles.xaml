@@ -81,7 +81,7 @@
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="FocusVisualStyle" Value="{StaticResource KitFocus}"/>
         <Setter Property="Padding" Value="2,7"/>
-        <Setter Property="Margin" Value="0,0,18,0"/>
+        <Setter Property="Margin" Value="0,0,16,0"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
             <Border x:Name="Underline" Background="Transparent" BorderThickness="0,0,0,3" Padding="{TemplateBinding Padding}">
                 <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/>

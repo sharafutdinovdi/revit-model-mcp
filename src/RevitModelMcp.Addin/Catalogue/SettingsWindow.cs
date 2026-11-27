@@ -24,7 +24,7 @@ internal sealed class SettingsWindow : Window
     internal SettingsWindow()
     {
         Title = "Settings";
-        Width = 820;
+        Width = 900;
         Height = 600;
         MinWidth = 640;
         MinHeight = 420;

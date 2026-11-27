@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using RevitModelMcp.Activity;
@@ -13,8 +14,9 @@ using RevitModelMcp.Catalogue;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
-using RevitModelMcp.Ui.Kit;
 using RevitModelMcp.Core.Tools;
+using RevitModelMcp.Ui.Kit;
+using Color = System.Windows.Media.Color;
 
 namespace RevitModelMcp.PackForms;
 
@@ -67,8 +69,15 @@ internal sealed partial class PackRunWindow : Window
         ContextLabel.Text = documentTitle;
         if (!_needsPreview) InputRail.Width = 360;
         var icon = new Image { Width = 26, Height = 26 };
-        void RefreshHeaderIcon() => icon.Source = ToolIcons.Load(_presentation, 32, KitTheme.IsDark, _tool.Name);
-        HeaderIcon.Content = icon;
+        var iconFrame = new Border { Child = icon, CornerRadius = new CornerRadius(6) };
+        void RefreshHeaderIcon()
+        {
+            icon.Source = ToolIcons.Load(_presentation, 32, KitTheme.IsDark, _tool.Name);
+            var backed = KitTheme.IsDark && !string.IsNullOrEmpty(_presentation.LargePng);
+            iconFrame.Padding = new Thickness(backed ? 4 : 0);
+            iconFrame.Background = backed ? new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0)) : Brushes.Transparent;
+            HeaderIcon.Content = iconFrame;
+        }
         RefreshHeaderIcon();
         KitTheme.ThemeChanged += RefreshHeaderIcon;
         Closed += (_, _) => KitTheme.ThemeChanged -= RefreshHeaderIcon;

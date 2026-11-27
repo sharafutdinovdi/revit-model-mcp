@@ -113,7 +113,7 @@ public sealed class SpreadsheetTests
             <worksheet xmlns="{SheetNamespace}"><sheetData><row><c t="s"><v>0</v></c></row></sheetData></worksheet>
             """, archive =>
         {
-            using var entry = archive.CreateEntry("xl/padding.bin", CompressionLevel.Fastest).Open();
+            using var entry = archive.CreateEntry("xl/padding.bin", CompressionLevel.Optimal).Open();
             var block = new byte[1024 * 1024];
             for (var index = 0; index < 33; index++) entry.Write(block);
         });

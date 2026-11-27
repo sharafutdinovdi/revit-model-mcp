@@ -39,9 +39,11 @@ internal sealed class ConsentWindow : Window
         var layout = new DockPanel { Margin = new Thickness(20, 12, 20, 8) };
         var header = new StackPanel();
         var title = new DockPanel();
-        var icon = BimIconKit.CreateWpfIcon("qa-shield", BimAccent.Amber, 25);
-        icon.Margin = new Thickness(0, 0, 8, 0);
-        title.Children.Add(icon);
+        var iconHost = new ContentControl { Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Focusable = false };
+        void RefreshIcon() => iconHost.Content = BimIconKit.CreateWpfIcon("qa-shield", BimAccent.Amber, 25);
+        RefreshIcon();
+        KitTheme.ThemeChanged += RefreshIcon;
+        title.Children.Add(iconHost);
         title.Children.Add(KitTheme.Heading(heading, 22));
         header.Children.Add(title);
         var warning = new Border
@@ -130,7 +132,7 @@ internal sealed class ConsentWindow : Window
             _approve.IsEnabled = CanApprove(deadline);
             _remaining.Text = $"Time remaining: {remaining:mm\\:ss}";
         };
-        Closed += (_, _) => _timer.Stop();
+        Closed += (_, _) => { _timer.Stop(); KitTheme.ThemeChanged -= RefreshIcon; };
         _timer.Start();
     }
 

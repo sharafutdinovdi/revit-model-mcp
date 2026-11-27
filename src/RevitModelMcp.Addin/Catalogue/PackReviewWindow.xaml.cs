@@ -28,6 +28,7 @@ public partial class PackReviewWindow : Window
     private readonly Stopwatch? _foreground = null;
     private Action? _defaultSource;
     private Action? _defaultDiff;
+    private string _pageGlyph = "sheet-pack";
 
     internal string? Outcome { get; private set; }
 
@@ -64,6 +65,8 @@ public partial class PackReviewWindow : Window
             RequestStop();
         };
         ReviewTitle.ToolTip = fileName;
+        KitTheme.ThemeChanged += RefreshGlyph;
+        Closed += (_, _) => KitTheme.ThemeChanged -= RefreshGlyph;
         Render(review);
         if (review.Status == "update" && _defaultDiff is not null)
         {
@@ -72,6 +75,8 @@ public partial class PackReviewWindow : Window
         }
     }
 
+    private void RefreshGlyph() => PageGlyph.Content = BimIconKit.CreateWpfIcon(_pageGlyph, BimAccent.Blue, 25);
+
     private void Render(PackReview review)
     {
         var remove = review.Operation == "remove";
@@ -79,7 +84,8 @@ public partial class PackReviewWindow : Window
         var update = !remove && review.Installed is not null;
         var title = remove ? "Remove pack" : update ? "Update pack" : detail ? "Pack details" : "Install pack";
         Title = title;
-        PageGlyph.Content = BimIconKit.CreateWpfIcon(update ? "batch-layers" : "sheet-pack", BimAccent.Blue, 25);
+        _pageGlyph = update ? "batch-layers" : "sheet-pack";
+        RefreshGlyph();
         ReviewTitle.Text = review.Manifest is null ? title : detail ? review.Manifest.Name : $"{(remove ? "Remove" : update ? "Update" : "Install")} {review.Manifest.Name}";
         _installButton.Content = title;
         InstallAction.Visibility = _apply is null ? WpfVisibility.Collapsed : WpfVisibility.Visible;

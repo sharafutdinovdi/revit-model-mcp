@@ -164,13 +164,13 @@ public sealed class CodeDiffViewer : UserControl
             var newMatch = newEnd;
             var bestDistance = 2 * Lookahead + 1;
             for (var oldOffset = 0; oldOffset <= Lookahead && oldIndex + oldOffset < oldEnd; oldOffset++)
-            for (var newOffset = 0; newOffset <= Lookahead && newOffset + oldOffset < bestDistance && newIndex + newOffset < newEnd; newOffset++)
-            {
-                if (oldLines[oldIndex + oldOffset] != newLines[newIndex + newOffset]) continue;
-                bestDistance = oldOffset + newOffset;
-                oldMatch = oldIndex + oldOffset;
-                newMatch = newIndex + newOffset;
-            }
+                for (var newOffset = 0; newOffset <= Lookahead && newOffset + oldOffset < bestDistance && newIndex + newOffset < newEnd; newOffset++)
+                {
+                    if (oldLines[oldIndex + oldOffset] != newLines[newIndex + newOffset]) continue;
+                    bestDistance = oldOffset + newOffset;
+                    oldMatch = oldIndex + oldOffset;
+                    newMatch = newIndex + newOffset;
+                }
             while (oldIndex < oldMatch) lines.Add(new DiffLine(DiffKind.Removed, oldLines[oldIndex++]));
             while (newIndex < newMatch) lines.Add(new DiffLine(DiffKind.Added, newLines[newIndex++]));
         }
