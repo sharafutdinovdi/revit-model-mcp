@@ -183,7 +183,7 @@ internal static class RibbonToolRunner
 
     private static void ShowResult(CommandResponse<ActionResultData> response, string name, string label, bool preview, Window? owner)
     {
-        var value = CodeResultLimiter.ToJson(response.Data?.ReturnValue);
+        var value = CodeResultLimiter.ToDisplayText(response.Data?.ReturnValue);
         var full = $"{(response.Success ? "Success" : "Failure")}\n{response.Data?.Summary ?? response.Error ?? response.Message}\n{response.Error}\n\nReturned value:\n{value}";
         if (response.Data?.Log is not null) full += "\n\nLog:\n" + string.Join("\n", response.Data.Log);
         var window = new Window

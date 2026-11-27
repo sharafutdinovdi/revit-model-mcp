@@ -619,6 +619,15 @@ public sealed class ActionJobParserTests
     }
 
     [Test]
+    public async Task ToDisplayText_UnwrapsStringsAndKeepsStructuredValuesAsJson()
+    {
+        await Assert.That(CodeResultLimiter.ToDisplayText("1 found.\r\n\r\nView: L1")).IsEqualTo("1 found.\r\n\r\nView: L1");
+        await Assert.That(CodeResultLimiter.ToDisplayText(new Dictionary<string, object?> { ["a"] = "x\ny" }))
+            .IsEqualTo("{\"a\":\"x\\ny\"}");
+        await Assert.That(CodeResultLimiter.ToDisplayText(null)).IsEqualTo("null");
+    }
+
+    [Test]
     public async Task ExecuteCode_ReturnLimiterReportsInlineSizeAndPreservesFullString()
     {
         var value = new string('x', 262144);

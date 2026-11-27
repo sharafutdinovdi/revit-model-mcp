@@ -27,6 +27,9 @@ It does not turn returned rows into tables or links, so keep keys readable and t
 
 A version 2 pack member declares a `form` array. Model MCP owns the window and uses the blocks in declaration order.
 `revit_save_tool` creates plain saved tools; it does not accept pack form blocks.
+A saved tool lands in My tools > Saved on the Model MCP tab. It is not on the ribbon: no MCP tool pins buttons.
+Never use desktop or GUI automation to pin a button. Tell the user to open My tools > Settings and switch on ribbon visibility for that tool.
+To get the table window instead of raw text, return `Lib.Receipt` with optional `columns` (2 to 6 headers) and `rows`. That needs a version 2 pack; a plain saved tool shows a string return as plain multi-line text and other values as JSON.
 A managed form belongs in a version 2 exchange file. `revit_export_pack` packages ordered saved tools or re-exports an installed pack; it does not invent a managed form.
 Use the [door schedules pack](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/packs-gallery/door-schedules/door-schedules.mcptools.json) as an exchange example and the [script library reference](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/docs/script-library.md) for the supported `Lib` calls.
 

@@ -225,6 +225,10 @@ def test_ui_kit_guide_resource_matches_source():
     assert len(contents) == 1
     assert contents[0].mime_type == "text/markdown"
     assert contents[0].content == UI_KIT_GUIDE.read_text(encoding="utf-8")
+    guide = contents[0].content
+    assert "My tools > Saved" in guide
+    assert "Never use desktop or GUI automation to pin a button" in guide
+    assert "`Lib.Receipt`" in guide
     for heading in (
         "## Designing saved tools with `revit_save_tool`",
         "## Pack form blocks",

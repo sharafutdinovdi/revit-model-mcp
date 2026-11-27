@@ -108,6 +108,9 @@ public static class CodeResultLimiter
         return builder.ToString();
     }
 
+    /// <summary>Text for result windows: strings render as-is with real line breaks; other values render as JSON.</summary>
+    public static string ToDisplayText(object? value) => value is string text ? text : ToJson(value);
+
     internal static void WriteJson(StringBuilder builder, object? value)
     {
         switch (value)
