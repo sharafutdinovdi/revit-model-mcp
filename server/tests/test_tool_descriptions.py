@@ -85,3 +85,21 @@ def test_export_view_description_states_incompleteness_once():
     description = tools["revit_export_view"].description
     assert description.count("incomplete") == 1
     assert description.count("skippedCount") == 1
+
+
+def test_saved_tool_guidance_covers_button_requests_and_script_syntax():
+    tools = {tool.name: tool for tool in asyncio.run(revit_server.mcp.list_tools())}
+    instructions = revit_server.mcp.instructions or ""
+    for text in (
+        "revit_save_tool",
+        "revit_export_pack",
+        "standalone C# .csproj add-in",
+        "desktop or GUI automation",
+        "no using directives",
+        "domain vector icon",
+        "Model MCP > My tools",
+    ):
+        assert text in instructions
+    for name in ("revit_save_tool", "revit_execute_code"):
+        assert "using directives" in tools[name].description
+    assert "Model MCP > My tools" in tools["revit_save_tool"].description

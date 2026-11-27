@@ -510,7 +510,16 @@ mcp = RevitMCPServer(
         "resubmitting. Progress notifications are not completion evidence. "
         "The guide revit://guides/coordinator describes the recommended tool order. "
         "The guide revit://guides/ui-kit describes saved-tool parameters, pack form blocks, "
-        "and the Revit UI Design Kit."
+        "and the Revit UI Design Kit. "
+        "A reusable Revit button, ribbon tool, macro or plugin is a saved tool: revit_save_tool "
+        "creates it and revit_export_pack packages saved tools. A standalone C# .csproj add-in, "
+        "hand edits inside %LOCALAPPDATA%\\RevitModelMcp and desktop or GUI automation to pin "
+        "buttons are outside this workflow. Script bodies are statements only, with no using "
+        "directives, namespace or class wrapper; System, System.Linq, Autodesk.Revit.DB and "
+        "Autodesk.Revit.UI are already imported and the body returns a value. "
+        "Model MCP picks a domain vector icon from the tool name (for example visibility or "
+        "hidden, clash, cleanup, door, sheet, mep); the user enables the ribbon button in one "
+        "click from Model MCP > My tools."
     ),
 )
 

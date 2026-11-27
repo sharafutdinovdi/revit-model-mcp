@@ -1156,7 +1156,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         confirm_token: str | None = None,
         process_id: ProcessId = None,
     ) -> dict[str, Any]:
-        """Compile C#/schema without execution; confirm to save. Returns full source, hash and token."""
+        """Compile C#/schema without execution; confirm to save. Returns full source, hash and token. Makes reusable buttons; standalone .csproj add-ins and GUI automation are outside this workflow. code: statements only, no using directives or wrappers, System and Autodesk.Revit namespaces pre-imported. Icon is auto-picked from the name; enable in Model MCP > My tools."""
         if len(code.encode("utf-8")) > 262144:
             raise ToolError("source exceeds 256 KB UTF-8.")
         return await send(
@@ -1250,7 +1250,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         timeout_seconds: Annotated[int, Field(ge=30, le=3600)] = 600,
         max_seconds: Annotated[int, Field(ge=1)] | None = None,
     ) -> dict[str, Any]:
-        """Run a C# body or public static Script.Execute(ScriptContext ctx). docs/script-library.md describes helpers; revit_api_lookup resolves unfamiliar members. auto owns a Transaction; group permits script-owned scopes. All scopes must close; transaction="none" is refused. Needs confirm_token except dry_run (rollback)."""
+        """Run a C# body or public static Script.Execute(ScriptContext ctx). Body: statements only, no using directives or wrappers; System and Autodesk.Revit namespaces pre-imported. Buttons: revit_save_tool. docs/script-library.md describes helpers; revit_api_lookup resolves unfamiliar members. auto owns a Transaction; group permits script-owned scopes. All scopes must close; transaction="none" is refused. Needs confirm_token except dry_run (rollback)."""
         forced_auto = dry_run and transaction == "none"
         if forced_auto:
             transaction = "auto"

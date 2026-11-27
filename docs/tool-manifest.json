@@ -893,7 +893,7 @@
     },
     {
       "name": "revit_save_tool",
-      "description": "Compile C#/schema without execution; confirm to save. Returns full source, hash and token. Uses a two-step AI app token handshake.",
+      "description": "Compile C#/schema without execution; confirm to save. Returns full source, hash and token. Makes reusable buttons; standalone .csproj add-ins and GUI automation are outside this workflow. code: statements only, no using directives or wrappers, System and Autodesk.Revit namespaces pre-imported. Icon is auto-picked from the name; enable in Model MCP > My tools. Uses a two-step AI app token handshake.",
       "toolset": "code",
       "access": "modifying",
       "annotations": {
@@ -999,7 +999,7 @@
     },
     {
       "name": "revit_execute_code",
-      "description": "Run a C# body or public static Script.Execute(ScriptContext ctx). docs/script-library.md describes helpers; revit_api_lookup resolves unfamiliar members. auto owns a Transaction; group permits script-owned scopes. All scopes must close; transaction=\"none\" is refused. Needs confirm_token except dry_run (rollback). May commit; revit_jobs polls; retry repeats.",
+      "description": "Run a C# body or public static Script.Execute(ScriptContext ctx). Body: statements only, no using directives or wrappers; System and Autodesk.Revit namespaces pre-imported. Buttons: revit_save_tool. docs/script-library.md describes helpers; revit_api_lookup resolves unfamiliar members. auto owns a Transaction; group permits script-owned scopes. All scopes must close; transaction=\"none\" is refused. Needs confirm_token except dry_run (rollback). May commit; revit_jobs polls; retry repeats.",
       "toolset": "code",
       "access": "modifying",
       "annotations": {
