@@ -191,6 +191,34 @@ public sealed class SpreadsheetTests
     }
 
     [Test]
+    public async Task NewXlsxRoundTripsColumnsRowsAndSheetName()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"spreadsheet-{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            var table = new SpreadsheetTable(["ID", "Mark", "Active"],
+                [new object?[] { 100L, "D-01", true }, new object?[] { 200L, "D-02", false }]);
+            var written = Spreadsheet.WriteNewAndHash(path, table, Spreadsheet.MaxFileBytes, "Doors", CancellationToken.None);
+            var saved = File.ReadAllBytes(path);
+            await Assert.That(written.Bytes).IsEqualTo(saved.LongLength);
+            using var input = new MemoryStream(saved);
+            var parsed = Spreadsheet.Read(input, ".xlsx");
+            await Assert.That(parsed.Columns.SequenceEqual(table.Columns)).IsTrue();
+            await Assert.That(parsed.Rows.Count).IsEqualTo(table.Rows.Count);
+            for (var index = 0; index < table.Rows.Count; index++)
+                await Assert.That(parsed.Rows[index].SequenceEqual(table.Rows[index])).IsTrue();
+            input.Position = 0;
+            var selected = Spreadsheet.ReadSelected(input, ".xlsx", "Doors", CancellationToken.None);
+            await Assert.That(selected.Rows.Count).IsEqualTo(table.Rows.Count);
+            input.Position = 0;
+            using var archive = new ZipArchive(input);
+            using var xml = new StreamReader(archive.GetEntry("xl/workbook.xml")!.Open());
+            await Assert.That(xml.ReadToEnd()).Contains("name=\"Doors\"");
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Test]
     [Arguments("door-schedules", "Door schedules", "export_door_schedule,update_door_marks,compare_door_schedule,compare_doors_by_mark")]
     [Arguments("model-checks", "Model checks", "check_door_count,check_empty_door_marks,check_model_warnings,check_views_not_on_sheets")]
     public async Task GalleryPacksUseV2(string folder, string name, string members)

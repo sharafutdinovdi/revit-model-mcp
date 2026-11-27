@@ -305,7 +305,7 @@ public static partial class Spreadsheet
 
     private sealed class EntryStream(Stream? input, Action<int> countBytes, Stream? output = null, ZipArchiveEntry? entry = null, long limit = MaxEntryBytes) : Stream
     {
-        private int _bytes;
+        private long _bytes;
 #if !NETFRAMEWORK
         private static readonly uint[] CrcTable = CreateCrcTable();
         private uint _crc = uint.MaxValue;
@@ -314,7 +314,12 @@ public static partial class Spreadsheet
         public override bool CanSeek => false;
         public override bool CanWrite => output is not null;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            // .NET Framework ZipArchive reads Position of a non-seekable output stream on dispose.
+            get => output is not null ? _bytes : throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
         public override int Read(byte[] buffer, int offset, int count)
         {
             var read = input!.Read(buffer, offset, count);
