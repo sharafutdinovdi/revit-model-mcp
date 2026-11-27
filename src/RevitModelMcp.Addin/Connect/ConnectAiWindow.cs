@@ -176,9 +176,40 @@ internal sealed class ConnectAiWindow : Window
         };
         command.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont");
         details.Children.Add(command);
-        var button = new Button { Content = ConnectText.CopyCommand, MinWidth = 92, Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center };
-        button.Click += (_, _) => Copy();
-        return Line(details, button);
+        var connect = new Button { Content = ConnectText.Add, MinWidth = 92, Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center };
+        connect.Click += async (_, _) => await ConnectClaudeCodeAsync(connect);
+        var copy = new Button { Content = ConnectText.CopyCommand, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        copy.SetResourceReference(StyleProperty, "TextLinkButton");
+        copy.Click += (_, _) => Copy();
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        buttons.Children.Add(copy);
+        buttons.Children.Add(connect);
+        return Line(details, buttons);
+    }
+
+    private async Task ConnectClaudeCodeAsync(Button button)
+    {
+        button.IsEnabled = false;
+        _message.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
+        _message.Text = ConnectText.Connecting;
+        string result;
+        try
+        {
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var path = Environment.GetEnvironmentVariable("PATH");
+            result = await Task.Run(() => new InstallerConnect(appData, localAppData, home, _spec!, path).ConnectClaudeCode());
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            result = "Failed: " + exception.Message;
+        }
+        var failed = result.StartsWith("Failed", StringComparison.Ordinal);
+        _message.SetResourceReference(TextBlock.ForegroundProperty, failed ? "Error" : "TextBody");
+        _message.Text = result;
+        PluginLog.Info($"Connect AI app: Claude Code connect. Failed={failed}.");
+        button.IsEnabled = true;
     }
 
     private static UIElement Line(UIElement details, UIElement button)

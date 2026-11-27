@@ -193,20 +193,21 @@ internal sealed partial class PackRunWindow
         var panel = NamedField(field);
         panel.Children.Add(Text(field.Summary, "Caption"));
         var actions = new WrapPanel();
-        var pick = MakeButton("Pick…");
-        pick.Margin = new Thickness(0, 0, 8, 0);
+        var pick = MakeButton("Pick…", "TextLinkButton");
+        pick.Margin = new Thickness(0, 4, 12, 0);
         pick.IsEnabled = enabled;
         AutomationProperties.SetName(pick, $"Pick {field.Block.Label}");
         pick.Click += async (_, _) => await SelectElementsAsync(field, true);
         actions.Children.Add(pick);
-        var current = MakeButton("Use current selection");
+        var current = MakeButton("Use current selection", "TextLinkButton");
+        current.Margin = new Thickness(0, 4, 12, 0);
         current.IsEnabled = enabled;
         current.Click += async (_, _) => await SelectElementsAsync(field, false);
         actions.Children.Add(current);
         if (field.Elements is not null)
         {
-            var clear = MakeButton("Use all");
-            clear.Margin = new Thickness(8, 0, 0, 0);
+            var clear = MakeButton("Use all", "TextLinkButton");
+            clear.Margin = new Thickness(0, 4, 12, 0);
             clear.IsEnabled = enabled;
             clear.Click += (_, _) =>
             {
