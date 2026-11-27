@@ -45,6 +45,7 @@ Do not repeat the tool name or put an instruction inside a label.
 
 Return `Lib.Receipt` with the checked, applied, and skipped counts, a short verb-led action label, and row details in source row, element ID, status, and detail order.
 Use `Ready` or `Accepted` for applicable preview rows and `Skipped` with a concrete reason for rejected rows.
+Add an optional `columns` array of 2 to 6 header strings to the result object when a domain-specific preview or result table needs its own headings. When `columns` is omitted, the table keeps the four default columns: Source row, Element ID, Status, and Change or reason.
 Supply numeric Revit IDs for rows that can be highlighted, selected, or copied.
 Use a plain report basename such as `Door marks report`, not a GUID, and let the runtime append the extension.
 Progress reports the current phase; Stop takes effect at a safe point.
