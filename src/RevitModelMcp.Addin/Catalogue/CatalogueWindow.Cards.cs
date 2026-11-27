@@ -149,7 +149,6 @@ public partial class CatalogueWindow
         var refusal = EditRefusal();
         var toggle = new CheckBox
         {
-            IsThreeState = true,
             IsChecked = all ? true : visible == 0 ? false : null,
             Content = CatalogueChrome.Text(this, "Show on ribbon", "Caption"),
             IsEnabled = refusal is null,
@@ -165,7 +164,8 @@ public partial class CatalogueWindow
             SetNotice();
             try
             {
-                var hide = all;
+                // Recompute from the stored state: the captured value can be stale after a failed refresh.
+                var hide = eligible.All(row => !CurrentPresentation(row).Hidden);
                 using (MyTools.Store.AcquireStoreLock())
                 {
                     EditGate();
