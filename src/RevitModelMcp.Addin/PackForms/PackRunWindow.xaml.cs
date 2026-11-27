@@ -67,7 +67,18 @@ internal sealed partial class PackRunWindow : Window
         Heading.Focusable = true;
         Loaded += (_, _) => Heading.Focus();
         ContextLabel.Text = documentTitle;
-        if (!_needsPreview) InputRail.Width = 360;
+        if (!_needsPreview)
+        {
+            Width = 560;
+            MinWidth = 480;
+            Height = 460;
+            InputRail.Width = double.NaN;
+            InputRail.BorderThickness = new Thickness(0);
+            System.Windows.Controls.Grid.SetColumnSpan(InputRail, 2);
+            System.Windows.Controls.Grid.SetRow(Body, 1);
+            System.Windows.Controls.Grid.SetColumn(Body, 0);
+            System.Windows.Controls.Grid.SetColumnSpan(Body, 2);
+        }
         var icon = new Image { Width = 26, Height = 26 };
         var iconFrame = new Border { Child = icon, CornerRadius = new CornerRadius(6) };
         void RefreshHeaderIcon()

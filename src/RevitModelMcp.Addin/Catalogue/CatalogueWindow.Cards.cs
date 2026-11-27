@@ -59,6 +59,13 @@ public partial class CatalogueWindow
             var header = new DockPanel();
             DockPanel.SetDock(overflow, Dock.Right);
             header.Children.Add(overflow);
+            var eligible = _rows.Where(row => row.Pack?.Id == manifest.Id && row.Tool is not null).ToArray();
+            if (eligible.Length != 0)
+            {
+                var packRibbon = PackRibbonSwitch(manifest, eligible);
+                DockPanel.SetDock(packRibbon, Dock.Right);
+                header.Children.Add(packRibbon);
+            }
             header.Children.Add(details);
             body.Children.Add(new Border { Padding = new Thickness(12, 8, 4, 8), Child = header });
             foreach (var row in rows) body.Children.Add(BuildPackTool(row, focus == row.Name));
@@ -133,6 +140,50 @@ public partial class CatalogueWindow
         var border = new Border { Child = content, Padding = new Thickness(12, 0, 4, 0), BorderThickness = new Thickness(0, 1, 0, 0) };
         border.SetResourceReference(Border.BorderBrushProperty, "Border");
         return border;
+    }
+
+    private CheckBox PackRibbonSwitch(PackManifest manifest, ToolRow[] eligible)
+    {
+        var visible = eligible.Count(row => !row.Presentation.Hidden);
+        var all = visible == eligible.Length;
+        var refusal = EditRefusal();
+        var toggle = new CheckBox
+        {
+            IsThreeState = true,
+            IsChecked = all ? true : visible == 0 ? false : null,
+            Content = CatalogueChrome.Text(this, "Show on ribbon", "Caption"),
+            IsEnabled = refusal is null,
+            ToolTip = refusal ?? "Show or hide all tools in this pack on the Revit ribbon",
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 4, 0)
+        };
+        toggle.SetResourceReference(FrameworkElement.FocusVisualStyleProperty, "HouseFocus");
+        Identify(toggle, $"Pack.{manifest.Id}.Ribbon", "Show on ribbon: " + manifest.Name);
+        ToolTipService.SetShowOnDisabled(toggle, true);
+        toggle.Click += (_, _) =>
+        {
+            SetNotice();
+            try
+            {
+                var hide = all;
+                using (MyTools.Store.AcquireStoreLock())
+                {
+                    EditGate();
+                    foreach (var row in eligible)
+                    {
+                        var current = CurrentPresentation(row);
+                        if (current.Hidden != hide) MyTools.Presentation.Save(row.Name, current with { Hidden = hide });
+                    }
+                }
+                MyToolsRibbon.Refresh(); Refresh();
+            }
+            catch (Exception exception)
+            {
+                Refresh();
+                SetNotice("The ribbon setting could not be saved. Select the switch again to retry. " + exception.Message, true);
+            }
+        };
+        return toggle;
     }
 
     private ToggleButton RibbonSwitch(ToolRow row, bool compact = false)

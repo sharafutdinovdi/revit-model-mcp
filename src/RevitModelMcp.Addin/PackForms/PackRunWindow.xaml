@@ -34,6 +34,7 @@
         </Border>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <Border x:Name="InputRail" Width="230" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" Padding="20,12,16,16">
                     <StackPanel x:Name="InputFields"/>

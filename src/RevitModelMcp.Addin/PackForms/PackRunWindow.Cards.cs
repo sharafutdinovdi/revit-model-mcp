@@ -35,6 +35,9 @@ internal sealed partial class PackRunWindow
         StatusLabel.SetResourceReference(ForegroundProperty, warning ? "Warning" : _entryRefusal is not null ? "Error" : "Link");
         StatusBadge.SetResourceReference(Border.BackgroundProperty, warning ? "WarningBg" : _entryRefusal is not null ? "ErrorBg" : "SelectedTint");
         InputRail.Visibility = !finished && !locked && _fields.Length != 0 ? Visibility.Visible : Visibility.Collapsed;
+        var inputOnly = !_needsPreview && !finished && !busy && string.IsNullOrEmpty(_error);
+        Body.Visibility = inputOnly ? Visibility.Collapsed : Visibility.Visible;
+        if (!_needsPreview) InputRail.BorderThickness = new Thickness(0, 0, 0, inputOnly ? 0 : 1);
         if (InputRail.Visibility == Visibility.Visible) RenderInputs(canInteract && !busy);
         Announce(StatusLabel);
         Primary.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
@@ -90,7 +93,7 @@ internal sealed partial class PackRunWindow
         }
 
         var preview = _preview;
-        var table = RowTable(preview.Rows);
+        var table = RowTable(preview.Rows, preview.Columns);
         var tabs = new WrapPanel();
         var previewButton = MakeButton("Preview again", "TextLinkButton");
         previewButton.IsEnabled = enabled && CanRun;
@@ -334,7 +337,7 @@ internal sealed partial class PackRunWindow
         {
             var skipped = receipt.Rows.Where(row => row.Status == "Skipped").ToArray();
             var reasons = new StackPanel();
-            if (skipped.Length != 0) reasons.Children.Add(RowTable(skipped));
+            if (skipped.Length != 0) reasons.Children.Add(RowTable(skipped, receipt.Columns));
             if (skipped.Length != receipt.Skipped)
                 reasons.Children.Add(Text($"The tool returned {skipped.Length:N0} of {receipt.Skipped:N0} skip reasons.", "Caption"));
             var label = Text($"Skipped ({receipt.Skipped:N0})", "SectionHeading");
@@ -381,7 +384,7 @@ internal sealed partial class PackRunWindow
         if (_error is not null) Render();
     }
 
-    private DataGrid RowTable(IReadOnlyList<PackRunRow> rows)
+    private DataGrid RowTable(IReadOnlyList<PackRunRow> rows, IReadOnlyList<string>? columns = null)
     {
         var table = new DataGrid
         {
@@ -408,10 +411,17 @@ internal sealed partial class PackRunWindow
         table.SetResourceReference(DataGrid.HorizontalGridLinesBrushProperty, "Border");
         table.SetResourceReference(DataGrid.RowBackgroundProperty, "Raised");
         table.ColumnHeaderStyle = (Style)FindResource("KitTableHeading");
-        table.Columns.Add(Column("Source row", nameof(PackRunRow.Row), 96, true));
-        table.Columns.Add(Column("Element ID", nameof(PackRunRow.Element), 102, true));
-        table.Columns.Add(Column("Status", nameof(PackRunRow.Status), 104, false));
-        table.Columns.Add(Column("Change or reason", nameof(PackRunRow.Detail), new DataGridLength(1, DataGridLengthUnitType.Star), false));
+        if (columns is null)
+        {
+            table.Columns.Add(Column("Source row", nameof(PackRunRow.Row), 96, true));
+            table.Columns.Add(Column("Element ID", nameof(PackRunRow.Element), 102, true));
+            table.Columns.Add(Column("Status", nameof(PackRunRow.Status), 104, false));
+            table.Columns.Add(Column("Change or reason", nameof(PackRunRow.Detail), new DataGridLength(1, DataGridLengthUnitType.Star), false));
+        }
+        else
+            for (var index = 0; index < columns.Count; index++)
+                table.Columns.Add(Column(columns[index], $"{nameof(PackRunRow.Cells)}[{index}]",
+                    index == columns.Count - 1 ? new DataGridLength(1, DataGridLengthUnitType.Star) : 110, false));
         AutomationProperties.SetName(table, "Row details");
         return table;
 

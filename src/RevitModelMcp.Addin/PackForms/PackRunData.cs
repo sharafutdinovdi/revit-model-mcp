@@ -79,11 +79,11 @@ internal sealed class PackChangedInputException(PackField field) : IOException("
     internal PackField Field { get; } = field;
 }
 
-internal sealed record PackRunRow(string Row, string Element, string Status, string Detail);
+internal sealed record PackRunRow(string Row, string Element, string Status, string Detail, IReadOnlyList<string>? Cells = null);
 
 internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, string Action, string Heading,
     IReadOnlyList<PackRunRow> Rows, IReadOnlyList<PackPublishedArtifact> Files, string? OutputError, string? Detail,
-    bool Committed, bool CanUndo, bool CountsAvailable = true, int Omitted = 0)
+    bool Committed, bool CanUndo, bool CountsAvailable = true, int Omitted = 0, IReadOnlyList<string>? Columns = null)
 {
     internal static PackRunReceipt Read(ActionResultData data, bool preview, PackRunArguments arguments, CancellationToken cancellationToken)
     {
@@ -112,11 +112,18 @@ internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, str
         var applied = Count("appliedCount");
         var skipped = Count("skippedCount");
         if (applied > checkedCount || skipped > checkedCount - applied) throw new InvalidDataException("The tool returned inconsistent row counts.");
+        var columns = ReadColumns(result);
         var rows = result.TryGetValue("rows", out var values) && values is List<object?> sequence
             ? sequence.Select(value =>
             {
-                if (value is not List<object?> { Count: 4 } cells) throw new InvalidDataException("The tool returned an invalid receipt row.");
-                return new PackRunRow(Text(cells[0]), Text(cells[1]), Text(cells[2]), Text(cells[3]));
+                if (value is not List<object?> cells || cells.Count != (columns?.Length ?? 4))
+                    throw new InvalidDataException("The tool returned an invalid receipt row.");
+                if (columns is null) return new PackRunRow(Text(cells[0]), Text(cells[1]), Text(cells[2]), Text(cells[3]));
+                var texts = cells.Select(Text).ToArray();
+                var element = Array.FindIndex(columns, name => name.Equals("Element ID", StringComparison.OrdinalIgnoreCase));
+                var status = Array.FindIndex(columns, name => name.Equals("Status", StringComparison.OrdinalIgnoreCase));
+                if (status < 0 && texts.Length > 2) status = 2;
+                return new PackRunRow(texts[0], element < 0 ? "" : texts[element], status < 0 ? "" : texts[status], texts[^1], texts);
             }).ToArray()
             : [];
         var omittedRows = Math.Max(0, checkedCount - rows.Length);
@@ -127,7 +134,7 @@ internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, str
         var detail = omitted == 0 ? null : $"{omitted:N0} details or files omitted from this receipt.";
         return new PackRunReceipt(checkedCount, applied, skipped, Value("actionLabel") ?? "Run tool", Value("heading") ??
             (committed ? "Model changes applied" : "Tool finished"), rows, publication.Files, publication.Error, detail, committed, canUndo,
-            Omitted: omitted);
+            Omitted: omitted, Columns: columns);
 
         int Count(string key)
         {
@@ -137,6 +144,15 @@ internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, str
         }
 
         string? Value(string key) => result.TryGetValue(key, out var value) ? value as string : null;
+    }
+
+    private static string[]? ReadColumns(Dictionary<string, object?> result)
+    {
+        if (!result.TryGetValue("columns", out var value) || value is null) return null;
+        if (value is not List<object?> { Count: >= 2 and <= 6 } names ||
+            names.Any(name => name is not string text || string.IsNullOrWhiteSpace(text)))
+            throw new InvalidDataException("The tool returned invalid table columns.");
+        return names.Select(name => (string)name!).ToArray();
     }
 
     private static string Text(object? value) => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";

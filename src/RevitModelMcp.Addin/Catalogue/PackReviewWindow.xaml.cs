@@ -142,7 +142,6 @@ public partial class PackReviewWindow : Window
         }
         messages.AddRange(review.Warnings);
         if (review.Partial || review.SkippedCount != 0) messages.Add("The review is incomplete. No changes can be applied.");
-        SetError(string.Join("\n", messages));
         if (review.Downgrade == true && _replan is not null)
         {
             var acknowledge = Check("Allow installation of the older version", _downgrade);
@@ -230,6 +229,9 @@ public partial class PackReviewWindow : Window
         ChangePage(this, new RoutedEventArgs());
         if (pack is not null && !remove && !update && !detail && review.Members.Length != 0)
             ReviewExtras.Children.Add(RibbonPreview(pack, review.Members));
+        var blocking = review.Status is not ("install" or "update" or "remove" or "details") || review.Partial || review.SkippedCount != 0
+            || (_apply is not null && !_allowed);
+        SetError(string.Join("\n", messages), blocking);
         UpdateApproval();
 
         void AddDetail(string label, string? value)
@@ -358,9 +360,11 @@ public partial class PackReviewWindow : Window
         catch (Exception exception) { _allowed = false; UpdateApproval(); SetError(exception.Message); }
     }
 
-    private void SetError(string message)
+    private void SetError(string message, bool blocking = true)
     {
         MemberWarning.Text = message;
+        ReviewAlert.SetResourceReference(StyleProperty, blocking ? "AlertError" : "AlertInfo");
+        MemberWarning.SetResourceReference(TextBlock.ForegroundProperty, blocking ? "Error" : "TextBody");
         ReviewAlert.Visibility = message.Length == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
     }
 
