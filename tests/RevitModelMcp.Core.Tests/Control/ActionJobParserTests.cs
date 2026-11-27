@@ -619,12 +619,19 @@ public sealed class ActionJobParserTests
     }
 
     [Test]
-    public async Task ToDisplayText_UnwrapsStringsAndKeepsStructuredValuesAsJson()
+    public async Task ToDisplayText_UnwrapsStringsAndIndentsStructuredValues()
     {
         await Assert.That(CodeResultLimiter.ToDisplayText("1 found.\r\n\r\nView: L1")).IsEqualTo("1 found.\r\n\r\nView: L1");
-        await Assert.That(CodeResultLimiter.ToDisplayText(new Dictionary<string, object?> { ["a"] = "x\ny" }))
-            .IsEqualTo("{\"a\":\"x\\ny\"}");
+        await Assert.That(CodeResultLimiter.ToDisplayText(new Dictionary<string, object?> { ["a"] = "x\ny, {z}" }))
+            .IsEqualTo("{\n  \"a\": \"x\\ny, {z}\"\n}");
+        await Assert.That(CodeResultLimiter.ToDisplayText(new Dictionary<string, object?>
+        {
+            ["view"] = "L1",
+            ["causes"] = new List<object?> { "a", 2 },
+            ["empty"] = new List<object?>(),
+        })).IsEqualTo("{\n  \"view\": \"L1\",\n  \"causes\": [\n    \"a\",\n    2\n  ],\n  \"empty\": []\n}");
         await Assert.That(CodeResultLimiter.ToDisplayText(null)).IsEqualTo("null");
+        await Assert.That(CodeResultLimiter.ToDisplayText(5)).IsEqualTo("5");
     }
 
     [Test]

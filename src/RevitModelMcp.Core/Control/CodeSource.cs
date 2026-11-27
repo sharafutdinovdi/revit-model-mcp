@@ -108,8 +108,76 @@ public static class CodeResultLimiter
         return builder.ToString();
     }
 
-    /// <summary>Text for result windows: strings render as-is with real line breaks; other values render as JSON.</summary>
-    public static string ToDisplayText(object? value) => value is string text ? text : ToJson(value);
+    /// <summary>Text for result windows: strings render as-is with real line breaks; objects and arrays render as indented JSON.</summary>
+    public static string ToDisplayText(object? value) => value is string text ? text : Indent(ToJson(value));
+
+    // Core targets net48 without System.Text.Json, so re-indent the compact JSON text directly.
+    private static string Indent(string json)
+    {
+        if (json.Length < 2 || (json[0] != '{' && json[0] != '['))
+        {
+            return json;
+        }
+
+        var builder = new StringBuilder(json.Length * 2);
+        var depth = 0;
+        var inString = false;
+        for (var i = 0; i < json.Length; i++)
+        {
+            var c = json[i];
+            if (inString)
+            {
+                builder.Append(c);
+                if (c == '\\' && i + 1 < json.Length)
+                {
+                    builder.Append(json[++i]);
+                }
+                else if (c == '"')
+                {
+                    inString = false;
+                }
+
+                continue;
+            }
+
+            switch (c)
+            {
+                case '"':
+                    inString = true;
+                    builder.Append(c);
+                    break;
+                case '{':
+                case '[':
+                    var close = c == '{' ? '}' : ']';
+                    if (i + 1 < json.Length && json[i + 1] == close)
+                    {
+                        builder.Append(c).Append(close);
+                        i++;
+                        break;
+                    }
+
+                    depth++;
+                    builder.Append(c).Append('\n').Append(' ', depth * 2);
+                    break;
+                case '}':
+                case ']':
+                    depth--;
+                    builder.Append('\n').Append(' ', depth * 2).Append(c);
+                    break;
+                case ',':
+                    builder.Append(c).Append('\n').Append(' ', depth * 2);
+                    break;
+                case ':':
+                    builder.Append(": ");
+                    break;
+                default:
+                    builder.Append(c);
+                    break;
+            }
+        }
+
+        return builder.ToString();
+    }
 
     internal static void WriteJson(StringBuilder builder, object? value)
     {
