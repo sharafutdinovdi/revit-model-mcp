@@ -234,6 +234,7 @@ The hand-written [ISO 19650 issue register skill](skills/iso19650-issue-register
 Install it the same way: copy `skills/iso19650-issue-register` into `~/.claude/skills/`, or zip the folder and upload it in Claude Desktop.
 
 The [daily QA skill](skills/revit-daily-qa/SKILL.md) checks model health, warnings, links, parameters, and families without changing the model.
+The [tool pack builder skill](skills/revit-tool-pack-builder/SKILL.md) guides authoring, live checking, and sharing reusable ribbon tools as `.mcptools.json` packs.
 The [family authoring skill](skills/revit-family-authoring/SKILL.md) creates and checks families against company rules, with Revit flex, hosting, and connector evidence.
 The [family authoring evaluation profile](docs/evaluation.md#family-authoring-evaluation) supports controlled workstation checks.
 The evaluation guide documents verifier coverage and cases that still need calibration.
