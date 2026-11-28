@@ -4,7 +4,7 @@ Are you a BIM team, coordinator or engineer using Model MCP in production? Share
 
 Pick one way:
 
-- Open a [Case study issue](.github/ISSUE_TEMPLATE/case-study.yml) from the GitHub Issues tab.
+- Open a [Case study issue](https://github.com/sharafutdinovdi/revit-model-mcp/issues/new?template=case-study.yml) from the GitHub Issues tab.
 - Post in GitHub Discussions under `Show and tell`.
 - Open a pull request that adds a row to the table below.
 
