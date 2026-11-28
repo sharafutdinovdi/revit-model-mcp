@@ -112,7 +112,7 @@ public sealed class ToolResultLayoutTests
     [Test]
     public async Task NeutralAuditStaysCalmAndShortLeadingLineBecomesCaption()
     {
-        var text = "Pre-issue model cleanup:\n- Snowdon_2026_copy\n- Unused view templates: 19 found, 0 protected\n\n"
+        var text = "Pre-issue model cleanup:\n- Sample_Model\n- Unused view templates: 19 found, 0 protected\n\n"
             + "All categories | page 1 of 7\n"
             + "2077719 | Unused view templates | Architectural - Camera View - Interior | ThreeD\n"
             + "2077720 | Unused view templates | Architectural - Plan | Plan\n"
