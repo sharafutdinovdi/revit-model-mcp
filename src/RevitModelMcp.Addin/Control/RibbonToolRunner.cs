@@ -438,7 +438,18 @@ internal static class RibbonToolRunner
 
     private static TextBox SelectableText(string text)
     {
-        var box = new TextBox { Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(0) };
+        var host = new FrameworkElementFactory(typeof(ScrollViewer)) { Name = "PART_ContentHost" };
+        var box = new TextBox
+        {
+            Text = text,
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent,
+            Padding = new Thickness(0),
+            MinHeight = 0,
+            Template = new ControlTemplate(typeof(TextBox)) { VisualTree = host }
+        };
         box.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextBody");
         return box;
     }
