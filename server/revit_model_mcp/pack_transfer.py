@@ -224,6 +224,13 @@ def _input_handle(path: Path, parent: int | None):
         os.close(fd)
 
 
+def _identity(info, windows: bool, *, path_stat: bool = False) -> tuple:
+    fields = (info.st_dev, info.st_ino, info.st_size)
+    if windows and path_stat:
+        return fields
+    return (*fields, info.st_mtime_ns, info.st_ctime_ns)
+
+
 def read_snapshot(path: Path, digest: str, limit: int) -> bytes:
     with directory(path.parent) as parent, _input_handle(path, parent) as fd:
         before = os.fstat(fd)
@@ -241,17 +248,11 @@ def read_snapshot(path: Path, digest: str, limit: int) -> bytes:
         current = _stat(path, parent)
         if (
             len(content) != before.st_size
-            or any(
-                (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-                != (
-                    before.st_dev,
-                    before.st_ino,
-                    before.st_size,
-                    before.st_mtime_ns,
-                    before.st_ctime_ns,
-                )
-                for info in (after, current)
-            )
+            or _identity(after, os.name == "nt") != _identity(before, os.name == "nt")
+            # Windows path stat can report stale timestamps while the open handle (which blocks
+            # delete and rename) is authoritative, so the path is checked by identity and size.
+            or _identity(current, os.name == "nt", path_stat=True)
+            != _identity(before, os.name == "nt", path_stat=True)
             or hashlib.sha256(content).hexdigest() != digest
         ):
             raise exchange_error(

@@ -1,3 +1,7 @@
+---
+description: "Reference for the Lib helper available to Revit C# scripts: model, parameter, and warning helpers with units."
+---
+
 # Revit script library
 
 `Lib` is available without imports in either a C# method body or a compilation unit containing `public static class Script` and `public static object Execute(ScriptContext ctx)`.

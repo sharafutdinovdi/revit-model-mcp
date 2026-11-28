@@ -322,7 +322,16 @@ public static partial class Spreadsheet
         }
         public override int Read(byte[] buffer, int offset, int count)
         {
-            var read = input!.Read(buffer, offset, count);
+            int read;
+            try
+            {
+                read = input!.Read(buffer, offset, count);
+            }
+            catch (InvalidDataException) when (entry is not null)
+            {
+                // Runtimes verify the declared CRC and size themselves and fail with their own message.
+                throw new InvalidDataException("Workbook ZIP expansion does not match its declared entry.");
+            }
             Count(read);
             if (entry is null) return read;
 #if !NETFRAMEWORK
