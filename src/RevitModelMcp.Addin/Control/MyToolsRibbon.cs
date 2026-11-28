@@ -24,7 +24,7 @@ internal static class MyToolsRibbon
     internal static void Initialize(UIControlledApplication application, string tabName, PulldownButton menu)
     {
         // The first slots are large buttons on their own panel so a pinned tool is visible at once. Overflow stays in the menu.
-        _panel = application.CreatePanel(tabName, "My tools");
+        _panel = application.CreatePanel("My tools", tabName);
         _panel.Visible = false;
         Buttons.Add(_panel.AddPushButton<MyToolSlot01>("Saved tool 1"));
         Buttons.Add(_panel.AddPushButton<MyToolSlot02>("Saved tool 2"));
