@@ -108,4 +108,36 @@ public sealed class ToolResultLayoutTests
         await Assert.That(table.Table!.Rows[0].SequenceEqual(new[] { "11", "ok" })).IsTrue();
         await Assert.That(table.ElementIds.SequenceEqual(new long[] { 11, 12 })).IsTrue();
     }
+
+    [Test]
+    public async Task NeutralAuditStaysCalmAndShortLeadingLineBecomesCaption()
+    {
+        var text = "Pre-issue model cleanup:\n- Snowdon_2026_copy\n- Unused view templates: 19 found, 0 protected\n\n"
+            + "All categories | page 1 of 7\n"
+            + "2077719 | Unused view templates | Architectural - Camera View - Interior | ThreeD\n"
+            + "2077720 | Unused view templates | Architectural - Plan | Plan\n"
+            + "2077721 | Unused view templates | Architectural - Section | Section";
+
+        var document = ToolResultLayout.Parse(text, null, null);
+
+        var section = document.Callouts.Single();
+        await Assert.That(section.Tone).IsEqualTo("neutral");
+        await Assert.That(document.Badges.Any(b => b.Tone is "error" or "warning")).IsFalse();
+        await Assert.That(document.Table!.HasExplicitHeaders).IsFalse();
+        await Assert.That(document.Table.Caption).IsEqualTo("All categories | page 1 of 7");
+        await Assert.That(document.Table.Columns.Length).IsEqualTo(4);
+        await Assert.That(document.Table.Columns.Any(c => c.StartsWith("Column"))).IsFalse();
+        await Assert.That(document.Table.Rows.Length).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task BlockersStayErrorAndAdditionalChecksStayInfo()
+    {
+        var text = "Confirmed blockers\n- Template is locked\n\nAdditional checks\n- Check filters";
+
+        var document = ToolResultLayout.Parse(text, null, null);
+
+        await Assert.That(document.Callouts.Single(c => c.Heading == "Confirmed blockers").Tone).IsEqualTo("error");
+        await Assert.That(document.Callouts.Single(c => c.Heading == "Additional checks").Tone).IsEqualTo("info");
+    }
 }

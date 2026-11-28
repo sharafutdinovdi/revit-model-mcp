@@ -179,10 +179,10 @@ internal static class RibbonToolRunner
         {
             Title = label,
             Icon = AppDialog.LoadAppIcon(),
-            Width = wide ? 760 : 680,
-            Height = wide ? 580 : 560,
-            MinWidth = 520,
-            MinHeight = 360,
+            Width = wide ? 780 : 680,
+            Height = wide ? 660 : 560,
+            MinWidth = wide ? 640 : 520,
+            MinHeight = wide ? 520 : 360,
             MaxHeight = SystemParameters.WorkArea.Height * 0.95,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
@@ -309,8 +309,11 @@ internal static class RibbonToolRunner
         }
         if (document.Table is { } table)
         {
-            plain.AppendLine().AppendLine().Append(string.Join("\t", table.Columns));
-            foreach (var row in table.Rows) plain.AppendLine().Append(string.Join("\t", row));
+            plain.AppendLine().AppendLine();
+            if (!string.IsNullOrEmpty(table.Caption)) plain.AppendLine(table.Caption);
+            var tableLines = table.Rows.Select(row => string.Join("\t", row));
+            if (table.HasExplicitHeaders) tableLines = tableLines.Prepend(string.Join("\t", table.Columns));
+            plain.Append(string.Join(Environment.NewLine, tableLines));
         }
         if (!string.IsNullOrWhiteSpace(document.BodyText)) plain.AppendLine().AppendLine().Append(document.BodyText);
         if (document.DetailsLog is { Length: > 0 } details) plain.AppendLine().AppendLine().AppendLine("Details:").Append(details);
@@ -341,11 +344,13 @@ internal static class RibbonToolRunner
     private static Border CalloutCard(ToolResultCallout callout)
     {
         const int limit = 200;
+        var neutral = callout.Tone is not ("error" or "warning" or "info");
         var (background, accent) = callout.Tone switch
         {
             "error" => ("AlertErrorBg", "Error"),
             "warning" => ("AlertWarningBg", "Warning"),
-            _ => ("AlertInfoBg", "Accent")
+            "info" => ("AlertInfoBg", "Accent"),
+            _ => ("Raised", "Border")
         };
         var stack = new StackPanel();
         var heading = new TextBlock { Text = callout.Heading, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 4) };
@@ -363,7 +368,7 @@ internal static class RibbonToolRunner
             more.Margin = new Thickness(8, 4, 0, 0);
             stack.Children.Add(more);
         }
-        var card = new Border { Child = stack, Padding = new Thickness(12, 10, 12, 10), BorderThickness = new Thickness(3, 0, 0, 0), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 0, 10) };
+        var card = new Border { Child = stack, Padding = new Thickness(12, 10, 12, 10), BorderThickness = neutral ? new Thickness(1) : new Thickness(3, 0, 0, 0), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 0, 10) };
         card.SetResourceReference(Border.BackgroundProperty, background);
         card.SetResourceReference(Border.BorderBrushProperty, accent);
         return card;
@@ -381,9 +386,10 @@ internal static class RibbonToolRunner
             CanUserReorderColumns = false,
             CanUserSortColumns = false,
             GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
-            HeadersVisibility = DataGridHeadersVisibility.Column,
+            HeadersVisibility = table.HasExplicitHeaders ? DataGridHeadersVisibility.Column : DataGridHeadersVisibility.None,
             RowHeight = 28,
-            MaxHeight = 260,
+            MinHeight = 220,
+            MaxHeight = 360,
             BorderThickness = new Thickness(0),
             SelectionMode = DataGridSelectionMode.Extended,
             SelectionUnit = DataGridSelectionUnit.FullRow,
@@ -413,7 +419,10 @@ internal static class RibbonToolRunner
         AutomationProperties.SetName(grid, "Result table");
         var frame = new Border { Child = grid, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), ClipToBounds = true, Margin = new Thickness(0, 4, 0, 12) };
         frame.SetResourceReference(Border.BorderBrushProperty, "Border");
-        return frame;
+        if (string.IsNullOrEmpty(table.Caption)) return frame;
+        var caption = new TextBlock { Text = table.Caption, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+        caption.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
+        return new Border { Child = new StackPanel { Children = { caption, frame } } };
     }
 
     private static void AddCard(StackPanel body, string text)
@@ -597,7 +606,7 @@ internal sealed class ToolParametersWindow : Window
         AutomationProperties.SetAutomationId(run, "Run.Run"); AutomationProperties.SetName(run, "Run");
         buttons.Children.Add(run);
         DockPanel.SetDock(buttons, Dock.Right); footer.Children.Add(buttons);
-        var progress = new ProgressBar { Height = 3, IsIndeterminate = true, Visibility = Visibility.Collapsed, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(0, 12, 0, 0) };
+        var progress = new ProgressBar { Height = 4, MinHeight = 4, IsIndeterminate = true, Visibility = Visibility.Collapsed, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(0, 12, 0, 8) };
         progress.SetResourceReference(System.Windows.Controls.Primitives.RangeBase.ForegroundProperty, "Accent");
         AutomationProperties.SetAutomationId(progress, "Run.Progress"); AutomationProperties.SetName(progress, "Running");
         var started = DateTime.UtcNow;
@@ -686,7 +695,7 @@ internal sealed class RunStrip : Window
         title.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
         var elapsed = new TextBlock { Text = "Running… 0s", FontSize = 11.5 };
         elapsed.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-        var progress = new ProgressBar { Height = 3, IsIndeterminate = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(0, 12, 0, 0) };
+        var progress = new ProgressBar { Height = 4, MinHeight = 4, IsIndeterminate = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(0, 12, 0, 0) };
         progress.SetResourceReference(System.Windows.Controls.Primitives.RangeBase.ForegroundProperty, "Accent");
         AutomationProperties.SetName(progress, "Running");
         var row = new DockPanel();

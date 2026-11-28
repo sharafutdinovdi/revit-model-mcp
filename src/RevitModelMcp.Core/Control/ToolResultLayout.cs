@@ -11,7 +11,7 @@ internal sealed record ToolResultProperty(string Label, string Value);
 
 internal sealed record ToolResultCallout(string Heading, IReadOnlyList<string> Items, string Tone);
 
-internal sealed record ToolResultTable(string[] Columns, string[][] Rows);
+internal sealed record ToolResultTable(string[] Columns, string[][] Rows, bool HasExplicitHeaders = true, string? Caption = null);
 
 internal sealed record ToolResultDocument(
     string LeadSummary,
@@ -32,11 +32,12 @@ internal static class ToolResultLayout
     private const int MaxDetails = 16000;
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
-    private static readonly Regex ErrorWords = new("cause|blocker|error|fail|issue|problem", Options);
-    private static readonly Regex WarningWords = new("warn|skip|risk|limit|unverified", Options);
-    private static readonly Regex InfoWords = new("clue|check|note|hint|suggest|recommend|next|review", Options);
+    // Tone comes from the heading words only. A hyphen prefix ("Pre-issue") does not count as the word itself.
+    private static readonly Regex ErrorWords = new(@"(?<![\w-])(cause|blocker|error|fail|critical|invalid|clash|conflict|problem)", Options);
+    private static readonly Regex WarningWords = new(@"(?<![\w-])(warn|caution|attention|protected|skip|limit|issue|risk|unverified)", Options);
+    private static readonly Regex InfoWords = new(@"(?<![\w-])(additional|clue|check|note|tip|hint|suggest|recommend|next|review)", Options);
     private static readonly Regex PlainHeading = new(
-        "^(confirmed |additional |possible |likely )?(blockers?|errors?|failures?|issues?|problems?|causes?|warnings?|risks?|checks?|notes?|hints?|clues?|suggestions?|recommendations?|next steps?|review|skipped|limits?)$", Options);
+        "^(confirmed |additional |possible |likely )?(blockers?|errors?|failures?|issues?|problems?|causes?|warnings?|risks?|checks?|notes?|tips?|hints?|clues?|suggestions?|recommendations?|next steps?|review|skipped|limits?|overview|summary)$", Options);
     private static readonly Regex CountKey = new(@"^(?:(?<w>[A-Za-z_]*[a-z])(?:Count|Total|_count|_total)|count|total)s?$", RegexOptions.CultureInvariant);
     private static readonly Regex KeyValue = new(@"^(?<k>[A-Za-z][A-Za-z0-9 _/\-]{0,30}):\s+(?<v>\S.{0,199})$", RegexOptions.CultureInvariant);
     private static readonly Regex IdKey = new(@"^(?i:ids?)$|[a-z_]Ids?$|_ids?$", RegexOptions.CultureInvariant);
@@ -84,7 +85,7 @@ internal static class ToolResultLayout
 
         AddBadges(state, lead);
         foreach (var callout in state.Callouts)
-            if (callout.Tone != "info" && callout.Items.Count != 0)
+            if (callout.Tone is not ("info" or "neutral") && callout.Items.Count != 0)
                 state.Badges.Add(new ToolResultBadge(CountPhrase(callout.Items.Count, callout.Heading), callout.Tone));
         var structured = state.Properties.Count != 0 || state.Callouts.Count != 0 || state.Table is not null;
         var details = new List<string>();
@@ -137,7 +138,7 @@ internal static class ToolResultLayout
                 if (state.Table is null && items.All(item => item is IDictionary)) { BuildObjectTable(items, state); continue; }
                 var lines = items.Select(Flatten).ToList();
                 foreach (var line in lines) ScanIds(line, state);
-                state.Callouts.Add(new ToolResultCallout(label, lines, ToneOf(key) ?? "info"));
+                state.Callouts.Add(new ToolResultCallout(label, lines, ToneOf(key) ?? "neutral"));
                 continue;
             }
             if (IdKey.IsMatch(key) && TryLong(value, out var single)) state.AddId(single);
@@ -198,9 +199,9 @@ internal static class ToolResultLayout
         SetTable(state, keys.Select(Humanize).ToArray(), rows);
     }
 
-    private static void SetTable(State state, string[] columns, List<string[]> rows)
+    private static void SetTable(State state, string[] columns, List<string[]> rows, bool explicitHeaders = true, string? caption = null)
     {
-        state.Table = new ToolResultTable(columns, rows.ToArray());
+        state.Table = new ToolResultTable(columns, rows.ToArray(), explicitHeaders, caption);
         for (var column = 0; column < columns.Length; column++)
         {
             var idColumn = IdHeader.IsMatch(columns[column].Trim());
@@ -298,6 +299,13 @@ internal static class ToolResultLayout
         var separatorSecond = parsed.Count > 1 && parsed[1].All(cell => Separator.IsMatch(cell));
         var rows = parsed.Where(row => !row.All(cell => Separator.IsMatch(cell))).ToList();
         var width = rows.Max(row => row.Length);
+        string? caption = null;
+        // A short leading line over wider data rows is a subtitle, not the column header.
+        if (!separatorSecond && rows.Count >= 3 && rows[0].Length < rows.Skip(1).Max(row => row.Length))
+        {
+            caption = string.Join(" | ", rows[0]);
+            rows.RemoveAt(0);
+        }
         rows = rows.Select(row => row.Concat(Enumerable.Repeat("", width - row.Length)).ToArray()).ToList();
         var first = rows[0];
         var header = separatorSecond
@@ -318,25 +326,25 @@ internal static class ToolResultLayout
                     : column == 0 ? "Item"
                     : rows.All(row => StartsWithDigit(row[column])) ? "Count"
                     : column == width - 1 && width == 2 ? "Details"
-                    : $"Column {column + 1}";
+                    : "";
             }
         }
         if (rows.Count == 0) return;
-        SetTable(state, columns, rows);
+        SetTable(state, columns, rows, header, caption);
     }
 
     private static bool TryHeading(string line, out string title, out string tone)
     {
         title = "";
-        tone = "info";
+        tone = "neutral";
         var colon = line.EndsWith(':');
         var candidate = (colon ? line[..^1] : line).Trim();
         if (candidate.Length == 0 || candidate.Length > 40 || candidate.Contains(':') || candidate.Split(' ').Length > 4) return false;
         var exact = PlainHeading.IsMatch(candidate);
         var upper = candidate.Any(char.IsLetter) && candidate == candidate.ToUpperInvariant();
         var picked = ToneOf(candidate);
-        if (picked is null || !(exact || ((colon || upper) && !candidate.EndsWith('.')))) return false;
-        tone = picked;
+        if (!(exact || ((colon || (upper && picked is not null)) && !candidate.EndsWith('.')))) return false;
+        tone = picked ?? "neutral";
         title = char.ToUpperInvariant(candidate[0]) + candidate[1..].ToLowerInvariant();
         return true;
     }
