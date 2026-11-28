@@ -1,7 +1,7 @@
 <Window x:Class="RevitModelMcp.Catalogue.PackReviewWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Install pack" Width="840" Height="580" MinWidth="600" MinHeight="460"
+        Title="Install pack" Width="900" Height="640" MinWidth="680" MinHeight="500"
         ShowInTaskbar="False" FocusManager.FocusedElement="{Binding ElementName=ReviewTitle}">
     <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -50,7 +50,7 @@
         </Grid>
         <Border Grid.Row="2" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" MinHeight="52" Padding="20,8">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="CancelButton" Content="Cancel" IsCancel="True" Style="{DynamicResource SecondaryButton}" />
                     <ContentControl x:Name="InstallAction" Margin="8,0,0,0" Focusable="False"/>
                 </StackPanel>
