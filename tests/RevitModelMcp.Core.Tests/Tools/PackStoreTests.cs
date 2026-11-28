@@ -452,7 +452,16 @@ public sealed class PackStoreTests
 
         public void Dispose()
         {
-            if (Directory.Exists(Root)) Directory.Delete(Root, true);
+            // Windows can keep .lock briefly busy after its handle closes; retry instead of failing the test on cleanup.
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    if (Directory.Exists(Root)) Directory.Delete(Root, true);
+                    return;
+                }
+                catch (IOException) when (attempt < 40) { Thread.Sleep(50); }
+            }
         }
     }
 }
