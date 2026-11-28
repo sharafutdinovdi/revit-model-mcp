@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
@@ -18,6 +19,7 @@ using RevitModelMcp.PackForms;
 using RevitModelMcp.Policy;
 using RevitModelMcp.Ui.Kit;
 using ComboBox = System.Windows.Controls.ComboBox;
+using Grid = System.Windows.Controls.Grid;
 using Ellipse = System.Windows.Shapes.Ellipse;
 using TextBox = System.Windows.Controls.TextBox;
 using TextElement = System.Windows.Documents.TextElement;
@@ -133,6 +135,11 @@ internal static class RibbonToolRunner
             result => response = result, RemainsVisibleAndBound: remainsVisibleAndBound);
         var delivery = ResponseDelivery.Current;
         var cursor = Mouse.OverrideCursor;
+        var elapsed = new TextBlock { Text = "Running... 0s", Margin = new Thickness(0, 8, 0, 0) };
+        elapsed.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        var progress = new ProgressBar { IsIndeterminate = true, Height = 4, Margin = new Thickness(0, 14, 0, 0), BorderThickness = new Thickness(0) };
+        progress.SetResourceReference(System.Windows.Controls.Primitives.RangeBase.ForegroundProperty, "Accent");
+        progress.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "Border");
         var status = new Window
         {
             Title = "Running saved tool",
@@ -147,17 +154,23 @@ internal static class RibbonToolRunner
                 Children =
                 {
                     new TextBlock { Text = $"Running {presentation.Label}…", FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap },
-                    new TextBlock { Text = "Revit works on this until it finishes.", Margin = new Thickness(0, 8, 0, 0) }
+                    elapsed,
+                    progress
                 }
             }
         };
         if (owner is not null) status.Owner = owner;
         else new WindowInteropHelper(status).Owner = application.MainWindowHandle;
         RevitModelMcp.Ui.Kit.KitTheme.Apply(status);
-        ((TextBlock)((StackPanel)status.Content).Children[1]).SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        var started = DateTime.UtcNow;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        EventHandler tick = (_, _) => elapsed.Text = $"Running... {(int)(DateTime.UtcNow - started).TotalSeconds}s";
+        timer.Tick += tick;
+        status.Closed += (_, _) => { timer.Stop(); timer.Tick -= tick; };
         try
         {
             status.Show();
+            timer.Start();
             Mouse.OverrideCursor = Cursors.Wait;
             status.Dispatcher.Invoke(DispatcherPriority.Render, new Action(() => { }));
             ResponseDelivery.Current = _ => { };
@@ -171,7 +184,7 @@ internal static class RibbonToolRunner
             status.Close();
         }
         if (response is null) throw new InvalidOperationException("The execution pipeline did not return a result.");
-        ShowResult(response, tool.Name, presentation.Label, preview, owner);
+        ShowResult(response, tool.Name, presentation, application.ActiveUIDocument?.Document.Title ?? "No active model", preview, owner);
     }
 
     private static void Identify(DependencyObject control, string id, string name)
@@ -181,11 +194,14 @@ internal static class RibbonToolRunner
     }
 
 
-    private static void ShowResult(CommandResponse<ActionResultData> response, string name, string label, bool preview, Window? owner)
+    private static void ShowResult(CommandResponse<ActionResultData> response, string name, ToolPresentation presentation, string documentTitle,
+        bool preview, Window? owner)
     {
-        var value = CodeResultLimiter.ToDisplayText(response.Data?.ReturnValue);
-        var full = $"{(response.Success ? "Success" : "Failure")}\n{response.Data?.Summary ?? response.Error ?? response.Message}\n{response.Error}\n\nReturned value:\n{value}";
-        if (response.Data?.Log is not null) full += "\n\nLog:\n" + string.Join("\n", response.Data.Log);
+        var label = presentation.Label;
+        var statusText = !response.Success ? "Failed" : preview ? "No changes" : "Done";
+        var summary = response.Data?.Summary ?? response.Error ?? response.Message;
+        var prefix = name + ": ";
+        var displaySummary = summary is not null && summary.StartsWith(prefix, StringComparison.Ordinal) ? summary[prefix.Length..] : summary;
         var window = new Window
         {
             Title = label,
@@ -193,66 +209,215 @@ internal static class RibbonToolRunner
             Width = 560,
             SizeToContent = SizeToContent.Height,
             MaxHeight = SystemParameters.WorkArea.Height * 0.8,
-            MinHeight = 180,
+            MinHeight = 220,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
         if (owner is not null) window.Owner = owner;
         else new WindowInteropHelper(window).Owner = Autodesk.Windows.ComponentManager.ApplicationWindow;
         KitTheme.Apply(window);
-        var root = new DockPanel { Margin = new Thickness(20) };
-        var footer = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 16, 0, 0) };
-        var copy = new Button { Content = "Copy result" }; Identify(copy, "Result.Copy", "Copy result");
-        var close = new Button { Content = "Close", IsCancel = true, IsDefault = true }; Identify(close, "Result.Close", "Close");
-        DockPanel.SetDock(copy, Dock.Left); DockPanel.SetDock(close, Dock.Right); footer.Children.Add(copy); footer.Children.Add(close);
-        DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
-        var content = new StackPanel();
-        var headline = new TextBlock
+        var plain = new System.Text.StringBuilder().Append(label).Append(" (").Append(documentTitle).Append("): ").Append(statusText);
+
+        // Header: icon, title, document and status pill.
+        var icon = new System.Windows.Controls.Image { Width = 26, Height = 26, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+        try { icon.Source = ToolIcons.Load(presentation, 32, toolName: name); }
+        catch (Exception) { /* A damaged icon must not block the result. */ }
+        var title = new TextBlock { Text = label, FontSize = 15, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
+        var subtitle = new TextBlock { Text = documentTitle, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis };
+        subtitle.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { title, subtitle } };
+        var pillText = new TextBlock { Text = statusText };
+        Identify(pillText, "Result.Headline", "Result");
+        var pill = new Border { Child = pillText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+        pill.SetResourceReference(FrameworkElement.StyleProperty, !response.Success ? "BadgeError" : preview ? "BadgeWarning" : "BadgeSuccess");
+        var header = new DockPanel { Margin = new Thickness(20, 14, 20, 14), LastChildFill = true };
+        DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(pill, Dock.Right);
+        header.Children.Add(icon); header.Children.Add(pill); header.Children.Add(titles);
+        var headerBar = new Border { Child = header, BorderThickness = new Thickness(0, 0, 0, 1) };
+        headerBar.SetResourceReference(Border.BackgroundProperty, "Surface");
+        headerBar.SetResourceReference(Border.BorderBrushProperty, "Border");
+
+        // Body.
+        var body = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
+        var returned = response.Data?.ReturnValue;
+        var lead = returned is IDictionary dictionary && dictionary.Contains("summary") && dictionary["summary"] is string own ? own : displaySummary;
+        if (!string.IsNullOrWhiteSpace(lead))
         {
-            Text = !response.Success ? "Failed" : preview ? "Preview finished. Nothing was changed." : "Done",
-            FontSize = 15,
-            FontWeight = FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        headline.SetResourceReference(TextBlock.ForegroundProperty, response.Success ? "TextHeading" : "Error");
-        Identify(headline, "Result.Headline", "Result");
-        var statusDot = new Ellipse { Width = 10, Height = 10, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        statusDot.SetResourceReference(Shape.FillProperty, response.Success ? "Success" : "Error");
-        var statusLine = new StackPanel { Orientation = Orientation.Horizontal, Children = { statusDot, headline } };
-        var statusHeader = new Border { Child = statusLine, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 10) };
-        statusHeader.SetResourceReference(Border.BorderBrushProperty, "Border");
-        content.Children.Add(statusHeader);
-        var summary = response.Data?.Summary ?? response.Error ?? response.Message;
-        var prefix = name + ": ";
-        var displaySummary = summary is not null && summary.StartsWith(prefix, StringComparison.Ordinal) ? summary[prefix.Length..] : summary;
-        var summaryBlock = new TextBlock
-        {
-            Text = displaySummary,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 12, 0, 0)
-        };
-        Identify(summaryBlock, "Result.Summary", "Summary"); content.Children.Add(summaryBlock);
-        if (!response.Success && !string.IsNullOrEmpty(response.Error) && response.Error != summary)
-            content.Children.Add(new TextBlock { Text = response.Error, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
-        void Value(string caption, string text, string id, double height)
-        {
-            var heading = new TextBlock { Text = caption, FontSize = 11.5, Margin = new Thickness(0, 12, 0, 4) };
-            heading.SetResourceReference(TextBlock.ForegroundProperty, "Muted"); content.Children.Add(heading);
-            var box = new TextBox { Text = text.Length > 16000 ? text[..16000] + "\n[Display truncated. Copy result for the returned text.]" : text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = height, FontSize = 11.5 };
-            box.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont"); Identify(box, id, caption); content.Children.Add(box);
+            var leadBlock = new TextBlock { Text = lead, FontSize = 13.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
+            leadBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
+            Identify(leadBlock, "Result.Summary", "Summary"); body.Children.Add(leadBlock);
+            plain.AppendLine().AppendLine().Append(lead);
         }
-        if (response.Data?.ReturnValue is not null) Value("Returned value", value, "Result.Value", 260);
-        if (response.Data?.Log is not null && response.Data.Log.Any()) Value("Log", string.Join("\n", response.Data.Log), "Result.Log", 160);
-        var notice = new TextBlock { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap };
-        notice.SetResourceReference(TextBlock.ForegroundProperty, "Muted"); content.Children.Add(notice);
+        if (!response.Success && !string.IsNullOrEmpty(response.Error) && response.Error != summary && response.Error != lead)
+        {
+            var errorBlock = new TextBlock { Text = response.Error, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
+            errorBlock.SetResourceReference(TextBlock.ForegroundProperty, "Error");
+            body.Children.Add(errorBlock); plain.AppendLine().Append(response.Error);
+        }
+        AddReturnValue(body, plain, returned);
+        if (response.Data?.Log is { } log && log.Any())
+        {
+            var logText = string.Join("\n", log);
+            var logBox = SelectableText(logText.Length > 16000 ? logText[..16000] + "\n[Display truncated.]" : logText);
+            logBox.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont"); logBox.FontSize = 11.5;
+            logBox.MaxHeight = 180; logBox.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; logBox.Margin = new Thickness(0, 6, 0, 0);
+            Identify(logBox, "Result.Log", "Log");
+            var expander = new Expander { Header = "Details & log", IsExpanded = false, Content = logBox, Margin = new Thickness(0, 12, 0, 0) };
+            expander.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "Muted");
+            body.Children.Add(expander);
+            plain.AppendLine().AppendLine().AppendLine("Log:").Append(logText);
+        }
+
+        // Footer.
+        var copy = new Button { Content = "Copy summary" }; Identify(copy, "Result.Copy", "Copy summary");
+        var notice = new TextBlock { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        notice.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        var done = new Button { Content = "Done", IsCancel = true, IsDefault = true }; Identify(done, "Result.Close", "Done");
+        done.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
+        var footer = new DockPanel { Margin = new Thickness(20, 12, 20, 12), LastChildFill = false };
+        DockPanel.SetDock(done, Dock.Right); DockPanel.SetDock(copy, Dock.Left); DockPanel.SetDock(notice, Dock.Left);
+        footer.Children.Add(done); footer.Children.Add(copy); footer.Children.Add(notice);
+        var footerBar = new Border { Child = footer, BorderThickness = new Thickness(0, 1, 0, 0) };
+        footerBar.SetResourceReference(Border.BackgroundProperty, "Surface");
+        footerBar.SetResourceReference(Border.BorderBrushProperty, "Border");
         copy.Click += (_, _) =>
         {
-            try { Clipboard.SetText(full); notice.Text = "Copied."; }
+            try { Clipboard.SetText(plain.ToString()); notice.Text = "Copied."; }
             catch (System.Runtime.InteropServices.COMException) { notice.Text = "The clipboard is busy. Try again."; }
             notice.Visibility = Visibility.Visible;
         };
-        close.Click += (_, _) => window.Close();
-        root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        done.Click += (_, _) => window.Close();
+        var root = new DockPanel();
+        DockPanel.SetDock(headerBar, Dock.Top); DockPanel.SetDock(footerBar, Dock.Bottom);
+        root.Children.Add(headerBar); root.Children.Add(footerBar);
+        root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         window.Content = root; window.ShowDialog();
+    }
+
+    private static void AddReturnValue(StackPanel body, System.Text.StringBuilder plain, object? value)
+    {
+        switch (value)
+        {
+            case null: return;
+            case string text:
+                if (text.Length == 0) return;
+                AddCard(body, text);
+                plain.AppendLine().AppendLine().Append(text);
+                return;
+            case IDictionary dictionary:
+                var rows = new List<(string Label, string Text)>();
+                var lists = new List<(string Label, IEnumerable Items)>();
+                foreach (DictionaryEntry entry in dictionary)
+                {
+                    var key = Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? "";
+                    if (key == "summary" || entry.Value is null) continue;
+                    if (entry.Value is IEnumerable items && entry.Value is not string && entry.Value is not IDictionary) lists.Add((Humanize(key), items));
+                    else rows.Add((Humanize(key), Flatten(entry.Value)));
+                }
+                if (rows.Count != 0)
+                {
+                    var grid = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    plain.AppendLine();
+                    foreach (var (rowLabel, rowText) in rows)
+                    {
+                        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                        var caption = new TextBlock { Text = rowLabel, Margin = new Thickness(0, 3, 8, 3), TextWrapping = TextWrapping.Wrap };
+                        caption.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                        var cell = SelectableText(rowText); cell.Margin = new Thickness(0, 3, 0, 3);
+                        Grid.SetRow(caption, grid.RowDefinitions.Count - 1); Grid.SetRow(cell, grid.RowDefinitions.Count - 1); Grid.SetColumn(cell, 1);
+                        grid.Children.Add(caption); grid.Children.Add(cell);
+                        plain.AppendLine().Append(rowLabel).Append(": ").Append(rowText);
+                    }
+                    body.Children.Add(grid);
+                }
+                foreach (var (listLabel, items) in lists)
+                {
+                    var heading = new TextBlock { Text = listLabel, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 4) };
+                    heading.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
+                    body.Children.Add(heading);
+                    plain.AppendLine().AppendLine().Append(listLabel).Append(':');
+                    AddBullets(body, plain, items);
+                }
+                return;
+            case IEnumerable sequence:
+                AddBullets(body, plain, sequence);
+                return;
+            default:
+                var scalar = Scalar(value);
+                AddCard(body, scalar);
+                plain.AppendLine().AppendLine().Append(scalar);
+                return;
+        }
+    }
+
+    private static void AddBullets(StackPanel body, System.Text.StringBuilder plain, IEnumerable items)
+    {
+        const int limit = 500;
+        var count = 0;
+        foreach (var item in items)
+        {
+            if (count++ == limit)
+            {
+                var more = SelectableText("…and more. Copy the result from Details for the full list.");
+                body.Children.Add(more);
+                break;
+            }
+            var line = Flatten(item);
+            var bullet = SelectableText("•  " + line); bullet.Margin = new Thickness(8, 2, 0, 2);
+            body.Children.Add(bullet);
+            plain.AppendLine().Append("- ").Append(line);
+        }
+    }
+
+    private static void AddCard(StackPanel body, string text)
+    {
+        var box = SelectableText(text.Length > 16000 ? text[..16000] + "\n[Display truncated.]" : text);
+        box.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; box.MaxHeight = 320;
+        Identify(box, "Result.Value", "Result");
+        var card = new Border { Child = box, Padding = new Thickness(14), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
+        card.SetResourceReference(Border.BackgroundProperty, "Raised");
+        card.SetResourceReference(Border.BorderBrushProperty, "Border");
+        body.Children.Add(card);
+    }
+
+    private static TextBox SelectableText(string text)
+    {
+        var box = new TextBox { Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(0) };
+        box.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextBody");
+        return box;
+    }
+
+    private static string Scalar(object? value) => value switch
+    {
+        null => "",
+        bool flag => flag ? "Yes" : "No",
+        string text => text,
+        IFormattable number => number.ToString(null, CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? ""
+    };
+
+    private static string Flatten(object? value) => value switch
+    {
+        IDictionary dictionary => string.Join("; ", dictionary.Cast<DictionaryEntry>().Where(entry => entry.Value is not null)
+            .Select(entry => Humanize(Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? "") + ": " + Flatten(entry.Value))),
+        IEnumerable items when value is not string => string.Join(", ", items.Cast<object?>().Select(Flatten)),
+        _ => Scalar(value)
+    };
+
+    private static string Humanize(string key)
+    {
+        var builder = new System.Text.StringBuilder(key.Length + 4);
+        for (var index = 0; index < key.Length; index++)
+        {
+            var character = key[index];
+            if (character is '_' or '-') builder.Append(' ');
+            else if (index == 0) builder.Append(char.ToUpperInvariant(character));
+            else if (char.IsUpper(character) && char.IsLower(key[index - 1])) builder.Append(' ').Append(char.ToLowerInvariant(character));
+            else builder.Append(character);
+        }
+        return builder.ToString();
     }
 
     internal static Border EditsModelBadge()
@@ -327,7 +492,10 @@ internal sealed class ToolParametersWindow : Window
                     ItemsSource = field.Choices,
                     MinHeight = 28
                 };
-                combo.SelectedItem = field.Choices.FirstOrDefault(choice => Convert.ToString(choice, CultureInfo.InvariantCulture) == Convert.ToString(saved, CultureInfo.InvariantCulture));
+                var savedText = Convert.ToString(saved, CultureInfo.InvariantCulture);
+                combo.SelectedItem = field.Choices.FirstOrDefault(choice => Convert.ToString(choice, CultureInfo.InvariantCulture) == savedText);
+                // A required choice should not open blank: start on the first option.
+                if (combo.SelectedItem is null && field.Required) combo.SelectedIndex = 0;
                 input = combo;
             }
             else if (booleanField) input = new CheckBox

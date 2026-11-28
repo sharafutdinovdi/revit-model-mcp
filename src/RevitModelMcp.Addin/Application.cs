@@ -331,7 +331,7 @@ public sealed class Application : ExternalApplication
         var myTools = panel.AddPullDownButton("My tools");
         ConfigureRibbonButton(myTools, "Mytools", "Run and manage approved saved C# tools.",
             "Run a saved tool locally, or open Settings to review code and customize its ribbon button. Saved tools follow the ExecuteCode policy and workstation read-only lock.", HelpLinks.AddinHelpUrl);
-        MyToolsRibbon.Initialize(myTools);
+        MyToolsRibbon.Initialize(Application, RibbonText.TabName, myTools);
         var items = panel.AddStackedItems(
             UrlButtonData<ToolsetSettingsCommand>("Settings"),
             UrlButtonData<HelpCommand>("Help"),

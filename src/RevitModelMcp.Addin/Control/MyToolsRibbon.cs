@@ -18,18 +18,23 @@ namespace RevitModelMcp.Control;
 internal static class MyToolsRibbon
 {
     private static readonly List<PushButton> Buttons = [];
+    private static RibbonPanel? _panel;
     private static IReadOnlyList<string> _names = [];
 
-    internal static void Initialize(PulldownButton menu)
+    internal static void Initialize(UIControlledApplication application, string tabName, PulldownButton menu)
     {
-        Buttons.Add(menu.AddPushButton<MyToolSlot01>("Saved tool 1"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot02>("Saved tool 2"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot03>("Saved tool 3"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot04>("Saved tool 4"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot05>("Saved tool 5"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot06>("Saved tool 6"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot07>("Saved tool 7"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot08>("Saved tool 8"));
+        // The first slots are large buttons on their own panel so a pinned tool is visible at once. Overflow stays in the menu.
+        _panel = application.CreatePanel(tabName, "My tools");
+        _panel.Visible = false;
+        Buttons.Add(_panel.AddPushButton<MyToolSlot01>("Saved tool 1"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot02>("Saved tool 2"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot03>("Saved tool 3"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot04>("Saved tool 4"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot05>("Saved tool 5"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot06>("Saved tool 6"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot07>("Saved tool 7"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot08>("Saved tool 8"));
+        foreach (var button in Buttons) button.Visible = false;
         Buttons.Add(menu.AddPushButton<MyToolSlot09>("Saved tool 9"));
         Buttons.Add(menu.AddPushButton<MyToolSlot10>("Saved tool 10"));
         Buttons.Add(menu.AddPushButton<MyToolSlot11>("Saved tool 11"));
@@ -59,6 +64,7 @@ internal static class MyToolsRibbon
     {
         PaneTheme.Changed -= Refresh;
         Buttons.Clear();
+        _panel = null;
         _names = [];
     }
 
@@ -107,11 +113,13 @@ internal static class MyToolsRibbon
                 }
             }
             _names = names;
+            if (_panel is not null) _panel.Visible = names.Count > 0;
         }
         catch (Exception exception)
         {
             _names = [];
             foreach (var button in Buttons) button.Visible = false;
+            if (_panel is not null) _panel.Visible = false;
             PluginLog.Warn("My tools ribbon could not be refreshed. Open My tools to review the store. " + exception.Message);
         }
     }
