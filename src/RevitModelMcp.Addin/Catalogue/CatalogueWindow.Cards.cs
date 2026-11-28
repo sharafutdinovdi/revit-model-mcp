@@ -65,6 +65,9 @@ public partial class CatalogueWindow
                 var packRibbon = PackRibbonSwitch(manifest, eligible);
                 DockPanel.SetDock(packRibbon, Dock.Right);
                 header.Children.Add(packRibbon);
+                var packLayout = PackLayoutSwitch(manifest, eligible);
+                DockPanel.SetDock(packLayout, Dock.Right);
+                header.Children.Add(packLayout);
             }
             header.Children.Add(details);
             body.Children.Add(new Border { Padding = new Thickness(12, 8, 4, 8), Child = header });
@@ -184,6 +187,50 @@ public partial class CatalogueWindow
             }
         };
         return toggle;
+    }
+
+    private ComboBox PackLayoutSwitch(PackManifest manifest, ToolRow[] eligible)
+    {
+        var refusal = EditRefusal();
+        var layout = new ComboBox
+        {
+            ItemsSource = new[] { "Large", "Compact" },
+            SelectedIndex = eligible.Any(row => row.Presentation.CompactRibbon) ? 1 : 0,
+            IsEnabled = refusal is null,
+            ToolTip = refusal ?? "Ribbon button size for this pack",
+            MinWidth = 84,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 4, 0)
+        };
+        Identify(layout, $"Pack.{manifest.Id}.Layout", "Ribbon layout: " + manifest.Name);
+        ToolTipService.SetShowOnDisabled(layout, true);
+        layout.SelectionChanged += (_, _) =>
+        {
+            var compact = layout.SelectedIndex == 1;
+            if (eligible.All(row => CurrentPresentation(row).CompactRibbon == compact)) return;
+            SetNotice();
+            try
+            {
+                using (MyTools.Store.AcquireStoreLock())
+                {
+                    EditGate();
+                    foreach (var row in eligible)
+                    {
+                        var current = CurrentPresentation(row);
+                        if (current.CompactRibbon != compact) MyTools.Presentation.Save(row.Name, current with { CompactRibbon = compact });
+                    }
+                }
+                PackRibbon.RequestRefresh(); Refresh();
+                if (eligible.Any(row => !CurrentPresentation(row).Hidden) && PackRibbon.LayoutPending(manifest.Id, compact))
+                    SetNotice("Layout applies on next Revit start.");
+            }
+            catch (Exception exception)
+            {
+                Refresh();
+                SetNotice("The ribbon layout could not be saved. Select it again to retry. " + exception.Message, true);
+            }
+        };
+        return layout;
     }
 
     private ToggleButton RibbonSwitch(ToolRow row, bool compact = false)

@@ -19,6 +19,7 @@ public sealed record ToolPresentation
     [DataMember] public string SmallPng { get; init; } = "";
     [DataMember] public string LargePng { get; init; } = "";
     [DataMember] public string TransactionMode { get; init; } = "auto";
+    [DataMember] public bool CompactRibbon { get; init; }
 }
 
 public sealed class ToolPresentationStore(string directory)

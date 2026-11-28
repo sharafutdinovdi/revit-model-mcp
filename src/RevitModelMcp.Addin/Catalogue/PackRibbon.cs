@@ -16,6 +16,7 @@ internal static class PackRibbon
         internal RibbonPanel Panel { get; } = panel;
         internal SplitButton? More { get; set; }
         internal Dictionary<PackRibbonMember, ButtonState> Buttons { get; } = new();
+        internal bool IsCompact { get; set; }
     }
 
     private sealed record ButtonState(PushButton Button, int Slot, bool InMenu);
@@ -29,6 +30,7 @@ internal static class PackRibbon
     private static DateTime _nextFallbackRefresh;
     private static int _dirty = 1;
     private static bool _needsRestart;
+    private static bool _themeHooked;
 
     internal static void RequestRefresh() => Interlocked.Exchange(ref _dirty, 1);
 
@@ -54,6 +56,8 @@ internal static class PackRibbon
 
     internal static void Dispose()
     {
+        if (_themeHooked) PaneTheme.Changed -= RequestRefresh;
+        _themeHooked = false;
         _watcher?.Dispose();
         _watcher = null;
         Bindings.Clear();
@@ -63,6 +67,10 @@ internal static class PackRibbon
         _needsRestart = false;
         RequestRefresh();
     }
+
+    /// <summary>True when the pack's panel was built in the other layout and the chosen one applies after a Revit restart.</summary>
+    internal static bool LayoutPending(string packId, bool compact) =>
+        Panels.TryGetValue(packId, out var state) && state.Buttons.Count > 0 && state.IsCompact != compact;
 
     internal static string? Reconcile(UIApplication application)
     {
@@ -74,6 +82,7 @@ internal static class PackRibbon
         {
             var catalogue = new PackStore(MyTools.Store).Catalogue();
             WatchStore();
+            if (!_themeHooked) { PaneTheme.Changed += RequestRefresh; _themeHooked = true; }
             var tools = catalogue.Length == 0 ? null : MyTools.Store.List().ToDictionary(tool => tool.Name, StringComparer.Ordinal);
             var visible = new HashSet<string>(StringComparer.Ordinal);
             var openSlots = new HashSet<int>();
@@ -177,13 +186,19 @@ internal static class PackRibbon
 
     private static bool AddMissingButtons(PanelState state, List<Member> members)
     {
-        var placement = PackRibbonPlan.Position(members.Count);
+        var wantCompact = members.Any(member => member.Presentation.CompactRibbon);
+        // Revit cannot convert existing buttons between large and stacked, so a panel keeps the mode it was created in.
+        var compact = state.Buttons.Count == 0 ? wantCompact : state.IsCompact;
+        if (state.Buttons.Count == 0) state.IsCompact = compact;
+        var placement = PackRibbonPlan.Position(members.Count, compact);
         var needsRestart = false;
+        var stacked = new List<(Member Member, int Slot)>();
         foreach (var member in members)
         {
             if (state.Buttons.ContainsKey(member.Identity)) continue;
             var slot = _plan.Reserve(member.Identity);
             if (slot is null) { needsRestart = true; continue; }
+            if (placement == PackRibbonPlan.Placement.Compact) { stacked.Add((member, slot.Value)); continue; }
             var useMenu = placement != PackRibbonPlan.Placement.Large || state.Buttons.Count >= 3 || state.More is not null;
             if (useMenu && state.More is null)
             {
@@ -192,6 +207,24 @@ internal static class PackRibbon
             }
             var button = useMenu ? state.More!.AddPushButton(ButtonData(slot.Value, member)) : (PushButton)state.Panel.AddItem(ButtonData(slot.Value, member));
             state.Buttons.Add(member.Identity, new ButtonState(button, slot.Value, useMenu));
+        }
+        for (var index = 0; index < stacked.Count;)
+        {
+            var left = stacked.Count - index;
+            var take = left == 1 ? 1 : left == 4 ? 2 : Math.Min(3, left);
+            var group = stacked.GetRange(index, take);
+            index += take;
+            if (take == 1)
+            {
+                var (member, slot) = group[0];
+                state.Buttons.Add(member.Identity, new ButtonState((PushButton)state.Panel.AddItem(ButtonData(slot, member)), slot, false));
+                continue;
+            }
+            var items = take == 2
+                ? state.Panel.AddStackedItems(ButtonData(group[0].Slot, group[0].Member), ButtonData(group[1].Slot, group[1].Member))
+                : state.Panel.AddStackedItems(ButtonData(group[0].Slot, group[0].Member), ButtonData(group[1].Slot, group[1].Member), ButtonData(group[2].Slot, group[2].Member));
+            for (var item = 0; item < take; item++)
+                state.Buttons.Add(group[item].Member.Identity, new ButtonState((PushButton)items[item], group[item].Slot, false));
         }
         return needsRestart;
     }

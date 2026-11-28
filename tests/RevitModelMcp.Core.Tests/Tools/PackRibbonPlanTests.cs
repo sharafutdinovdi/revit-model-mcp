@@ -1,3 +1,6 @@
+using System.IO;
+using System.Runtime.Serialization.Json;
+using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Core.Tests.Tools;
@@ -66,5 +69,27 @@ public sealed class PackRibbonPlanTests
         await Assert.That(PackRibbonPlan.Position(2)).IsEqualTo(PackRibbonPlan.Placement.Large);
         await Assert.That(PackRibbonPlan.Position(3)).IsEqualTo(PackRibbonPlan.Placement.Large);
         await Assert.That(PackRibbonPlan.Position(4)).IsEqualTo(PackRibbonPlan.Placement.Overflow);
+    }
+
+    [Test]
+    public async Task CompactLayoutStacksUpToSixToolsThenOverflows()
+    {
+        await Assert.That(PackRibbonPlan.Position(1, compact: true)).IsEqualTo(PackRibbonPlan.Placement.Compact);
+        await Assert.That(PackRibbonPlan.Position(6, compact: true)).IsEqualTo(PackRibbonPlan.Placement.Compact);
+        await Assert.That(PackRibbonPlan.Position(7, compact: true)).IsEqualTo(PackRibbonPlan.Placement.Overflow);
+        await Assert.That(PackRibbonPlan.Position(3, compact: false)).IsEqualTo(PackRibbonPlan.Placement.Large);
+    }
+
+    [Test]
+    public async Task CompactRibbonSurvivesSerializationAndDefaultsToLarge()
+    {
+        var serializer = new DataContractJsonSerializer(typeof(ToolPresentation));
+        using var stream = new MemoryStream();
+        serializer.WriteObject(stream, new ToolPresentation { CompactRibbon = true });
+        stream.Position = 0;
+        await Assert.That(((ToolPresentation)serializer.ReadObject(stream)!).CompactRibbon).IsTrue();
+
+        using var legacy = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("{\"Label\":\"x\"}"));
+        await Assert.That(((ToolPresentation)serializer.ReadObject(legacy)!).CompactRibbon).IsFalse();
     }
 }

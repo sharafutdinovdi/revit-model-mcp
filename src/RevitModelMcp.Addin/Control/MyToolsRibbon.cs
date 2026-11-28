@@ -190,7 +190,8 @@ internal static class ToolIcons
         if (Has("family")) return ("family-audit", BimAccent.Emerald);
         if (Has("sheet")) return ("sheet-pack", BimAccent.Blue);
         if (Has("schedule")) return ("schedule-table", BimAccent.Blue);
-        if (Has("view") || Has("visib") || Has("hidden") || Has("hide") || Has("eye") || Has("filter")) return ("view-filter", BimAccent.Blue);
+        if (Has("visib") || Has("hidden") || Has("hide") || Has("eye") || Has("reveal")) return ("eye-visibility", BimAccent.Blue);
+        if (Has("view") || Has("filter")) return ("view-filter", BimAccent.Blue);
         if (Has("clean") || Has("purge") || Has("unused")) return ("cleanup-broom", BimAccent.Emerald);
         if (Has("audit") || Has("check") || Has("health") || Has("hygiene")) return ("qa-shield", BimAccent.Emerald);
         if (Has("report")) return ("report-doc", BimAccent.Cyan);
