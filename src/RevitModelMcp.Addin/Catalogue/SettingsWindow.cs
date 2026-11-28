@@ -23,6 +23,7 @@ internal sealed class SettingsWindow : Window
 
     internal SettingsWindow()
     {
+        Icon = RevitModelMcp.Control.AppDialog.LoadAppIcon();
         Title = "Settings";
         Width = 900;
         Height = 600;

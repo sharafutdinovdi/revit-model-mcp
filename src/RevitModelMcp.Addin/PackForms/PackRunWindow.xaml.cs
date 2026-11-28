@@ -61,6 +61,7 @@ internal sealed partial class PackRunWindow : Window
         _host = new PackRunHost(documentId, makeApproval);
         if (refusal is null) _host.Initialize();
         InitializeComponent();
+        Icon = AppDialog.LoadAppIcon();
         HouseTheme.Attach(this);
         Title = presentation.Label;
         Heading.Text = presentation.Label;

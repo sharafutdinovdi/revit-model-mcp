@@ -690,6 +690,7 @@ internal sealed class RunStrip : Window
 
     internal RunStrip(string toolName, ToolPresentation presentation, IntPtr mainWindow, Window? owner)
     {
+        Icon = AppDialog.LoadAppIcon();
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;

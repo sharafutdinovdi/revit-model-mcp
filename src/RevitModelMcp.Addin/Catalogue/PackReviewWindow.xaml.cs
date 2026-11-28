@@ -38,6 +38,7 @@ public partial class PackReviewWindow : Window
         _replan = replan;
         _apply = apply;
         InitializeComponent();
+        Icon = AppDialog.LoadAppIcon();
         HouseTheme.Attach(this);
 #if STORE_CHANNEL
         _installButton = review.Operation is ("install" or "update") && apply is not null ? new PhysicalApprovalButton() : new Button();

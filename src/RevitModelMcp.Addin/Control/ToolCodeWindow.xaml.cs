@@ -15,6 +15,7 @@ public partial class ToolCodeWindow : Window
     internal ToolCodeWindow(ToolDefinition tool, string label)
     {
         InitializeComponent();
+        Icon = AppDialog.LoadAppIcon();
         HouseTheme.Attach(this);
         Heading.Text = label;
         var saved = DateTimeOffset.TryParse(tool.Created, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
