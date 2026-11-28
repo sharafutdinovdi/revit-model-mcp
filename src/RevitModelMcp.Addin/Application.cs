@@ -478,14 +478,25 @@ public sealed class Application : ExternalApplication
     {
         try
         {
+            // DocumentClosed and shutdown can leave the cached active document invalid.
+            if (_activeDocument is { IsValidObject: false }) _activeDocument = null;
             _documents = ReadDocuments(closing);
+            _instanceHeartbeat?.UpdateDocument(_activeDocument, _documents);
+        }
+        catch (Autodesk.Revit.Exceptions.InvalidObjectException)
+        {
+            // Revit is tearing the document down; the next event refreshes the list.
+            _activeDocument = null;
+        }
+        catch (ObjectDisposedException)
+        {
+            // Same teardown race on disposed host objects.
         }
         catch (Exception exception)
         {
             // Discovery data must never break a Revit event.
             PluginLog.Error("Open document list could not be read.", exception);
         }
-        _instanceHeartbeat?.UpdateDocument(_activeDocument, _documents);
     }
 
     private IReadOnlyList<InstanceDocument> ReadDocuments(Document? closing)
