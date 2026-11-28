@@ -8,11 +8,10 @@ internal sealed class PackRibbonPlan
     internal const int CommandCapacity = 240;
     private readonly Dictionary<PackRibbonMember, int> _slots = new();
 
-    internal enum Placement { Large, Small, Overflow }
+    internal enum Placement { Large, Overflow }
 
     internal static Placement Position(int count) => count switch
     {
-        3 => Placement.Small,
         > 3 => Placement.Overflow,
         _ => Placement.Large
     };

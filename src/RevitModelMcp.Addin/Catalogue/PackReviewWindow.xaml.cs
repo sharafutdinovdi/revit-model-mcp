@@ -255,27 +255,26 @@ public partial class PackReviewWindow : Window
         var panel = new StackPanel();
         ribbon.Children.Add(panel);
         var layout = PackRibbonPlan.Position(members.Length);
-        System.Windows.Controls.Panel buttons = layout == PackRibbonPlan.Placement.Small ? new StackPanel() : new WrapPanel();
+        var buttons = new WrapPanel();
         panel.Children.Add(buttons);
         var more = layout == PackRibbonPlan.Placement.Overflow;
-        var small = layout == PackRibbonPlan.Placement.Small;
         foreach (var member in members.Take(more ? 1 : members.Length))
         {
             var tool = member.After;
             var label = tool?.Label ?? member.OriginalName;
-            var button = new DockPanel { Margin = new Thickness(4), MaxWidth = small ? 300 : 128 };
-            var size = small ? 16 : 32;
+            var button = new DockPanel { Margin = new Thickness(4), MaxWidth = 128 };
+            const int size = 32;
             var icon = new Image
             {
                 Width = size,
                 Height = size,
-                Margin = new Thickness(0, 0, small ? 6 : 0, small ? 0 : 4),
+                Margin = new Thickness(0, 0, 0, 4),
                 Source = ToolIcons.Load(new ToolPresentation { SmallPng = tool?.Icon16 ?? "", LargePng = tool?.Icon32 ?? "" }, size, toolName: member.OriginalName)
             };
-            DockPanel.SetDock(icon, small ? Dock.Left : Dock.Top);
+            DockPanel.SetDock(icon, Dock.Top);
             button.Children.Add(icon);
             var caption = CatalogueChrome.Text(this, label + (more ? $"\nMore tools ({members.Length})" : ""), "Caption");
-            if (!small) caption.TextAlignment = TextAlignment.Center;
+            caption.TextAlignment = TextAlignment.Center;
             button.Children.Add(caption);
             buttons.Children.Add(button);
         }

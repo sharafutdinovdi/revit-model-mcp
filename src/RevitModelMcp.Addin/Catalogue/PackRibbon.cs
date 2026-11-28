@@ -178,22 +178,13 @@ internal static class PackRibbon
     private static bool AddMissingButtons(PanelState state, List<Member> members)
     {
         var placement = PackRibbonPlan.Position(members.Count);
-        if (placement == PackRibbonPlan.Placement.Small && state.Buttons.Count == 0)
-        {
-            var slots = members.Select(member => _plan.Reserve(member.Identity)).ToArray();
-            if (slots.Any(slot => slot is null)) return true;
-            var buttons = state.Panel.AddStackedItems(ButtonData(slots[0]!.Value, members[0]), ButtonData(slots[1]!.Value, members[1]), ButtonData(slots[2]!.Value, members[2]));
-            for (var index = 0; index < members.Count; index++)
-                state.Buttons.Add(members[index].Identity, new ButtonState((PushButton)buttons[index], slots[index]!.Value, false));
-            return false;
-        }
         var needsRestart = false;
         foreach (var member in members)
         {
             if (state.Buttons.ContainsKey(member.Identity)) continue;
             var slot = _plan.Reserve(member.Identity);
             if (slot is null) { needsRestart = true; continue; }
-            var useMenu = placement != PackRibbonPlan.Placement.Large || state.Buttons.Count >= 2 || state.More is not null;
+            var useMenu = placement != PackRibbonPlan.Placement.Large || state.Buttons.Count >= 3 || state.More is not null;
             if (useMenu && state.More is null)
             {
                 state.More = state.Panel.AddSplitButton("More tools");

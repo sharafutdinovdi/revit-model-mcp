@@ -60,11 +60,11 @@ public sealed class PackRibbonPlanTests
     }
 
     [Test]
-    public async Task NativeLayoutUsesLargeStackedAndOverflowControls()
+    public async Task NativeLayoutUsesLargeButtonsUpToThreeToolsThenOverflow()
     {
         await Assert.That(PackRibbonPlan.Position(1)).IsEqualTo(PackRibbonPlan.Placement.Large);
         await Assert.That(PackRibbonPlan.Position(2)).IsEqualTo(PackRibbonPlan.Placement.Large);
-        await Assert.That(PackRibbonPlan.Position(3)).IsEqualTo(PackRibbonPlan.Placement.Small);
+        await Assert.That(PackRibbonPlan.Position(3)).IsEqualTo(PackRibbonPlan.Placement.Large);
         await Assert.That(PackRibbonPlan.Position(4)).IsEqualTo(PackRibbonPlan.Placement.Overflow);
     }
 }
