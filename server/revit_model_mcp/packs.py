@@ -599,7 +599,7 @@ def register_packs(mcp, execute, host_provider) -> PackTools:
         process_id: ProcessId = None,
         confirm_token: str | None = None,
     ) -> Result:
-        """Export ordered tools or an installed pack to a new client file. confirm_token: a shown review and explicit yes. revit_jobs recovers jobId. UI: revit://guides/ui-kit."""
+        """Export ordered tools or an installed pack to a new client file. confirm_token: shown review and explicit yes. revit_jobs recovers jobId."""
         return await service.export(output_path, pack_id, pack, tools, process_id, confirm_token)
 
     @register("Install Pack", destructive=True)
@@ -611,7 +611,7 @@ def register_packs(mcp, execute, host_provider) -> PackTools:
         replace_modified: ToolNames | None = None,
         confirm_token: str | None = None,
     ) -> Result:
-        """Review a client pack for install/update. confirm_token requires a shown full review and explicit yes. revit_jobs recovers jobId. Run consent is separate."""
+        """Review pack install. Copy its .mcptools.json into ~/Documents/Model MCP/Packs (or REVIT_MCP_EXCHANGE_ROOT); pass name and sha256. confirm_token: shown full review and explicit yes. revit_jobs recovers jobId."""
         return await service.install(
             file, sha256, process_id, allow_downgrade, replace_modified, confirm_token
         )
@@ -620,7 +620,7 @@ def register_packs(mcp, execute, host_provider) -> PackTools:
     async def revit_diff_packs(
         before: DiffSource, after: DiffSource, process_id: ProcessId = None
     ) -> Result:
-        """Diff installed packs or explicit client files with SHA-256. No install. revit_jobs recovers jobId."""
+        """Diff installed packs or client files with SHA-256. revit_jobs recovers jobId."""
         return await service.diff(before, after, process_id)
 
     @register("Remove Pack", destructive=True)

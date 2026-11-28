@@ -170,15 +170,15 @@
     },
     {
       "name": "revit_export_pack",
-      "description": "Export ordered tools or an installed pack to a new client file. confirm_token: a shown review and explicit yes. revit_jobs recovers jobId. UI: revit://guides/ui-kit."
+      "description": "Export ordered tools or an installed pack to a new client file. confirm_token: shown review and explicit yes. revit_jobs recovers jobId."
     },
     {
       "name": "revit_install_pack",
-      "description": "Review a client pack for install/update. confirm_token requires a shown full review and explicit yes. revit_jobs recovers jobId. Run consent is separate."
+      "description": "Review pack install. Copy its .mcptools.json into ~/Documents/Model MCP/Packs (or REVIT_MCP_EXCHANGE_ROOT); pass name and sha256. confirm_token: shown full review and explicit yes. revit_jobs recovers jobId."
     },
     {
       "name": "revit_diff_packs",
-      "description": "Diff installed packs or explicit client files with SHA-256. No install. revit_jobs recovers jobId."
+      "description": "Diff installed packs or client files with SHA-256. revit_jobs recovers jobId."
     },
     {
       "name": "revit_remove_pack",
