@@ -13,8 +13,8 @@ Use this path on Windows 10 or 11 with Revit 2022-2027 and an installed local MC
    It installs the Revit add-in and its own server; no Python, uv or .NET SDK is needed.
    The SingleUser installer needs no administrator rights.
 3. Start Revit, choose **Always Load** for Model MCP, and open a model.
-4. Click **Model MCP > Model MCP > Connect AI app**, then **Add** for your app.
-   For Claude Code, click **Copy command** and run the copied command in a terminal instead.
+4. Click **Model MCP > Model MCP > Connect AI app**, then **Connect** for your app.
+   For Claude Code, **Connect** registers the server in one click; **Copy command** is the manual alternative.
    Fully restart the app.
 5. Ask: **Call `revit_ping`, then tell me which model is open.**
    Allow the read tool calls when your app requests permission.
@@ -80,7 +80,7 @@ Then start Revit, accept the load prompt, and follow steps 5-7 below for server 
 1. Get the add-in package from your BIM manager or IT team, or build it from the repository. It is an Autodesk `.bundle` folder with a `PackageContents.xml` file.
 2. Close Revit and copy the folder to `%APPDATA%\Autodesk\ApplicationPlugins` (current user) or `%ProgramData%\Autodesk\ApplicationPlugins` (all users).
 3. Start Revit and open a model. The first time, Revit asks whether to load the add-in. Choose **Always Load** after you check the publisher and path. Release builds are not code-signed yet; see [code signing](code-signing.md).
-4. Find the **Model MCP** panel on the **Model MCP** tab. Its **Activity** button opens the activity pane, which lists every request and action, and its **Connect AI app** button registers the server in your AI apps (see [Connect an AI app](#connect-an-ai-app)).
+4. Find the **Model MCP** panel on the **Model MCP** tab. Its **Activity** button opens the activity pane, which lists every request and action, and its **Connect AI app** button registers the server in your AI apps (see [Connect an AI app](#connect-an-ai-app)). Installed tool packs appear on the same tab, right next to the **Model MCP** panel.
 
 5. Install uv on the machine with your MCP client, following the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
 6. Register the server in your MCP client.
@@ -111,6 +111,12 @@ Then start Revit, accept the load prompt, and follow steps 5-7 below for server 
 7. Restart the client. With a model open in Revit, ask it to call `revit_ping`. A reply with `success: true` means both parts are connected.
 
 ### The Model MCP ribbon tab
+
+Since 3.0.0 the product has a single **Model MCP** tab.
+Tool packs you show on the ribbon sit right next to the **Model MCP** panel, and there is no separate **My tools** tab.
+Manage packs in the [My tools window](my-tools.md#the-my-tools-window-in-30).
+
+![Model MCP ribbon tab in Revit 2026 with the Model MCP panel and installed packs](assets/v3/ribbon-packs.png)
 
 The **Model MCP** tab contains the **Model MCP** panel.
 Command buttons provide contextual help through F1.
@@ -178,14 +184,14 @@ Restart connected apps, open a model in Revit, and ask the app to call `revit_pi
 Each app shows one state:
 
 - **Not installed**: the app's folder does not exist. Nothing can be changed.
-- **Not configured**: the app is there and has no `revit-model-mcp` entry. **Add** creates it.
-- **Configured**: the entry exists and starts the server the dialog would write (same command and arguments; the environment is not compared). **Remove** deletes it. **Add** never overwrites an existing entry.
+- **Not configured**: the app is there and has no `revit-model-mcp` entry. **Connect** creates it.
+- **Configured**: the entry exists and starts the server the dialog would write (same command and arguments; the environment is not compared). **Remove** deletes it. **Connect** never overwrites an existing entry.
 - **Configured (different command)**: the entry exists but starts another command, for example `uvx revit-model-mcp==0.6.0` while the bundled executable is installed. **Update** replaces only that entry with the one the dialog would write, after a backup; **Remove** deletes it. Nothing is changed until you press a button.
 - **Config unreadable**: the file cannot be read or is not valid JSON or TOML, or the entry uses a layout the add-in does not edit (for example an inline TOML table). The file is left untouched; fix it by hand.
 
-Add, Update and Remove change only the `revit-model-mcp` entry. Other servers, comments, unknown keys and indentation stay as they were. Before every change the add-in copies the old file next to it as `<file>.<yyyyMMdd-HHmmss>.bak`, then replaces the file in one step. Restart the app to load the change.
+Connect, Update and Remove change only the `revit-model-mcp` entry. Other servers, comments, unknown keys and indentation stay as they were. Before every change the add-in copies the old file next to it as `<file>.<yyyyMMdd-HHmmss>.bak`, then replaces the file in one step. Restart the app to load the change.
 
-The **Claude Code** row has a **Copy command** button; paste the copied command into a terminal.
+The **Claude Code** row has a **Connect** button that registers the server in one click, and a **Copy command** button for pasting the command into a terminal yourself.
 With an MSI installation, this command uses the bundled executable, not uvx.
 For a remote workstation, a managed install pinned to a release, or settings the dialog does not write, edit the configuration by hand as described above.
 
