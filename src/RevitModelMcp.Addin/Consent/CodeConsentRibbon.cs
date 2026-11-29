@@ -1,9 +1,11 @@
 using System.Windows.Input;
 using Autodesk.Windows;
+using RevitModelMcp.Activity;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Updates;
 using RevitModelMcp.Policy;
+using RevitModelMcp.Ui.Kit;
 
 namespace RevitModelMcp.Consent;
 
@@ -45,6 +47,7 @@ internal sealed class CodeConsentRibbon : ICommand
             control.RequestExecution = wake;
         }
         toggle.Refresh();
+        PaneTheme.Changed += toggle.Refresh;
     }
 
     public event EventHandler? CanExecuteChanged;
@@ -74,6 +77,9 @@ internal sealed class CodeConsentRibbon : ICommand
     private void Refresh()
     {
         var channel = _channel();
+        var (accent, dark) = (channel?.Consent.Enabled == true ? BimAccent.Emerald : BimAccent.Amber, KitTheme.IsDark);
+        _button.Image = BimIconKit.RenderRibbonBitmap("qa-shield", accent, 16, dark);
+        _button.LargeImage = BimIconKit.RenderRibbonBitmap("qa-shield", accent, 32, dark);
         if (channel is null) return;
         var pending = channel.Scheduler.ActiveJobs().Count(job => job.State == JobState.WaitingApproval);
         var count = pending == 0 ? "Code" : $"Code ({pending})";

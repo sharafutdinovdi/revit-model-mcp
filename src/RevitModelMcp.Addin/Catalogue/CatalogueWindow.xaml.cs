@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Autodesk.Revit.UI;
 using RevitModelMcp.Activity;
+using RevitModelMcp.Consent;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Tools;
@@ -86,7 +87,7 @@ public partial class CatalogueWindow : Window
     {
         ActionCommandExecutor.ReadOnlyLock.Refresh();
         if (ActionCommandExecutor.ReadOnlyMode) return PolicyProvider.ReadOnlyMessage;
-        return policy is null ? null : PolicyProvider.Refusal(policy);
+        return policy is null ? null : ConsentSession.Refusal(policy, true);
     }
 
     private static void EditGate(string? policy = null)
@@ -98,7 +99,7 @@ public partial class CatalogueWindow : Window
     {
         try
         {
-            if (PolicyProvider.Refusal("list-tools") is string refusal) throw new InvalidOperationException(refusal);
+            if (ConsentSession.Refusal("list-tools", true) is string refusal) throw new InvalidOperationException(refusal);
             var tools = MyTools.Store.List(out var invalid);
             _packs = new PackStore(MyTools.Store).Catalogue();
             var owners = _packs.SelectMany(pack => pack.Members.Where(member => member.Disposition == "managed")
@@ -115,8 +116,8 @@ public partial class CatalogueWindow : Window
             ImportButton.ToolTip = importRefusal;
             ToolTipService.SetShowOnDisabled(ImportButton, true);
             LooseImportButton.IsEnabled = EditRefusal("save-tool") is null;
-            ExportButton.IsEnabled = (tools.Count != 0 || _packs.Count != 0) && PolicyProvider.Refusal("get-tool") is null;
-            ExportButton.ToolTip = PolicyProvider.Refusal("get-tool");
+            ExportButton.IsEnabled = (tools.Count != 0 || _packs.Count != 0) && ConsentSession.Refusal("get-tool", true) is null;
+            ExportButton.ToolTip = ConsentSession.Refusal("get-tool", true);
             Render();
             _ = CheckPackToolsAsync();
         }
@@ -304,11 +305,11 @@ public partial class CatalogueWindow : Window
                 var buttons = new StackPanel { Orientation = Orientation.Horizontal };
                 var code = Button("View code", () =>
                 {
-                    if (PolicyProvider.Refusal("get-tool") is string refusal) throw new InvalidOperationException(refusal);
+                    if (ConsentSession.Refusal("get-tool", true) is string refusal) throw new InvalidOperationException(refusal);
                     new ToolCodeWindow(tool, row.Label) { Owner = this }.ShowDialog();
                 }, $"Tool.{row.Name}.ViewCode");
-                code.IsEnabled = PolicyProvider.Refusal("get-tool") is null;
-                code.ToolTip = PolicyProvider.Refusal("get-tool");
+                code.IsEnabled = ConsentSession.Refusal("get-tool", true) is null;
+                code.ToolTip = ConsentSession.Refusal("get-tool", true);
                 ToolTipService.SetShowOnDisabled(code, true);
                 buttons.Children.Add(code); details.Children.Add(buttons);
             }
@@ -432,7 +433,7 @@ public partial class CatalogueWindow : Window
         Item("Run…", "Run", () => LaunchTool(row.Name), RunRefusal() ?? (BuildError(row) is null ? null : BuildRefusal), valid);
         menu.Items.Add(new Separator());
         Item("Edit…", "Edit", () => Edit(row), EditRefusal(), valid);
-        Item("Export…", "Export", () => Export(row.Name), PolicyProvider.Refusal("get-tool"), valid);
+        Item("Export…", "Export", () => Export(row.Name), ConsentSession.Refusal("get-tool", true), valid);
         var index = _slots.IndexOf(row.Name);
         if (index >= 0)
         {

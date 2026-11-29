@@ -100,7 +100,7 @@ public partial class PackReviewWindow : Window
         Details.Children.Clear();
         ReviewExtras.Children.Clear();
         Warning.Visibility = detail || remove ? WpfVisibility.Collapsed : WpfVisibility.Visible;
-        _canReviewSource = PolicyProvider.Refusal("get-tool") is null;
+        _canReviewSource = ConsentSession.Refusal("get-tool", true) is null;
         var pack = review.Manifest;
         if (pack is not null)
         {
@@ -339,7 +339,7 @@ public partial class PackReviewWindow : Window
 
         void Show()
         {
-            if (PolicyProvider.Refusal("get-tool") is string refusal)
+            if (ConsentSession.Refusal("get-tool", true) is string refusal)
             {
                 CodeContent.Content = null;
                 SetError(refusal);

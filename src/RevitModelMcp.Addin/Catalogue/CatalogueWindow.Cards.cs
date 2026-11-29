@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using RevitModelMcp.Activity;
+using RevitModelMcp.Consent;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Tools;
@@ -82,7 +83,7 @@ public partial class CatalogueWindow
     private void OpenPackMenu(PackManifest manifest, FrameworkElement target)
     {
         var menu = CreateMenu(target);
-        var exportRefusal = PolicyProvider.Refusal("get-tool");
+        var exportRefusal = ConsentSession.Refusal("get-tool", true);
         var export = new MenuItem { Header = "Export installed version…", IsEnabled = exportRefusal is null, ToolTip = exportRefusal };
         Identify(export, "Pack.Menu.Export", "Export installed version");
         ToolTipService.SetShowOnDisabled(export, true);
