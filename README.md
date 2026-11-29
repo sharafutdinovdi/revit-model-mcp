@@ -10,7 +10,15 @@
 <p align="center">Ask, check and change live Autodesk® Revit® projects from Claude Desktop, Claude Code or any MCP client that starts a stdio server.</p>
 
 <p align="center">
-[![CI](https://img.shields.io/github/actions/workflow/status/sharafutdinovdi/revit-model-mcp/ci.yml?style=flat-square)](https://github.com/sharafutdinovdi/revit-model-mcp/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/sharafutdinovdi/revit-model-mcp?style=flat-square)](https://github.com/sharafutdinovdi/revit-model-mcp/releases/latest) [![PyPI](https://img.shields.io/pypi/v/revit-model-mcp?style=flat-square)](https://pypi.org/project/revit-model-mcp/) ![Revit 2022-2027](https://img.shields.io/badge/Revit-2022--2027-368EF5?style=flat-square) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sharafutdinovdi/revit-model-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/sharafutdinovdi/revit-model-mcp) [![MIT](https://img.shields.io/badge/license-MIT-5C6F88?style=flat-square)](LICENSE) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15861/badge)](https://www.bestpractices.dev/projects/15861) [![GitHub Downloads](https://img.shields.io/github/downloads/sharafutdinovdi/revit-model-mcp/total?style=flat-square)](https://github.com/sharafutdinovdi/revit-model-mcp/releases) [![PyPI downloads](https://img.shields.io/pypi/dm/revit-model-mcp?style=flat-square)](https://pypi.org/project/revit-model-mcp/)
+  <a href="https://github.com/sharafutdinovdi/revit-model-mcp/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sharafutdinovdi/revit-model-mcp/ci.yml?style=flat-square"></a>
+  <a href="https://github.com/sharafutdinovdi/revit-model-mcp/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/sharafutdinovdi/revit-model-mcp?style=flat-square"></a>
+  <a href="https://pypi.org/project/revit-model-mcp/"><img alt="PyPI" src="https://img.shields.io/pypi/v/revit-model-mcp?style=flat-square"></a>
+  <img alt="Revit 2022-2027" src="https://img.shields.io/badge/Revit-2022--2027-368EF5?style=flat-square">
+  <a href="https://scorecard.dev/viewer/?uri=github.com/sharafutdinovdi/revit-model-mcp"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/sharafutdinovdi/revit-model-mcp/badge"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-5C6F88?style=flat-square"></a>
+  <a href="https://www.bestpractices.dev/projects/15861"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/15861/badge"></a>
+  <a href="https://github.com/sharafutdinovdi/revit-model-mcp/releases"><img alt="GitHub Downloads" src="https://img.shields.io/github/downloads/sharafutdinovdi/revit-model-mcp/total?style=flat-square"></a>
+  <a href="https://pypi.org/project/revit-model-mcp/"><img alt="PyPI downloads" src="https://img.shields.io/pypi/dm/revit-model-mcp?style=flat-square"></a>
 </p>
 
 Model MCP is a Revit MCP server (Model Context Protocol) that connects Claude Desktop, Claude Code, Codex, Cursor or any MCP client that starts a stdio server to a live Revit project.

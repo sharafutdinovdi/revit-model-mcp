@@ -340,9 +340,9 @@ public sealed class Application : ExternalApplication
             "Change your built-in tool selection without changing permissions, installed packs, or ribbon buttons.", HelpLinks.AddinHelpUrl);
         ConfigureRibbonButton((RibbonButton)items[1], "Help", RibbonText.HelpToolTip, RibbonText.HelpDescription, HelpLinks.Documentation);
         ConfigureRibbonButton((RibbonButton)items[2], "Issue", RibbonText.IssueToolTip, RibbonText.IssueDescription, HelpLinks.Issues);
-        Consent.CodeConsentRibbon.Add(panel, () => _controlChannel, Application.ControlledApplication.IsJournalPlaying, RequestExecution);
         PaneTheme.Changed += RefreshRibbonImages;
         _readOnlyRibbon = new ReadOnlyRibbon();
+        Consent.CodeConsentRibbon.Add(panel, () => _controlChannel, Application.ControlledApplication.IsJournalPlaying, RequestExecution);
         if (ActionCommandExecutor.ReadOnlyLock.InitializationError is string lockError)
         {
             PluginLog.Warn(lockError);
