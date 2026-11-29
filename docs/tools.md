@@ -24,7 +24,7 @@ Task presets expand to the toolsets below, with `core` always included.
 The server discovery instructions recommend a preset for each task.
 Set `REVIT_MCP_TOOLSETS=preset:audit` in the client's server environment, or pass `--toolsets preset:audit`, then restart the server connection.
 Deployment selection changes require a server reconnect.
-My tools > Settings changes the running workstation selection without a reconnect.
+The **My tools** window (**AI sets**) changes the running workstation selection without a reconnect.
 Deployment selection still defines the maximum set exposed to chat.
 `revit_list_tools` reports the current preset and disabled sets.
 Comma-separated selections combine by union, for example `preset:families,views-sheets`; `all` restores full discovery.
@@ -469,7 +469,7 @@ The `code` group contains the saved-tool execution commands; catalogue listing a
 List and get carry `readOnlyHint`; save and delete require confirmation, and run follows the saved mode and `execute_code` confirmation flow.
 Every saved tool command is unavailable wherever `execute_code` is disabled.
 The **My tools** ribbon also runs approved procedures locally, with a parameter form, local revision review and action confirmation.
-Settings exports and imports reviewed shared tool files and manages display labels, icons and ribbon visibility independently of approved revisions.
+The **My tools** window exports and installs reviewed shared tool packs and manages display labels, icons and ribbon visibility independently of approved revisions.
 Local clicks use the same execution gates and do not waive MCP token confirmation.
 
 ## Pack tools

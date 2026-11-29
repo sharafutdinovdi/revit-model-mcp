@@ -63,6 +63,14 @@ See [CHANGELOG.md](changelog.md) for what shipped in each version.
 - Revit SDK and Polyfill dependencies are updated.
   Benchmarks, an LLM evaluation harness, in-Revit add-in tests, and a Windows installer smoke script support validation.
 
+### 3.0.0
+
+- The Design Kit UI covers every Revit window in Light and Dark themes.
+- Packs and saved tools share the single `Model MCP` ribbon tab, with **Show on ribbon** and **Large / Compact** layouts.
+- Tool packs export and install after review through the **My tools** window and the pack actions.
+- **Connect** registers Claude Code in one click, and **Check connection** verifies the server and detected apps.
+- `revit_audit_report` exports BCF 2.1 findings next to XLSX and HTML reports. See [#216](https://github.com/sharafutdinovdi/revit-model-mcp/issues/216).
+
 ## Next
 
 I prioritize the open work by its priority label.
@@ -90,8 +98,7 @@ Children of an epic keep their own labels.
 - E4: a live overlay for MCP activity in Revit.
 - E6: optional Revit confirmation for irreversible actions. See [#236](https://github.com/sharafutdinovdi/revit-model-mcp/issues/236).
 - Worksets and element ownership. See [#213](https://github.com/sharafutdinovdi/revit-model-mcp/issues/213).
-- Multi-model audits. See [#215](https://github.com/sharafutdinovdi/revit-model-mcp/issues/215). Single-model history comparisons are available in 2.0.0.
-- BCF export for audit findings. XLSX and HTML reports are available in 2.0.0. See [#216](https://github.com/sharafutdinovdi/revit-model-mcp/issues/216).
+- Multi-model audits. See [#215](https://github.com/sharafutdinovdi/revit-model-mcp/issues/215). Single-model history comparisons have been available since 2.0.0.
 - Fuzzing for tool inputs and transport boundaries.
 
 ## Known gaps

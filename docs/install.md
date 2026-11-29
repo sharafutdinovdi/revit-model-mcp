@@ -151,20 +151,21 @@ It appears and disappears instantly; there are no animations, including with red
 
 ### Connect an AI app
 
-**Connect AI app** registers the local server with `REVIT_MCP_HOST=local` and `REVIT_MCP_REDACT_PATHS=1` in an app you explicitly choose.
+**Connect AI app** has one **Connect** button per detected app.
+**Connect** registers the local server with `REVIT_MCP_HOST=local` and `REVIT_MCP_REDACT_PATHS=1` in an app you explicitly choose.
 When the MSI installed the bundled server, the entry starts that executable directly (`%LocalAppData%\Programs\Model MCP\server\revit-model-mcp.exe` for the single-user MSI, `%ProgramFiles%\Model MCP\server\revit-model-mcp.exe` for the multi-user MSI) and nothing else needs to be installed.
 Without it (add-in bundle or ZIP installs) the entry is `uvx revit-model-mcp`, and uv must be on the PATH.
 The dialog shows which one it will write.
-It does not install the apps or change their configuration until you choose Add, Update or Remove.
+It does not install the apps or change their configuration until you choose **Connect**, **Update** or **Remove**.
 
 **Check connection** reads the local channel state and detected app configurations without changing them, then starts the bundled server briefly to verify its version and MCP tools.
 Each line shows **ok**, **warning** or **problem** with advice; the startup check stops after about 20 seconds and closes its process.
 The `uvx` version cannot be checked offline.
 The modal window cannot serve Revit API requests: close it and ask your AI app to call `revit_ping` for the full connection check.
 
-![Check connection results in the Connect AI app window](assets/gallery/connect-check.png)
+![Connect AI app window with Connect and Check connection results](assets/gallery/connect-check.png)
 
-The full-UI SingleUser MSI offers a final **Connect AI apps** window without opening Revit.
+The full-UI SingleUser MSI offers a final **Connect AI apps** window without opening Revit, with the same **Connect** choices.
 All boxes start unchecked; only selected apps receive an entry, through the same backup and atomic-write code as the Revit dialog.
 Claude Code is offered only when `claude.exe` is on PATH; registration uses the shared command with `--scope user`, has a 30-second timeout, and reports failure in the window.
 Silent installs (`/qn`, WinGet and updater auto mode), upgrades, repairs and uninstalls never open this window or change client settings.
