@@ -26,7 +26,9 @@ internal sealed class CodeConsentRibbon : ICommand
             Id = "ModelMcpCodeConsent",
             Text = "Code",
             ShowText = true,
+            ShowImage = true,
             Size = RibbonItemSize.Large,
+            Orientation = System.Windows.Controls.Orientation.Vertical,
             ShowToolTipOnDisabled = true,
             CommandHandler = this
         };
@@ -39,7 +41,8 @@ internal sealed class CodeConsentRibbon : ICommand
         var nativePanel = ComponentManager.Ribbon.Tabs.First(tab => tab.Title == RibbonText.TabName)
             .Panels.First(item => item.Source.Title == panel.Name);
         var toggle = new CodeConsentRibbon(channel, isJournalPlaying, wake);
-        nativePanel.Source.Items.Add(toggle._button);
+        var readOnlyIndex = nativePanel.Source.Items.ToList().FindIndex(item => item.Id == "ModelMcpReadOnly");
+        nativePanel.Source.Items.Insert(readOnlyIndex >= 0 ? readOnlyIndex + 1 : nativePanel.Source.Items.Count, toggle._button);
         var control = channel();
         if (control is not null)
         {
