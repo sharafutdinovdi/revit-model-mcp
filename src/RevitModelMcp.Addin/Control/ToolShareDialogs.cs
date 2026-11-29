@@ -10,7 +10,9 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Microsoft.Win32;
 using RevitModelMcp.Activity;
+using RevitModelMcp.Catalogue;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Policy;
 using RevitModelMcp.Ui.Kit;
 using Grid = System.Windows.Controls.Grid;
@@ -34,7 +36,7 @@ internal static class ToolShareDialogs
             MinHeight = 360,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
-        KitTheme.Apply(dialog);
+        HouseTheme.Attach(dialog);
         return dialog;
     }
 
@@ -47,7 +49,7 @@ internal static class ToolShareDialogs
     private static TextBlock Text(string text, bool muted = false)
     {
         var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-        block.SetResourceReference(TextBlock.ForegroundProperty, muted ? "Muted" : "Text");
+        block.SetResourceReference(TextBlock.ForegroundProperty, muted ? "Muted" : "TextBody");
         return block;
     }
 
@@ -70,33 +72,37 @@ internal static class ToolShareDialogs
         return footer;
     }
 
-    private static Grid Warning(Window dialog, string text)
+    private static Border Warning(Window dialog, string text)
     {
         var line = new Grid();
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
         line.ColumnDefinitions.Add(new ColumnDefinition());
-        line.Children.Add(new System.Windows.Shapes.Path
+        var icon = new System.Windows.Shapes.Path
         {
             Data = (Geometry)dialog.FindResource("Icon.Warning"),
             Style = (Style)dialog.FindResource("KitGlyph"),
-            Stroke = (Brush)dialog.FindResource("Warning"),
             VerticalAlignment = VerticalAlignment.Top
-        });
+        };
+        icon.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty, "Warning");
+        line.Children.Add(icon);
         var message = Text(text);
         Grid.SetColumn(message, 1); line.Children.Add(message);
-        return line;
+        var alert = new Border { Child = line };
+        alert.SetResourceReference(FrameworkElement.StyleProperty, "AlertWarning");
+        return alert;
     }
 
     private static string CountAction(string action, int count, bool ellipsis = false) =>
         (count == 1 ? $"{action} tool" : $"{action} {count} tools") + (ellipsis ? "…" : "");
 
-    internal static string Export(UIApplication application, Window owner, string? name = null)
+    internal static string Export(UIApplication application, Window owner, string? name = null, PackManifest? pack = null)
     {
         if (PolicyProvider.Refusal("get-tool") is string refusal) throw new InvalidOperationException(refusal);
-        var shares = MyTools.Store.List().Select(tool => ToolShare.From(tool, MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters))))
+        var shares = MyTools.Store.List()
+            .Select(tool => ToolShare.From(tool, MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters))))
             .OrderBy(share => share.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
         var dialog = Dialog(owner, "Export tools", 560, 560);
-        var root = new DockPanel { Margin = new Thickness(16) };
+        var root = new DockPanel { Margin = new Thickness(20) };
         var action = new Button { Style = (Style)dialog.FindResource("PrimaryButton"), IsDefault = true };
         var cancel = new Button { Content = "Cancel", IsCancel = true };
         Identify(action, "Export.Confirm", "Export tools"); Identify(cancel, "Export.Cancel", "Cancel");
@@ -168,7 +174,7 @@ internal static class ToolShareDialogs
         var selectedShares = checks.Where(entry => entry.Check.IsChecked == true).Select(entry => entry.Share).ToArray();
         var findings = ToolShare.FindPrivateDataBatch(selectedShares, LocalTerms(application));
         if (findings.Any(result => result.Incomplete || result.Data?.TotalCount > 0) && !ConfirmExport(owner, findings)) return "Export canceled.";
-        var single = selectedShares.Length == 1;
+        var single = pack is null && selectedShares.Length == 1;
         var picker = new SaveFileDialog
         {
             FileName = single ? selectedShares[0].Name + ".mcptool.json" : "model-mcp-tools.mcptools.json",
@@ -177,9 +183,34 @@ internal static class ToolShareDialogs
         };
         if (picker.ShowDialog(owner) != true) return "Export canceled.";
         if (PolicyProvider.Refusal("get-tool") is string writeRefusal) throw new InvalidOperationException(writeRefusal);
-        ToolStore.AtomicWrite(picker.FileName, single ? selectedShares[0].ToFileText() : ToolShare.ToPackText(selectedShares));
+        var text = pack is not null ? ToolShare.ToPackText(ToolShare.CreatePack(pack, selectedShares))
+            : single ? selectedShares[0].ToFileText() : ToolShare.ToPackText(selectedShares);
+        ToolStore.AtomicWrite(picker.FileName, text);
         ActivityRecorder.RecordSystemNotice(single ? $"Exported saved tool {selectedShares[0].Label}." : $"Exported {selectedShares.Length} saved tools.");
         return $"Exported {selectedShares.Length} {(single ? "tool" : "tools")} to {Path.GetFileName(picker.FileName)}.";
+    }
+
+    internal static string ExportInstalledPack(UIApplication application, Window owner, string packId)
+    {
+        if (PolicyProvider.Refusal("get-tool") is string refusal) throw new InvalidOperationException(refusal);
+        var store = new PackStore(MyTools.Store);
+        var exchange = store.Get(packId).Exchange;
+        var manifest = exchange.Pack;
+        var sources = exchange.Tools.Select(member => ToolShare.FromMember(member)).Append(new ToolShare
+        {
+            Name = manifest.Id,
+            Label = manifest.Name,
+            Description = string.Join("\n", manifest.Description, manifest.Publisher, manifest.PublisherUrl, manifest.Homepage, manifest.Support, manifest.AiInstruction)
+        }).ToArray();
+        var findings = ToolShare.FindPrivateDataBatch(sources, LocalTerms(application));
+        if (findings.Any(result => result.Incomplete || result.Data?.TotalCount > 0) && !ConfirmExport(owner, findings)) return "Export canceled.";
+        var picker = new SaveFileDialog { FileName = packId + ".mcptools.json", Filter = "Model MCP pack (*.mcptools.json)|*.mcptools.json", OverwritePrompt = true };
+        if (picker.ShowDialog(owner) != true) return "Export canceled.";
+        if (PolicyProvider.Refusal("get-tool") is string writeRefusal) throw new InvalidOperationException(writeRefusal);
+        if (store.Get(packId).Exchange.Fingerprint != exchange.Fingerprint)
+            throw new InvalidOperationException("This pack changed during export review. Open the pack again.");
+        ToolStore.AtomicWrite(picker.FileName, ToolShare.ToPackText(exchange));
+        return $"Exported {manifest.Name} {manifest.Version} to {Path.GetFileName(picker.FileName)}.";
     }
 
     private static List<(string Kind, string Term)> LocalTerms(UIApplication application)
@@ -205,7 +236,7 @@ internal static class ToolShareDialogs
     private static bool ConfirmExport(Window owner, IReadOnlyList<ToolShare.BatchPrivateData> results)
     {
         var dialog = Dialog(owner, "Check before sharing", 600, 520);
-        var root = new DockPanel { Margin = new Thickness(16) };
+        var root = new DockPanel { Margin = new Thickness(20) };
         var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true };
         var export = new Button { Content = "Export anyway", Style = (Style)dialog.FindResource("PrimaryButton") };
         Identify(cancel, "Share.Cancel", "Cancel"); Identify(export, "Share.ExportAnyway", "Export anyway");
@@ -256,6 +287,7 @@ internal static class ToolShareDialogs
         internal string? Error { get; set; }
         internal string State { get; set; } = "";
         internal string? ReviewedRevision { get; set; }
+        internal PackIdentity? ReviewedOwner { get; set; }
         internal CheckBox Check { get; } = new();
         internal TextBlock Status { get; } = Text("");
         internal TextBlock DetailError { get; } = Text("");
@@ -264,11 +296,11 @@ internal static class ToolShareDialogs
         internal bool Eligible => Refusal is null && Error is null && State is "New" or "Replaces existing";
     }
 
-    internal static (string? Name, string Status) Import(UIApplication application, Window owner)
+    internal static (string? Name, string Status, bool Error) Import(UIApplication application, Window owner)
     {
         ImportGate();
         var picker = new OpenFileDialog { Multiselect = true, Filter = "Model MCP tools (*.mcptool.json;*.mcptools.json;*.json)|*.mcptool.json;*.mcptools.json;*.json" };
-        if (picker.ShowDialog(owner) != true) return (null, "Import canceled.");
+        if (picker.ShowDialog(owner) != true) return (null, "Import canceled.", false);
         var entries = new List<ImportRow>();
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in picker.FileNames)
@@ -276,15 +308,21 @@ internal static class ToolShareDialogs
             try
             {
                 if (new FileInfo(file).Length > ToolShare.MaxPackBytes) throw new ArgumentException("Tool file exceeds 16 MB.");
-                foreach (var entry in ToolShare.ParseFile(File.ReadAllBytes(file)))
+                var bytes = File.ReadAllBytes(file);
+                var parsed = ToolShare.ParseFile(bytes).ToArray();
+                for (var index = 0; index < parsed.Length; index++)
+                {
+                    var entry = parsed[index];
+                    if (entry.Share is ToolShare share && entry.Refusal is null && share.Icon16.Length != 0)
+                    {
+                        try { ToolIcons.Decode(share.Icon16, 16); ToolIcons.Decode(share.Icon32, 32); }
+                        catch (Exception exception) { parsed[index] = entry with { Refusal = exception.Message }; }
+                    }
+                }
+                foreach (var entry in parsed)
                 {
                     var reason = entry.Refusal;
                     if (!names.Add(entry.Name)) reason = "Duplicate of another selected tool.";
-                    if (entry.Share is ToolShare share && reason is null && share.Icon16.Length != 0)
-                    {
-                        try { ToolIcons.Decode(share.Icon16, 16); ToolIcons.Decode(share.Icon32, 32); }
-                        catch (Exception exception) { reason = exception.Message; }
-                    }
                     entries.Add(new ImportRow(entry.Share, entry.Name, reason));
                 }
             }
@@ -293,10 +331,13 @@ internal static class ToolShareDialogs
                 entries.Add(new ImportRow(null, Path.GetFileName(file), exception.Message));
             }
             var countRefusal = ToolShare.ImportCountRefusal(entries.Count);
-            if (countRefusal is not null) return (null, countRefusal);
+            if (countRefusal is not null) return (null, countRefusal, true);
         }
+        if (entries.All(entry => entry.Share is null))
+            return (null, "No tools were imported. Check the selected file and try again. " +
+                string.Join(" ", entries.Select(entry => $"{entry.Name}: {entry.Refusal}")), true);
         var dialog = Dialog(owner, "Import tools", 720, 620);
-        var root = new DockPanel { Margin = new Thickness(16) };
+        var root = new DockPanel { Margin = new Thickness(20) };
         var action = new Button { Style = (Style)dialog.FindResource("PrimaryButton"), IsDefault = true };
         var cancel = new Button { Content = "Cancel" };
         Identify(action, "Import.Confirm", "Import tools"); Identify(cancel, "Import.Cancel", "Cancel");
@@ -343,6 +384,7 @@ internal static class ToolShareDialogs
             var oldState = entry.State;
             entry.Error = entry.Refusal;
             entry.ReviewedRevision = null;
+            entry.ReviewedOwner = null;
             if (entry.Refusal is null && entry.Share is ToolShare share)
             {
                 try
@@ -355,11 +397,13 @@ internal static class ToolShareDialogs
                     entry.State = (share with { Name = entry.Name }).ImportState(previous,
                         previous is null ? null : MyTools.Presentation.Get(previous.Name, ToolArguments.Title(previous.Parameters)),
                         invalidNames.Contains(entry.Name));
+                    if (entry.State == "Replaces existing") entry.ReviewedOwner = new PackStore(MyTools.Store).Owner(entry.Name);
                 }
                 catch (Exception exception) when (exception is ArgumentException or InvalidOperationException) { entry.Error = exception.Message; }
             }
             if (entry.Error is not null) entry.State = "Cannot import";
-            entry.Status.Text = entry.State;
+            var owner = entry.ReviewedOwner?.Id;
+            entry.Status.Text = owner is null ? entry.State : "Replaces a member of " + owner;
             entry.Status.SetResourceReference(TextBlock.ForegroundProperty, entry.State == "Cannot import" ? "Error" : entry.State == "Replaces existing" ? "Warning" : "Muted");
             entry.DetailError.Text = entry.Error ?? "";
             entry.DetailError.SetResourceReference(TextBlock.ForegroundProperty, "Error");
@@ -414,7 +458,8 @@ internal static class ToolShareDialogs
             if (entry.Refusal is null && entry.Share is ToolShare share)
             {
                 entry.Details.Children.Add(Text("Tool name", true));
-                var input = new TextBox { Text = entry.Name, MaxLength = 48, FontFamily = (FontFamily)dialog.FindResource("MonoFont") };
+                var input = new TextBox { Text = entry.Name, MaxLength = 48 };
+                input.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont");
                 entry.NameInput = input; Identify(input, $"Import.Row.{entry.Id}.NameBox", "Tool name");
                 input.TextChanged += (_, _) => { entry.Name = input.Text; UpdateStates(); };
                 entry.Details.Children.Add(input);
@@ -432,7 +477,8 @@ internal static class ToolShareDialogs
                     parameter.Inlines.Add(requirement);
                     entry.Details.Children.Add(parameter);
                 }
-                var source = new TextBox { Text = share.Code, IsReadOnly = true, AcceptsReturn = true, FontFamily = (FontFamily)dialog.FindResource("MonoFont"), MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 8, 0, 8) };
+                var source = new TextBox { Text = share.Code, IsReadOnly = true, AcceptsReturn = true, MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 8, 0, 8) };
+                source.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont");
                 AutomationProperties.SetName(source, "C# source"); entry.Details.Children.Add(source);
                 var fingerprint = share.Fingerprint();
                 var fingerprintRow = new DockPanel();
@@ -444,7 +490,9 @@ internal static class ToolShareDialogs
                 hash.Style = (Style)dialog.FindResource("MonoText"); fingerprintRow.Children.Add(hash); entry.Details.Children.Add(fingerprintRow);
             }
             body.Children.Add(entry.Details);
-            rows.Children.Add(new Border { Child = body, BorderBrush = (Brush)dialog.FindResource("Border"), BorderThickness = new Thickness(0, 0, 0, 1) });
+            var rowBorder = new Border { Child = body, BorderThickness = new Thickness(0, 0, 0, 1) };
+            rowBorder.SetResourceReference(Border.BorderBrushProperty, "Border");
+            rows.Children.Add(rowBorder);
         }
         if (entries.Count == 1) entries[0].Details.Visibility = Visibility.Visible;
         void SelectAllChanged(object sender, RoutedEventArgs args)
@@ -511,10 +559,10 @@ internal static class ToolShareDialogs
         root.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         dialog.Content = root; UpdateStates(defaults: true);
         dialog.ShowDialog();
-        if (imported.Count == 0) return (null, finished ? "No tools were imported." : "Import canceled.");
+        if (imported.Count == 0) return (null, finished ? "No tools were imported." : "Import canceled.", finished);
         return (imported[0].Tool.Name, imported.Count == 1
             ? $"Imported {imported[0].Row.Share!.Label} ({imported[0].Tool.Revision[..12]}). The first run asks for review."
-            : $"Imported {imported.Count} tools. The first run of each tool asks for review.");
+            : $"Imported {imported.Count} tools. The first run of each tool asks for review.", false);
     }
 
     private static ToolDefinition ImportOne(UIApplication application, ImportRow entry)
@@ -532,10 +580,13 @@ internal static class ToolShareDialogs
         var compilation = CodeExecution.Execute(application, null, null, action, new ActionCommandExecutor.ActionFailures(), "import", job.JobId, compileOnly: true);
         if (compilation.CodeError is not null)
             throw new ArgumentException(compilation.CodeError + "\n" + string.Join("\n", compilation.Diagnostics?.Select(diagnostic => $"Line {diagnostic.Line}: {diagnostic.Message}") ?? []));
+        using var storeLock = MyTools.Store.AcquireStoreLock();
         ImportGate();
-        if (Installed(entry.Name)?.Revision != entry.ReviewedRevision) throw new InvalidOperationException("The installed tool changed during review.");
+        if (Installed(entry.Name)?.Revision != entry.ReviewedRevision || new PackStore(MyTools.Store).Owner(entry.Name) != entry.ReviewedOwner)
+            throw new InvalidOperationException("The installed tool or owning pack changed during review.");
         var tools = MyTools.Store.List();
-        var slots = ToolRibbonSlots.Assign(tools.Select(tool => tool.Name), name =>
+        var managed = PackRibbon.ManagedNames(new PackStore(MyTools.Store).Catalogue());
+        var slots = ToolRibbonSlots.Assign(tools.Select(tool => tool.Name).Where(name => !managed.Contains(name)), name =>
         {
             var tool = tools.First(candidate => candidate.Name == name);
             return MyTools.Presentation.Get(name, ToolArguments.Title(tool.Parameters));

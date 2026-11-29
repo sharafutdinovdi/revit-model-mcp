@@ -13,6 +13,7 @@ from mcp.types import ToolAnnotations
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, create_model, model_validator
 
 from revit_model_mcp.errors import unavailable
+from revit_model_mcp.pack_transfer import InputFile
 from revit_model_mcp.policy import policy_gate
 from revit_model_mcp.revit_channel import (
     DEFAULT_TIMEOUT_SECONDS,
@@ -21,6 +22,7 @@ from revit_model_mcp.revit_channel import (
     TransportUnavailableError,
     _optional_text,
     _unique_texts,
+    is_active_document_selector,
     select_instance,
     with_client_identity,
 )
@@ -82,7 +84,7 @@ Document = Annotated[
     str | None,
     Field(
         validation_alias=AliasChoices("document", "targetDocument"),
-        description="Title or file name substring of the target open document; needed when several are open.",
+        description="Open document title/file substring; required when ambiguous.",
     ),
 ]
 
@@ -469,6 +471,36 @@ class ProcessCode(BaseModel):
     transaction: Literal["auto", "group", "none"] = "auto"
 
 
+def _validate_ifc_options(options: dict[str, Any] | None) -> None:
+    if options is None:
+        return
+    supported = {
+        "file_name",
+        "version",
+        "export_base_quantities",
+        "space_boundaries",
+        "split_walls_by_level",
+    }
+    unknown = options.keys() - supported
+    if unknown:
+        raise ValueError(
+            f"Unsupported IFC options: {', '.join(sorted(unknown))}. "
+            f"Supported keys: {', '.join(sorted(supported))}. "
+            "Site placement is not configurable by this tool."
+        )
+    version = options.get("version")
+    if version is not None and version not in ("IFC2x3CV2", "IFC4RV", "IFC4x3"):
+        raise ValueError("Supported IFC version values: IFC2x3CV2, IFC4RV, IFC4x3 (Revit 2023+).")
+    boundaries = options.get("space_boundaries")
+    if boundaries is not None and (type(boundaries) is not int or boundaries not in (0, 1, 2)):
+        raise ValueError("Supported IFC space_boundaries values: 0, 1, 2.")
+    for key in ("export_base_quantities", "split_walls_by_level"):
+        if options.get(key) is not None and type(options[key]) is not bool:
+            raise ValueError(f"Supported IFC {key} values: true, false.")
+    if options.get("file_name") is not None and not isinstance(options["file_name"], str):
+        raise ValueError("IFC file_name must be a string.")
+
+
 class ProcessExport(BaseModel):
     model_config = ConfigDict(extra="forbid")
     format: Literal["pdf", "dwg", "ifc", "csv"]
@@ -494,6 +526,8 @@ class ProcessExport(BaseModel):
             raise ValueError("Sheets are supported only for PDF and DWG.")
         if self.format == "ifc" and self.views is not None and len(self.views) > 1:
             raise ValueError("IFC accepts at most one view.")
+        if self.format == "ifc":
+            _validate_ifc_options(self.options)
         return self
 
     def payload(self) -> dict[str, Any]:
@@ -703,6 +737,7 @@ async def _send_action(
     confirmation_processes: dict[str, int] | None = None,
     **payload,
 ) -> dict[str, Any]:
+    from revit_model_mcp.http_host import HttpHost
     from revit_model_mcp.pipe_host import LocalPipeHost
 
     try:
@@ -723,24 +758,26 @@ async def _send_action(
                 process_id = confirmation_processes.get(payload.get("confirmToken"), process_id)
         if command == "set-read-only" and process_id is None and document is None and instances:
             process_id = min(int(instance["processId"]) for instance in instances)
-        selected = select_instance(
+        # HTTP health does not include background document titles or file names.
+        defer_document = isinstance(host, HttpHost) and is_active_document_selector(document)
+        selected, job = select_instance(
             instances,
-            Job(command, {**payload, "targetProcessId": process_id, "targetDocument": document}),
+            Job(
+                command,
+                {
+                    "command": command,
+                    **payload,
+                    "targetProcessId": process_id,
+                    "targetDocument": None if defer_document else document,
+                },
+            ),
         )
     except TransportUnavailableError as error:
         return redact_model_paths(unavailable(command, str(error)))
     except RevitChannelError as error:
         raise ToolError(redact_model_paths({"error": str(error)})["error"]) from error
-    if document is not None:
-        payload["targetDocument"] = document
-    job = Job(
-        command,
-        {
-            "command": command,
-            **payload,
-            "targetProcessId": selected["processId"],
-        },
-    )
+    if defer_document:
+        job = job.for_document(document)
     result = redact_model_paths(await execute(job, timeout_seconds, None))
     if job.is_action:
         for key in ("processId", "revitVersion"):
@@ -756,7 +793,7 @@ async def _send_action(
     return result
 
 
-def register_actions(mcp, execute, host_provider) -> None:
+def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
     confirmation_processes: dict[str, int] = {}
 
     async def send(
@@ -792,7 +829,6 @@ def register_actions(mcp, execute, host_provider) -> None:
             )
         if function.__name__ in {
             "revit_process_models",
-            "revit_export",
             "revit_export_nwc",
             "revit_edit_families",
             "revit_open_document",
@@ -833,8 +869,8 @@ def register_actions(mcp, execute, host_provider) -> None:
             "revit_delete": "Delete Elements",
             "revit_run_actions": "Run Actions",
             "revit_process_models": "Process Many Models",
-            "revit_export_nwc": "Export Navisworks NWC",
-            "revit_export": "Export Model Files",
+            "revit_export_nwc": "Save NWC file",
+            "revit_export": "Save PDF, DWG, IFC or CSV files",
             "revit_edit_families": "Edit Families",
             "revit_align_link_datums": "Align Link Datums",
             "revit_open_document": "Open Document",
@@ -1120,7 +1156,7 @@ def register_actions(mcp, execute, host_provider) -> None:
         confirm_token: str | None = None,
         process_id: ProcessId = None,
     ) -> dict[str, Any]:
-        """Compile C#/schema without execution; confirm to save. Returns full source, hash and token."""
+        """Compile C#/schema without execution; confirm to save. Returns full source, hash and token. Makes reusable buttons; standalone .csproj add-ins and GUI automation are outside this workflow. code: statements only, no using directives or wrappers, System and Autodesk.Revit namespaces pre-imported. Icon is auto-picked from the name; enable in Model MCP > My tools."""
         if len(code.encode("utf-8")) > 262144:
             raise ToolError("source exceeds 256 KB UTF-8.")
         return await send(
@@ -1137,8 +1173,16 @@ def register_actions(mcp, execute, host_provider) -> None:
 
     @action
     async def revit_list_tools() -> dict[str, Any]:
-        """List saved tools and schemas without source."""
-        return await send("list-tools")
+        """List saved tools, packs and disabled sets. My tools > Settings enables built-ins. revit_get_tool reviews saved schemas."""
+        result = await send("list-tools")
+        if isinstance(data := result.get("data"), dict):
+            membership = {entry["name"]: entry for entry in data.pop("packMembership", [])}
+            for tool in data.get("tools", []):
+                if entry := membership.get(tool["name"]):
+                    tool.update(entry)
+            if hasattr(mcp, "toolset_summary"):
+                data.update(mcp.toolset_summary())
+        return result
 
     @action
     async def revit_get_tool(
@@ -1159,8 +1203,23 @@ def register_actions(mcp, execute, host_provider) -> None:
         ] = None,
         timeout_seconds: Annotated[int, Field(ge=30, le=3600)] = 600,
         process_id: ProcessId = None,
+        input_files: dict[str, InputFile] | None = None,
+        output_dir: str | None = None,
+        preview_id: str | None = None,
     ) -> dict[str, Any]:
-        """Run saved C#. First run per session needs confirm_token, even read/dry_run. Action commits need a token. Read/dry_run roll back. transaction=group allows script-owned transactions and edit scopes in one Undo group. Uses execute_code gates; store runs need machine ExecuteCode=confirm, even read/dry_run. Timeouts may follow commit."""
+        """Run saved C#; review via revit_get_tool. First run and commits need consent; read/dry_run rolls back. Managed forms use input_files (even {}), output_dir and preview_id. Store needs ExecuteCode=confirm. Timeouts may follow commit; use revit_jobs for jobId."""
+        if any(value is not None for value in (input_files, output_dir, preview_id)):
+            return await pack_tools.run(
+                name,
+                args,
+                dry_run,
+                confirm_token,
+                document,
+                process_id,
+                input_files or {},
+                output_dir,
+                preview_id,
+            )
         return await send(
             "run-tool",
             name=name,
@@ -1189,11 +1248,13 @@ def register_actions(mcp, execute, host_provider) -> None:
         dry_run: bool = False,
         confirm_token: str | None = None,
         timeout_seconds: Annotated[int, Field(ge=30, le=3600)] = 600,
+        max_seconds: Annotated[int, Field(ge=1)] | None = None,
     ) -> dict[str, Any]:
-        """Run a C# body or public static Script.Execute(ScriptContext ctx) on the Revit thread. revit_api_lookup supplies API metadata. Auto owns a Transaction; group lets scripts own Transactions and edit scopes inside one Undo group. Close all scopes before returning; transaction="none" is refused. Needs confirm_token except dry_run, which rolls back."""
-        if dry_run and transaction == "none":
+        """Run a C# body or public static Script.Execute(ScriptContext ctx). Body: statements only, no using directives or wrappers; System and Autodesk.Revit namespaces pre-imported. Buttons: revit_save_tool. docs/script-library.md describes helpers; revit_api_lookup resolves unfamiliar members. auto owns a Transaction; group permits script-owned scopes. All scopes must close; transaction="none" is refused. Needs confirm_token except dry_run (rollback)."""
+        forced_auto = dry_run and transaction == "none"
+        if forced_auto:
             transaction = "auto"
-        return await send(
+        response = await send(
             "execute-code",
             code=code,
             transaction=transaction,
@@ -1201,7 +1262,11 @@ def register_actions(mcp, execute, host_provider) -> None:
             dryRun=dry_run,
             confirmToken=confirm_token,
             timeout_seconds=timeout_seconds,
+            maxSeconds=max_seconds,
         )
+        if forced_auto:
+            response.setdefault("warnings", []).append("dry_run forced transaction=auto")
+        return response
 
     @action
     async def revit_undo_last(document: Document = None) -> dict[str, Any]:
@@ -1256,7 +1321,7 @@ def register_actions(mcp, execute, host_provider) -> None:
         document: Document = None,
         process_id: ProcessId = None,
     ) -> dict[str, Any]:
-        """Request cancellation of an action jobId. Process-models stops before the next model and marks unstarted models cancelled; a single running Revit operation finishes, and completed changes stay committed."""
+        """Process-models stops between models; completed models stay committed. Scripts and tagging roll back at a check or on return."""
         if (gate := policy_gate("revit_cancel_job", label="jobs")) is not None:
             return gate
         job = (
@@ -1773,7 +1838,7 @@ def register_actions(mcp, execute, host_provider) -> None:
         orientation: Literal["horizontal", "vertical"] = "horizontal",
         tag_type: Name | None = None,
         skip_tagged: bool = True,
-        max_elements: MaxElements = 5000,
+        max_elements: MaxElements = 500,
         dry_run: bool = False,
         document: Document = None,
     ) -> dict[str, Any]:
@@ -1878,7 +1943,12 @@ def register_actions(mcp, execute, host_provider) -> None:
         confirm_token: str | None = None,
         timeout_seconds: Annotated[int, Field(ge=30, le=3600)] = 1800,
     ) -> dict[str, Any]:
-        """Save PDF, DWG, IFC or schedule CSV files to a folder the user names with output_dir on the Revit workstation; dry_run returns planned file names. Replacing existing files (overwrite=true) uses a two-step confirm_token handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog."""
+        """Write PDF, DWG or IFC documents, or CSV schedules, to the folder the user names with output_dir on the Revit workstation. CSV exports include all schedules when views is omitted. Omitting output_dir uses a dated folder under %LOCALAPPDATA%\\RevitModelMcp\\exports on the Revit workstation. dry_run lists the planned names. overwrite=true replaces an existing destination only through the two-step confirm_token handshake with the AI app. The AI app is expected to show the action to the user; Model MCP provides no separate dialog. The action may commit before returning status=running and jobId; revit_jobs retrieves its result. Resubmitting repeats the action."""
+        if format == "ifc":
+            try:
+                _validate_ifc_options(options)
+            except ValueError as exception:
+                raise ToolError(str(exception)) from exception
         return await send(
             "export",
             format=format,

@@ -4,22 +4,26 @@ import asyncio
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ListToolsResult
 
 from revit_model_mcp import server as revit_server
 from revit_model_mcp.toolsets import (
+    CONTROL_TOOLS,
     PRESETS,
+    RIBBON_PRESETS,
     TOOLSETS,
     apply_toolsets,
     parse_toolsets,
     select_tools,
 )
 
-# 2.0 adds list_sheets, set_read_only, api_lookup, audit tools.
-TOOLS_LIST_BUDGET_BYTES = 108_000
+# Regression guard for context growth, not a client protocol limit.
+TOOLS_LIST_BUDGET_BYTES = 111_000
 
 
 def _registered() -> set[str]:
@@ -45,7 +49,6 @@ def test_selection_always_includes_core():
         "revit_execute_code",
         "revit_api_lookup",
         "revit_save_tool",
-        "revit_list_tools",
         "revit_get_tool",
         "revit_run_tool",
         "revit_delete_tool",
@@ -144,12 +147,13 @@ def test_server_recommends_presets_and_switching():
     assert "REVIT_MCP_TOOLSETS or --toolsets" in instructions
 
 
-@pytest.mark.parametrize("selection", ["all", "core,read", *PRESETS])
+@pytest.mark.parametrize("selection", ["all", "core,read", *PRESETS, *RIBBON_PRESETS])
 def test_documented_schema_sizes(selection):
+    groups = ",".join(RIBBON_PRESETS.get(selection, (selection,)))
     selected = [
         tool
         for tool in asyncio.run(revit_server.mcp.list_tools())
-        if tool.name in select_tools(selection)
+        if tool.name in (select_tools(groups) | CONTROL_TOOLS)
     ]
     tools = [tool.model_dump(mode="json", by_alias=True, exclude_none=True) for tool in selected]
     compact = {"separators": (",", ":"), "ensure_ascii": False}
@@ -159,7 +163,46 @@ def test_documented_schema_sizes(selection):
         .model_dump_json(by_alias=True, exclude_none=True)
         .encode("utf-8")
     )
+    assert wire <= TOOLS_LIST_BUDGET_BYTES
     row = f"| `{selection}` | {len(tools)} | {baseline:,} | {baseline // 4:,} | {wire:,} |"
     print(row)
     documentation = Path(__file__).resolve().parents[2] / "docs" / "tools.md"
     assert row in documentation.read_text(encoding="utf-8")
+
+
+def test_stale_call_refused_and_discoverable_from_always_listed_tool():
+    async def scenario():
+        server = revit_server.RevitMCPServer("live-toolsets-test")
+        calls = []
+        enabled = ["actions", "read"]
+
+        async def instances():
+            return [
+                {"processId": 1, "instanceId": "first", "enabledToolsets": enabled},
+                {"processId": 2, "instanceId": "second", "enabledToolsets": ["actions", "read"]},
+            ]
+
+        async def move() -> str:
+            calls.append("moved")
+            return "moved"
+
+        server.add_tool(move, name="revit_move")
+        context = SimpleNamespace(method="tools/call", protocol_version="2026-07-28")
+
+        async def call(_):
+            return await server.call_tool("revit_move", {})
+
+        with patch.object(server, "_toolset_instances", instances):
+            await server._refresh_toolsets(context, call)
+            enabled[:] = ["read"]
+            with pytest.raises(ToolError, match="actions.*switched off.*My tools > Settings"):
+                await server._refresh_toolsets(context, call)
+        assert calls == ["moved"]
+        assert "actions" in server.toolset_summary()["disabledToolsets"]
+        tools = {tool.name: tool for tool in await revit_server.mcp.list_tools()}
+        assert "revit_list_tools" in CONTROL_TOOLS
+        description = tools["revit_list_tools"].description
+        assert "disabled sets" in description and "My tools > Settings" in description
+        assert "revit_get_tool" in description
+
+    asyncio.run(scenario())

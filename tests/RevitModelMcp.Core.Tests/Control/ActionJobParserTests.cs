@@ -619,6 +619,22 @@ public sealed class ActionJobParserTests
     }
 
     [Test]
+    public async Task ToDisplayText_UnwrapsStringsAndIndentsStructuredValues()
+    {
+        await Assert.That(CodeResultLimiter.ToDisplayText("1 found.\r\n\r\nView: L1")).IsEqualTo("1 found.\r\n\r\nView: L1");
+        await Assert.That(CodeResultLimiter.ToDisplayText(new Dictionary<string, object?> { ["a"] = "x\ny, {z}" }))
+            .IsEqualTo("{\n  \"a\": \"x\\ny, {z}\"\n}");
+        await Assert.That(CodeResultLimiter.ToDisplayText(new Dictionary<string, object?>
+        {
+            ["view"] = "L1",
+            ["causes"] = new List<object?> { "a", 2 },
+            ["empty"] = new List<object?>(),
+        })).IsEqualTo("{\n  \"view\": \"L1\",\n  \"causes\": [\n    \"a\",\n    2\n  ],\n  \"empty\": []\n}");
+        await Assert.That(CodeResultLimiter.ToDisplayText(null)).IsEqualTo("null");
+        await Assert.That(CodeResultLimiter.ToDisplayText(5)).IsEqualTo("5");
+    }
+
+    [Test]
     public async Task ExecuteCode_ReturnLimiterReportsInlineSizeAndPreservesFullString()
     {
         var value = new string('x', 262144);
@@ -869,6 +885,38 @@ public sealed class ActionJobParserTests
             var before = FileExportJob.CaptureState([path]);
             File.Delete(path);
             await Assert.That(FileExportJob.IsUnchanged(before, path)).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Test]
+    public async Task Export_FailureReportsWrittenUnchangedMissingAndEmptyFiles()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var replaced = Path.Combine(folder, "replaced.csv");
+            var unchanged = Path.Combine(folder, "unchanged.csv");
+            var created = Path.Combine(folder, "created.csv");
+            var missing = Path.Combine(folder, "missing.csv");
+            var empty = Path.Combine(folder, "empty.csv");
+            string[] paths = [replaced, unchanged, created, missing, empty];
+            File.WriteAllText(replaced, "old");
+            File.WriteAllText(unchanged, "held");
+            var before = FileExportJob.CaptureState(paths);
+            File.WriteAllText(replaced, "replacement");
+            File.WriteAllText(created, "new");
+            File.WriteAllText(empty, "");
+
+            var error = FileExportJob.FailureMessage("Export refused.", paths, before);
+            await Assert.That(error).IsEqualTo(
+                "Export refused. Written files: [replaced.csv, created.csv]. " +
+                "Not written files: [unchanged.csv, missing.csv, empty.csv]. " +
+                "Completed file writes and replacements are not undone.");
         }
         finally
         {
@@ -1865,6 +1913,16 @@ public sealed class ActionJobParserTests
     public async Task Parse_DryRun_PreservesFlag(bool dryRun)
     {
         var result = ControlJobParser.Parse($$"""{"command":"move","elementIds":[1],"dxMm":1,"dyMm":0,"dryRun":{{dryRun.ToString().ToLowerInvariant()}}}""");
+        await Assert.That(result.Action!.DryRun).IsEqualTo(dryRun);
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Parse_SaveTool_PreservesCompilePreviewFlag(bool dryRun)
+    {
+        var result = ControlJobParser.Parse($$"""{"command":"save-tool","name":"test_tool","toolDescription":"Test tool","toolParameters":"{\"type\":\"object\"}","code":"invalid C#","dryRun":{{dryRun.ToString().ToLowerInvariant()}}}""");
+        await Assert.That(result.Kind).IsEqualTo(ControlJobKind.Action);
         await Assert.That(result.Action!.DryRun).IsEqualTo(dryRun);
     }
 

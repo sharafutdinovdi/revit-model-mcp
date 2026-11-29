@@ -1,0 +1,48 @@
+<Window x:Class="RevitModelMcp.Catalogue.CatalogueWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="My tools" Width="860" Height="620" MinWidth="560" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FocusManager.FocusedElement="{Binding ElementName=PageHeading}">
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel Margin="20,12,20,0">
+            <DockPanel Margin="0,0,0,6">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="ExportButton" Content="Export" Click="ExportClick" Style="{DynamicResource TextLinkButton}" AutomationProperties.AutomationId="MyTools.Export"/>
+                    <Button x:Name="ImportButton" Content="Install pack" Click="ImportClick" Style="{DynamicResource PrimaryButton}" Margin="8,0,0,0" AutomationProperties.AutomationId="MyTools.Import"/>
+                </StackPanel>
+                <ContentControl x:Name="PageGlyph" Margin="0,0,8,0" Focusable="False"/>
+                <TextBlock x:Name="PageHeading" Focusable="True" Text="My tools" Style="{DynamicResource WindowHeading}" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="PacksTab" GroupName="CataloguePage" IsChecked="True" Content="Packs" Click="PageClick" Style="{DynamicResource KitTab}"/>
+                    <RadioButton x:Name="SavedTab" GroupName="CataloguePage" Content="Saved" Click="PageClick" Style="{DynamicResource KitTab}"/>
+                    <Button Content="AI sets" Click="SettingsClick" Style="{DynamicResource TextLinkButton}"/>
+                </StackPanel>
+            </Border>
+            <DockPanel Margin="0,10,0,8" LastChildFill="False">
+                <TextBox x:Name="Search" Width="240" Style="{DynamicResource SearchBox}" TextChanged="SearchChanged" AutomationProperties.AutomationId="MyTools.Search" AutomationProperties.Name="Search tools"/>
+                <Button x:Name="LooseImportButton" DockPanel.Dock="Right" Content="Import loose tools…" Click="LooseImportClick" Style="{DynamicResource TextLinkButton}" Visibility="Collapsed"/>
+            </DockPanel>
+            <Border x:Name="NoticeBar" Visibility="Collapsed" Padding="12,8" Margin="0,0,0,8" CornerRadius="4">
+                <TextBlock x:Name="Notice" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="MyTools.Notice"/>
+            </Border>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="20,0,20,16">
+                <StackPanel x:Name="PackList">
+                    <TextBlock x:Name="EmptyState" Text="No packs installed" Foreground="{DynamicResource Muted}" Visibility="Collapsed"/>
+                    <StackPanel x:Name="PackCards"/>
+                </StackPanel>
+                <StackPanel x:Name="Rows" AutomationProperties.AutomationId="MyTools.List" AutomationProperties.Name="Saved tools"/>
+                <StackPanel x:Name="NoMatches" Orientation="Horizontal" Visibility="Collapsed">
+                    <TextBlock Text="No matching tools" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                    <Button Content="Clear search" Style="{DynamicResource SecondaryButton}" Margin="8,0,0,0" Click="ClearSearchClick"/>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+        <ContentControl x:Name="CatalogueFooter" Grid.Row="2" Focusable="False"/>
+    </Grid>
+</Window>

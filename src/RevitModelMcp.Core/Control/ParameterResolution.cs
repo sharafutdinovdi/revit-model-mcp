@@ -5,7 +5,7 @@ using RevitModelMcp.Core.Naming;
 namespace RevitModelMcp.Core.Control;
 
 public sealed record ParameterCandidate(string Id, string Name, string StorageType, string Owner, string Kind, string? BuiltInName,
-    long? ParameterElementId = null);
+    long? ParameterElementId = null, long? BuiltInId = null);
 
 public static class ParameterResolution
 {
@@ -29,24 +29,46 @@ public static class ParameterResolution
         throw new ArgumentException($"Parameter '{parameter}' value must be a JSON string, integer or finite number.");
     }
 
-    public static ParameterCandidate Resolve(string parameter, string? parameterId, IEnumerable<ParameterCandidate> candidates)
+    public static ParameterCandidate Resolve(string parameter, string? parameterId, IEnumerable<ParameterCandidate> candidates,
+        Func<string, long?>? parseBuiltInId = null, bool preferInstance = false)
     {
         if (parameter is null) throw new ArgumentNullException(nameof(parameter));
         if (parameterId is not null) ValidateIdentifier(parameterId);
-        var aliases = ParameterNames.BuiltInCandidates(parameter);
-        var matches = candidates.Where(candidate => parameterId is not null
-                ? SameIdentifier(candidate.Id, parameterId) ||
+        var aliases = parameterId is null ? ParameterNames.BuiltInCandidates(parameter) : [];
+        var sharedGuid = preferInstance && parameterId is null && Guid.TryParse(parameter, out var guid) ? guid : (Guid?)null;
+        var explicitBuiltInId = preferInstance && BuiltInNamePattern.IsMatch(parameterId ?? parameter)
+            ? parseBuiltInId?.Invoke(parameterId ?? parameter) : null;
+        var aliasIds = explicitBuiltInId is null && preferInstance && parseBuiltInId is not null
+            ? new HashSet<long>(aliases.Select(parseBuiltInId).OfType<long>()) : null;
+        var matches = candidates.Where(candidate => explicitBuiltInId is long exactId
+                ? candidate.BuiltInId == exactId || candidate.BuiltInId is null && SameIdentifier(candidate.Id, parameterId ?? parameter)
+                : parameterId is not null ? SameIdentifier(candidate.Id, parameterId) ||
                   candidate.ParameterElementId is > 0 &&
                   SameIdentifier(candidate.ParameterElementId.Value.ToString(CultureInfo.InvariantCulture), parameterId)
                 : string.Equals(candidate.Name, parameter, StringComparison.OrdinalIgnoreCase) ||
-                  candidate.BuiltInName is not null && aliases.Contains(candidate.BuiltInName, StringComparer.OrdinalIgnoreCase))
+                  sharedGuid is not null && candidate.Kind == "shared" &&
+                  Guid.TryParse(candidate.Id, out var candidateGuid) && candidateGuid == sharedGuid ||
+                  candidate.BuiltInName is not null && aliases.Contains(candidate.BuiltInName, StringComparer.OrdinalIgnoreCase) ||
+                  candidate.BuiltInId is long builtInId && aliasIds?.Contains(builtInId) == true)
             .GroupBy(candidate => (candidate.Owner, candidate.Id)).Select(group => group.First())
             .OrderBy(candidate => candidate.Owner, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Id, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Name, StringComparer.Ordinal)
             .ToList();
+        if (matches.Count == 0 && parseBuiltInId is not null && (parameterId is not null || aliases.Count > 0))
+        {
+            var builtInIds = parameterId is null ? aliases.Select(parseBuiltInId).ToArray() : [parseBuiltInId(parameterId)];
+            matches.AddRange(candidates
+                .Where(candidate => candidate.BuiltInId.HasValue && builtInIds.Contains(candidate.BuiltInId))
+                .OrderBy(candidate => candidate.Owner, StringComparer.Ordinal)
+                .ThenBy(candidate => candidate.Id, StringComparer.Ordinal)
+                .GroupBy(candidate => candidate.BuiltInId)
+                .Select(group => group.First()));
+        }
         var requested = parameterId is null ? $"Parameter '{parameter}'" : $"Parameter id '{parameterId}'";
         if (matches.Count == 0) throw new ArgumentException($"{requested} was not found on the instance or type.");
+        if (preferInstance && matches[0].Owner == "instance")
+            matches.RemoveAll(candidate => candidate.Owner != "instance");
         if (matches.Count > 1)
             throw new ArgumentException($"{requested} is ambiguous: " + string.Join("; ", matches.Select(candidate =>
                 $"id={candidate.Id}, name={candidate.Name}, storageType={candidate.StorageType}, owner={candidate.Owner}, kind={candidate.Kind}")));

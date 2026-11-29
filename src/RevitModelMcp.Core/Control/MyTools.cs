@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Core.Control;
 
@@ -22,11 +23,16 @@ internal sealed record ToolDefinition
     [DataMember(Name = "author")] public string Author { get; init; } = "";
     [DataMember(Name = "revision")] public string Revision { get; init; } = "";
     [DataMember(Name = "replacedRevision")] public string ReplacedRevision { get; init; } = "";
+    [DataMember(Name = "pack", EmitDefaultValue = false)] public PackManifest? Pack { get; init; }
+    [DataMember(Name = "form", EmitDefaultValue = false)] public ToolFormBlock[]? Form { get; init; }
+    [DataMember(Name = "packTransaction", EmitDefaultValue = false)] public string? PackTransaction { get; init; }
 
     public static string Normalize(string source) => source.Replace("\r\n", "\n").Replace('\r', '\n').Trim() + "\n";
     public static string Hash(string source) => CodeSource.CodeHash(Normalize(source));
 
-    public void Validate()
+    public void Validate() => Validate(rejectTitleLineSeparators: true);
+
+    internal void Validate(bool rejectTitleLineSeparators)
     {
         RejectFormat(Name);
         RejectFormat(Description);
@@ -39,7 +45,14 @@ internal sealed record ToolDefinition
             throw new ArgumentException("source must contain 1 to 256 KB of UTF-8 text.");
         if (TestedRevitYears is null || TestedRevitYears.Any(year => year is < 2022 or > 2027))
             throw new ArgumentException("tested Revit years must be between 2022 and 2027.");
-        ToolArguments.ValidateSchema(Parameters);
+        ToolArguments.ValidateSchema(Parameters, rejectTitleLineSeparators);
+        Pack?.Validate();
+        if (PackTransaction is null) ToolFormBlock.Validate(Form);
+        else
+        {
+            if (PackTransaction is not ("auto" or "group")) throw new ArgumentException("Invalid tool transaction.");
+            ToolFormBlock.ValidateV2(Form, Mode, ToolArguments.ScalarNames(Parameters));
+        }
     }
 
     internal static void RejectFormat(string? text)
@@ -51,6 +64,9 @@ internal sealed record ToolDefinition
 
     public string ApprovalBinding() => CodeSource.CodeHash((this with { Created = "", Author = "" }).ApprovalPayload());
 
+    internal string ExecutionApprovalBinding(string transactionMode) =>
+        CodeSource.CodeHash(ApprovalBinding() + ":" + transactionMode);
+
     public string ApprovalPayload()
     {
         var builder = new StringBuilder();
@@ -59,8 +75,11 @@ internal sealed record ToolDefinition
         WriteMember("code", Code);
         WriteMember("created", Created);
         WriteMember("description", Description);
+        if (Form is not null) WriteRawMember("form", ToolJson.Serialize(Form));
         WriteMember("mode", Mode);
         WriteMember("name", Name);
+        if (Pack is not null) WriteRawMember("pack", ToolJson.Serialize(Pack));
+        if (PackTransaction is not null) WriteMember("packTransaction", PackTransaction);
         WriteMember("parameters", Parameters);
         WriteMember("replacedRevision", ReplacedRevision);
         WriteMember("revision", Revision);
@@ -74,6 +93,13 @@ internal sealed record ToolDefinition
             builder.Append(':');
             CodeResultLimiter.WriteJson(builder, value);
         }
+
+        void WriteRawMember(string name, string json)
+        {
+            builder.Append(',');
+            CodeResultLimiter.WriteJson(builder, name);
+            builder.Append(':').Append(json);
+        }
     }
 }
 
@@ -84,19 +110,21 @@ public static class ToolArguments
     public static string ExecutionBinding(ActionJobContract action) =>
         DocumentConfirmationBinding.CodeArguments(action.Code!, action.TransactionMode) +
         $":dry_run={action.DryRun}" +
+        (action.MaxSeconds.HasValue ? $":max_seconds={action.MaxSeconds.Value}" : "") +
         (action.ToolName is null ? "" : $":{action.ToolName}:{action.ToolRevision}:{action.ToolApprovalBinding}:{action.ToolArgs}");
 
-    private static XElement Parse(string json)
+    private static XElement Parse(string json, string field)
     {
         if (Encoding.UTF8.GetByteCount(json) > 65536) throw new ArgumentException("parameters or args exceed 64 KB.");
-        using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(json),
-            new XmlDictionaryReaderQuotas { MaxDepth = MaxJsonDepth, MaxStringContentLength = 65536, MaxArrayLength = 65536 });
-        try { return XElement.Load(reader); }
-        catch (XmlException)
+        try
         {
-            if (ExceedsMaxDepth(json))
-                throw new ArgumentException($"parameters or args are nested deeper than {MaxJsonDepth} levels.");
-            throw;
+            using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(json),
+                new XmlDictionaryReaderQuotas { MaxDepth = MaxJsonDepth, MaxStringContentLength = 65536, MaxArrayLength = 65536 });
+            return XElement.Load(reader);
+        }
+        catch (Exception exception) when (exception is XmlException or SerializationException && ExceedsMaxDepth(json))
+        {
+            throw new ArgumentException($"{field}: The value is nested deeper than {MaxJsonDepth} levels.");
         }
     }
 
@@ -134,13 +162,18 @@ public static class ToolArguments
     }
 
     public static string? Title(string schemaJson) =>
-        Members(Parse(schemaJson)).TryGetValue("title", out var title) ? title.Value.Trim() : null;
+        Members(Parse(schemaJson, "parameters")).TryGetValue("title", out var title) ? title.Value.Trim() : null;
 
-    private static void ValidateTitle(Dictionary<string, XElement> rules, string path)
+    internal static string[] ScalarNames(string schemaJson) =>
+        Members(Parse(schemaJson, "parameters")).TryGetValue("properties", out var properties)
+            ? Members(properties).Keys.ToArray() : [];
+
+    private static void ValidateTitle(Dictionary<string, XElement> rules, string path, bool rejectLineSeparators)
     {
         if (!rules.TryGetValue("title", out var title)) return;
-        if (Kind(title) == "string" && title.Value.Any(char.IsControl))
-            throw new ArgumentException($"{path}.title must be a single line without control characters.");
+        if (Kind(title) == "string" && title.Value.Any(character => char.IsControl(character) ||
+                rejectLineSeparators && char.GetUnicodeCategory(character) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator))
+            throw new ArgumentException($"{path}.title must not contain line breaks or control characters.");
         var message = $"{path}.title must be 1 to 80 characters of text.";
         if (Kind(title) != "string" || title.Value.Trim().Length is < 1 or > 80)
             throw new ArgumentException(message);
@@ -160,11 +193,11 @@ public static class ToolArguments
         throw new ArgumentException($"{SingleLine(path)}: unsupported schema keyword {string.Join(", ", keywords)}{(unsupported.Length > 5 ? ", ..." : "")}. Supported: {string.Join(", ", supported)}.");
     }
 
-    public static void ValidateSchema(string json)
+    public static void ValidateSchema(string json, bool rejectTitleLineSeparators = false)
     {
-        var schema = Members(Parse(json));
+        var schema = Members(Parse(json, "parameters"));
         ValidateKeywords(schema, "parameters", ["type", "title", "properties", "required", "additionalProperties"]);
-        ValidateTitle(schema, "parameters");
+        ValidateTitle(schema, "parameters", rejectTitleLineSeparators);
         if (!schema.TryGetValue("type", out var type) || Kind(type) != "string" || type.Value != "object")
             throw new ArgumentException("parameters.type must be object.");
         if (schema.TryGetValue("additionalProperties", out var additional) &&
@@ -176,7 +209,7 @@ public static class ToolArguments
             ToolDefinition.RejectFormat(property.Key);
             var rules = Members(property.Value);
             ValidateKeywords(rules, $"parameters.{property.Key}", ["type", "title", "description", "enum", "minimum", "maximum", "maxLength"]);
-            ValidateTitle(rules, $"parameters.{property.Key}");
+            ValidateTitle(rules, $"parameters.{property.Key}", rejectTitleLineSeparators);
             if (!rules.TryGetValue("type", out var primitive) || Kind(primitive) != "string" ||
                 primitive.Value is not ("string" or "number" or "integer" or "boolean"))
                 throw new ArgumentException($"parameters.{property.Key}: type must be string, number, integer or boolean.");
@@ -248,9 +281,9 @@ public static class ToolArguments
     internal static IReadOnlyDictionary<string, object> Validate(string schemaJson, string argsJson, bool useFieldLabels)
     {
         ValidateSchema(schemaJson);
-        var schema = Members(Parse(schemaJson));
+        var schema = Members(Parse(schemaJson, "parameters"));
         var properties = schema.TryGetValue("properties", out var propertyNode) ? Members(propertyNode) : [];
-        var args = Members(Parse(argsJson));
+        var args = Members(Parse(argsJson, "args"));
         if (schema.TryGetValue("required", out var required))
             foreach (var item in required.Elements())
                 if (!args.ContainsKey(item.Value))
@@ -273,14 +306,89 @@ public static class ToolArguments
         }
         return result;
     }
+
+    internal static string KeepCompatible(string schemaJson, string argumentsJson)
+    {
+        var schema = Members(Parse(schemaJson, "parameters"));
+        var properties = schema.TryGetValue("properties", out var propertyNode) ? Members(propertyNode) : [];
+        Dictionary<string, XElement> arguments;
+        try { arguments = Members(Parse(argumentsJson, "args")); }
+        catch (Exception exception) when (exception is ArgumentException or SerializationException or XmlException) { return "{}"; }
+        var compatible = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var argument in arguments)
+        {
+            if (!properties.TryGetValue(argument.Key, out var rules)) continue;
+            try { compatible.Add(argument.Key, ValidateValue(argument.Key, argument.Value, Members(rules), true)); }
+            catch (ArgumentException) { }
+        }
+        return compatible.Count == arguments.Count ? argumentsJson : CodeResultLimiter.ToJson(compatible);
+    }
 }
 
-internal sealed class ToolStore(string directory)
+internal sealed class ToolStore
 {
     public const int MaxSourceBytes = 256 * 1024;
     public const int MaxTools = 200;
-    private readonly string _directory = Path.GetFullPath(directory);
-    public static string DefaultDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevitModelMcp", "tools");
+    private readonly string _directory;
+    private readonly ToolStore? _legacy;
+    private readonly string? _legacyPresentationDirectory;
+
+    internal ToolStore(string directory) : this(directory,
+        SamePath(directory, DefaultDirectory) ? LegacyDirectory : null,
+        SamePath(directory, DefaultDirectory) ? LegacyPresentationDirectory : null)
+    { }
+
+    internal ToolStore(string directory, string? legacyDirectory, string? legacyPresentationDirectory)
+    {
+        _directory = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (legacyDirectory is not null)
+        {
+            if (PathsOverlap(directory, legacyDirectory) || legacyPresentationDirectory is null ||
+                PathsOverlap(directory, legacyPresentationDirectory) || PathsOverlap(legacyDirectory, legacyPresentationDirectory))
+                throw new ArgumentException("The tool storage epochs must be separate.");
+            _legacy = new ToolStore(legacyDirectory, null, null);
+            _legacyPresentationDirectory = Path.GetFullPath(legacyPresentationDirectory);
+        }
+    }
+
+    private static string ProductDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevitModelMcp");
+    private static string LegacyDirectory => Path.Combine(ProductDirectory, "tools");
+    private static string LegacyPresentationDirectory => Path.Combine(ProductDirectory, "tool-presentation");
+    public static string DefaultDirectory => Path.Combine(ProductDirectory, "tools-v2");
+    internal static string DefaultPresentationDirectory => Path.Combine(DefaultDirectory, ".presentation");
+    internal string DirectoryPath => _directory;
+    internal string PresentationDirectory => Path.Combine(_directory, ".presentation");
+    internal bool HasLegacyEpoch => _legacy is not null && File.Exists(Path.Combine(_legacy._directory, ".approval-key"));
+
+    private static bool SamePath(string left, string right) => string.Equals(
+        Path.GetFullPath(left).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(right).TrimEnd(Path.DirectorySeparatorChar),
+        StringComparison.OrdinalIgnoreCase);
+
+    private static bool PathsOverlap(string left, string right)
+    {
+        var leftPath = Path.GetFullPath(left).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var rightPath = Path.GetFullPath(right).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return leftPath.StartsWith(rightPath, StringComparison.OrdinalIgnoreCase) ||
+            rightPath.StartsWith(leftPath, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static IDisposable? AcquirePresentationLock(string directory)
+    {
+        var path = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar);
+        return Path.GetFileName(path) == ".presentation" && Path.GetDirectoryName(path) is string root
+            ? new ToolStore(root).AcquireStoreLock()
+            : null;
+    }
+
+    internal (ToolDefinition Definition, ToolPresentation Presentation) GetWithPresentation(string name)
+    {
+        using var storeLock = AcquireStoreLock();
+        var definition = Get(name);
+        return (definition, PresentationFor(definition));
+    }
+
+    internal ToolPresentation PresentationFor(ToolDefinition definition) =>
+        new ToolPresentationStore(PresentationDirectory).Get(definition.Name, ToolArguments.Title(definition.Parameters));
 
     public static void ValidateName(string name)
     {
@@ -295,10 +403,10 @@ internal sealed class ToolStore(string directory)
 
     public IReadOnlyList<ToolDefinition> List(out List<InvalidTool> invalid)
     {
+        using var storeLock = AcquireStoreLock();
         invalid = [];
         var tools = new List<ToolDefinition>();
-        if (!Directory.Exists(_directory)) return tools;
-        foreach (var folder in Directory.GetDirectories(_directory).OrderBy(Path.GetFileName, StringComparer.Ordinal))
+        foreach (var folder in ToolDirectories().OrderBy(Path.GetFileName, StringComparer.Ordinal))
         {
             var name = Path.GetFileName(folder);
             try { tools.Add(Get(name)); }
@@ -313,6 +421,7 @@ internal sealed class ToolStore(string directory)
     public string DeletionBinding(string name)
     {
         ValidateName(name);
+        using var storeLock = AcquireStoreLock();
         if (!Directory.Exists(Path.Combine(_directory, name))) throw new InvalidOperationException("Tool not found.");
         try { return Get(name).ApprovalBinding(); }
         catch (InvalidOperationException) { return "not approved"; }
@@ -321,6 +430,7 @@ internal sealed class ToolStore(string directory)
     public ToolDefinition Get(string name)
     {
         ValidateName(name);
+        using var storeLock = AcquireStoreLock();
         try { return ReadApproved(name); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SerializationException or XmlException or ArgumentException or InvalidOperationException)
         {
@@ -328,54 +438,63 @@ internal sealed class ToolStore(string directory)
         }
     }
 
-    private ToolDefinition ReadApproved(string name)
+    internal ToolDefinition ReadApproved(string name)
     {
         var folder = Path.Combine(_directory, name);
+        RefuseLink(folder);
         var activePath = Path.Combine(folder, "active");
+        RefuseLink(activePath);
         if (new FileInfo(activePath).Length > 128) throw new InvalidOperationException("revision not approved");
         var revision = File.ReadAllText(activePath).Trim();
         if (!Regex.IsMatch(revision, @"\A[a-f0-9]{64}\z")) throw new InvalidOperationException("revision not approved");
+        return ReadRevision(name, revision, out _, out _);
+    }
+
+    private ToolDefinition ReadRevision(string name, string revision, out string payload, out string approval)
+    {
+        if (!Regex.IsMatch(revision, @"\A[a-f0-9]{64}\z")) throw new InvalidOperationException("revision not approved");
+        var folder = Path.Combine(_directory, name);
         var path = Path.Combine(folder, revision + ".json");
+        RefuseLink(path);
         if (new FileInfo(path).Length > MaxSourceBytes * 8) throw new InvalidOperationException("revision not approved");
-        var payload = File.ReadAllText(path);
+        payload = File.ReadAllText(path);
         var definition = ToolJson.Deserialize<ToolDefinition>(payload);
         if (definition is null || definition.Code is null || definition.Name != name || definition.Revision != revision || ToolDefinition.Hash(definition.Code) != revision)
             throw new InvalidOperationException("revision not approved");
         var approvalPath = Path.Combine(folder, revision + ".approved");
+        RefuseLink(approvalPath);
         if (new FileInfo(approvalPath).Length != 44) throw new InvalidOperationException("revision not approved");
-        var approval = File.ReadAllText(approvalPath);
+        approval = File.ReadAllText(approvalPath);
         // The original JSON text binds legacy approvals independently of runtime escaping policies.
         if (approval != ApprovalSignature(payload)) throw new InvalidOperationException("revision not approved");
-        definition.Validate();
+        definition.Validate(rejectTitleLineSeparators: false);
         return definition;
     }
 
-    public void Save(ToolDefinition definition)
+    public void Save(ToolDefinition definition, Action? boundaryCheck = null)
     {
         definition.Validate();
         if (definition.Revision != ToolDefinition.Hash(definition.Code)) throw new InvalidOperationException("revision not approved");
-        Directory.CreateDirectory(_directory);
-        using var storeLock = AcquireLock();
+        using var storeLock = AcquireStoreLock();
         var folder = Path.Combine(_directory, definition.Name);
-        if (!File.Exists(Path.Combine(folder, "active")) && Directory.GetDirectories(_directory).Count(path => File.Exists(Path.Combine(path, "active"))) >= MaxTools)
+        if (!File.Exists(Path.Combine(folder, "active")) && ActiveCount() >= MaxTools)
             throw new InvalidOperationException("The saved tool limit is 200.");
+        RefuseLink(folder);
+        boundaryCheck?.Invoke();
         Directory.CreateDirectory(folder);
-        var keyPath = Path.Combine(_directory, ".approval-key");
-        if (!File.Exists(keyPath))
-        {
-            var key = new byte[32];
-            using var random = RandomNumberGenerator.Create();
-            random.GetBytes(key);
-            using var keyFile = new FileStream(keyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            keyFile.Write(key, 0, key.Length);
-            keyFile.Flush(true);
-        }
+        EnsureKey();
         var payload = definition.ApprovalPayload();
         AtomicWrite(Path.Combine(folder, definition.Revision + ".json"), payload);
         AtomicWrite(Path.Combine(folder, definition.Revision + ".approved"), ApprovalSignature(payload));
         AtomicWrite(Path.Combine(folder, "active"), definition.Revision);
+        PruneHistory(definition.Name, definition.Revision);
+    }
+
+    internal void PruneHistory(string name, string revision)
+    {
+        var folder = Path.Combine(_directory, name);
         foreach (var old in Directory.GetFiles(folder, "*.json")
-                     .Where(path => Path.GetFileNameWithoutExtension(path) != definition.Revision)
+                     .Where(path => Path.GetFileNameWithoutExtension(path) != revision)
                      .OrderByDescending(File.GetLastWriteTimeUtc).ThenBy(path => path, StringComparer.Ordinal).Skip(19))
         {
             File.Delete(old);
@@ -383,9 +502,27 @@ internal sealed class ToolStore(string directory)
         }
     }
 
-    private string ApprovalSignature(string payload)
+    internal IEnumerable<string> ToolDirectories() =>
+        Directory.GetDirectories(_directory).Where(path => !Path.GetFileName(path).StartsWith(".", StringComparison.Ordinal));
+
+    internal int ActiveCount() => ToolDirectories().Count(path => File.Exists(Path.Combine(path, "active")));
+
+    internal void EnsureKey()
+    {
+        var path = Path.Combine(_directory, ".approval-key");
+        if (File.Exists(path)) return;
+        var key = new byte[32];
+        using var random = RandomNumberGenerator.Create();
+        random.GetBytes(key);
+        using var keyFile = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        keyFile.Write(key, 0, key.Length);
+        keyFile.Flush(true);
+    }
+
+    internal string ApprovalSignature(string payload)
     {
         var keyPath = Path.Combine(_directory, ".approval-key");
+        RefuseLink(keyPath);
         if (new FileInfo(keyPath).Length != 32) throw new InvalidOperationException("revision not approved");
         var key = File.ReadAllBytes(keyPath);
         if (key.Length != 32) throw new InvalidOperationException("revision not approved");
@@ -396,14 +533,66 @@ internal sealed class ToolStore(string directory)
     public void Delete(string name, string? expectedApprovalBinding = null)
     {
         ValidateName(name);
-        using var storeLock = AcquireLock();
+        using var storeLock = AcquireStoreLock();
+        RefuseLink(Path.Combine(_directory, name));
         if (expectedApprovalBinding is not null && DeletionBinding(name) != expectedApprovalBinding)
             throw new InvalidOperationException("The tool changed. Review it again before deleting.");
         Directory.Delete(Path.Combine(_directory, name), true);
     }
 
-    private FileStream AcquireLock()
+    [ThreadStatic] private static Dictionary<string, StoreLease>? _leases;
+
+    internal IDisposable AcquireStoreLock()
     {
+        var leases = _leases ??= new Dictionary<string, StoreLease>(StringComparer.OrdinalIgnoreCase);
+        if (leases.TryGetValue(_directory, out var existing))
+        {
+            existing.Count++;
+            return existing;
+        }
+        RefuseLink(_directory);
+        if (_legacy is not null) RefuseLink(Path.GetDirectoryName(_directory)!);
+        Directory.CreateDirectory(_directory);
+        var lease = new StoreLease(_directory, AcquireFileLock());
+        leases.Add(_directory, lease);
+        try
+        {
+            if (_legacy is not null) EnsureMigrated();
+            PackJournal.Recover(this);
+            return lease;
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class StoreLease(string path, FileStream stream) : IDisposable
+    {
+        internal int Count = 1;
+
+        public void Dispose()
+        {
+            if (--Count != 0) return;
+            _leases!.Remove(path);
+            stream.Dispose();
+        }
+    }
+
+    internal static void RefuseLink(string path)
+    {
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidOperationException("The tool store cannot use linked files or directories.");
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException) { }
+    }
+
+    private FileStream AcquireFileLock()
+    {
+        RefuseLink(Path.Combine(_directory, ".lock"));
         var timer = System.Diagnostics.Stopwatch.StartNew();
         while (true)
         {
@@ -416,14 +605,114 @@ internal sealed class ToolStore(string directory)
         }
     }
 
-    internal static void AtomicWrite(string path, string text)
+    private void EnsureMigrated()
+    {
+        var marker = Path.Combine(_directory, ".migration");
+        if (File.Exists(marker))
+        {
+            if (PackJournal.ReadSigned(this, ".migration") != "tools-v2")
+                throw new InvalidOperationException("Tool store migration cannot be verified.");
+            return;
+        }
+
+        if (Directory.EnumerateFileSystemEntries(_directory).Any(path => Path.GetFileName(path) != ".lock"))
+            throw new InvalidOperationException("Tool store migration cannot be verified.");
+        var legacy = _legacy!;
+        RefuseLink(Path.GetDirectoryName(_directory)!);
+        RefuseLink(legacy._directory);
+        RefuseLink(_legacyPresentationDirectory!);
+        Directory.CreateDirectory(legacy._directory);
+        using var legacyLock = legacy.AcquireFileLock();
+        var key = Path.Combine(legacy._directory, ".approval-key");
+        if (File.Exists(key))
+        {
+            RefuseLink(key);
+            if (new FileInfo(key).Length != 32)
+                throw new InvalidOperationException("Legacy tool store integrity cannot be verified.");
+            CopyDurably(key, Path.Combine(_directory, ".approval-key"));
+        }
+        else if (legacy.ToolDirectories().Any(path => File.Exists(Path.Combine(path, "active"))))
+            throw new InvalidOperationException("Legacy tool store integrity cannot be verified.");
+        else EnsureKey();
+
+        foreach (var folder in legacy.ToolDirectories())
+        {
+            var name = Path.GetFileName(folder);
+            ToolDefinition active;
+            try
+            {
+                ValidateName(name);
+                active = legacy.ReadApproved(name);
+            }
+            catch (Exception exception) when (IsInvalidTool(exception)) { continue; }
+            if (active.Pack is not null || active.Form is not null || active.PackTransaction is not null) continue;
+            var destination = Path.Combine(_directory, name);
+            Directory.CreateDirectory(destination);
+            foreach (var revisionFile in Directory.EnumerateFiles(folder, "*.json"))
+            {
+                var revision = Path.GetFileNameWithoutExtension(revisionFile);
+                ToolDefinition definition;
+                string payload;
+                string approval;
+                try { definition = legacy.ReadRevision(name, revision, out payload, out approval); }
+                catch (Exception exception) when (IsInvalidTool(exception)) { continue; }
+                if (definition.Pack is not null || definition.Form is not null || definition.PackTransaction is not null) continue;
+                AtomicWrite(Path.Combine(destination, revision + ".json"), payload);
+                AtomicWrite(Path.Combine(destination, revision + ".approved"), approval);
+            }
+            if (!File.Exists(Path.Combine(destination, active.Revision + ".approved")))
+                throw new InvalidOperationException("The legacy active revision changed during migration.");
+            AtomicWrite(Path.Combine(destination, "active"), active.Revision);
+            CopyLegacyPresentation(name);
+        }
+        PackJournal.WriteSigned(this, PackStore.RegistryFile, PackStore.EmptyRegistry);
+        PackJournal.WriteSigned(this, ".migration", "tools-v2");
+    }
+
+    internal static bool IsInvalidTool(Exception exception) => exception is IOException or UnauthorizedAccessException
+        or SerializationException or XmlException or ArgumentException or InvalidOperationException or FormatException;
+
+    private void CopyLegacyPresentation(string name)
+    {
+        var presentation = ReadPresentation(_legacyPresentationDirectory!, name);
+        if (presentation is null) return;
+        Directory.CreateDirectory(PresentationDirectory);
+        AtomicWrite(Path.Combine(PresentationDirectory, name + ".json"), ToolJson.Serialize(presentation));
+    }
+
+    internal static ToolPresentation? ReadPresentation(string directory, string name)
+    {
+        var path = Path.Combine(directory, name + ".json");
+        RefuseLink(directory);
+        RefuseLink(path);
+        try
+        {
+            if (!File.Exists(path) || new FileInfo(path).Length > 1024 * 1024) return null;
+            var presentation = ToolJson.Deserialize<ToolPresentation>(File.ReadAllText(path));
+            if (presentation is null) return null;
+            if (string.IsNullOrEmpty(presentation.TransactionMode)) presentation = presentation with { TransactionMode = "auto" };
+            ToolPresentationStore.Validate(presentation);
+            return presentation;
+        }
+        catch (Exception exception) when (IsInvalidTool(exception)) { return null; }
+    }
+
+    private static void CopyDurably(string source, string destination)
+    {
+        using var input = File.OpenRead(source);
+        using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        input.CopyTo(output);
+        output.Flush(true);
+    }
+    internal static void AtomicWrite(string path, string text) => AtomicWrite(path, Encoding.UTF8.GetBytes(text));
+
+    internal static void AtomicWrite(string path, byte[] bytes)
     {
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                var bytes = Encoding.UTF8.GetBytes(text);
                 stream.Write(bytes, 0, bytes.Length);
                 stream.Flush(true);
             }

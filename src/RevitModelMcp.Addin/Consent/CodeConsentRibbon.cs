@@ -1,0 +1,91 @@
+using System.Windows.Input;
+using Autodesk.Windows;
+using RevitModelMcp.Control;
+using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Updates;
+using RevitModelMcp.Policy;
+
+namespace RevitModelMcp.Consent;
+
+internal sealed class CodeConsentRibbon : ICommand
+{
+    private readonly Func<ControlChannel?> _channel;
+    private readonly Func<bool> _isJournalPlaying;
+    private readonly Action _wake;
+    private readonly RibbonToggleButton _button;
+
+    private CodeConsentRibbon(Func<ControlChannel?> channel, Func<bool> isJournalPlaying, Action wake)
+    {
+        _channel = channel;
+        _isJournalPlaying = isJournalPlaying;
+        _wake = wake;
+        _button = new RibbonToggleButton
+        {
+            Id = "ModelMcpCodeConsent",
+            Text = "Code",
+            ShowText = true,
+            Size = RibbonItemSize.Large,
+            ShowToolTipOnDisabled = true,
+            CommandHandler = this
+        };
+        _button.ToolTip = new RibbonToolTip { Title = "Code", Content = "Allow requests for code approval in this Revit session." };
+    }
+
+    internal static void Add(Autodesk.Revit.UI.RibbonPanel panel, Func<ControlChannel?> channel, Func<bool> isJournalPlaying, Action wake)
+    {
+        if (PolicyProvider.Channel != UpdateChannel.Store) return;
+        var nativePanel = ComponentManager.Ribbon.Tabs.First(tab => tab.Title == RibbonText.TabName)
+            .Panels.First(item => item.Source.Title == panel.Name);
+        var toggle = new CodeConsentRibbon(channel, isJournalPlaying, wake);
+        nativePanel.Source.Items.Add(toggle._button);
+        var control = channel();
+        if (control is not null)
+        {
+            control.ConsentRibbonRefresh = toggle.Refresh;
+            control.RequestExecution = wake;
+        }
+        toggle.Refresh();
+    }
+
+    public event EventHandler? CanExecuteChanged;
+    public bool CanExecute(object? parameter) => _channel()?.Consent.SwitchRefusal() is null && !_isJournalPlaying();
+
+    public void Execute(object? parameter)
+    {
+        var channel = _channel();
+        if (channel is null || !CanExecute(parameter)) { Refresh(); return; }
+        if (channel.Consent.Enabled)
+        {
+            channel.Consent.SetEnabled(false);
+            channel.Consent.DismissWindow();
+        }
+        else
+        {
+            var window = new ConsentWindow("Allow code requests?",
+                "Each request still needs approval in Revit. The switch turns off when Revit closes.", null,
+                "Turn on for this session", DateTimeOffset.UtcNow + CodeConsent.Lifetime, ComponentManager.ApplicationWindow);
+            window.ShowDialog();
+            if (window.Approved && CanExecute(parameter)) channel.Consent.SetEnabled(true);
+        }
+        Refresh();
+        _wake();
+    }
+
+    private void Refresh()
+    {
+        var channel = _channel();
+        if (channel is null) return;
+        var pending = channel.Scheduler.ActiveJobs().Count(job => job.State == JobState.WaitingApproval);
+        var count = pending == 0 ? "Code" : $"Code ({pending})";
+        if (_button.Text != count) _button.Text = count;
+        var enabled = channel.Consent.SwitchRefusal() is null;
+        if (_button.IsEnabled != enabled)
+        {
+            _button.IsEnabled = enabled;
+            CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+        }
+        _button.IsChecked = channel.Consent.Enabled;
+        ((RibbonToolTip)_button.ToolTip).Content = channel.Consent.SwitchRefusal() ??
+            (channel.Consent.Enabled ? "Code requests can ask for approval in Revit." : "Code is off for this Revit session.");
+    }
+}

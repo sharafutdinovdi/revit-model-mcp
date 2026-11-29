@@ -1,123 +1,83 @@
-<h1 align="center">
+<p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.webp">
-    <img alt="Model MCP: BIM on Autopilot. Ask, check and change live Revit projects from Claude Desktop, Claude Code or any MCP client that starts a stdio server. An animation shows a building model rising level by level in a Revit 3D view after the prompt: build the model up level by level." src="docs/assets/hero-light.webp" width="1200">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-white.svg">
+    <img alt="Model MCP logo" src="docs/assets/logo.svg" width="84">
   </picture>
-</h1>
+</p>
 
-Model MCP for Autodesk® Revit® connects Claude Desktop, Claude Code or any MCP client that starts a stdio server to a live Revit project.
+<h1 align="center">Model MCP for Autodesk Revit</h1>
+
+<p align="center">Ask, check and change live Autodesk® Revit® projects from Claude Desktop, Claude Code or any MCP client that starts a stdio server.</p>
+
+<p align="center">
+[![CI](https://img.shields.io/github/actions/workflow/status/sharafutdinovdi/revit-model-mcp/ci.yml?style=flat-square)](https://github.com/sharafutdinovdi/revit-model-mcp/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/sharafutdinovdi/revit-model-mcp?style=flat-square)](https://github.com/sharafutdinovdi/revit-model-mcp/releases/latest) [![PyPI](https://img.shields.io/pypi/v/revit-model-mcp?style=flat-square)](https://pypi.org/project/revit-model-mcp/) ![Revit 2022-2027](https://img.shields.io/badge/Revit-2022--2027-368EF5?style=flat-square) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sharafutdinovdi/revit-model-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/sharafutdinovdi/revit-model-mcp) [![MIT](https://img.shields.io/badge/license-MIT-5C6F88?style=flat-square)](LICENSE) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15861/badge)](https://www.bestpractices.dev/projects/15861) [![GitHub Downloads](https://img.shields.io/github/downloads/sharafutdinovdi/revit-model-mcp/total?style=flat-square)](https://github.com/sharafutdinovdi/revit-model-mcp/releases) [![PyPI downloads](https://img.shields.io/pypi/dm/revit-model-mcp?style=flat-square)](https://pypi.org/project/revit-model-mcp/)
+</p>
+
+Model MCP is a Revit MCP server (Model Context Protocol) that connects Claude Desktop, Claude Code, Codex, Cursor or any MCP client that starts a stdio server to a live Revit project.
 Ask questions about the model, check it, and change it in plain language.
 Committed transactional model edits create one named Undo entry in Revit.
 Read-only mode is one switch away.
 
-[![CI](https://img.shields.io/github/actions/workflow/status/sharafutdinovdi/revit-model-mcp/ci.yml?style=flat-square)](https://github.com/sharafutdinovdi/revit-model-mcp/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/sharafutdinovdi/revit-model-mcp?style=flat-square)](https://github.com/sharafutdinovdi/revit-model-mcp/releases/latest) [![PyPI](https://img.shields.io/pypi/v/revit-model-mcp?style=flat-square)](https://pypi.org/project/revit-model-mcp/) ![Revit 2022-2027](https://img.shields.io/badge/Revit-2022--2027-368EF5?style=flat-square) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sharafutdinovdi/revit-model-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/sharafutdinovdi/revit-model-mcp) [![MIT](https://img.shields.io/badge/license-MIT-5C6F88?style=flat-square)](LICENSE)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15861/badge)](https://www.bestpractices.dev/projects/15861) [![Downloads](https://img.shields.io/github/downloads/sharafutdinovdi/revit-model-mcp/total?style=flat-square)](https://github.com/sharafutdinovdi/revit-model-mcp/releases) [![PyPI downloads](https://img.shields.io/pypi/dm/revit-model-mcp?style=flat-square)](https://pypi.org/project/revit-model-mcp/)
+## What's new in 3.0
 
-## Install with an AI agent
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/v3/ribbon-packs.png" alt="Model MCP ribbon tab in Revit 2026 with new icons" width="100%"><br><b>Native ribbon tab.</b> The <code>Model MCP</code> tab with custom tool packs in <code>Large</code> or <code>Compact</code> layouts.</td>
+    <td width="50%"><img src="docs/assets/v3/my-tools-layout.png" alt="My tools pack manager showing Large and Compact layouts" width="100%"><br><b>My tools pack manager.</b> One click to <code>Install pack</code> or <code>Export</code> a pack and share it with your team.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/v3/result-cards.png" alt="Result cards in the Design Kit style" width="100%"><br><b>Result cards.</b> Every result uses the same Design Kit cards, with no raw console text.</td>
+    <td width="50%"><img src="docs/assets/v3/result-table.png" alt="Structured audit result table with inline progress" width="100%"><br><b>Structured audits.</b> Results arrive in a table with inline progress while a long run works.</td>
+  </tr>
+</table>
 
-On Windows, paste this prompt into Claude Code, Codex, Cursor, or another agent:
-`Install Model MCP for Revit from https://github.com/sharafutdinovdi/revit-model-mcp. Follow docs/agent-install.md exactly.`
-The [agent install guide](docs/agent-install.md) uses the published MSI and client registration, with no checkout or .NET SDK.
-The one-command installer arrives with the next release; the current release does not contain `install.ps1`.
+Install pack flow, as shown in Revit 2026:
 
-## Quick start
+<img src="docs/assets/v3/install-pack.png" alt="Install pack dialog in Revit 2026" width="100%">
 
-You need two parts: the add-in inside Revit on Windows, and the server next to your MCP client.
-Details and requirements are in [requirements and installation](https://sharafutdinovdi.github.io/revit-model-mcp/install/).
-Tested with Claude Desktop over SSH; other clients are listed on the [tested clients page](https://sharafutdinovdi.github.io/revit-model-mcp/tested-clients/).
+Try the ready-to-install starter pack [`examples/model-qa-starter.mcptools.json`](examples/model-qa-starter.mcptools.json): linked clash check, model cleanup and hidden element diagnostics.
+See the [My tools guide](docs/my-tools.md) and the [changelog](CHANGELOG.md).
 
-**1. Install the add-in.**
-On the Windows machine with Revit, download `RevitModelMcp-<version>-SingleUser.msi` (current user) or `RevitModelMcp-<version>-MultiUser.msi` (all users) from the [latest release](https://github.com/sharafutdinovdi/revit-model-mcp/releases/latest).
-Install only one of them.
-WinGet publication is pending.
-The [submission](https://github.com/microsoft/winget-pkgs/pull/469197) is open, and the package is not yet in the catalog.
-Use an MSI from the latest release until it is accepted.
+## Install in five minutes
 
-Keep Revit closed during installation, then start Revit and open a model.
-Revit asks whether to load the add-in, because release builds are not code-signed yet.
+Use Windows 10 or 11 with Revit 2022-2027 and an installed local MCP client.
 
-**2. Add the server to your MCP client.**
-In Revit, Model MCP > Model MCP > Connect AI app registers the bundled server in Claude Desktop, Cursor, VS Code, or Codex (the ChatGPT app or codex CLI); Claude Code gets a copy-paste command.
-The MSI includes the server executable, so this path needs no separate Python or uv installation.
+1. Close Revit and download `RevitModelMcp-<version>-SingleUser.msi` from the [latest release](https://github.com/sharafutdinovdi/revit-model-mcp/releases/latest).
+2. Run the MSI.
+   It installs the add-in and its own server; no Python, uv or .NET SDK is needed.
+   Windows may warn about an unknown publisher: the release files are not code-signed.
+   Continue only for a download from the official release.
+3. Open Revit, choose **Always Load** for Model MCP, and open a model.
+   This separate Revit prompt permits the unsigned add-in to run inside Revit.
+4. Click **Model MCP > Model MCP > Connect AI app**, then **Add** for your app.
+   For Claude Code, click **Copy command** and run it in a terminal instead.
+   Fully restart the app.
+5. Ask: **Call `revit_ping`, then tell me which model is open.**
+   A successful ping proves access to Revit; the model response confirms access to the open project.
+   A **Configured** label alone is not a live connection test.
 
-If you prefer the PyPI server:
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then register the server.
-For Claude Code on the same Windows machine:
+Connect supports Claude Desktop, Cursor, VS Code and local Codex configuration.
+It does not provide a separate ChatGPT Desktop integration.
+See [tested clients](https://sharafutdinovdi.github.io/revit-model-mcp/tested-clients/) for recorded validation and untested clients.
 
-```sh
-claude mcp add revit-model-mcp -e REVIT_MCP_HOST=local -e REVIT_MCP_REDACT_PATHS=1 -- uvx revit-model-mcp
-```
+<details>
+<summary>Optional: verify the download</summary>
 
-For Claude Desktop, open the `revit-model-mcp-<version>.mcpb` bundle from the latest release, or add this to its MCP configuration:
+Download `SHA256SUMS.txt` from the same release and follow [download verification](https://sharafutdinovdi.github.io/revit-model-mcp/security/#verify-downloads).
 
-```json
-{
-  "mcpServers": {
-    "revit-model-mcp": {
-      "command": "uvx",
-      "args": ["revit-model-mcp"],
-      "env": {
-        "REVIT_MCP_HOST": "local",
-        "REVIT_MCP_REDACT_PATHS": "1"
-      }
-    }
-  }
-}
-```
+</details>
 
-On macOS or Linux, use a [remote workstation](#remote-workstations) instead of `REVIT_MCP_HOST=local`.
-The [Claude Desktop bundle](https://sharafutdinovdi.github.io/revit-model-mcp/install/#claude-desktop-bundle) page explains its settings form.
-
-**3. Ask a first question.**
-Restart the client, keep a model open in Revit and ask: "Call `revit_ping`, then tell me which model is open."
-`success: true` means both parts are connected.
-From a clone, `uv run --directory server revit-model-mcp` runs the same server without installing the package.
-
-For updates, the release add-in checks GitHub daily and notifies by default; the PyPI server checks PyPI, or install the newer MSI ([updates](https://sharafutdinovdi.github.io/revit-model-mcp/updates/)).
+For MultiUser, ZIP, MCPB and remote workstations, see [requirements and installation](https://sharafutdinovdi.github.io/revit-model-mcp/install/), or [install with an AI agent](docs/agent-install.md).
+WinGet publication is pending; use the release MSI.
+For updates, the release add-in checks GitHub daily and notifies by default; see [updates](https://sharafutdinovdi.github.io/revit-model-mcp/updates/).
 Report bugs in [Issues](https://github.com/sharafutdinovdi/revit-model-mcp/issues/new/choose), ask questions in [Discussions](https://github.com/sharafutdinovdi/revit-model-mcp/discussions), and report vulnerabilities through [SECURITY.md](SECURITY.md).
 
 ## Why Model MCP
 
-- **Model edit controls.** Transactional model edits create one named Undo entry, and one workstation lock enables read-only mode.
+- **Undo and read-only lock.** Transactional model edits create one named Undo entry, and one workstation lock enables read-only mode.
 - **Confirmation first.** Saving, syncing and other irreversible steps wait for your explicit approval.
-- **Installs like normal software.** MSI installers, with deployment guides for SCCM, Intune and Group Policy.
-- **Works from a Mac.** MCP stdio runs through SSH to the Windows workstation, so no port opens.
-
-## Features in 2.0
-
-- **Model MCP ribbon tab.** The product menu contains About, Check for updates, and Settings.
-  The panel provides Connect AI app, Activity, My tools, Read-only, Help, Report issue, and Support developer.
-  After a channel permission refusal, Activity explains the problem.
-  Model MCP > Repair channel permissions offers a confirmed repair of the reviewed folder permissions.
-  See [channel permissions](docs/transport.md#channel-permissions).
-  Update checks depend on the release channel.
-  Buttons have contextual help and themed tooltips.
-  See the [ribbon guide](docs/install.md#the-model-mcp-ribbon-tab).
-- **Workstation read-only lock.** The ribbon and `revit_set_read_only` control one lock across running Revit versions for the Windows user.
-  Chat unlock requires explicit confirmation.
-  Machine policy remains enforced.
-- **Model audits.** `revit_model_audit` checks one model against YAML, JSON, inline rules, or a builtin pack.
-  Saved results support history comparisons.
-  `revit_audit_report` produces XLSX and HTML reports.
-  See [model audit](docs/model-audit.md).
-- **Sheet inspection.** `revit_list_sheets` reads sheets, title blocks, revisions, placed views, and unplaced views.
-- **Revit API lookup.** `revit_api_lookup` reads public types and members from the running Revit API before C# execution.
-- **Progress notifications.** Clients that supply a progress token receive queue state, Revit API availability, and batch step counters during long requests.
-  See [progress notifications](docs/transport.md#progress-notifications).
-- **Document tab highlight.** A border marks the document handling MCP work and clears after completion.
-  The [ribbon guide](docs/install.md#the-model-mcp-ribbon-tab) covers timing and settings.
-- **Grouped C# authoring.** `revit_execute_code` and `revit_run_tool` accept `transaction="group"` for procedures that need their own transactions or edit scopes.
-  The runner keeps the group within one Undo entry and rolls it back for dry runs or failures.
-- **Reusable skills.** Coordinator, daily QA, sheet set, and ISO 19650 issue register workflows ship in the repository.
-  See [prompts and skills](#prompts-and-skills).
-
-## Upgrading from 1.x
-
-`REVIT_MCP_READ_ONLY` is no longer used.
-Remove it from client configuration and set the workstation lock with the Revit ribbon or `revit_set_read_only`.
-The lock applies across clients and running Revit versions for the Windows user.
-Chat unlock requires explicit confirmation, and administrator policy remains enforced.
-See [read-only mode](docs/actions.md#read-only-mode) and the [2.0.0 changelog](CHANGELOG.md#200-2026-11-03).
+- **Shareable tool packs.** Save reviewed C# procedures as named tools, then install and export them as packs.
+- **Native MSI and SSH from a Mac.** MSI installers with SCCM, Intune and Group Policy guides. MCP stdio runs through SSH, so no port opens.
 
 ## Try these prompts
 
@@ -136,8 +96,6 @@ The last column names the tools each prompt uses.
 | Export | "Export the L2 plan as PDF, and a Navisworks file of the whole model." | `revit_export`, `revit_export_nwc` |
 | Run from a Mac | "Call revit_ping and tell me which model is open on the workstation." | `revit_ping`, over SSH (see [remote workstations](#remote-workstations)) |
 
-## What it can do
-
 The tables list every tool by name; the [tool reference](https://sharafutdinovdi.github.io/revit-model-mcp/tools/) has arguments, units and limits.
 
 <table>
@@ -150,6 +108,10 @@ The tables list every tool by name; the [tool reference](https://sharafutdinovdi
     <td width="50%"><img src="docs/assets/gallery/warnings.webp" alt="Elements in a Revit 3D view coloured by model warnings while the view turns" width="100%"><br><em>"Colour the model by warnings."</em></td>
   </tr>
 </table>
+
+## Tool reference
+
+The tables list every tool by name; the [tool reference](https://sharafutdinovdi.github.io/revit-model-mcp/tools/) has arguments, units and limits.
 
 <a id="tools"></a>
 
@@ -272,6 +234,7 @@ The hand-written [ISO 19650 issue register skill](skills/iso19650-issue-register
 Install it the same way: copy `skills/iso19650-issue-register` into `~/.claude/skills/`, or zip the folder and upload it in Claude Desktop.
 
 The [daily QA skill](skills/revit-daily-qa/SKILL.md) checks model health, warnings, links, parameters, and families without changing the model.
+The [tool pack builder skill](skills/revit-tool-pack-builder/SKILL.md) guides authoring, live checking, and sharing reusable ribbon tools as `.mcptools.json` packs.
 The [family authoring skill](skills/revit-family-authoring/SKILL.md) creates and checks families against company rules, with Revit flex, hosting, and connector evidence.
 The [family authoring evaluation profile](docs/evaluation.md#family-authoring-evaluation) supports controlled workstation checks.
 The evaluation guide documents verifier coverage and cases that still need calibration.
@@ -294,7 +257,7 @@ Install these folders with the same copy or ZIP procedure.
   Missing or expired retry journals refuse re-execution instead of repeating an uncertain action.
 - **Path redaction.** `REVIT_MCP_REDACT_PATHS=1` hides directories in response path fields. Names, parameter values, and errors can still contain sensitive data.
 - **Unreachable workstation.** `errorCode: "transport_unavailable"` with `retryable: true` means the transport cannot reach Revit. If an action may have been submitted, inspect its job and the model before resubmitting. See [errors and refusals](https://sharafutdinovdi.github.io/revit-model-mcp/tools/#errors-and-refusals).
-- **HTTP.** Direct requests require the bearer token except for `/health`. Reads and authenticated `set-read-only` remain available while locked. Ordinary actions are refused by either the user lock or enforced policy.
+- **HTTP.** Every route, including `/health`, requires the bearer token. Unauthenticated health returns HTTP 401 without instance details. Reads and authenticated `set-read-only` remain available while locked. Ordinary actions are refused by either the user lock or enforced policy.
 - **Files and completeness.** Client report and download destinations are write-new, including when another process creates the destination during publication.
   Read completeness includes `skipped`, `skippedCount`, nested diagnostics, `partial`, `truncated` and paging indicators.
   See the [contract evidence](docs/actions.md#contract-evidence) for implementations and workstation-only validation limits.
@@ -324,7 +287,7 @@ Install it there once with `uv tool install revit-model-mcp`, then register `ssh
 
 Replace `revit-pc` with the workstation's SSH host alias.
 MCP stdio flows through the SSH session and the remote server uses the named pipe, so no port opens.
-`REVIT_MCP_HOST=ssh:<alias>` (file channel over SSH) and HTTP through an SSH tunnel remain available; HTTP requires a bearer token except for `/health` and binds to loopback by default.
+`REVIT_MCP_HOST=ssh:<alias>` (file channel over SSH) and HTTP through an SSH tunnel remain available; every HTTP route requires a bearer token and the listener binds to loopback by default.
 See [transport setup](https://sharafutdinovdi.github.io/revit-model-mcp/transport/).
 
 ## Compatibility
@@ -357,6 +320,16 @@ Release builds are not code-signed yet, so Revit asks whether to load the add-in
 Verify downloads with `SHA256SUMS.txt` and the build provenance attestation; see the [code signing policy](https://sharafutdinovdi.github.io/revit-model-mcp/code-signing/) and [download verification](https://sharafutdinovdi.github.io/revit-model-mcp/security/#verify-downloads).
 See [automatic updates](https://sharafutdinovdi.github.io/revit-model-mcp/updates/) for update modes and installation.
 
+## Used in production
+
+Are you a BIM team, coordinator or engineer using Model MCP in production? Share your workflow.
+
+- Read [ADOPTERS.md](ADOPTERS.md) for adopters and case studies.
+- Open a [Case study issue](https://github.com/sharafutdinovdi/revit-model-mcp/issues/new?template=case-study.yml) (four short fields).
+- Post in [GitHub Discussions](https://github.com/sharafutdinovdi/revit-model-mcp/discussions) under `Show and tell`.
+
+Anonymous entries are welcome when an NDA applies.
+
 ## Contributing and support
 
 [Documentation](https://sharafutdinovdi.github.io/revit-model-mcp/) covers setup, tools and transport.
@@ -364,7 +337,39 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md), ask questions in [Discussions](ht
 CI runs the C# and Python test suites and builds the supported Revit configurations.
 If Model MCP saves you time, a :star: on GitHub helps other Revit users find it.
 
-[![Contributors](https://contrib.rocks/image?repo=sharafutdinovdi/revit-model-mcp)](https://github.com/sharafutdinovdi/revit-model-mcp/graphs/contributors)
+## Citation
+
+If you use Model MCP in research or a report, cite it with the metadata in [`CITATION.cff`](CITATION.cff). GitHub shows a **Cite this repository** button from that file.
+
+## FAQ
+
+<details>
+<summary>Which Revit versions are supported?</summary>
+
+Revit 2022-2027 on Windows 10 and 11.
+
+</details>
+
+<details>
+<summary>Which AI clients work with Model MCP?</summary>
+
+Claude Desktop, Claude Code, Codex, Cursor, VS Code and any MCP client that starts a stdio server.
+
+</details>
+
+<details>
+<summary>Can I control Revit from macOS?</summary>
+
+Yes. The MCP server runs over stdio through SSH to the Windows workstation, so no port opens.
+
+</details>
+
+<details>
+<summary>Is it safe to run on production models?</summary>
+
+Each committed edit creates one named Undo entry, and one click switches on the Read-Only lock. Saving, syncing and other irreversible steps need a confirmation token. Model MCP sends no telemetry.
+
+</details>
 
 ## License
 

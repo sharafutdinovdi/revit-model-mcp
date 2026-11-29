@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
@@ -7,6 +8,41 @@ namespace RevitModelMcp.Core.Tests.Control;
 
 public sealed class JobSchedulerTests
 {
+    [Test]
+    [Arguments(false, "accepted")]
+    [Arguments(true, "waiting_approval")]
+    public async Task PackSubmissionPersistsCallerWithPendingState(bool waitingApproval, string state)
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var jobId = NewId();
+            var scheduler = new JobScheduler(resultDirectory: directory);
+            scheduler.Submit(jobId, "owner", "Owner", PackBridgeRoutes.Apply, "{}", false, null, JobOrigin.File, waitingApproval, "correlation");
+            var path = Path.Combine(directory, $"{jobId}.json");
+            using var pending = JsonDocument.Parse(File.ReadAllText(path));
+            await Assert.That(pending.RootElement.GetProperty("data").GetString()).IsEqualTo(state);
+            await Assert.That(pending.RootElement.GetProperty("client").GetProperty("id").GetString()).IsEqualTo("owner");
+            await Assert.That(pending.RootElement.GetProperty("correlationId").GetString()).IsEqualTo("correlation");
+            await Assert.That(pending.RootElement.GetProperty("responder").GetProperty("processId").GetInt32()).IsEqualTo(Environment.ProcessId);
+            if (!waitingApproval) return;
+
+            var restarted = new JobScheduler(resultDirectory: directory);
+            using var recovered = JsonDocument.Parse(restarted.Status(jobId)!.Result!);
+            await Assert.That(recovered.RootElement.GetProperty("error").GetString()).IsEqualTo("abandoned");
+            await Assert.That(recovered.RootElement.GetProperty("client").GetProperty("id").GetString()).IsEqualTo("owner");
+
+            scheduler.AbandonUnfinished("running", "queued");
+            using var stopped = JsonDocument.Parse(File.ReadAllText(path));
+            await Assert.That(stopped.RootElement.GetProperty("error").GetString()).IsEqualTo("abandoned");
+            await Assert.That(stopped.RootElement.GetProperty("client").GetProperty("id").GetString()).IsEqualTo("owner");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     [Test]
     public async Task RecentJobsIncludesJournalWithUnknownOutcomeWithoutReexecuting()
     {
@@ -128,6 +164,73 @@ public sealed class JobSchedulerTests
             await Assert.That(restored.Status(jobId)!.Result).IsEqualTo(receipt);
             await Assert.That(restored.Submit(jobId, "first", "First", "delete", "{}").Job!.Result).IsEqualTo(receipt);
             await Assert.That(restored.Submit(jobId, "first", "First", "delete", "{\"ids\":[2]}").Error).IsEqualTo("payload_mismatch");
+            await Assert.That(restored.TakeNext()).IsNull();
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Test]
+    [Arguments("execute-code", false)]
+    [Arguments("execute-code", true)]
+    [Arguments("run-tool", false)]
+    [Arguments("run-tool", true)]
+    public async Task JournalRestoresCompletedContentTruncation(string command, bool truncateLog)
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var jobId = NewId();
+            var scheduler = new JobScheduler(resultDirectory: directory);
+            scheduler.Submit(jobId, "client", "Client", command, "{}");
+            scheduler.TakeNext();
+            var data = new ActionResultData();
+            if (truncateLog)
+            {
+                var log = new ScriptLog();
+                for (var index = 0; index < 2001; index++) log.Add($"line {index}");
+                log.ApplyTo(data);
+            }
+            else
+            {
+                var limited = CodeResultLimiter.Limit(Enumerable.Range(0, 6000), value => value);
+                data.ReturnValue = limited.Value;
+                data.ResultCompleteness = limited;
+            }
+            var response = CommandResponse<ActionResultData>.Ok(command, data, 5);
+            var receipt = CommandResponseJsonSerializer.Serialize(response);
+            await Assert.That(response.Partial).IsTrue();
+            scheduler.Complete(jobId, receipt, true);
+            var restored = new JobScheduler(resultDirectory: directory);
+            await Assert.That(restored.Status(jobId)!.State).IsEqualTo(JobState.Done);
+            await Assert.That(restored.Status(jobId)!.Result).IsEqualTo(receipt);
+            await Assert.That(restored.Submit(jobId, "client", "Client", command, "{}", retry: true).Job!.Result).IsEqualTo(receipt);
+            await Assert.That(restored.TakeNext()).IsNull();
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Test]
+    [Arguments("""{"success":true,"partial":true,"data":{"value":1}""")]
+    [Arguments("""{"success":true,"partial":true} trailing }""")]
+    [Arguments("""{"success":false,"partial":true,"data":"accepted","message":"Command accepted and running."}""")]
+    public async Task JournalDoesNotRestoreIncompleteOrProgressResultAsCompleted(string receipt)
+    {
+        var directory = NewTempDirectory();
+        try
+        {
+            var jobId = NewId();
+            var scheduler = new JobScheduler(resultDirectory: directory);
+            scheduler.Submit(jobId, "client", "Client", "execute-code", "{}");
+            File.WriteAllText(Path.Combine(directory, $"{jobId}.json"), receipt);
+            var restored = new JobScheduler(resultDirectory: directory);
+            await Assert.That(restored.Status(jobId)!.State).IsEqualTo(JobState.Abandoned);
+            await Assert.That(restored.Status(jobId)!.Result).Contains("outcome unknown");
             await Assert.That(restored.TakeNext()).IsNull();
         }
         finally
@@ -482,6 +585,27 @@ public sealed class JobSchedulerTests
         await Assert.That(cancellation.Cancelled).IsFalse();
         await Assert.That(cancellation.State).IsEqualTo(JobState.Running);
         await Assert.That(cancellation.Message).Contains("cannot be interrupted");
+    }
+
+    [Test]
+    [Arguments("execute-code")]
+    [Arguments("run-tool")]
+    [Arguments("tag-elements")]
+    public async Task RunningCooperativeActionsReceiveCancellation(string command)
+    {
+        var scheduler = new JobScheduler();
+        scheduler.Submit("action", "client", "Client", command, "{}");
+        scheduler.TakeNext();
+        await Assert.That(scheduler.Cancel("action", "other").Cancelled).IsFalse();
+        var cancellation = scheduler.Cancel("action", "client", isAction: true);
+        await Assert.That(cancellation.Cancelled).IsTrue();
+        await Assert.That(cancellation.State).IsEqualTo(JobState.Running);
+        await Assert.That(cancellation.Message).Contains("next cancellation point");
+        await Assert.That(cancellation.Message).Contains("Scripts and tagging roll back at that point or on return");
+        await Assert.That(cancellation.Message).Contains("completed models stay committed");
+        await Assert.That(scheduler.IsCancellationRequested("action")).IsTrue();
+        scheduler.Complete("action", "{}", false);
+        await Assert.That(scheduler.Status("action")?.State).IsEqualTo(JobState.Cancelled);
     }
 
     [Test]

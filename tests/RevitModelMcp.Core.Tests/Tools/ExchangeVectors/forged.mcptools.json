@@ -1,0 +1,123 @@
+{
+  "format": "revit-model-mcp/tool-pack",
+  "formatVersion": 2,
+  "pack": {
+    "id": "studio.schedules",
+    "name": "Café 🧰",
+    "version": "2.0.0-rc.1+build.007",
+    "minProductVersion": "2.2.0",
+    "publisher": "Studio",
+    "description": "Survey café schedules.\r\nReview the report.",
+    "revitYears": [
+      2022,
+      2026
+    ],
+    "publisherUrl": "https://example.org/studio",
+    "homepage": "https://example.org",
+    "support": "https://example.org/support",
+    "licence": "MIT",
+    "aiInstruction": "Choose a worksheet.\r\nPreview before updating.",
+    "icon16": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAEklEQVR4nGNgGAWjYBSMAggAAAQQAAFVN1rQAAAAAElFTkSuQmCC",
+    "icon32": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAGklEQVR4nO3BAQEAAACCIP+vbkhAAQAAAO8GECAAARlDNO4AAAAASUVORK5CYII="
+  },
+  "tools": [
+    {
+      "format": "revit-model-mcp/tool",
+      "formatVersion": 2,
+      "name": "write_schedule",
+      "label": "Update café",
+      "description": "Read schedule rows.",
+      "mode": "action",
+      "testedRevitYears": [
+        2022,
+        2026
+      ],
+      "transaction": "auto",
+      "parameters": "{ \"type\": \"object\", \"properties\": { \"limit\": { \"type\": \"integer\", \"minimum\": 9007199254740993, \"maximum\": 9223372036854775807 } }, \"additionalProperties\": false }",
+      "code": "return 1;\n",
+      "icon16": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAEklEQVR4nGNgGAWjYBSMAggAAAQQAAFVN1rQAAAAAElFTkSuQmCC",
+      "icon32": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAGklEQVR4nO3BAQEAAACCIP+vbkhAAQAAAO8GECAAARlDNO4AAAAASUVORK5CYII=",
+      "form": [
+        {
+          "kind": "file",
+          "name": "sheet_file",
+          "label": "Input file",
+          "extensions": [
+            ".xlsx",
+            ".csv"
+          ],
+          "direction": "in",
+          "required": true
+        },
+        {
+          "kind": "table",
+          "name": "rows",
+          "label": "Schedule rows",
+          "file": "sheet_file",
+          "sheet": "Doors",
+          "columns": [
+            {
+              "name": "Id",
+              "type": "integer",
+              "required": true
+            },
+            {
+              "name": "Mark",
+              "type": "text",
+              "required": false
+            }
+          ],
+          "uniqueKey": "Id"
+        },
+        {
+          "kind": "elements",
+          "name": "selection",
+          "label": "Door IDs",
+          "category": "OST_Doors"
+        },
+        {
+          "kind": "options",
+          "name": "limit",
+          "label": "Row limit",
+          "choices": [
+            9007199254740993,
+            9223372036854775807
+          ],
+          "default": 9007199254740993
+        },
+        {
+          "kind": "preview",
+          "name": "review",
+          "label": "Preview"
+        },
+        {
+          "kind": "file",
+          "name": "report",
+          "label": "Report",
+          "extensions": [
+            ".csv"
+          ],
+          "direction": "out"
+        }
+      ],
+      "fingerprint": "077cacfb6bae07804da5fee2e104017dba248b3f0346ebca6f36b24ab8f95ec2"
+    },
+    {
+      "format": "revit-model-mcp/tool",
+      "formatVersion": 2,
+      "name": "read_schedule",
+      "label": "Read schedule",
+      "description": "Read schedule rows.",
+      "mode": "read",
+      "testedRevitYears": [
+        2022,
+        2026
+      ],
+      "transaction": "auto",
+      "parameters": "{\"type\":\"object\"}",
+      "code": "return 0;\n",
+      "fingerprint": "7d99611eb3b286f260d7256de6ba841f4fdc87893a1fa62539d6aef49e181f55"
+    }
+  ],
+  "fingerprint": "462dadd5f86fc35131db089093d9c53cb3c26e6637bb24c7b1994e16f1f15596"
+}

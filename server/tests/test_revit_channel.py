@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import io
 import json
 import os
 import shlex
@@ -21,6 +22,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from revit_model_mcp import package_version
+from revit_model_mcp.http_host import HttpHost
+from revit_model_mcp.pipe_host import PipeJobHost
 from revit_model_mcp.revit_channel import (
     DEFAULT_PICKUP_TIMEOUT_SECONDS,
     ActivationError,
@@ -35,9 +38,11 @@ from revit_model_mcp.revit_channel import (
     RevitNotRunningError,
     SshUnavailableError,
     TransportUnavailableError,
+    current_client_id,
     matches_document,
     parse_response,
     resolve_instance,
+    revit_client_identity,
     select_instance,
 )
 from revit_model_mcp.ssh_host import (
@@ -2542,28 +2547,37 @@ class SimulatedHost:
     async def finish_job(self, response_name, cleanup_names, download_artifact, output_path):
         return root.joinpath(response_name).read_text(), None
     async def delete_files(self, names): pass
-asyncio.run(RevitChannel(SimulatedHost()).execute(Job.ping()))
+asyncio.run(asyncio.wait_for(RevitChannel(SimulatedHost()).execute(Job.ping()), 10))
 """
-    workers = [subprocess.Popen([sys.executable, "-c", worker, str(tmp_path)]) for _ in range(2)]
+    workers = []
     try:
+        for _ in range(2):
+            workers.append(subprocess.Popen([sys.executable, "-c", worker, str(tmp_path)]))
         deadline = time.monotonic() + 10
-        while len(list(tmp_path.glob("job_*.json"))) < 2 and time.monotonic() < deadline:
+        payloads = []
+        while time.monotonic() < deadline:
+            jobs = list(tmp_path.glob("job_*.json"))
+            if len(jobs) == 2:
+                try:
+                    payloads = [json.loads(path.read_text()) for path in jobs]
+                    break
+                except json.JSONDecodeError:
+                    pass
             time.sleep(0.01)
-        jobs = list(tmp_path.glob("job_*.json"))
-        assert len(jobs) == 2
-        payloads = [json.loads(path.read_text()) for path in jobs]
+        assert len(payloads) == 2
         assert payloads[0]["clientId"] != payloads[1]["clientId"]
         for path, payload in zip(jobs, payloads):
             path.unlink()
-            tmp_path.joinpath(f"response_{payload['jobId']}.json").write_text(
-                json.dumps({"command": "ping", "success": True, "data": "pong"})
-            )
+            response = tmp_path.joinpath(f"response_{payload['jobId']}.json")
+            temporary = response.with_suffix(".tmp")
+            temporary.write_text(json.dumps({"command": "ping", "success": True, "data": "pong"}))
+            temporary.replace(response)
         assert all(process.wait(timeout=10) == 0 for process in workers)
     finally:
         for process in workers:
             if process.poll() is None:
                 process.kill()
-                process.wait()
+                process.wait(timeout=5)
 
 
 @pytest.mark.parametrize("completed", [False, True])
@@ -2648,6 +2662,128 @@ def test_long_action_completed_before_budget_keeps_response_shape():
     asyncio.run(check())
 
 
+def test_file_submission_accepts_correlated_waiting_approval_receipt():
+    host = FakeRemoteHost()
+    host.requires_identity = True
+    host.instance_info = {
+        "addinVersion": package_version(),
+        "commands": ["pack-apply", "jobs/persisted"],
+        "processId": 44,
+    }
+
+    async def finish(response_name, cleanup_names, download_artifact, output_path):
+        sent = json.loads(host.written_content)
+        response = {
+            "command": sent["command"],
+            "jobId": sent["jobId"],
+            "client": {"id": sent["clientId"]},
+            "correlationId": sent["correlationId"],
+            "responder": {"processId": sent["targetProcessId"]},
+            "success": False,
+            "partial": True,
+            "data": "waiting_approval",
+            "elapsedMs": 0,
+        }
+        return json.dumps(response), None
+
+    host.finish_job = finish
+    result = asyncio.run(RevitChannel(host).execute(Job("pack-apply", {"command": "pack-apply"})))
+    assert result["data"] == "waiting_approval"
+    assert result["jobId"] == json.loads(host.written_content)["jobId"]
+
+
+@pytest.mark.parametrize("transport", ["pipe", "http", "ssh"])
+def test_pack_status_is_pollable_only_by_the_owner(transport, tmp_path, monkeypatch):
+    owner = SimpleNamespace()
+    with revit_client_identity(owner):
+        owner_id = current_client_id()
+    job_id = "a" * 32
+    command = "pack-apply"
+    payload = {"command": "jobs", "fetchJobId": job_id, "waitSeconds": 0}
+    receipt = {"command": command, "jobId": job_id, "client": {"id": owner_id}, "success": False}
+    jobs = tmp_path / "jobs"
+    jobs.mkdir()
+
+    if transport == "pipe":
+        request = AsyncMock()
+        connection = SimpleNamespace(hello={}, request=request)
+        parent = SimpleNamespace(connection=AsyncMock(return_value=connection))
+        host = PipeJobHost(parent, {}, connection)
+    elif transport == "http":
+        host = HttpHost("https://revit.example", "token")
+        host._verified_token = host.token
+
+        def open_request(request, timeout):
+            assert request.selector == f"/jobs/{job_id}"
+            assert request.get_header("X-model-mcp-client-id") == current_client_id()
+            stream = io.BytesIO(json.dumps({"result": receipt}).encode())
+            stream.status = 202 if receipt.get("partial") else 200
+            stream.headers = {}
+            return stream
+
+        host._opener = SimpleNamespace(open=open_request)
+    else:
+        pwsh = shutil.which("pwsh")
+        if pwsh is None:
+            pytest.skip("PowerShell is not installed")
+        host = SshPowerShellHost("local", local=True)
+        host._directory = f"'{_ps_quote(str(tmp_path))}'"
+        build = host._build_command
+        monkeypatch.setattr(
+            host, "_build_command", lambda script, **kwargs: [pwsh, *build(script, **kwargs)[1:]]
+        )
+
+    selected = AsyncMock(return_value=(host, Job("jobs", payload)))
+    channel = RevitChannel(SimpleNamespace(select_job=selected))
+
+    async def poll():
+        cases = [
+            ("accepted", {"partial": True, "data": "accepted", "elapsedMs": 0}),
+            ("waiting_approval", {"partial": True, "data": "waiting_approval", "elapsedMs": 0}),
+            ("denied_in_revit", {"error": "denied_in_revit"}),
+            ("approval_expired", {"error": "approval_expired"}),
+        ]
+        for state, fields in cases:
+            receipt.update(fields)
+            if transport == "pipe":
+                request.return_value = {"type": "status", "result": receipt}
+            elif transport == "ssh":
+                (jobs / f"{job_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
+            with revit_client_identity(owner):
+                result = await channel.execute(Job("jobs", payload))
+            assert result["jobId"] == job_id
+            if receipt.get("partial"):
+                assert result["status"] == "running"
+                assert "revit_jobs" in result["message"]
+                if state == "waiting_approval":
+                    assert result["state"] == state
+            else:
+                assert result["error"] == state
+                assert result["success"] is False
+            with (
+                revit_client_identity(SimpleNamespace()),
+                pytest.raises(RevitChannelError, match="pack job is not available for this caller"),
+            ):
+                await channel.execute(Job("jobs", payload))
+            for key in fields:
+                receipt.pop(key)
+
+        if transport == "ssh":
+            (jobs / f"{job_id}.json").unlink()
+            (tmp_path / f"job_{job_id}.json").write_text(
+                json.dumps({"command": command, "clientId": owner_id}), encoding="utf-8"
+            )
+            with revit_client_identity(owner):
+                assert (await channel.execute(Job("jobs", payload)))["status"] == "running"
+            with (
+                revit_client_identity(SimpleNamespace()),
+                pytest.raises(RevitChannelError, match="pack job is not available for this caller"),
+            ):
+                await channel.execute(Job("jobs", payload))
+
+    asyncio.run(poll())
+
+
 def test_jobs_poll_waits_and_fetches_final_result_after_server_restart():
     async def check():
         host = FakeRemoteHost()
@@ -2718,12 +2854,14 @@ def test_invalid_tool_budget_is_rejected(value):
             tool_budget_seconds()
 
 
-def test_file_action_fetch_and_cancel_use_retained_instance_job_files():
+@pytest.mark.parametrize("command", ["process-models", "execute-code", "run-tool", "tag-elements"])
+@pytest.mark.parametrize("local", [False, True])
+def test_file_action_fetch_and_cancel_use_retained_instance_job_files(command, local):
     async def check():
-        host = SshPowerShellHost("local", local=True)
+        host = SshPowerShellHost("local", local=local)
         host._directory = "selected-instance-directory"
         progress = {
-            "command": "process-models",
+            "command": command,
             "success": False,
             "partial": True,
             "message": "Command accepted and running.",
@@ -2732,7 +2870,12 @@ def test_file_action_fetch_and_cancel_use_retained_instance_job_files():
         encoded = base64.b64encode(json.dumps(progress).encode()).decode()
         host._run = AsyncMock(side_effect=[encoded, encoded, ""])
         assert await host.fetch_job("a" * 32) == progress
-        assert (await host.cancel_job("a" * 32))["cancelled"] is True
+        cancellation = await host.cancel_job("a" * 32)
+        assert cancellation["cancelled"] is True
+        assert "next cancellation point" in cancellation["message"]
+        assert "Scripts and tagging roll back at that point or on return" in cancellation["message"]
+        assert "Process-models stops before the next model" in cancellation["message"]
+        assert "completed models stay committed" in cancellation["message"]
         scripts = [call.args[0] for call in host._run.await_args_list]
         assert all("selected-instance-directory" in script for script in scripts)
         assert "jobs/" + "a" * 32 + ".json" in scripts[0]
@@ -2741,6 +2884,26 @@ def test_file_action_fetch_and_cancel_use_retained_instance_job_files():
         assert "a" * 32 + ".cancel" in scripts[2]
         assert "read-only" in scripts[2]
         assert "trigger.txt" not in "".join(scripts)
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"command": "delete", "partial": True, "message": "Command accepted and running."},
+        {"command": "execute-code", "partial": False, "message": "Command accepted and running."},
+        {"command": "tag-elements", "partial": True, "message": "Job has already finished."},
+    ],
+)
+def test_file_action_cancellation_does_not_write_for_finished_or_unsupported_jobs(response):
+    async def check():
+        host = SshPowerShellHost("local", local=False)
+        host.fetch_job = AsyncMock(return_value=response)
+        host._run = AsyncMock()
+        cancellation = await host.cancel_job("a" * 32)
+        assert cancellation["cancelled"] is False
+        host._run.assert_not_awaited()
 
     asyncio.run(check())
 
@@ -2754,11 +2917,15 @@ def test_budget_expires_before_pickup_without_removing_submitted_action():
         }
 
         async def pickup(_):
+            clock.return_value += 1
             await asyncio.sleep(1)
             return JobPickupStatus(True, 0, False, 1)
 
         host.wait_until_trigger_is_gone = pickup
-        with patch("revit_model_mcp.revit_channel.tool_budget_seconds", return_value=0.01):
+        with (
+            patch("revit_model_mcp.revit_channel.tool_budget_seconds", return_value=0.01),
+            patch.object(asyncio.get_running_loop(), "time", return_value=100.0) as clock,
+        ):
             result = await RevitChannel(host).execute(
                 Job("process-models", {"command": "process-models"})
             )
@@ -2777,7 +2944,10 @@ def test_long_action_requires_persisted_jobs_for_background_wait(persisted):
         if persisted:
             host.instance_info["commands"].append("jobs/persisted")
         host.response_content = json.dumps({"command": "export", "success": True, "data": {}})
-        with patch("revit_model_mcp.revit_channel.tool_budget_seconds", return_value=10):
+        with (
+            patch("revit_model_mcp.revit_channel.tool_budget_seconds", return_value=10),
+            patch.object(asyncio.get_running_loop(), "time", return_value=100.0),
+        ):
             await RevitChannel(host).execute(Job("export", {"command": "export"}), 120)
         if persisted:
             assert host.response_timeout <= 10
@@ -2854,7 +3024,18 @@ def test_file_poll_boundary_error_returns_running_job(error_type):
             side_effect=[host.response_name, error_type("Poll timed out.")]
         )
         host.fetch_job = AsyncMock(side_effect=error_type("Boundary fetch timed out."))
-        with patch("revit_model_mcp.revit_channel.tool_budget_seconds", return_value=1.1):
+
+        async def advance_poll_delay(delay):
+            clock.return_value += delay
+
+        clock = SimpleNamespace(return_value=100.0)
+        channel_asyncio = SimpleNamespace(**vars(asyncio))
+        channel_asyncio.get_running_loop = lambda: SimpleNamespace(time=lambda: clock.return_value)
+        channel_asyncio.sleep = advance_poll_delay
+        with (
+            patch("revit_model_mcp.revit_channel.tool_budget_seconds", return_value=1.1),
+            patch("revit_model_mcp.revit_channel.asyncio", channel_asyncio),
+        ):
             result = await RevitChannel(host).execute(
                 Job("process-models", {"command": "process-models"})
             )
@@ -2864,7 +3045,7 @@ def test_file_poll_boundary_error_returns_running_job(error_type):
         assert result["jobId"] == json.loads(host.written_content)["jobId"]
         assert host.deleted_names == []
 
-    asyncio.run(check())
+    asyncio.run(asyncio.wait_for(check(), 5))
 
 
 @pytest.mark.parametrize("command", ["export-view", "capture-elements"])
@@ -3908,3 +4089,141 @@ def test_waiting_dialog_progress_and_running_result():
         assert ctx.calls[-1][2] == "waiting for dialog Next"
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("failure", ["unreachable", "timeout"])
+def test_parallel_unreachable_host_shares_discovery_failure_and_deadline(failure):
+    async def check():
+        host = SshPowerShellHost("simulated-unreachable")
+        started = asyncio.Event()
+        release = asyncio.Event()
+        attempts = 0
+
+        async def discover():
+            nonlocal attempts
+            attempts += 1
+            started.set()
+            await release.wait()
+            raise SshUnavailableError("Simulated unreachable host")
+
+        host._discover_instances = discover
+        channel = RevitChannel(host)
+        calls = [
+            asyncio.create_task(channel.execute(Job.ping(), timeout_seconds=0.1)) for _ in range(20)
+        ]
+        await asyncio.wait_for(started.wait(), 1)
+        # Let every caller queue behind the same discovery attempt.
+        await asyncio.sleep(0.01)
+        if failure == "unreachable":
+            release.set()
+        results = await asyncio.wait_for(asyncio.gather(*calls, return_exceptions=True), 0.5)
+        assert attempts == 1
+        assert all(isinstance(result, RevitChannelError) for result in results)
+        assert not channel._lock.locked()
+
+        # A later call may retry discovery rather than retaining a permanent failure.
+        host._discover_instances = AsyncMock(side_effect=SshUnavailableError("Retry"))
+        with pytest.raises(SshUnavailableError, match="Retry"):
+            await channel.execute(Job.ping(), timeout_seconds=0.1)
+        host._discover_instances.assert_awaited_once()
+
+    asyncio.run(asyncio.wait_for(check(), 2))
+
+
+def test_discovery_uses_time_remaining_after_channel_lock_wait():
+    async def check():
+        host = SshPowerShellHost("simulated-unreachable")
+
+        async def discover():
+            await asyncio.sleep(1)
+
+        host._discover_instances = discover
+        channel = RevitChannel(host)
+        await channel._lock.acquire()
+        call = asyncio.create_task(channel.execute(Job.ping(), timeout_seconds=0.1))
+        await asyncio.sleep(0.06)
+        channel._lock.release()
+        with pytest.raises(RevitChannelError, match="discovery timed out"):
+            await asyncio.wait_for(call, 0.08)
+        assert not channel._lock.locked()
+
+    asyncio.run(asyncio.wait_for(check(), 2))
+
+
+def test_discovery_timeout_does_not_fail_a_queued_long_timeout_caller():
+    async def check():
+        host = FakeRemoteHost()
+        host.instance_info = {"addinVersion": package_version(), "commands": ["document-info"]}
+        channel = RevitChannel(host)
+        discovery_started = asyncio.Event()
+        pending = asyncio.Event()
+        selections = 0
+
+        async def select(job):
+            nonlocal selections
+            selections += 1
+            if selections == 1:
+                discovery_started.set()
+                await pending.wait()
+            clock.return_value += 0.3
+            return host, job
+
+        host.select_job = select
+        clock = SimpleNamespace(return_value=100.0)
+        channel_asyncio = SimpleNamespace(**vars(asyncio))
+        channel_asyncio.get_running_loop = lambda: SimpleNamespace(time=lambda: clock.return_value)
+        with patch("revit_model_mcp.revit_channel.asyncio", channel_asyncio):
+            await channel._lock.acquire()
+            short = asyncio.create_task(channel.execute(Job.document_info(), 1.3))
+            long = asyncio.create_task(channel.execute(Job.document_info(), 120))
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            clock.return_value += 1.1
+            channel._lock.release()
+            await discovery_started.wait()
+            clock.return_value += 0.3
+            with pytest.raises(RevitChannelError, match="not submitted.*safe to retry"):
+                await short
+            result = await long
+            assert result["success"] is True
+            assert selections == 2
+            assert host.response_timeout == 120
+            assert channel._selection_generation == 0
+
+    asyncio.run(asyncio.wait_for(check(), 2))
+
+
+@pytest.mark.parametrize("discovery_seconds", [0.01, 0.1])
+def test_queue_discovery_deadline_never_reduces_submitted_execution_budget(discovery_seconds):
+    async def check():
+        host = FakeRemoteHost()
+        host.instance_info = {"addinVersion": package_version(), "commands": ["document-info"]}
+        channel = RevitChannel(host)
+
+        async def select(job):
+            clock.return_value += discovery_seconds
+            return host, job
+
+        host.select_job = select
+        clock = SimpleNamespace(return_value=100.0)
+        channel_asyncio = SimpleNamespace(**vars(asyncio))
+        channel_asyncio.get_running_loop = lambda: SimpleNamespace(time=lambda: clock.return_value)
+        with patch("revit_model_mcp.revit_channel.asyncio", channel_asyncio):
+            await channel._lock.acquire()
+            call = asyncio.create_task(channel.execute(Job.document_info(), 2))
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            clock.return_value += 1.95
+            channel._lock.release()
+            if discovery_seconds == 0.1:
+                with pytest.raises(RevitChannelError, match="not submitted.*safe to retry"):
+                    await call
+                assert host.written_content is None
+            else:
+                result = await call
+                assert result["success"] is True
+                assert host.response_timeout == 2
+                assert host.written_content is not None
+            assert clock.return_value > 101.95
+
+    asyncio.run(asyncio.wait_for(check(), 2))

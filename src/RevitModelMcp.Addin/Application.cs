@@ -19,6 +19,7 @@ using RevitModelMcp.Core.Export;
 using RevitModelMcp.Core.Help;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
+using RevitModelMcp.Ui.Kit;
 #if !STORE_CHANNEL
 using RevitModelMcp.Updates;
 #endif
@@ -67,6 +68,8 @@ public sealed class Application : ExternalApplication
     private readonly string _instanceId = Guid.NewGuid().ToString("N");
     private static Application? _instance;
     internal static string InstanceId => _instance?._instanceId ?? string.Empty;
+    internal static bool LocalChannelListening => _instance is not null &&
+        (_instance._pipeChannel?.PipeName is not null || _instance._controlChannel.FileChannelEnabled);
 
     public override void OnStartup()
     {
@@ -75,6 +78,7 @@ public sealed class Application : ExternalApplication
 #endif
         Policy.PolicyProvider.ApplyProcessEnvironment();
         PluginLog.Start();
+        Core.Tools.PackRunDirectory.ScheduleCleanup();
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
         System.Windows.Threading.Dispatcher.CurrentDispatcher.UnhandledException += OnDispatcherUnhandledException;
         _instance = this;
@@ -87,6 +91,7 @@ public sealed class Application : ExternalApplication
         {
             FileChannelEnabled = fileChannelEnabled
         };
+        _controlChannel.RequestExecution = RequestExecution;
         Application.DialogBoxShowing += _controlChannel.OnDialog;
         _eventHandler = new ControlExternalEventHandler(_controlChannel);
         _externalEvent = Autodesk.Revit.UI.ExternalEvent.Create(_eventHandler);
@@ -163,6 +168,7 @@ public sealed class Application : ExternalApplication
         Application.ControlledApplication.DocumentChanged += OnDocumentChanged;
         ActivityHost.Scheduler = _controlChannel.Scheduler;
         ActivityHost.CancelJob = _controlChannel.CancelJob;
+        ActivityHost.ReviewJob = _controlChannel.ReviewWaitingJob;
         RegisterActivityPane();
         if (!fileChannelEnabled)
             ActivityRecorder.RecordSystemNotice(fileChannelWarning + " Use Repair channel permissions on the Model MCP ribbon.", failed: true);
@@ -247,6 +253,7 @@ public sealed class Application : ExternalApplication
         PaneTheme.Changed -= RefreshRibbonImages;
         _ribbonButtons.Clear();
         MyToolsRibbon.Dispose();
+        Catalogue.PackRibbon.Dispose();
         _readOnlyRibbon?.Dispose();
         ActionCommandExecutor.ReadOnlyLock.Dispose();
         RibbonBranding.Detach();
@@ -310,7 +317,7 @@ public sealed class Application : ExternalApplication
             ConfigureRibbonButton(brand.AddPushButton<CheckUpdatesCommand>("Check for updates"), "Update",
                 RibbonText.UpdateToolTip, RibbonText.UpdateDescription, HelpLinks.AddinHelpUrl);
 #endif
-        ConfigureRibbonButton(brand.AddPushButton<OpenSettingsFolderCommand>("Settings"), "Settings",
+        ConfigureRibbonButton(brand.AddPushButton<OpenSettingsFolderCommand>("Open settings folder"), "Settings",
             RibbonText.SettingsToolTip, RibbonText.SettingsDescription, HelpLinks.AddinHelpUrl);
         _repairButton = brand.AddPushButton<RepairChannelPermissionsCommand>("Repair channel permissions");
         ConfigureRibbonButton(_repairButton, "Settings", "Repair the refused file channel after reviewing folder permissions.",
@@ -324,14 +331,16 @@ public sealed class Application : ExternalApplication
         var myTools = panel.AddPullDownButton("My tools");
         ConfigureRibbonButton(myTools, "Mytools", "Run and manage approved saved C# tools.",
             "Run a saved tool locally, or open Settings to review code and customize its ribbon button. Saved tools follow the ExecuteCode policy and workstation read-only lock.", HelpLinks.AddinHelpUrl);
-        MyToolsRibbon.Initialize(myTools);
+        MyToolsRibbon.Initialize(Application, RibbonText.TabName, myTools);
         var items = panel.AddStackedItems(
+            UrlButtonData<ToolsetSettingsCommand>("Settings"),
             UrlButtonData<HelpCommand>("Help"),
-            UrlButtonData<ReportIssueCommand>("Report issue"),
-            UrlButtonData<SupportDeveloperCommand>("Support developer"));
-        ConfigureRibbonButton((RibbonButton)items[0], "Help", RibbonText.HelpToolTip, RibbonText.HelpDescription, HelpLinks.Documentation);
-        ConfigureRibbonButton((RibbonButton)items[1], "Issue", RibbonText.IssueToolTip, RibbonText.IssueDescription, HelpLinks.Issues);
-        ConfigureRibbonButton((RibbonButton)items[2], "Support", RibbonText.SupportToolTip, RibbonText.SupportDescription, HelpLinks.Support);
+            UrlButtonData<ReportIssueCommand>("Report issue"));
+        ConfigureRibbonButton((RibbonButton)items[0], "Settings", "Choose which built-in tools your AI app can see.",
+            "Change your built-in tool selection without changing permissions, installed packs, or ribbon buttons.", HelpLinks.AddinHelpUrl);
+        ConfigureRibbonButton((RibbonButton)items[1], "Help", RibbonText.HelpToolTip, RibbonText.HelpDescription, HelpLinks.Documentation);
+        ConfigureRibbonButton((RibbonButton)items[2], "Issue", RibbonText.IssueToolTip, RibbonText.IssueDescription, HelpLinks.Issues);
+        Consent.CodeConsentRibbon.Add(panel, () => _controlChannel, Application.ControlledApplication.IsJournalPlaying, RequestExecution);
         PaneTheme.Changed += RefreshRibbonImages;
         _readOnlyRibbon = new ReadOnlyRibbon();
         if (ActionCommandExecutor.ReadOnlyLock.InitializationError is string lockError)
@@ -416,9 +425,21 @@ public sealed class Application : ExternalApplication
 
     private static void ApplyRibbonImages(RibbonButton button, string icon)
     {
-        var suffix = PaneTheme.IsDark ? "-dark" : string.Empty;
-        button.SetImage($"/RevitModelMcp;component/Resources/Icons/{icon}16{suffix}.png");
-        button.SetLargeImage($"/RevitModelMcp;component/Resources/Icons/{icon}32{suffix}.png");
+        var (glyph, accent) = icon switch
+        {
+            "About" => ("report-doc", BimAccent.Slate),
+            "Update" => ("batch-layers", BimAccent.Blue),
+            "Settings" => ("view-filter", BimAccent.Blue),
+            "Connect" => ("link-coord", BimAccent.Cyan),
+            "Activity" => ("schedule-table", BimAccent.Emerald),
+            "Mytools" => ("sheet-pack", BimAccent.Blue),
+            "Issue" => ("warning-audit", BimAccent.Amber),
+            _ => ("report-doc", BimAccent.Blue)
+        };
+        var dark = KitTheme.IsDark;
+        var suffix = dark ? "-dark" : string.Empty;
+        button.Image = icon == "Logo" ? BimIconKit.RenderLogoBitmap(16) : BimIconKit.RenderRibbonBitmap(glyph, accent, 16, dark);
+        button.LargeImage = icon == "Logo" ? BimIconKit.RenderLogoBitmap(32) : BimIconKit.RenderRibbonBitmap(glyph, accent, 32, dark);
         button.ToolTipImage = new System.Windows.Media.Imaging.BitmapImage(
             new Uri($"pack://application:,,,/RevitModelMcp;component/Resources/Icons/{icon}Tooltip{suffix}.png"));
     }
@@ -457,14 +478,25 @@ public sealed class Application : ExternalApplication
     {
         try
         {
+            // DocumentClosed and shutdown can leave the cached active document invalid.
+            if (_activeDocument is { IsValidObject: false }) _activeDocument = null;
             _documents = ReadDocuments(closing);
+            _instanceHeartbeat?.UpdateDocument(_activeDocument, _documents);
+        }
+        catch (Autodesk.Revit.Exceptions.InvalidObjectException)
+        {
+            // Revit is tearing the document down; the next event refreshes the list.
+            _activeDocument = null;
+        }
+        catch (ObjectDisposedException)
+        {
+            // Same teardown race on disposed host objects.
         }
         catch (Exception exception)
         {
             // Discovery data must never break a Revit event.
             PluginLog.Error("Open document list could not be read.", exception);
         }
-        _instanceHeartbeat?.UpdateDocument(_activeDocument, _documents);
     }
 
     private IReadOnlyList<InstanceDocument> ReadDocuments(Document? closing)
@@ -497,7 +529,9 @@ public sealed class Application : ExternalApplication
     private void OnControlIdling(object? sender, IdlingEventArgs args)
     {
         // An accepted wake-up is not an execution receipt; Idling also services pending requests.
-        if (_requestQueue?.HasPendingRequest == true && sender is UIApplication application)
+        if (sender is not UIApplication application) return;
+        Catalogue.PackRibbon.Reconcile(application);
+        if (_requestQueue?.HasPendingRequest == true)
             _eventHandler?.ExecuteFromIdling(application);
     }
 
@@ -522,6 +556,7 @@ internal sealed class InstanceHeartbeat : IDisposable
     private static readonly TimeSpan StaleAge = TimeSpan.FromMinutes(1);
     private static readonly UTF8Encoding Utf8WithoutBom = new(false);
     private readonly object _sync = new();
+    private readonly ToolsetSettingsStore _toolsetSettings = new(ToolsetSettingsStore.DefaultPath);
     private readonly string _directory;
     private readonly string _path;
     private readonly string _temporaryPath;
@@ -608,6 +643,7 @@ internal sealed class InstanceHeartbeat : IDisposable
         try
         {
             Directory.CreateDirectory(_directory);
+            var enabledToolsets = _toolsetSettings.Load(out var toolsetDiagnostic);
             var status = new InstanceStatus
             {
                 ProcessId = _processId,
@@ -625,7 +661,8 @@ internal sealed class InstanceHeartbeat : IDisposable
                 Documents = _documents.ToList(),
                 AddinVersion = Application.AddinVersion,
                 ProtocolVersion = Application.ProtocolVersion,
-                Commands = Application.SupportedCommands.ToList()
+                Commands = Application.SupportedCommands.ToList(),
+                EnabledToolsets = toolsetDiagnostic is null ? enabledToolsets : null
             };
             File.WriteAllText(_temporaryPath, InstanceStatusJsonSerializer.Serialize(status), Utf8WithoutBom);
             if (File.Exists(_path))

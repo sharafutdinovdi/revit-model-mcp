@@ -28,6 +28,7 @@ public sealed class InstanceStatusJsonSerializerTests
             AddinVersion = "0.6.0",
             ProtocolVersion = 1,
             Commands = ["ping", "document-info"],
+            EnabledToolsets = ["read", "export"],
             Documents =
             [
                 new InstanceDocument { Title = "SampleModel", Path = @"C:\Models\SampleModel.rvt", IsActive = true },
@@ -58,6 +59,7 @@ public sealed class InstanceStatusJsonSerializerTests
         await Assert.That(root.GetProperty("addinVersion").GetString()).IsEqualTo("0.6.0");
         await Assert.That(root.GetProperty("protocolVersion").GetInt32()).IsEqualTo(1);
         await Assert.That(root.GetProperty("commands")[1].GetString()).IsEqualTo("document-info");
+        await Assert.That(restored.EnabledToolsets).IsEquivalentTo(["read", "export"]);
         var documents = root.GetProperty("documents");
         await Assert.That(documents.GetArrayLength()).IsEqualTo(2);
         await Assert.That(documents[0].GetProperty("path").GetString()).IsEqualTo(@"C:\Models\SampleModel.rvt");

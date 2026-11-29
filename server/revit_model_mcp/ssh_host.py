@@ -14,7 +14,6 @@ import tempfile
 import xml.etree.ElementTree as ET
 from collections import deque
 from collections.abc import Callable
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -25,6 +24,7 @@ from revit_model_mcp.artifact_download import preflight_artifact_target, save_ar
 from revit_model_mcp.revit_channel import (
     ACTIVATION_TASK,
     CHANNEL_DIRECTORY,
+    PACK_COMMANDS,
     ActivationError,
     Job,
     JobPickupStatus,
@@ -34,7 +34,9 @@ from revit_model_mcp.revit_channel import (
     RevitNotRunningError,
     SshUnavailableError,
     TransportUnavailableError,
+    current_client_id,
     matches_document,
+    resolve_document_selector,
     select_instance,
 )
 
@@ -436,6 +438,7 @@ class SshPowerShellHost:
 
     async def list_revit_instances(self, document: str | None = None) -> list[dict[str, object]]:
         instances = await self._discover_instances()
+        document = resolve_document_selector(instances, document)
         candidates = [
             item for item in instances if not document or matches_document(item, document)
         ]
@@ -461,7 +464,7 @@ class SshPowerShellHost:
         for process_id, identity in list(self._verified_instances.items()):
             if current.get(process_id) != identity:
                 del self._verified_instances[process_id]
-        instance = select_instance(instances, job)
+        instance, job = select_instance(instances, job)
         selected = self._for_instance(instance)
         process_id = instance["processId"]
         identity = _instance_identity(instance)
@@ -471,9 +474,7 @@ class SshPowerShellHost:
         ):
             await selected._handshake()
             self._verified_instances[process_id] = identity
-        return selected, replace(
-            job, payload={**job.payload, "targetProcessId": instance["processId"]}
-        )
+        return selected, job
 
     async def _verify_identity(self) -> None:
         instances = await self._discover_instances()
@@ -509,25 +510,38 @@ class SshPowerShellHost:
     async def fetch_job(self, job_id: str) -> dict[str, Any]:
         if not re.fullmatch(r"[0-9a-fA-F]{32}", job_id):
             raise RevitChannelError("Invalid action job id.")
+        caller = _ps_quote(current_client_id())
+        commands = ",".join(f"'{name}'" for name in sorted(PACK_COMMANDS))
+        caller_check = (
+            f"if ($job.command -in @({commands}) -and $owner -ne '{caller}') "
+            "{ throw 'The pack job is not available for this caller.' }; "
+        )
         output = await self._run(
             _ps_response_reader() + f"$path = Join-Path ({self._directory}) 'jobs/{job_id}.json'; "
             "if (-not (Test-Path -LiteralPath $path)) { "
             f"$queued = Join-Path ({self._directory}) 'job_{job_id}.json'; "
             "if (-not (Test-Path -LiteralPath $queued)) { throw 'Job not found or expired.' }; "
             "$job = Get-Content -LiteralPath $queued -Raw | ConvertFrom-Json; "
-            "$pending = @{ command = $job.command; success = $true; partial = $true; "
-            "message = 'Command accepted and running.'; data = @{ state = 'queued' } } | ConvertTo-Json -Compress; "
+            "$owner = $job.clientId; "
+            + caller_check
+            + "$pending = @{ command = $job.command; success = $true; partial = $true; "
+            "message = 'Command accepted and running.'; data = @{ state = 'queued' } }; "
+            f"if ($job.command -in @({commands})) {{ $pending.client = @{{ id = $owner }} }}; "
+            "$pending = $pending | ConvertTo-Json -Compress; "
             "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pending)); exit }; "
             "if ((Get-Item -LiteralPath $path).LastWriteTimeUtc -lt [DateTime]::UtcNow.AddHours(-24)) { "
             "Remove-Item -LiteralPath $path; throw 'Job expired.' }; "
-            "[Convert]::ToBase64String((Read-ResponseBytes $path))"
+            "$bytes = Read-ResponseBytes $path; "
+            "$job = [Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xfeff) | ConvertFrom-Json; "
+            "$owner = $job.client.id; " + caller_check + "[Convert]::ToBase64String($bytes)"
         )
         return json.loads(base64.b64decode(output, validate=True).decode("utf-8-sig"))
 
     async def cancel_job(self, job_id: str) -> dict[str, Any]:
         response = await self.fetch_job(job_id)
         if (
-            response.get("command") != "process-models"
+            response.get("command")
+            not in {"process-models", "execute-code", "run-tool", "tag-elements"}
             or response.get("partial") is not True
             or response.get("message") != "Command accepted and running."
         ):
@@ -544,7 +558,9 @@ class SshPowerShellHost:
         return {
             "cancelled": True,
             "jobId": job_id,
-            "message": "Cancellation requested before the next model.",
+            "message": "Cancellation requested; cooperating operations stop at their next cancellation point. "
+            "Scripts and tagging roll back at that point or on return. "
+            "Process-models stops before the next model; completed models stay committed.",
         }
 
     async def prepare_job(self, name: str, content: str, command: str) -> set[str]:
@@ -557,6 +573,11 @@ class SshPowerShellHost:
             f"if ($heartbeat.processId -ne {process_id} -or ([DateTime]$heartbeat.startedUtc).ToUniversalTime() -ne [DateTime]::Parse('{identity}').ToUniversalTime() -or $heartbeat.fileChannelVersion -ne 2 "
             "-or ([DateTime]$heartbeat.updatedUtc).ToUniversalTime() -lt [DateTime]::UtcNow.AddSeconds(-60)) { throw 'Selected Revit identity changed or heartbeat expired.' }; "
         )
+        if command in PACK_COMMANDS and (instance_id := self._instance.get("instanceId")):
+            identity_check += (
+                f"if ($heartbeat.instanceId -ne '{_ps_quote(str(instance_id))}') "
+                "{ throw 'Selected Revit process generation changed.' }; "
+            )
         pattern = f"response_*_{_ps_quote(command)}*.json"
         job_id = json.loads(content).get("jobId")
         if not isinstance(job_id, str) or not re.fullmatch(r"[0-9a-fA-F]{32}", job_id):
@@ -1079,6 +1100,7 @@ def _parse_instance_package(
                         "addinVersion",
                         "protocolVersion",
                         "commands",
+                        "enabledToolsets",
                     )
                     if key in status
                 },

@@ -6,6 +6,7 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.UI;
 using JetBrains.Annotations;
 using Nice3point.Revit.Toolkit.External;
+using RevitModelMcp.Catalogue;
 using TextBox = System.Windows.Controls.TextBox;
 
 namespace RevitModelMcp.Control;
@@ -16,14 +17,36 @@ public sealed class MyToolsCommand : ExternalCommand
 {
     public override void Execute()
     {
-        var window = new ToolManagerWindow(Application);
+        var window = new CatalogueWindow(Application);
         new WindowInteropHelper(window).Owner = Application.MainWindowHandle;
-        try { window.ShowDialog(); }
-        finally { MyToolsRibbon.Refresh(); }
+        try
+        {
+            window.ShowDialog();
+            if (window.ManagedToolToRun is { } managed)
+                RibbonToolRunner.Run(Application, managed.Name, expectedBinding: managed.Revision, expectedTransaction: managed.Transaction,
+                    remainsVisibleAndBound: () => PackRibbon.IsCurrent(managed, requireVisible: false));
+            else if (window.ToolToRun is string name)
+                RibbonToolRunner.Run(Application, name);
+        }
+        finally
+        {
+            MyToolsRibbon.Refresh();
+            PackRibbon.Reconcile(Application);
+        }
     }
 }
 
-
+[Transaction(TransactionMode.Manual)]
+[UsedImplicitly]
+public sealed class ToolsetSettingsCommand : ExternalCommand
+{
+    public override void Execute()
+    {
+        var window = new SettingsWindow();
+        new WindowInteropHelper(window).Owner = Application.MainWindowHandle;
+        window.ShowDialog();
+    }
+}
 internal static class AppDialog
 {
     internal static System.Windows.Media.Imaging.BitmapImage LoadAppIcon()

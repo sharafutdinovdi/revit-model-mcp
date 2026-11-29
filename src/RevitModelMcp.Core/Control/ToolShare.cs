@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Core.Control;
 
@@ -26,20 +27,402 @@ internal sealed record ToolShare
     internal string Code { get; init; } = "";
     internal string Icon16 { get; init; } = "";
     internal string Icon32 { get; init; } = "";
+    internal PackManifest? Pack { get; init; }
+    internal ToolFormBlock[]? Form { get; init; }
 
-    internal static ToolShare From(ToolDefinition definition, ToolPresentation presentation) => new()
+    internal static ToolShare From(ToolDefinition definition, ToolPresentation presentation)
     {
-        Name = definition.Name,
-        Label = presentation.Label,
-        Description = definition.Description,
-        Mode = definition.Mode,
-        TestedRevitYears = definition.TestedRevitYears.Distinct().OrderBy(year => year).ToArray(),
-        Transaction = presentation.TransactionMode,
-        Parameters = definition.Parameters,
-        Code = ToolDefinition.Normalize(definition.Code),
-        Icon16 = presentation.SmallPng,
-        Icon32 = presentation.LargePng
+        PackCanonicalJson.ValidateDisplayText(definition.Code);
+        return new ToolShare
+        {
+            Name = definition.Name,
+            Label = presentation.Label,
+            Description = definition.Description,
+            Mode = definition.Mode,
+            TestedRevitYears = definition.TestedRevitYears.Distinct().OrderBy(year => year).ToArray(),
+            Transaction = presentation.TransactionMode,
+            Parameters = definition.Parameters,
+            Code = ToolDefinition.Normalize(definition.Code),
+            Icon16 = presentation.SmallPng,
+            Icon32 = presentation.LargePng,
+            Pack = definition.Pack,
+            Form = definition.Form
+        };
+    }
+
+    internal static ToolShare FromMember(PackExchangeMember member, PackManifest? manifest = null) => new()
+    {
+        Name = member.Name,
+        Label = member.Label,
+        Description = member.Description,
+        Mode = member.Mode,
+        TestedRevitYears = member.TestedRevitYears.ToArray(),
+        Transaction = member.Transaction,
+        Parameters = member.Parameters,
+        Code = member.Code,
+        Icon16 = member.Icon16 ?? "",
+        Icon32 = member.Icon32 ?? "",
+        Pack = manifest,
+        Form = member.Form
     };
+
+    internal static PackExchangeMember CreateMember(ToolShare share) => SealMember(new PackExchangeMember(
+        Format, PackExchange.Version, share.Name, share.Label, share.Description, share.Mode, share.TestedRevitYears,
+        share.Transaction, share.Parameters, share.Code, "", share.Form,
+        share.Icon16.Length == 0 ? null : share.Icon16, share.Icon32.Length == 0 ? null : share.Icon32), false);
+
+    internal static PackExchange CreatePack(PackManifest manifest, IReadOnlyList<ToolShare> tools)
+    {
+        ValidateCount(tools.Count);
+        var exchange = SealPack(manifest, tools.Select(CreateMember).ToArray());
+        _ = WritePack(exchange);
+        return exchange;
+    }
+
+    internal static PackExchange ParsePack(byte[] bytes)
+    {
+        var text = PackCanonicalJson.Decode(bytes, MaxPackBytes);
+        var root = ReadObject(PackCanonicalJson.Parse(text, packMemberLimit: MaxFileBytes), ["format", "formatVersion", "pack", "tools", "fingerprint"]);
+        VerifyEnvelope(Read<string>(root, "format"), ReadInteger(root, "formatVersion"));
+        var tools = Read<List<object?>>(root, "tools");
+        ValidateCount(tools.Count);
+        var manifest = ReadManifest(root["pack"]);
+        var exchange = SealPack(manifest, tools.Select(ReadMember).ToArray());
+        VerifyFingerprint(Read<string>(root, "fingerprint"), exchange.Fingerprint);
+        return exchange;
+    }
+
+    internal static string ToPackText(PackExchange exchange)
+    {
+        VerifyEnvelope(exchange.Format, exchange.FormatVersion);
+        ValidateCount(exchange.Tools.Length);
+        var validated = SealPack(exchange.Pack, exchange.Tools.Select(member => SealMember(member, true)).ToArray());
+        VerifyFingerprint(exchange.Fingerprint, validated.Fingerprint);
+        return WritePack(validated);
+    }
+
+    internal static string[] CheckPackCompatibility(PackExchange exchange, string productVersion, int revitYear, string? pinnedFingerprint = null)
+    {
+        if (PackManifest.CompareVersions(productVersion, exchange.Pack.MinProductVersion!) < 0)
+            throw new ArgumentException($"This pack requires Model MCP {exchange.Pack.MinProductVersion} or newer.");
+        if (exchange.Pack.Id.StartsWith("modelmcp.", StringComparison.Ordinal) &&
+            !string.Equals(pinnedFingerprint, exchange.Fingerprint, StringComparison.Ordinal))
+            throw new ArgumentException("This pack uses a reserved id without the release's pinned fingerprint.");
+        return exchange.Pack.RevitYears is { Length: > 0 } years && !years.Contains(revitYear)
+            ? [$"The pack does not list Revit {revitYear} among its tested years."]
+            : [];
+    }
+
+    private static void VerifyEnvelope(string format, int version)
+    {
+        if (format != PackExchange.FormatName || version != PackExchange.Version)
+            throw new ArgumentException("Install pack requires a managed v2 tool pack. Review and re-export named prototype drafts as v2.");
+    }
+
+    private static void ValidateCount(int count)
+    {
+        if (count is 0 or > MaxPackTools) throw new ArgumentException("A tool pack must contain 1 to 100 tools.");
+    }
+
+    private static void VerifyFingerprint(string supplied, string expected)
+    {
+        if (!string.Equals(supplied, expected, StringComparison.Ordinal))
+            throw new ArgumentException("The file does not match its fingerprint and should be exported again.");
+    }
+
+    private static PackExchange SealPack(PackManifest manifest, PackExchangeMember[] members)
+    {
+        manifest.ValidateV2();
+        var normalized = manifest with
+        {
+            Description = PackCanonicalJson.NormalizeText(manifest.Description),
+            AiInstruction = manifest.AiInstruction is null ? null : PackCanonicalJson.NormalizeText(manifest.AiInstruction),
+            RevitYears = manifest.RevitYears!.ToArray()
+        };
+        ValidateIcon(normalized.Icon16, 16);
+        ValidateIcon(normalized.Icon32, 32);
+        if (members.Select(member => member.Name).Distinct(StringComparer.Ordinal).Count() != members.Length)
+            throw new ArgumentException("Duplicate tool name in the file.");
+        var fingerprint = CodeSource.CodeHash(PackCanonicalJson.Write(PackObject(normalized, members.Select(member => member.Fingerprint))));
+        return new PackExchange(PackFormat, PackExchange.Version, normalized, members, fingerprint);
+    }
+
+    private static PackExchangeMember SealMember(PackExchangeMember member, bool verify)
+    {
+        if (member.Format != Format || member.FormatVersion != PackExchange.Version)
+            throw new ArgumentException("Invalid managed tool format or version.");
+        ToolStore.ValidateName(member.Name);
+        PackManifest.ValidateText(member.Label, 80);
+        PackManifest.ValidateText(member.Description, 4000, multiline: true);
+        if (member.Mode is not ("read" or "action")) throw new ArgumentException("Mode must be read or action.");
+        if (member.Transaction is not ("auto" or "group")) throw new ArgumentException("Transaction mode must be auto or group.");
+        if (member.TestedRevitYears is null) throw new ArgumentException("testedRevitYears is required.");
+        var previousYear = 2021;
+        foreach (var year in member.TestedRevitYears)
+        {
+            if (year <= previousYear || year > 2027)
+                throw new ArgumentException("testedRevitYears must contain distinct ascending supported years.");
+            previousYear = year;
+        }
+        ValidateRawSource(member.Code);
+        var code = ToolDefinition.Normalize(member.Code);
+        if (Encoding.UTF8.GetByteCount(code) > ToolStore.MaxSourceBytes)
+            throw new ArgumentException("Normalized source exceeds 256 KB.");
+        var parameters = NormalizeSchema(member.Parameters, out var properties);
+        if (member.Form is { Length: > 32 }) throw new ArgumentException("A tool form can contain at most 32 blocks.");
+        var form = member.Form?.Select(block => NormalizeBlock(block, properties)).ToArray();
+        ToolFormBlock.ValidateV2(form, member.Mode, properties.Keys);
+        if (form is not null)
+            foreach (var block in form)
+                if (block.Kind == "options")
+                    ValidateOptions(block, properties[block.Name]);
+        ValidateIcon(member.Icon16, 16);
+        ValidateIcon(member.Icon32, 32);
+        var normalized = member with
+        {
+            Code = code,
+            Description = PackCanonicalJson.NormalizeText(member.Description),
+            Parameters = parameters,
+            TestedRevitYears = member.TestedRevitYears.ToArray(),
+            Form = form
+        };
+        var fingerprint = CodeSource.CodeHash(PackCanonicalJson.Write(MemberObject(normalized, includeFingerprint: false)));
+        if (verify) VerifyFingerprint(member.Fingerprint, fingerprint);
+        return normalized with { Fingerprint = fingerprint };
+    }
+
+    private static void ValidateRawSource(string code)
+    {
+        PackCanonicalJson.ValidateDisplayText(code);
+        if (string.IsNullOrWhiteSpace(code) || Encoding.UTF8.GetByteCount(code) > ToolStore.MaxSourceBytes)
+            throw new ArgumentException("Source must contain 1 to 256 KB of UTF-8 text.");
+    }
+
+    private static void ValidateIcon(string? value, int size)
+    {
+        if (value is not null) ToolPresentationStore.ValidatePackPng(value, size);
+    }
+
+    private static string NormalizeSchema(string schema, out Dictionary<string, object?> properties)
+    {
+        if (schema is null || Encoding.UTF8.GetByteCount(schema) > 65536)
+            throw new ArgumentException("Parameters exceed 64 KB.");
+        var root = ReadObject(NormalizeSchemaValue(PackCanonicalJson.Parse(schema, 8)), ["type"], "title", "properties", "required", "additionalProperties");
+        properties = root.TryGetValue("properties", out var fields) && fields is Dictionary<string, object?> dictionary
+            ? dictionary : new Dictionary<string, object?>(StringComparer.Ordinal);
+        try { ToolArguments.ValidateSchema(schema, true); }
+        catch (Exception exception) when (exception is ArgumentException or XmlException or InvalidOperationException or System.Runtime.Serialization.SerializationException)
+        { throw new ArgumentException("Tool parameters do not match the closed scalar schema.", exception); }
+        foreach (var field in properties.Values)
+        {
+            if (field is not Dictionary<string, object?> rules || !rules.TryGetValue("type", out var type) || type as string != "integer") continue;
+            foreach (var bound in new[] { "minimum", "maximum" })
+                if (rules.TryGetValue(bound, out var value) && value is PackCanonicalJson.JsonNumber number)
+                    rules[bound] = PackCanonicalJson.Int64Bound(number);
+            if (rules.TryGetValue("enum", out var enumeration) && enumeration is object?[] values)
+                rules["enum"] = values.Select(PackCanonicalJson.IntegerScalar).ToArray();
+        }
+        var parameters = PackCanonicalJson.Write(root);
+        if (Encoding.UTF8.GetByteCount(parameters) > 65536) throw new ArgumentException("Canonical parameters exceed 64 KB.");
+        try
+        {
+            ToolArguments.ValidateSchema(parameters, true);
+        }
+        catch (Exception exception) when (exception is ArgumentException or XmlException or InvalidOperationException or System.Runtime.Serialization.SerializationException)
+        {
+            throw new ArgumentException("Tool parameters do not match the closed scalar schema.", exception);
+        }
+        return parameters;
+    }
+
+    private static object? NormalizeSchemaValue(object? value) => value switch
+    {
+        string text => PackCanonicalJson.NormalizeText(text),
+        List<object?> items => items.Select(NormalizeSchemaValue).ToArray(),
+        Dictionary<string, object?> fields => fields.ToDictionary(field => PackCanonicalJson.NormalizeText(field.Key),
+            field => NormalizeSchemaValue(field.Value), StringComparer.Ordinal),
+        _ => value
+    };
+
+    private static ToolFormBlock NormalizeBlock(ToolFormBlock block, Dictionary<string, object?> properties)
+    {
+        if (block is null) throw new ArgumentException("Tool form blocks cannot be null.");
+        if (block.Choices is { Length: > 32 }) throw new ArgumentException("An options block can declare at most 32 choices.");
+        var parameterType = block.Kind == "options" && block.Name is not null &&
+            properties.TryGetValue(block.Name, out var field) && field is Dictionary<string, object?> rules &&
+            rules.TryGetValue("type", out var type) ? type as string : null;
+        return block with
+        {
+            Extensions = block.Extensions?.ToArray(),
+            Columns = block.Columns?.ToArray(),
+            Choices = block.Choices?.Select(Scalar).ToArray(),
+            Default = block.Default is null ? null : Scalar(block.Default)
+        };
+
+        object Scalar(object? value) => parameterType switch
+        {
+            "integer" => PackCanonicalJson.IntegerScalar(value),
+            "number" => PackCanonicalJson.NumberScalar(value),
+            _ => PackCanonicalJson.Scalar(value)
+        };
+    }
+
+    private static void ValidateOptions(ToolFormBlock block, object? rules)
+    {
+        var schema = PackCanonicalJson.Write(new Dictionary<string, object?>
+        {
+            ["type"] = "object",
+            ["properties"] = new Dictionary<string, object?> { [block.Name] = rules }
+        });
+        var arguments = new Dictionary<string, object?>(StringComparer.Ordinal);
+        var choices = new HashSet<object>();
+        foreach (var choice in block.Choices ?? [])
+            if (!choices.Add(Validate(choice))) throw new ArgumentException("Form choices must be distinct.");
+        if (block.Default is not null && !choices.Contains(Validate(block.Default)) && block.Choices is not null)
+            throw new ArgumentException("The options default must be one of the declared choices.");
+
+        object Validate(object value)
+        {
+            arguments[block.Name] = value;
+            try { return ToolArguments.Validate(schema, PackCanonicalJson.Write(arguments))[block.Name]; }
+            catch (Exception exception) when (exception is ArgumentException or XmlException or InvalidOperationException or System.Runtime.Serialization.SerializationException)
+            { throw new ArgumentException("A form choice or default violates its scalar parameter schema.", exception); }
+        }
+    }
+
+    private static Dictionary<string, object?> ReadObject(object? value, string[] required, params string[] optional)
+    {
+        if (value is not Dictionary<string, object?> fields || required.Any(key => !fields.ContainsKey(key)) ||
+            fields.Any(field => field.Value is null || Array.IndexOf(required, field.Key) < 0 && Array.IndexOf(optional, field.Key) < 0))
+            throw new ArgumentException("Tool exchange object has missing, unknown or null fields.");
+        return fields;
+    }
+
+    private static T Read<T>(Dictionary<string, object?> fields, string name) =>
+        fields.TryGetValue(name, out var value) && value is T typed ? typed : throw new ArgumentException($"Invalid {name} field.");
+
+    private static T? Optional<T>(Dictionary<string, object?> fields, string name) where T : class =>
+        fields.ContainsKey(name) ? Read<T>(fields, name) : null;
+
+    private static int ReadInteger(Dictionary<string, object?> fields, string name) => ReadInteger(Read<PackCanonicalJson.JsonNumber>(fields, name));
+
+    private static int ReadInteger(object? value) =>
+        value is PackCanonicalJson.JsonNumber number && int.TryParse(number.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var integer)
+            ? integer : throw new ArgumentException("Expected a nonnegative integer.");
+
+    private static PackManifest ReadManifest(object? value)
+    {
+        var fields = ReadObject(value, ["id", "name", "version", "publisher", "description", "minProductVersion", "revitYears"],
+            "publisherUrl", "homepage", "support", "licence", "aiInstruction", "icon16", "icon32");
+        return new PackManifest
+        {
+            Id = Read<string>(fields, "id"),
+            Name = Read<string>(fields, "name"),
+            Version = Read<string>(fields, "version"),
+            Publisher = Read<string>(fields, "publisher"),
+            Description = Read<string>(fields, "description"),
+            MinProductVersion = Read<string>(fields, "minProductVersion"),
+            RevitYears = Read<List<object?>>(fields, "revitYears").Select(ReadInteger).ToArray(),
+            PublisherUrl = Optional<string>(fields, "publisherUrl"),
+            Homepage = Optional<string>(fields, "homepage"),
+            Support = Optional<string>(fields, "support"),
+            Licence = Optional<string>(fields, "licence"),
+            AiInstruction = Optional<string>(fields, "aiInstruction"),
+            Icon16 = Optional<string>(fields, "icon16"),
+            Icon32 = Optional<string>(fields, "icon32")
+        };
+    }
+
+    private static PackExchangeMember ReadMember(object? value)
+    {
+        var fields = ReadObject(value, ["format", "formatVersion", "name", "label", "description", "mode", "testedRevitYears",
+            "transaction", "parameters", "code", "fingerprint"], "form", "icon16", "icon32");
+        var blocks = Optional<List<object?>>(fields, "form");
+        if (blocks is { Count: > 32 }) throw new ArgumentException("A tool form can contain at most 32 blocks.");
+        return SealMember(new PackExchangeMember(
+            Read<string>(fields, "format"), ReadInteger(fields, "formatVersion"), Read<string>(fields, "name"),
+            Read<string>(fields, "label"), Read<string>(fields, "description"), Read<string>(fields, "mode"),
+            Read<List<object?>>(fields, "testedRevitYears").Select(ReadInteger).ToArray(), Read<string>(fields, "transaction"),
+            Read<string>(fields, "parameters"), Read<string>(fields, "code"), Read<string>(fields, "fingerprint"),
+            blocks?.Select(ReadBlock).ToArray(), Optional<string>(fields, "icon16"), Optional<string>(fields, "icon32")), true);
+    }
+
+    private static ToolFormBlock ReadBlock(object? value)
+    {
+        var fields = ReadObject(value, ["kind", "name", "label"],
+            "extensions", "direction", "required", "file", "columns", "sheet", "uniqueKey", "category", "choices", "default");
+        return new ToolFormBlock
+        {
+            Kind = Read<string>(fields, "kind"),
+            Name = Read<string>(fields, "name"),
+            Label = Read<string>(fields, "label"),
+            Direction = Optional<string>(fields, "direction"),
+            Required = fields.ContainsKey("required") ? Read<bool>(fields, "required") : null,
+            Extensions = Optional<List<object?>>(fields, "extensions")?.Select(extension => extension as string ??
+                throw new ArgumentException("File extensions must be strings.")).ToArray(),
+            File = Optional<string>(fields, "file"),
+            Sheet = Optional<string>(fields, "sheet"),
+            UniqueKey = Optional<string>(fields, "uniqueKey"),
+            Columns = Optional<List<object?>>(fields, "columns")?.Select(ReadColumn).ToArray(),
+            Category = Optional<string>(fields, "category"),
+            Choices = Optional<List<object?>>(fields, "choices")?.ToArray()!,
+            Default = fields.TryGetValue("default", out var option) ? option : null
+        };
+    }
+
+    private static ToolFormColumn ReadColumn(object? value)
+    {
+        var fields = ReadObject(value, ["name", "type", "required"]);
+        return new ToolFormColumn(Read<string>(fields, "name"), Read<string>(fields, "type"), Read<bool>(fields, "required"));
+    }
+
+    private static Dictionary<string, object?> PackObject(PackManifest manifest, object tools) => new()
+    {
+        ["format"] = PackFormat,
+        ["formatVersion"] = PackExchange.Version,
+        ["pack"] = PresentFields(
+            ("id", manifest.Id), ("name", manifest.Name), ("version", manifest.Version), ("publisher", manifest.Publisher),
+            ("description", manifest.Description), ("minProductVersion", manifest.MinProductVersion), ("revitYears", manifest.RevitYears),
+            ("publisherUrl", manifest.PublisherUrl), ("homepage", manifest.Homepage), ("support", manifest.Support), ("licence", manifest.Licence),
+            ("aiInstruction", manifest.AiInstruction), ("icon16", manifest.Icon16), ("icon32", manifest.Icon32)),
+        ["tools"] = tools
+    };
+
+    private static Dictionary<string, object?> MemberObject(PackExchangeMember member, bool includeFingerprint) => PresentFields(
+        ("format", Format), ("formatVersion", PackExchange.Version), ("name", member.Name), ("label", member.Label),
+        ("description", member.Description), ("mode", member.Mode), ("testedRevitYears", member.TestedRevitYears), ("transaction", member.Transaction),
+        ("parameters", member.Parameters), ("code", member.Code), ("fingerprint", includeFingerprint ? member.Fingerprint : null),
+        ("form", member.Form?.Select(BlockObject)), ("icon16", member.Icon16), ("icon32", member.Icon32));
+
+    private static Dictionary<string, object?> BlockObject(ToolFormBlock block) => PresentFields(
+        ("kind", block.Kind), ("name", block.Name), ("label", block.Label), ("direction", block.Direction),
+        ("extensions", block.Extensions), ("required", block.Required), ("file", block.File), ("sheet", block.Sheet),
+        ("columns", block.Columns?.Select(column => PresentFields(("name", column.Name), ("type", column.Type), ("required", column.Required)))),
+        ("uniqueKey", block.UniqueKey), ("category", block.Category), ("choices", block.Choices), ("default", block.Default));
+
+    private static Dictionary<string, object?> PresentFields(params (string Name, object? Value)[] fields)
+    {
+        var result = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var field in fields)
+            if (field.Value is not null) result.Add(field.Name, field.Value);
+        return result;
+    }
+
+    private static string WritePack(PackExchange exchange)
+    {
+        var tools = exchange.Tools.Select(member =>
+        {
+            var fields = MemberObject(member, includeFingerprint: true);
+            var memberText = PackCanonicalJson.Write(fields, indented: true, indentationDepth: 2);
+            if (Encoding.UTF8.GetByteCount(memberText) > MaxFileBytes) throw new ArgumentException("Tool file exceeds 4 MB.");
+            return new PackCanonicalJson.EncodedObject(memberText);
+        }).ToArray();
+        var root = PackObject(exchange.Pack, tools);
+        root.Add("fingerprint", exchange.Fingerprint);
+        var text = PackCanonicalJson.Write(root, indented: true);
+        if (Encoding.UTF8.GetByteCount(text) > MaxPackBytes) throw new ArgumentException("Tool pack exceeds 16 MB.");
+        return text;
+    }
 
     private KeyValuePair<string, object>[] Members() =>
     [
@@ -59,6 +442,10 @@ internal sealed record ToolShare
             builder.Append(':');
             CodeResultLimiter.WriteJson(builder, member.Value);
         }
+        if (Form is not null)
+        {
+            builder.Append(",\"form\":").Append(ToolJson.Serialize(Form));
+        }
         return CodeSource.CodeHash(builder.Append('}').ToString());
     }
 
@@ -73,12 +460,14 @@ internal sealed record ToolShare
             builder.Append(": ");
             CodeResultLimiter.WriteJson(builder, member.Value);
         }
+        if (Form is not null) builder.Append(",\n  \"form\": ").Append(ToolJson.Serialize(Form));
         return builder.Append("\n}\n").ToString();
     }
 
-    internal static string ToPackText(IReadOnlyList<ToolShare> tools)
+    internal static string ToPackText(IReadOnlyList<ToolShare> tools, PackManifest? pack = null)
     {
-        if (tools.Count is 0 or > MaxPackTools) throw new ArgumentException("A tool pack must contain 1 to 100 tools.");
+        ValidateCount(tools.Count);
+        if (pack is not null) return WritePack(SealPack(pack, tools.Select(CreateMember).ToArray()));
         if (tools.Select(tool => tool.Name).Distinct(StringComparer.Ordinal).Count() != tools.Count)
             throw new ArgumentException("Duplicate tool name in the file.");
         var text = "{\n  \"format\": \"" + PackFormat + "\",\n  \"formatVersion\": " + PackFormatVersion.ToString(CultureInfo.InvariantCulture) + ",\n  \"tools\": [\n" +
@@ -96,17 +485,20 @@ internal sealed record ToolShare
 
     internal string ImportState(ToolDefinition? installed, ToolPresentation? presentation, bool invalid) =>
         installed is null ? invalid ? "Replaces existing" : "New" :
-        From(installed, presentation!).Fingerprint() == Fingerprint() ? "Already installed" : "Replaces existing";
+        installed.Pack == Pack && From(installed, presentation!).Fingerprint() == Fingerprint() ? "Already installed" : "Replaces existing";
 
-    internal static IReadOnlyList<ShareEntry> ParseFile(byte[] bytes)
+    internal static IReadOnlyList<ShareEntry> ParseFile(byte[] bytes) => ParseFile(bytes, out _);
+
+    internal static IReadOnlyList<ShareEntry> ParseFile(byte[] bytes, out PackManifest? pack)
     {
+        pack = null;
         if (bytes.Length > MaxPackBytes) throw new ArgumentException("Tool pack exceeds 16 MB.");
         if (!StrictUtf8.TryDecode(Utf8Bom.Strip(bytes), out var text)) throw new ArgumentException("Tool file must contain valid UTF-8.");
         XElement root;
         Dictionary<string, XElement> members;
         try
         {
-            var quotas = new XmlDictionaryReaderQuotas { MaxDepth = 6, MaxStringContentLength = MaxPackBytes, MaxArrayLength = MaxPackBytes };
+            var quotas = new XmlDictionaryReaderQuotas { MaxDepth = 10, MaxStringContentLength = MaxPackBytes, MaxArrayLength = MaxPackBytes };
             using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(text), quotas);
             root = XElement.Load(reader);
             if (Kind(root) != "object") throw new ArgumentException();
@@ -123,10 +515,13 @@ internal sealed record ToolShare
         }
         if (format is null || Kind(format) != "string" || format.Value != PackFormat)
             throw new ArgumentException("This is not a Model MCP tool file.");
+        if (members.TryGetValue("formatVersion", out var version) && Kind(version) == "number" && version.Value == "2")
+            throw new ArgumentException("Use Install pack for managed v2 tool packs.");
+        if (members.ContainsKey("pack"))
+            throw new ArgumentException("Review and re-export named prototype drafts as v2, then use Install pack.");
         if (members.Keys.Except(["format", "formatVersion", "tools"], StringComparer.Ordinal).Any())
             throw new ArgumentException("Tool pack contains an unknown member.");
-        if (!members.TryGetValue("formatVersion", out var version) || Kind(version) != "number" ||
-            version.Value != PackFormatVersion.ToString(CultureInfo.InvariantCulture))
+        if (version is null || Kind(version) != "number" || version.Value != PackFormatVersion.ToString(CultureInfo.InvariantCulture))
             throw new ArgumentException("Unsupported tool pack formatVersion.");
         if (!members.TryGetValue("tools", out var tools) || Kind(tools) != "array")
             throw new ArgumentException("Tool pack tools must be an array.");
@@ -180,7 +575,9 @@ internal sealed record ToolShare
         Author = author,
         Created = created,
         ReplacedRevision = replacedRevision,
-        Revision = ToolDefinition.Hash(Code)
+        Revision = ToolDefinition.Hash(Code),
+        Pack = Pack,
+        Form = Form
     };
 
     internal ToolPresentation ApplyTo(ToolPresentation existing) => existing with
@@ -198,7 +595,7 @@ internal sealed record ToolShare
         Dictionary<string, XElement> members;
         try
         {
-            var quotas = new XmlDictionaryReaderQuotas { MaxDepth = 4, MaxStringContentLength = MaxFileBytes, MaxArrayLength = MaxFileBytes };
+            var quotas = new XmlDictionaryReaderQuotas { MaxDepth = 8, MaxStringContentLength = MaxFileBytes, MaxArrayLength = MaxFileBytes };
             using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(text), quotas);
             var root = XElement.Load(reader);
             if (Kind(root) != "object") throw new ArgumentException();
@@ -206,10 +603,10 @@ internal sealed record ToolShare
         }
         catch (Exception exception) when (exception is XmlException or ArgumentException or InvalidOperationException)
         {
-            throw new ArgumentException("Tool file must contain one flat JSON object with unique members.");
+            throw new ArgumentException("Tool file must contain one JSON object with unique members.");
         }
         var expected = new ToolShare().Members().Select(member => member.Key).Concat(["fingerprint"]).ToArray();
-        if (members.Keys.Except(expected, StringComparer.Ordinal).Any()) throw new ArgumentException("Tool file contains an unknown member.");
+        if (members.Keys.Except(expected.Append("form"), StringComparer.Ordinal).Any()) throw new ArgumentException("Tool file contains an unknown member.");
         foreach (var name in expected)
             if (!members.ContainsKey(name)) throw new ArgumentException($"Tool file is missing {name}.");
         string ReadString(string name)
@@ -233,6 +630,14 @@ internal sealed record ToolShare
                 (years.Count != 0 && year <= years[years.Count - 1])) throw new ArgumentException("testedRevitYears must contain distinct ascending integers.");
             years.Add(year);
         }
+        ToolFormBlock[]? form = null;
+        if (members.TryGetValue("form", out var blocks))
+        {
+            if (Kind(blocks) != "array") throw new ArgumentException("Tool form must be an array.");
+            foreach (var block in blocks.Elements())
+                ValidateObject(block, ["kind", "name", "label", "extensions", "direction", "category", "choices", "default", "preview"], form: true);
+            form = ReadMetadata<ToolFormBlock[]>(blocks);
+        }
         var share = new ToolShare
         {
             Name = ReadString("name"),
@@ -244,9 +649,17 @@ internal sealed record ToolShare
             Parameters = ReadString("parameters"),
             Code = ReadString("code"),
             Icon16 = ReadString("icon16"),
-            Icon32 = ReadString("icon32")
+            Icon32 = ReadString("icon32"),
+            Form = form
         };
-        try { share.ToDefinition(share.Name, "", "", "").Validate(); }
+        try
+        {
+            ValidateRawSource(share.Code);
+            PackCanonicalJson.ValidateDisplayText(share.Description);
+            if (Encoding.UTF8.GetByteCount(share.Parameters) > 65536) throw new ArgumentException();
+            NormalizeSchemaValue(PackCanonicalJson.Parse(share.Parameters, 8));
+            share.ToDefinition(share.Name, "", "", "").Validate();
+        }
         catch (Exception exception) when (exception is ArgumentException or XmlException or InvalidOperationException)
         {
             throw new ArgumentException("Tool definition is invalid. Check name, description, mode, code, parameters and testedRevitYears.");
@@ -265,6 +678,41 @@ internal sealed record ToolShare
         if (share.Code != ToolDefinition.Normalize(share.Code)) throw new ArgumentException("Tool code must be normalized before export.");
         if (ReadString("fingerprint") != share.Fingerprint()) throw new ArgumentException("The file does not match its fingerprint and should be exported again.");
         return share;
+    }
+
+    private static void ValidateObject(XElement element, string[] allowed, bool form = false)
+    {
+        if (Kind(element) != "object") throw new ArgumentException("Pack metadata must be a JSON object.");
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in element.Elements())
+        {
+            var key = Key(property);
+            if (!keys.Add(key) || Array.IndexOf(allowed, key) < 0)
+                throw new ArgumentException("Pack metadata contains an unknown or duplicate member.");
+            var valid = form ? key switch
+            {
+                "extensions" or "choices" => Kind(property) == "array" && property.Elements().All(item => Kind(item) == "string"),
+                "preview" => Kind(property) == "boolean",
+                "default" => Kind(property) is "string" or "boolean",
+                _ => Kind(property) == "string"
+            } : Kind(property) == "string";
+            if (!valid) throw new ArgumentException($"Invalid {key} in pack metadata.");
+        }
+    }
+
+    private static T ReadMetadata<T>(XElement element)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = JsonReaderWriterFactory.CreateJsonWriter(stream, Encoding.UTF8, false))
+        {
+            new XElement(element) { Name = "root" }.WriteTo(writer);
+            writer.Flush();
+        }
+        try { return ToolJson.Deserialize<T>(Encoding.UTF8.GetString(stream.ToArray())); }
+        catch (System.Runtime.Serialization.SerializationException exception)
+        {
+            throw new ArgumentException("Invalid pack metadata.", exception);
+        }
     }
 
     private static string Kind(XElement element) => (string?)element.Attribute("type") ?? "string";

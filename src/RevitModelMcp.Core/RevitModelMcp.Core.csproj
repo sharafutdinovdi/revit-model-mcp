@@ -14,9 +14,13 @@
   <ItemGroup>
     <InternalsVisibleTo Include="RevitModelMcp" />
     <InternalsVisibleTo Include="RevitModelMcp.Core.Tests" />
+    <InternalsVisibleTo Include="RevitModelMcp.Addin.Tests" />
+    <InternalsVisibleTo Include="PackCompiler" />
+    <EmbeddedResource Include="Tools/first-party-pins.json" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="System.IO.Compression" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Polyfill" Version="11.4.5" PrivateAssets="all" />
   </ItemGroup>

@@ -8,25 +8,33 @@ using JetBrains.Annotations;
 using Nice3point.Revit.Extensions;
 using Nice3point.Revit.Toolkit.External;
 using RevitModelMcp.Activity;
+using RevitModelMcp.Catalogue;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Tools;
+using RevitModelMcp.Ui.Kit;
 
 namespace RevitModelMcp.Control;
 
 internal static class MyToolsRibbon
 {
     private static readonly List<PushButton> Buttons = [];
+    private static RibbonPanel? _panel;
     private static IReadOnlyList<string> _names = [];
 
-    internal static void Initialize(PulldownButton menu)
+    internal static void Initialize(UIControlledApplication application, string tabName, PulldownButton menu)
     {
-        Buttons.Add(menu.AddPushButton<MyToolSlot01>("Saved tool 1"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot02>("Saved tool 2"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot03>("Saved tool 3"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot04>("Saved tool 4"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot05>("Saved tool 5"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot06>("Saved tool 6"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot07>("Saved tool 7"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot08>("Saved tool 8"));
+        // The first slots are large buttons on their own panel so a pinned tool is visible at once. Overflow stays in the menu.
+        _panel = application.CreatePanel("My tools", tabName);
+        _panel.Visible = false;
+        Buttons.Add(_panel.AddPushButton<MyToolSlot01>("Saved tool 1"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot02>("Saved tool 2"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot03>("Saved tool 3"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot04>("Saved tool 4"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot05>("Saved tool 5"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot06>("Saved tool 6"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot07>("Saved tool 7"));
+        Buttons.Add(_panel.AddPushButton<MyToolSlot08>("Saved tool 8"));
+        foreach (var button in Buttons) button.Visible = false;
         Buttons.Add(menu.AddPushButton<MyToolSlot09>("Saved tool 9"));
         Buttons.Add(menu.AddPushButton<MyToolSlot10>("Saved tool 10"));
         Buttons.Add(menu.AddPushButton<MyToolSlot11>("Saved tool 11"));
@@ -46,7 +54,8 @@ internal static class MyToolsRibbon
         foreach (var button in Buttons)
             button.SetAvailabilityController<SavedToolAvailability>();
         menu.AddSeparator();
-        menu.AddPushButton<MyToolsCommand>("Settings").SetAvailabilityController<ZeroDocumentAvailability>();
+        menu.AddPushButton<MyToolsCommand>("Manage my tools").SetAvailabilityController<ZeroDocumentAvailability>();
+        menu.AddPushButton<ToolsetSettingsCommand>("Settings").SetAvailabilityController<ZeroDocumentAvailability>();
         Refresh();
         PaneTheme.Changed += Refresh;
     }
@@ -55,42 +64,87 @@ internal static class MyToolsRibbon
     {
         PaneTheme.Changed -= Refresh;
         Buttons.Clear();
+        _panel = null;
         _names = [];
     }
 
     internal static void Refresh()
     {
+        PackRibbon.RequestRefresh();
         if (Buttons.Count == 0) return;
+        var names = new List<string>();
         try
         {
             var tools = MyTools.Store.List();
-            var titles = tools.ToDictionary(tool => tool.Name, tool => ToolArguments.Title(tool.Parameters));
-            _names = ToolRibbonSlots.Assign(tools.Select(tool => tool.Name), name => MyTools.Presentation.Get(name, titles[name]));
+            var titles = tools.ToDictionary(tool => tool.Name, tool => SafeTitle(tool.Parameters));
+            HashSet<string> managed;
+            try { managed = PackRibbon.ManagedNames(new PackStore(MyTools.Store).Catalogue()); }
+            catch (Exception exception)
+            {
+                managed = [];
+                PluginLog.Warn("Pack catalogue could not be read for the My tools ribbon: " + exception.Message);
+            }
+            names.AddRange(ToolRibbonSlots.Assign(tools.Select(tool => tool.Name).Where(name => !managed.Contains(name)),
+                name => MyTools.Presentation.Get(name, titles[name])));
             for (var index = 0; index < Buttons.Count; index++)
             {
                 var button = Buttons[index];
-                button.Visible = index < _names.Count;
-                if (!button.Visible) continue;
-                var tool = tools.Single(candidate => candidate.Name == _names[index]);
-                var presentation = MyTools.Presentation.Get(tool.Name, titles[tool.Name]);
-                button.ItemText = presentation.Label;
-                button.ToolTip = tool.Description;
-                button.LongDescription = $"{tool.Mode}; revision {tool.Revision[..12]}; tested Revit years: {string.Join(", ", tool.TestedRevitYears)}. Saved C# has full Revit API and user rights.";
-                button.Image = ToolIcons.Load(presentation, 16);
-                button.LargeImage = ToolIcons.Load(presentation, 32);
+                if (index >= names.Count)
+                {
+                    button.Visible = false;
+                    continue;
+                }
+                var tool = tools.Single(candidate => candidate.Name == names[index]);
+                try
+                {
+                    var presentation = MyTools.Presentation.Get(tool.Name, titles[tool.Name]);
+                    button.ItemText = presentation.Label;
+                    button.ToolTip = tool.Description;
+                    button.LongDescription = $"{tool.Mode}; revision {tool.Revision[..12]}; tested Revit years: {string.Join(", ", tool.TestedRevitYears)}. Saved C# has full Revit API and user rights.";
+                    button.Image = ToolIcons.Load(presentation, 16, toolName: tool.Name);
+                    button.LargeImage = ToolIcons.Load(presentation, 32, toolName: tool.Name);
+                    button.Visible = true;
+                }
+                catch (Exception exception)
+                {
+                    // One damaged tool must not hide the others; it still gets a visible, labelled button.
+                    button.Visible = true;
+                    PluginLog.Warn($"My tools ribbon button for {tool.Name} is partly unavailable: {exception.Message}");
+                }
             }
+            _names = names;
+            if (_panel is not null) _panel.Visible = names.Count > 0;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             _names = [];
             foreach (var button in Buttons) button.Visible = false;
-            PluginLog.Warn("My tools ribbon could not be refreshed. Open Settings to review the store.");
+            if (_panel is not null) _panel.Visible = false;
+            PluginLog.Warn("My tools ribbon could not be refreshed. Open My tools to review the store. " + exception.Message);
         }
+    }
+
+    private static string? SafeTitle(string parameters)
+    {
+        try { return ToolArguments.Title(parameters); }
+        catch (ArgumentException) { return null; }
     }
 
     internal static void Run(UIApplication application, int slot)
     {
-        if (slot < _names.Count) RibbonToolRunner.Run(application, _names[slot]);
+        if ((uint)slot >= _names.Count) return;
+        var name = _names[slot];
+        try
+        {
+            if (new PackStore(MyTools.Store).Owner(name) is null)
+            {
+                RibbonToolRunner.Run(application, name);
+                return;
+            }
+        }
+        catch (Exception) { }
+        Refresh();
+        AppDialog.Show("Saved tool button unavailable", "Review the current tool in My tools.");
     }
 }
 
@@ -102,7 +156,7 @@ public sealed class SavedToolAvailability : IExternalCommandAvailability
 
 internal static class ToolIcons
 {
-    internal static ImageSource Load(ToolPresentation presentation, int size, bool? isDark = null)
+    internal static ImageSource Load(ToolPresentation presentation, int size, bool? isDark = null, string? toolName = null)
     {
         var png = size == 16 ? presentation.SmallPng : presentation.LargePng;
         if (!string.IsNullOrEmpty(png))
@@ -111,15 +165,39 @@ internal static class ToolIcons
             {
                 return Decode(png, size);
             }
-            catch (Exception exception) when (exception is IOException or ArgumentException or NotSupportedException or FileFormatException)
+            catch (Exception exception) when (exception is IOException or ArgumentException or NotSupportedException or FormatException)
             {
                 // Presentation files are not approved code. A damaged icon uses the default fallback.
             }
         }
-        var suffix = (isDark ?? PaneTheme.IsDark) ? "-dark" : "";
-        var fallback = new BitmapImage(new Uri($"pack://application:,,,/RevitModelMcp;component/Resources/Icons/Script{size}{suffix}.png"));
-        fallback.Freeze();
-        return fallback;
+        var (glyph, accent) = DefaultGlyph(toolName);
+        return BimIconKit.RenderRibbonBitmap(glyph, accent, size, isDark ?? KitTheme.IsDark);
+    }
+
+    private static (string Glyph, BimAccent Accent) DefaultGlyph(string? name)
+    {
+        if (name is null) return ("code-script", BimAccent.Slate);
+        if (Has("export")) return (Has("door") || Has("schedule") || Has("excel") ? "excel-export" : "folder-out", BimAccent.Cyan);
+        if (Has("import")) return ("excel-import", BimAccent.Cyan);
+        if (Has("door")) return ("door-sync", BimAccent.Blue);
+        if (Has("room")) return ("room-check", BimAccent.Emerald);
+        if (Has("window")) return ("window-elem", BimAccent.Blue);
+        if (Has("wall")) return ("wall-elem", BimAccent.Blue);
+        if (Has("duct") || Has("pipe") || Has("electric") || Has("mep") || Has("conduit") || Has("tray")) return ("mep-duct", BimAccent.Cyan);
+        if (Has("clash") || Has("interfere") || Has("collision")) return ("clash-check", BimAccent.Amber);
+        if (Has("link") || Has("coordinat")) return ("link-coord", BimAccent.Cyan);
+        if (Has("warning")) return ("warning-audit", BimAccent.Amber);
+        if (Has("family")) return ("family-audit", BimAccent.Emerald);
+        if (Has("sheet")) return ("sheet-pack", BimAccent.Blue);
+        if (Has("schedule")) return ("schedule-table", BimAccent.Blue);
+        if (Has("visib") || Has("hidden") || Has("hide") || Has("eye") || Has("reveal")) return ("eye-visibility", BimAccent.Blue);
+        if (Has("view") || Has("filter")) return ("view-filter", BimAccent.Blue);
+        if (Has("clean") || Has("purge") || Has("unused")) return ("cleanup-broom", BimAccent.Emerald);
+        if (Has("audit") || Has("check") || Has("health") || Has("hygiene")) return ("qa-shield", BimAccent.Emerald);
+        if (Has("report")) return ("report-doc", BimAccent.Cyan);
+        return ("code-script", BimAccent.Slate);
+
+        bool Has(string keyword) => name.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     internal static ImageSource Decode(string png, int size)

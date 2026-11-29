@@ -19,6 +19,10 @@ public static class ActionJobParser
             throw new ArgumentException("families is required in project mode.");
     }
 
+    public static string? TagElementLimitError(int count, int maxElements) => count > maxElements
+        ? $"Matched {count} elements, exceeding max_elements={maxElements}. Narrow the selection or raise max_elements."
+        : null;
+
     public static bool IsAction(string command) => command is
         "save-tool" or "run-tool" or "delete-tool" or "list-tools" or "get-tool" or "set-read-only" or "select" or "show" or "isolate" or "override-graphics" or "move" or "rotate" or "copy" or "mirror" or "change-type" or "update-parameters" or "place-family" or "load-family" or "place-families" or "create-wall" or "link-cad" or "walls-from-cad" or "create-mep-run" or "set-parameter" or "delete" or "batch" or "process-models" or "export-nwc" or "export" or "edit-families" or "align-link-datums" or "open-document" or "close-document" or "save-document" or "sync-document" or "activate-document" or "activate-view" or "close-views" or "new-document" or "set-view-visibility" or "remove-links" or "execute-code" or "undo-last" or "create-view" or "duplicate-view" or "apply-view-template" or "create-sheet" or "place-views-on-sheet" or "tag-elements" or "create-schedule";
 
@@ -55,7 +59,7 @@ public static class ActionJobParser
                 Axis = job.Axis,
                 PointMm = job.PointMm,
                 Copy = job.Copy ?? true,
-                MaxElements = job.MaxElements ?? 5000,
+                MaxElements = job.MaxElements ?? (command == "tag-elements" ? 500 : 5000),
                 IncludeTypeParameters = job.IncludeTypeParameters ?? false,
                 Family = job.Family,
                 TypeName = job.TypeName,
@@ -178,6 +182,7 @@ public static class ActionJobParser
                 OffsetMm = job.OffsetMm,
                 ConnectTo = job.ConnectTo
             };
+            if (command == "save-tool" && action.Code is not null) CodeSource.ValidateDisplayText(action.Code);
             if (command == "process-models")
             {
                 action.ProcessModels = job.ProcessModels ?? throw new ArgumentException("process is required.");
@@ -187,7 +192,10 @@ public static class ActionJobParser
             {
                 Require(command == "run-tool" || job.Code is { Length: > 0 and <= 200000 }, "code must contain 1 to 200000 characters.");
                 action.Code = job.Code;
+                if (action.Code is not null) CodeSource.ValidateDisplayText(action.Code);
                 action.TransactionMode = job.Transaction ?? "auto";
+                action.MaxSeconds = job.MaxSeconds;
+                Require(action.MaxSeconds is null or >= 1, "max_seconds must be positive.");
                 Require(action.TransactionMode is "auto" or "group" or "none", "transaction must be auto, group or none.");
                 Require(action.TransactionMode != "none", CodeExecutionPolicy.TransactionNoneRefusal);
             }
@@ -852,6 +860,10 @@ public static class DocumentConfirmationBinding
         command + ":" + string.Join("\n", existingTargets.Select(NormalizePath)
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase));
 
+    public static string ExportArguments(string command, IEnumerable<string> plannedTargets, string format, bool overwrite, bool dryRun) =>
+        $"{command}:{format}:overwrite={overwrite}:dry_run={dryRun}:" +
+        CodeHash(ExportArguments(command, plannedTargets));
+
     public static string FileState(IEnumerable<string> paths) =>
         string.Join("\n", paths.OrderBy(NormalizePath, StringComparer.OrdinalIgnoreCase)
             .ThenBy(path => path, StringComparer.Ordinal).Select(path =>
@@ -894,6 +906,7 @@ public sealed class ActionJobContract
     public ProcessModelsJob? ProcessModels { get; set; }
     public string? Code { get; set; }
     public string TransactionMode { get; set; } = "auto";
+    public int? MaxSeconds { get; set; }
     public string? Document { get; set; }
     public string? DocumentPath { get; set; }
     public string Mode { get; set; } = "detached";
@@ -1340,6 +1353,61 @@ public sealed class FileExportJob
         var file = new FileInfo(path);
         return file.Exists && state == $"{file.Length}:{file.LastWriteTimeUtc.Ticks}";
     }
+
+    public static string FailureMessage(string error, IEnumerable<string> paths, IReadOnlyDictionary<string, string> before)
+    {
+        var written = new List<string>();
+        var notWritten = new List<string>();
+        foreach (var path in paths)
+        {
+            var file = new FileInfo(path);
+            if (file.Exists && file.Length > 0 && !IsUnchanged(before, path))
+                written.Add(file.Name);
+            else
+                notWritten.Add(file.Name);
+        }
+        return $"{error} Written files: [{string.Join(", ", written)}]. " +
+            $"Not written files: [{string.Join(", ", notWritten)}]. " +
+            "Completed file writes and replacements are not undone.";
+    }
+
+    public string ConfirmationArguments(IEnumerable<string> plannedTargets, IEnumerable<long> targetIds, bool dryRun)
+    {
+        var options = Format switch
+        {
+            "pdf" => new FileExportOptions
+            {
+                Combine = Options.Combine ?? true,
+                Color = Options.Color ?? "color",
+                ZoomPercent = Options.ZoomPercent ?? 100,
+                HideCropBoundaries = Options.HideCropBoundaries ?? true,
+                HideScopeBoxes = Options.HideScopeBoxes ?? true
+            },
+            "dwg" => new FileExportOptions
+            {
+                Setup = Options.Setup,
+                MergedViews = Options.MergedViews ?? false,
+                FileVersion = Options.FileVersion?.ToUpperInvariant()
+            },
+            "ifc" => new FileExportOptions
+            {
+                Version = Options.Version ?? "IFC2x3CV2",
+                ExportBaseQuantities = Options.ExportBaseQuantities ?? true,
+                SpaceBoundaries = Options.SpaceBoundaries ?? 0,
+                SplitWallsByLevel = Options.SplitWallsByLevel ?? false
+            },
+            "csv" => new FileExportOptions
+            {
+                Delimiter = Options.Delimiter ?? ",",
+                Headers = Options.Headers ?? true,
+                Title = Options.Title ?? false,
+                GroupHeaders = Options.GroupHeaders ?? false
+            },
+            _ => throw new ArgumentException("format must be pdf, dwg, ifc or csv.")
+        };
+        return DocumentConfirmationBinding.ExportArguments("export", plannedTargets, Format, Overwrite, dryRun) +
+            ":" + DocumentConfirmationBinding.CodeHash(ToolJson.Serialize(targetIds.ToArray()) + ToolJson.Serialize(options));
+    }
 }
 
 [DataContract]
@@ -1366,14 +1434,30 @@ public sealed class FileExportOptions
     [DataMember(Name = "group_headers")] public bool? GroupHeaders { get; set; }
     [DataMember(Name = "encoding")] public string? Encoding { get; set; }
 
+    public void ValidateIfcVersion(string revitVersion, IReadOnlyCollection<string> apiVersions)
+    {
+        if (apiVersions is null) throw new ArgumentNullException(nameof(apiVersions));
+        var requested = Version ?? "IFC2x3CV2";
+        if (!apiVersions.Contains(requested))
+        {
+            var supported = new[] { "IFC2x3CV2", "IFC4RV", "IFC4x3" }.Where(apiVersions.Contains);
+            throw new ArgumentException($"IFC version {requested} is not supported by this Revit {revitVersion} build. Supported values: {string.Join(", ", supported)}.");
+        }
+    }
+
     public void Validate(string format)
     {
+        if (format == "ifc" && (Combine.HasValue || Naming is not null || Color is not null ||
+            ZoomPercent.HasValue || Paper is not null || HideCropBoundaries.HasValue || HideScopeBoxes.HasValue ||
+            Setup is not null || MergedViews.HasValue || FileVersion is not null || Delimiter is not null ||
+            Headers.HasValue || Title.HasValue || GroupHeaders.HasValue || Encoding is not null))
+            throw new ArgumentException("Unsupported IFC options. Supported keys: file_name, version, export_base_quantities, space_boundaries, split_walls_by_level.");
         if (format == "pdf" && (Naming is not null and not ("sheet_number_name" or "view_name") ||
             Color is not null and not ("color" or "grayscale" or "black_line") ||
             ZoomPercent is < 1 or > 1000 || Paper is not null and not "auto"))
             throw new ArgumentException("Invalid PDF options.");
         if (format == "ifc" && (Version is not null and not ("IFC2x3CV2" or "IFC4RV" or "IFC4x3") || SpaceBoundaries is < 0 or > 2))
-            throw new ArgumentException("Invalid IFC options.");
+            throw new ArgumentException("Invalid IFC options. Supported version values: IFC2x3CV2, IFC4RV, IFC4x3 (Revit 2023+); space_boundaries: 0, 1, 2.");
         if (format == "csv" && (Delimiter is not null && Delimiter.Length != 1 || Encoding is not null && Encoding != "utf-8"))
             throw new ArgumentException("CSV delimiter must be one character and encoding must be utf-8.");
         if (FileName is not null && (FileName.Length == 0 || FileName.IndexOfAny(['/', '\\']) >= 0 || FileName == "." || FileName == ".."))
@@ -1574,6 +1658,7 @@ public sealed partial class ControlJobContract
     [DataMember(Name = "process")] public ProcessModelsJob? ProcessModels { get; set; }
     [DataMember(Name = "code")] public string? Code { get; set; }
     [DataMember(Name = "transaction")] public string? Transaction { get; set; }
+    [DataMember(Name = "maxSeconds")] public int? MaxSeconds { get; set; }
     [DataMember(Name = "document")] public string? Document { get; set; }
     [DataMember(Name = "mode")] public string? Mode { get; set; }
     [DataMember(Name = "worksets")] public string? Worksets { get; set; }
@@ -1859,6 +1944,8 @@ public sealed class ActionResultData
     [DataMember(Name = "tool", EmitDefaultValue = false)] internal ToolDefinition? Tool { get; set; }
     [DataMember(Name = "invalid", EmitDefaultValue = false)] internal List<InvalidTool>? Invalid { get; set; }
     [DataMember(Name = "tools", EmitDefaultValue = false)] internal List<ToolDefinition>? Tools { get; set; }
+    [DataMember(Name = "installedPacks", EmitDefaultValue = false)] internal RevitModelMcp.Core.Tools.InstalledPackSummary[]? InstalledPacks { get; set; }
+    [DataMember(Name = "packMembership", EmitDefaultValue = false)] internal RevitModelMcp.Core.Tools.PackToolMembership[]? PackMembership { get; set; }
     [DataMember(Name = "currentIndex", EmitDefaultValue = false)] public int? CurrentIndex { get; set; }
     [DataMember(Name = "currentPath", EmitDefaultValue = false)] public string? CurrentPath { get; set; }
     [DataMember(Name = "cancelled", EmitDefaultValue = false)] public bool? Cancelled { get; set; }
@@ -1867,6 +1954,11 @@ public sealed class ActionResultData
     [DataMember(Name = "done", EmitDefaultValue = false)] public int? Done { get; set; }
     [DataMember(Name = "failed", EmitDefaultValue = false)] public object? Failed { get; set; }
     [DataMember(Name = "skippedCount", EmitDefaultValue = false)] public int? SkippedCount { get; set; }
+    [DataMember(Name = "previewId", EmitDefaultValue = false)] internal string? PreviewId { get; set; }
+    [DataMember(Name = "artifacts", EmitDefaultValue = false)] internal RevitModelMcp.Core.Tools.PackArtifact[]? Artifacts { get; set; }
+    [DataMember(Name = "artifactError", EmitDefaultValue = false)] internal string? ArtifactError { get; set; }
+    [DataMember(Name = "inputDigests", EmitDefaultValue = false)] internal PackRunInputDigest[]? InputDigests { get; set; }
+    [DataMember(Name = "elementCounts", EmitDefaultValue = false)] internal Dictionary<string, int>? ElementCounts { get; set; }
     [IgnoreDataMember] public string? CodeError { get; set; }
     [IgnoreDataMember] public object? ReturnValue { get; set; }
     [DataMember(Name = "resultCompleteness", EmitDefaultValue = false)] public CodeResult? ResultCompleteness { get; set; }

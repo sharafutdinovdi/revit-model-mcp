@@ -74,6 +74,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for packaging commands and test coverage.
 - Describe release changes in Conventional Commit messages; release-please updates [CHANGELOG.md](CHANGELOG.md).
 - Follow `.editorconfig` and the pinned Ruff configuration.
 - Keep internal documentation links valid when moving sections.
+- Follow the [Model MCP Design Kit](docs/design/ui-kit.md) for all Revit WPF UI, saved-tool forms, icons, and Light/Dark theming (use KitTheme.Apply, TextFormattingMode.Ideal, and calm engineering summaries without KPI dashboards).
 
 ## Hard rules
 

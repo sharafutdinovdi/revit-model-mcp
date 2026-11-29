@@ -44,7 +44,8 @@ public enum ControlJobKind
     BatchPrePass,
     BatchOpen,
     BatchSnapshot,
-    BatchClose
+    BatchClose,
+    Pack
 }
 
 public sealed class ControlJobParseResult
@@ -72,6 +73,8 @@ public sealed class ControlJobParseResult
     public int Offset { get; internal set; }
     public int Limit { get; internal set; } = 100;
     public long? ElementId { get; internal set; }
+    public string? Link { get; internal set; }
+    public string? UniqueId { get; internal set; }
     public ElementFilterSpec Filters { get; internal set; } = new();
     public IReadOnlyList<string> Fields { get; internal set; } = Array.Empty<string>();
     public QuerySortSpec Sort { get; internal set; } = new();
@@ -96,6 +99,7 @@ public sealed class ControlJobParseResult
     public bool IncludeLinked { get; internal set; }
     public bool IncludeUnplacedViews { get; internal set; } = true;
     public ActionJobContract? Action { get; internal set; }
+    internal string? PackPayload { get; set; }
     public string? Error { get; }
     public Exception? Cause { get; }
     public static ControlJobParseResult Invalid(string command, string error, Exception? cause = null)
@@ -143,12 +147,6 @@ public sealed class ControlJobParseResult
         return result;
     }
 
-    private static ControlJobParseResult ElementDetails(long elementId)
-    {
-        var result = Create(ControlJobKind.ElementDetails, "element-details");
-        result.ElementId = elementId;
-        return result;
-    }
 
     private static ControlJobParseResult ExportView(string view, int pixelSize, bool zoomToFit)
     {
@@ -200,7 +198,7 @@ public sealed class ControlJobParseResult
             "view-summary" => RequireView(ControlJobKind.ViewSummary, command, view),
             "view-info" => RequireView(ControlJobKind.ViewInfo, command, view),
             "view-elements" => ParseViewElements(command, view, categories, job.Offset, job.Limit),
-            "element-details" => ParseElementDetails(command, job.Id),
+            "element-details" => ParseElementDetails(command, job),
             "view-warnings" => RequireView(ControlJobKind.ViewWarnings, command, view),
             "capture-elements" => ParseCaptureElements(job),
             "export-view" => ParseExportView(command, view, job.PixelSize, job.ZoomToFit),
@@ -213,6 +211,7 @@ public sealed class ControlJobParseResult
             "family-audit" => ParseFamilyAudit(job),
             "nwc-settings-check" => ParseNwcSettingsCheck(job.SettingsXml, trustedNetworkRoots),
             "compare-link-datums" => ParseCompareLinkDatums(job),
+            _ when ControlExecutionPolicy.IsPackCommand(command) => Create(ControlJobKind.Pack, command),
             _ when ActionJobParser.IsAction(command) => ActionJobParser.Parse(command, job, trustedNetworkRoots),
             _ => Invalid(command, $"Unknown command: {command}.")
         };
@@ -365,11 +364,17 @@ public sealed class ControlJobParseResult
             : ViewElements(view, categories, resolvedOffset, Math.Min(resolvedLimit, ControlJobParser.MaximumQueryLimit));
     }
 
-    private static ControlJobParseResult ParseElementDetails(string command, long? id)
+    private static ControlJobParseResult ParseElementDetails(string command, ControlJobContract job)
     {
-        return !id.HasValue || id.Value <= 0
-            ? Invalid(command, "The element-details command requires a positive id.")
-            : ElementDetails(id.Value);
+        if ((job.Id.HasValue && job.Id <= 0) || job.Id.HasValue == !string.IsNullOrWhiteSpace(job.UniqueId))
+            return Invalid(command, "element-details requires exactly one positive id or uniqueId.");
+        try { RevitModelMcp.Core.Query.LinkSelector.Parse(job.Link); }
+        catch (ArgumentException exception) { return Invalid(command, exception.Message); }
+        var result = Create(ControlJobKind.ElementDetails, command);
+        result.ElementId = job.Id;
+        result.Link = job.Link;
+        result.UniqueId = Normalize(job.UniqueId);
+        return result;
     }
 
     private static ControlJobParseResult ParseExportView(
@@ -472,9 +477,10 @@ public static class ControlJobParser
                 content = WorksetsProperty.Replace(content, "\"visibilityWorksets\"");
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
             var job = JobSerializer.ReadObject(stream) as ControlJobContract;
-            return job is null
-                ? ControlJobParseResult.Invalid("invalid", "The job JSON is empty.")
-                : ControlJobParseResult.FromContract(job, trustedNetworkRoots);
+            if (job is null) return ControlJobParseResult.Invalid("invalid", "The job JSON is empty.");
+            var result = ControlJobParseResult.FromContract(job, trustedNetworkRoots);
+            if (result.Kind == ControlJobKind.Pack) result.PackPayload = content;
+            return result;
         }
         catch (Exception exception)
         {
@@ -566,6 +572,7 @@ public sealed partial class ControlJobContract
     public int? Limit { get; set; }
     [DataMember(Name = "id")]
     public long? Id { get; set; }
+    [DataMember(Name = "uniqueId")] public string? UniqueId { get; set; }
     [DataMember(Name = "family")]
     public string? Family { get; set; }
     [DataMember(Name = "type")]

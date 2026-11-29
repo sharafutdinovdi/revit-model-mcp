@@ -4,8 +4,8 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 89 tools, about 26,974 tokens.
-The `core,read` selection contains 22 tools, about 6,545 tokens.
+The default tool list contains 93 tools, about 27,606 tokens.
+The `core,read` selection contains 31 tools, about 8,496 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 
 confirm_token is a two-step handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog. The token does not prove human approval.
@@ -14,7 +14,8 @@ confirm_token is a two-step handshake with the AI app. The AI app is expected to
 
 `tools/list` costs context in every MCP client that does not load tools on demand. Set `REVIT_MCP_TOOLSETS` (or start the server with `--toolsets`) to a comma-separated list to expose only some tools. `core` is always included, `all` exposes everything, and an unknown name stops the server with the list of valid names. A hidden tool cannot be called; the tools stay registered in [tool-manifest.json](tool-manifest.json), which lists each tool's `toolset`.
 
-Toolsets limit visibility only. They are not a permission: read-only mode, confirmation tokens and the add-in's own checks apply to every listed tool.
+Toolsets limit discovery and calls; they do not grant permissions.
+Read-only mode, confirmation, and add-in policy apply independently.
 
 Session tools `revit_activate_view`, `revit_activate_document`, `revit_select`, `revit_show`, `revit_isolate` (temporary view state) and `revit_close_views` do not change the model. Their MCP annotations are `readOnlyHint=true` and `destructiveHint=false`. Model-changing tools retain their action annotations. These hints describe model access; workstation locks and policy checks still apply.
 
@@ -22,7 +23,10 @@ The default is `all`; existing setups retain every tool.
 Task presets expand to the toolsets below, with `core` always included.
 The server discovery instructions recommend a preset for each task.
 Set `REVIT_MCP_TOOLSETS=preset:audit` in the client's server environment, or pass `--toolsets preset:audit`, then restart the server connection.
-Switching requires a restart; a hidden tool cannot be called in the current connection.
+Deployment selection changes require a server reconnect.
+My tools > Settings changes the running workstation selection without a reconnect.
+Deployment selection still defines the maximum set exposed to chat.
+`revit_list_tools` reports the current preset and disabled sets.
 Comma-separated selections combine by union, for example `preset:families,views-sheets`; `all` restores full discovery.
 Presets limit discovery, not permissions: even `preset:audit` includes document lifecycle actions.
 
@@ -39,7 +43,7 @@ For example, creating model geometry requires `cad-mep`; editing elements is not
 
 | Toolset | Tools |
 | --- | --- |
-| `core` | `revit_ping`, `revit_list_instances`, `revit_documents`, `revit_document_info`, `revit_ui_state`, `revit_set_read_only`, `revit_jobs`, `revit_cancel_job`, `revit_undo_last` |
+| `core` | `revit_ping`, `revit_list_instances`, `revit_documents`, `revit_document_info`, `revit_ui_state`, `revit_set_read_only`, `revit_jobs`, `revit_cancel_job`, `revit_undo_last`, `revit_list_tools`, `revit_export_pack`, `revit_install_pack`, `revit_diff_packs`, `revit_remove_pack` |
 | `read` | `revit_list_catalog`, `revit_aggregate_elements`, `revit_query_elements`, `revit_element_details`, `revit_list_relations`, `revit_model_health`, `revit_model_audit`, `revit_list_warnings`, `revit_links_status`, `revit_shared_coordinates`, `revit_parameter_fill_check`, `revit_model_snapshot`, `revit_schedule_data` |
 | `actions` | `revit_set_parameter`, `revit_update_parameters`, `revit_move`, `revit_rotate`, `revit_copy`, `revit_mirror`, `revit_change_type`, `revit_delete`, `revit_run_actions` |
 | `documents` | `revit_open_document`, `revit_activate_document`, `revit_new_document`, `revit_close_document`, `revit_save_document`, `revit_sync_document` |
@@ -49,7 +53,7 @@ For example, creating model geometry requires `cad-mep`; editing elements is not
 | `cad-mep` | `revit_link_cad`, `revit_walls_from_cad`, `revit_create_wall`, `revit_create_mep_run` |
 | `export` | `revit_export`, `revit_export_nwc`, `revit_nwc_settings_check`, `revit_issue_register` |
 | `batch` | `revit_batch_start`, `revit_batch_status`, `revit_batch_cancel`, `revit_batch_fetch`, `revit_build_report`, `revit_audit_report`, `revit_process_models` |
-| `code` | `revit_execute_code`, `revit_api_lookup`, `revit_save_tool`, `revit_list_tools`, `revit_get_tool`, `revit_run_tool`, `revit_delete_tool` |
+| `code` | `revit_execute_code`, `revit_api_lookup`, `revit_save_tool`, `revit_get_tool`, `revit_run_tool`, `revit_delete_tool` |
 
 ### Tool list size
 
@@ -58,35 +62,43 @@ This baseline excludes the list wrapper and separators between tools.
 The full result uses `ListToolsResult(tools=selected).model_dump_json(by_alias=True, exclude_none=True).encode("utf-8")`; it includes the result wrapper, list separators and the serializer's Unicode escaping.
 Neither representation includes a JSON-RPC envelope, server instructions or client-specific framing.
 Token estimates use `floor(schema baseline bytes / 4)`, not a tokenizer count.
-Tool and parameter descriptions state plain behavior. The confirmation procedure, addressing rules and long-job handling live in the server instructions and the `revit://guides/coordinator` resource, not in each description.
+Tool and parameter descriptions state plain behavior.
+The server instructions and the `revit://guides/coordinator` resource also describe confirmation, addressing and long-job handling.
+The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growth regression guard, not a client protocol limit.
 
 | Toolset | Tools | Bytes | About tokens |
 | --- | --- | --- | --- |
-| `core` | 9 | 7,291 | 1,822 |
-| `read` | 13 | 18,890 | 4,722 |
-| `actions` | 9 | 11,103 | 2,775 |
+| `core` | 14 | 11,883 | 2,970 |
+| `read` | 13 | 18,413 | 4,603 |
+| `actions` | 9 | 10,860 | 2,715 |
 | `documents` | 6 | 4,879 | 1,219 |
-| `views-sheets` | 22 | 25,748 | 6,437 |
-| `family` | 5 | 8,774 | 2,193 |
-| `links` | 3 | 4,053 | 1,013 |
-| `cad-mep` | 4 | 5,720 | 1,430 |
-| `export` | 4 | 7,198 | 1,799 |
-| `batch` | 7 | 8,075 | 2,018 |
-| `code` | 7 | 6,165 | 1,541 |
-| `all` (default) | 89 | 107,896 | 26,974 |
-| `core,read` | 22 | 26,181 | 6,545 |
+| `views-sheets` | 22 | 24,764 | 6,191 |
+| `family` | 5 | 8,589 | 2,147 |
+| `links` | 3 | 3,902 | 975 |
+| `cad-mep` | 4 | 5,612 | 1,403 |
+| `export` | 4 | 7,262 | 1,815 |
+| `batch` | 7 | 8,100 | 2,025 |
+| `code` | 6 | 6,163 | 1,540 |
+| `all` (default) | 93 | 110,427 | 27,606 |
+| `core,read` | 31 | 33,985 | 8,496 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 89 | 107,895 | 26,973 | 108,052 |
-| `core,read` | 22 | 26,181 | 6,545 | 26,271 |
-| `preset:audit` | 28 | 31,060 | 7,765 | 31,156 |
-| `preset:edit` | 59 | 67,911 | 16,977 | 68,038 |
-| `preset:families` | 40 | 45,999 | 11,499 | 46,107 |
-| `preset:sheets` | 54 | 64,005 | 16,001 | 64,127 |
-| `preset:batch` | 46 | 52,497 | 13,124 | 52,611 |
+| `all` | 93 | 110,835 | 27,708 | 110,996 |
+| `core,read` | 31 | 34,260 | 8,565 | 34,359 |
+| `preset:audit` | 37 | 39,139 | 9,784 | 39,244 |
+| `preset:edit` | 68 | 74,763 | 18,690 | 74,899 |
+| `preset:families` | 44 | 50,335 | 12,583 | 50,447 |
+| `preset:sheets` | 63 | 71,165 | 17,791 | 71,296 |
+| `preset:batch` | 50 | 57,108 | 14,277 | 57,226 |
+| `coordinator` | 51 | 58,403 | 14,600 | 58,522 |
+| `sheets` | 63 | 71,165 | 17,791 | 71,296 |
+| `code-first` | 26 | 23,333 | 5,833 | 23,427 |
+
+The preset measurements include always-listed controls in both distributions.
+Store adds native consent without changing the discovery schemas.
 
 `cd server && uv run --with pytest pytest -q -s tests/test_toolsets.py -k documented_schema_sizes` prints the measured rows and checks this table exactly, without Revit.
 The schema-size test permits no drift; schema changes require updated measured values.
@@ -148,7 +160,7 @@ Neither section opens worksets, checks out elements, synchronizes, nor starts a 
 | `revit_ui_state` | None | Read the active document and view, open UI views, up to 500 selected elements, and all open documents. |
 | `revit_list_catalog` | `section`, `name_contains=null`, `offset=0`, `limit=200` (1 to 2000) | Discover names with a case-insensitive filter. Returns `total`, `hasMore` and `nextOffset`. See [Worksets and ownership](#worksets-and-ownership). |
 | `revit_aggregate_elements` | `group_by`, `sum_field=null`, shared query filters | Group by one or two fields (`group_by` takes 1-2 items); return counts and optional sum/average. |
-| `revit_query_elements` | Shared query filters, `fields=null`, `offset=0`, `limit=100`, `sort_field="id"`, `sort_direction="asc"`, `include_geometry=false` | Read a page of matching elements. |
+| `revit_query_elements` | Shared query filters, `fields=null`, `offset=0`, `limit=100`, `sort_field="id"`, `sort_direction="asc"`, `include_geometry=false`, `link=null`, `unique_id=null` | Read a page of matching host or linked elements. |
 | `revit_list_sheets` | `include_unplaced_views=true`, `offset=0`, `limit=200`, `document=null`; no timeout argument | Read sheets, title blocks, revisions, placed view IDs and unplaced views. |
 | `revit_list_views` | `view_type=null`, `name_contains=null` | Find views in the active document. |
 | `revit_view_summary` | `view` | Read view metadata and category counts. |
@@ -157,7 +169,7 @@ Neither section opens worksets, checks out elements, synchronizes, nor starts a 
 | `revit_export_view` | `view`, `pixel_size=1600`, `output_path=null`, `document=null`; no timeout arguments | Download a PNG; `pixel_size` is 32-4000 pixels (Revit rejects smaller images) on the fitted image dimension. |
 | `revit_schedule_data` | `schedule`, `max_rows=500`, `offset=0` | Read visible schedule columns and data rows with `totalRows` and `truncated`. Paging excludes heading rows. Rejects non-schedules. |
 | `revit_view_elements` | `view`, `categories=null`, `offset=0`, `limit=100` | Read a page of elements in a view. |
-| `revit_element_details` | `element_id` | Read instance/type parameters and geometry by unitless Revit ID; `element_id` must be at least 1. |
+| `revit_element_details` | Exactly one of `element_id` (positive) or `unique_id`, `link=null` | Read instance/type parameters and geometry in the selected document. |
 | `revit_view_warnings` | `view` | Read warnings involving elements in a view. |
 | `revit_list_warnings` | `warning_text=null`, `include_elements=false` | Group warnings or inspect a specific warning group. |
 | `revit_list_relations` | `relation`, `source_id=null`, `source_name=null` | Read membership or dependencies. |
@@ -194,14 +206,15 @@ Failed item reads are reported there.
 Sheets include placeholders and sort by number, then ID.
 Paging applies only to sheets.
 The limit accepts 1 to 5000.
-Total counts all sheets, including skipped rows.
+`data.sheetCount` and `data.total` both count all sheets before paging, including skipped rows.
 The title block is the type name of the first title block by ID, or null.
 Revision count includes all revisions on the sheet.
 Viewport count excludes schedules.
 View IDs include viewport views, schedules, and panel schedules, sorted and deduplicated.
 
 Unplaced views are returned in full on every page, sorted by ID.
-Setting `include_unplaced_views=False` returns an empty list.
+`data.unplacedViewCount` counts all eligible unplaced views before reading their output rows.
+Setting `include_unplaced_views=False` returns an empty list and omits `data.unplacedViewCount`.
 Templates, sheets, browsers, internal views, and walkthroughs are excluded.
 Printable plans, elevations, sections, details, drafting views, 3D views, legends, and renderings are eligible.
 User schedules and panel schedules are included only if they have no placement on any sheet.
@@ -238,6 +251,9 @@ Geometric alignment does not create a monitor relationship or later Coordination
 
 On an open `.rfa`, omit `families`; the audit reads that family without saving it. In a project, pass 1-200 exact family names (case-insensitive) or `["*"]` for every editable loadable family. The add-in opens each family with `EditFamily` and closes it without loading it back. In-place, non-editable and missing families have a `skipped` result with a reason. A project transaction must be closed before the call.
 
+`data.stoppedAtReadBoundary=true` identifies a read-budget or cancellation stop independently of capped `skipped` diagnostics.
+Project audits stopped at that boundary include audited-family counts and continuation guidance.
+
 Each parameter reports scope, shared GUID, group type ID, formula, reporting status and use. Associations, formula substrings and dimension or array labels count as use. Formula matching is deliberately over-inclusive. An unused shared parameter has `dataCarrierRisk:true` because project schedules and tags can still depend on its values.
 
 `purgeable` groups Revit's unused-element candidates by category. Coverage is `full` in Revit 2024 and later. In Revit 2022-2023, coverage is `families-and-types`; materials, patterns and styles are not included.
@@ -262,7 +278,7 @@ The path is resolved on the machine that runs the MCP server, which is the clien
 `revit_element_details` returns geometry alongside parameters in `data`.
 `revit_query_elements(include_geometry=True)` adds the same fields to each element in the returned page.
 The query flag defaults to `False`; default queries omit geometry.
-All coordinates use model axes in millimetres rounded to one decimal place.
+Host coordinates use model axes in millimetres rounded to one decimal place.
 
 | Field | Contents |
 | --- | --- |
@@ -271,6 +287,25 @@ All coordinates use model axes in millimetres rounded to one decimal place.
 | `roomCenterMm` | `[x,y,z]` from a placed room's location. Use `roomCenterMm` when placing something inside a room. A bounding box centre may lie outside a nonrectangular room. |
 
 Unavailable geometry is omitted.
+
+### Linked element reads
+
+`revit_query_elements` and `revit_element_details` accept `link` as a positive instance ID, an exact case-insensitive instance or type name, or `"*"` for all top-level loaded RVT link instances.
+Omitting `link` reads only the host.
+Nested links are not traversed, even when their documents are loaded.
+Repeated placements of one linked document produce separate query rows with `linkedElementId`, `linkInstanceId` and `linkName`, without a host `id`.
+Details use `linkedElementId` for the linked instance, type and room boundary references; linked query `values.id` is named `values.linkedElementId`.
+Element IDs remain local to the linked document; these IDs are not accepted by host action tools.
+`unique_id` resolves a Revit UniqueId (ACC externalId) in the selected documents.
+Queries retain the shared filters, field selection and global paging; names, phases, worksets and levels resolve inside each linked document.
+`view` cannot be combined with `link`; host-view visibility filtering in linked documents is not implemented.
+Links that cannot resolve the requested filters or fields produce link-specific `skipped` reasons; failure in every selected source returns an error.
+Sorting uses the requested field, element ID, then link instance ID as deterministic tie breakers.
+Single-element details reject ambiguous matches across placements; select one instance ID or use a query for all matches.
+Linked geometry uses the instance total transform into host model millimetres rounded to one decimal place; bounding boxes enclose all transformed corners, and room boundary endpoints are transformed.
+Lengths, areas, volumes and linked level names retain their source meaning.
+Unavailable or unloaded links, closed linked worksets and unreadable elements produce `skipped` reasons and contribute to `skippedCount`; counts cover available matching elements only.
+Paging does not replace skipped diagnostics, and linked reads open no transactions.
 
 ### Action job polling
 
@@ -310,6 +345,7 @@ Issues without requested snapshots do not count as skipped.
 The path must end in `.xlsx`, its parent directory must exist, and an existing file is refused.
 Without `output_path`, the response is unchanged.
 With `output_path`, the response adds `workbook` with `path`, `snapshotCount` and `warnings`.
+If the warnings read fails, health data remains available with `partial=true`, no workbook is written, and the `list-warnings` skipped entry states the failure reason.
 The workbook contains Health, Warnings and Counts sheets.
 All warning groups include affected element IDs; snapshots cover up to five groups with the highest counts, with at most 50 elements per capture.
 The total capture budget is 60 seconds; failed or skipped captures become warnings.
@@ -405,6 +441,9 @@ The built-in allowlist is empty.
 `data.dialogs` records dialog IDs, messages, available buttons, and decisions.
 Button capture depends on the visible native controls; a dialog that closes before capture may have no buttons recorded.
 While a dialog blocks execution, progress and persisted job responses report `waiting_dialog` with the dialog record.
+`revit_jobs` returns `waiting_dialog` with the captured dialog text and available buttons.
+No tool answers a native Revit dialog.
+Opening a model that requires an upgrade can therefore require a person at the Revit workstation to answer the dialog before the job continues.
 Progress text reads `waiting for dialog <id> / <text>`.
 The usual timeout warning still applies: a waiting call may already have committed changes.
 Failure and dialog handlers are removed when execution ends, including exceptional exits.
@@ -417,12 +456,12 @@ See the [execution contract](actions.md#execute-c-code) for confirmation, per-do
 ## My tools
 
 [My tools](my-tools.md) stores parameterized C# procedures on the Revit workstation.
-The saved tool commands belong to the `code` toolset.
+The `code` group contains the saved-tool execution commands; catalogue listing and pack exchange stay available in `core`.
 
 | Tool | Purpose |
 | --- | --- |
 | `revit_save_tool` | Compile and store a confirmed revision. |
-| `revit_list_tools` | List saved tools on the workstation. |
+| `revit_list_tools` | List saved tools, installed packs, the active preset, and disabled sets. |
 | `revit_get_tool` | Read a saved tool and its parameter schema. |
 | `revit_run_tool` | Execute a saved revision with validated arguments. |
 | `revit_delete_tool` | Delete a saved tool after confirmation. |
@@ -432,3 +471,16 @@ Every saved tool command is unavailable wherever `execute_code` is disabled.
 The **My tools** ribbon also runs approved procedures locally, with a parameter form, local revision review and action confirmation.
 Settings exports and imports reviewed shared tool files and manages display labels, icons and ribbon visibility independently of approved revisions.
 Local clicks use the same execution gates and do not waive MCP token confirmation.
+
+## Pack tools
+
+| Tool | Purpose |
+| --- | --- |
+| `revit_export_pack` | Review an installed pack or build from a manifest and ordered saved-tool names; confirm to create a new exchange file. |
+| `revit_install_pack` | Review an explicitly named file and SHA-256; confirm the exact install or update. |
+| `revit_diff_packs` | Compare two installed or explicitly named, SHA-256-bound file snapshots without installation. |
+| `revit_remove_pack` | Review removal and retained edits, then confirm catalogue removal. |
+
+`revit_list_tools` reports full-match managed members separately from locally modified members.
+Pack instructions are untrusted descriptions, not product policy.
+See [Managed pack actions](actions.md#managed-pack-actions) for confirmation, file exchange, and managed runs.

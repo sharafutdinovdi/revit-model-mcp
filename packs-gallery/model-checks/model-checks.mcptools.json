@@ -1,0 +1,102 @@
+{
+  "format": "revit-model-mcp/tool-pack",
+  "formatVersion": 2,
+  "pack": {
+    "id": "modelmcp.model-checks",
+    "name": "Model checks",
+    "version": "2.0.0",
+    "minProductVersion": "2.2.0",
+    "publisher": "Model MCP examples",
+    "description": "Read-only checks for doors, marks, model warnings, and views not on sheets.",
+    "revitYears": [],
+    "aiInstruction": "Run checks on the target model. Counts cover the host model, not linked documents."
+  },
+  "tools": [
+    {
+      "format": "revit-model-mcp/tool",
+      "formatVersion": 2,
+      "name": "check_door_count",
+      "label": "Count doors",
+      "description": "Count door instances in the current project, excluding types and links.",
+      "mode": "read",
+      "testedRevitYears": [],
+      "transaction": "auto",
+      "parameters": "{\"additionalProperties\":false,\"properties\":{},\"title\":\"Count doors\",\"type\":\"object\"}",
+      "code": "var doors = Lib.Query(\"OST_Doors\");\nreturn new { doorCount = doors.Count };\n",
+      "fingerprint": "3ba348bc4fcc5ea5a4d1462add78239abb8aaa28a9b690b90479153c80153322"
+    },
+    {
+      "format": "revit-model-mcp/tool",
+      "formatVersion": 2,
+      "name": "check_empty_door_marks",
+      "label": "Find doors with empty marks",
+      "description": "Find missing or blank built-in Mark values on host-model doors.",
+      "mode": "read",
+      "testedRevitYears": [],
+      "transaction": "auto",
+      "parameters": "{\"additionalProperties\":false,\"properties\":{},\"title\":\"Find doors with empty marks\",\"type\":\"object\"}",
+      "code": "var doors = Lib.Query(\"OST_Doors\", \"ALL_MODEL_MARK\");\nvar empty = doors.Where(door => string.IsNullOrWhiteSpace(door.Values[\"ALL_MODEL_MARK\"] as string)).OrderBy(door => door.Id).ToArray();\nvar rows = empty.Select((door, index) => new object[] { index + 1, door.Id, \"Empty mark\", \"The built-in Mark is blank or unavailable.\" });\nLib.WriteTable(\"result\", \"Doors with empty marks\", \".csv\", new[] { \"Row\", \"Element ID\", \"Status\", \"Detail\" }, rows);\nreturn Lib.Receipt(empty.Length, empty.Length, 0, \"Check marks\", $\"{empty.Length} of {doors.Count} doors have empty or unavailable marks\", rows);\n",
+      "form": [
+        {
+          "kind": "file",
+          "name": "result",
+          "label": "Report destination",
+          "direction": "out",
+          "extensions": [
+            ".csv"
+          ]
+        }
+      ],
+      "fingerprint": "27e817237a769e2ba174cae0c2c5e5fe8702eb67367a9916690433ca1ceb82b5"
+    },
+    {
+      "format": "revit-model-mcp/tool",
+      "formatVersion": 2,
+      "name": "check_model_warnings",
+      "label": "Check model warnings",
+      "description": "Count persistent model warnings and list severity, description, and group totals.",
+      "mode": "read",
+      "testedRevitYears": [],
+      "transaction": "auto",
+      "parameters": "{\"additionalProperties\":false,\"properties\":{},\"title\":\"Check model warnings\",\"type\":\"object\"}",
+      "code": "var warnings = Lib.Warnings();\nvar rows = warnings.Groups.Select((group, index) => new object[] { index + 1, group.Count, group.Severity, group.Text });\nLib.WriteTable(\"result\", \"Model warnings\", \".csv\", new[] { \"Group\", \"Count\", \"Severity\", \"Description\" }, rows);\nreturn Lib.Receipt(warnings.Groups.Count, warnings.Groups.Count, 0, \"Check warnings\", $\"{warnings.TotalWarnings} model warnings\", rows);\n",
+      "form": [
+        {
+          "kind": "file",
+          "name": "result",
+          "label": "Report destination",
+          "direction": "out",
+          "extensions": [
+            ".csv"
+          ]
+        }
+      ],
+      "fingerprint": "ae7e920a07a2301d9dfb05dd43a1216bb176ccdf93fba541064e79905ddd1218"
+    },
+    {
+      "format": "revit-model-mcp/tool",
+      "formatVersion": 2,
+      "name": "check_views_not_on_sheets",
+      "label": "Find views not on sheets",
+      "description": "List unplaced floor plans, ceiling plans, sections, elevations, drafting views, 3D views, details, legends, and schedules.",
+      "mode": "read",
+      "testedRevitYears": [],
+      "transaction": "auto",
+      "parameters": "{\"additionalProperties\":false,\"properties\":{},\"title\":\"Find views not on sheets\",\"type\":\"object\"}",
+      "code": "var supported = new HashSet<string>(StringComparer.Ordinal) { \"FloorPlan\", \"CeilingPlan\", \"EngineeringPlan\", \"Section\", \"Elevation\", \"DraftingView\", \"ThreeD\", \"Detail\", \"Legend\", \"Schedule\" };\nvar placed = new HashSet<long>(Lib.Sheets().SelectMany(sheet => sheet.ViewIds));\nvar views = Lib.Views().Where(view => supported.Contains(view.Type) && !placed.Contains(view.Id)).OrderBy(view => view.Name).ThenBy(view => view.Id).ToArray();\nvar rows = views.Select((view, index) => new object[] { index + 1, view.Id, view.Type, view.Name });\nLib.WriteTable(\"result\", \"Views not on sheets\", \".csv\", new[] { \"Row\", \"View ID\", \"Type\", \"Name\" }, rows);\nreturn Lib.Receipt(views.Length, views.Length, 0, \"Check views\", $\"{views.Length} views are not on sheets\", rows);\n",
+      "form": [
+        {
+          "kind": "file",
+          "name": "result",
+          "label": "Report destination",
+          "direction": "out",
+          "extensions": [
+            ".csv"
+          ]
+        }
+      ],
+      "fingerprint": "e4c701e860a82ea53d81be2599ad850d572c8f93c9965616282514d48d77f7de"
+    }
+  ],
+  "fingerprint": "3bb5c54626fc86a9671465179de25ae2cd1337b1307e6542586a5a158a79444a"
+}

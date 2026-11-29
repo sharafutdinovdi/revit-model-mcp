@@ -22,12 +22,13 @@ namespace RevitModelMcp.Control;
 internal sealed class HttpChannel : IDisposable
 {
     private const long MaxJobBytes = 1024 * 1024;
-    private static readonly HttpClient ProbeClient = new(new HttpClientHandler { UseProxy = false, UseCookies = false })
+    private static readonly HttpClient ProbeClient = new(new HttpClientHandler { UseProxy = false, UseCookies = false, AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromSeconds(3)
     };
     private readonly HttpListener _listener = new();
     private readonly ConcurrentDictionary<string, HttpJob> _jobs = new();
+    private readonly ToolsetSettingsStore _toolsetSettings = new(ToolsetSettingsStore.DefaultPath);
     private readonly ControlChannel _channel;
     private readonly Action _requestExecution;
     private readonly HttpSettings _settings;
@@ -96,28 +97,39 @@ internal sealed class HttpChannel : IDisposable
         {
             int? statusCode = null;
             string? exceptionTypeName = null;
+            string? nonce = null;
+            string? proof = null;
+            using var random = RandomNumberGenerator.Create();
+            var nonceBytes = new byte[32];
             var host = _settings.HttpBind == "0.0.0.0" ? "127.0.0.1" : _settings.HttpBind;
             for (var attempt = 0; attempt < 3; attempt++)
             {
                 if (_shutdown.IsCancellationRequested || _closing) return;
                 statusCode = null;
                 exceptionTypeName = null;
+                proof = null;
+                random.GetBytes(nonceBytes);
+                nonce = Convert.ToBase64String(nonceBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
                 try
                 {
-                    using var response = await ProbeClient.GetAsync($"http://{host}:{_settings.HttpPort}/health",
+                    using var request = new HttpRequestMessage(HttpMethod.Get, $"http://{host}:{_settings.HttpPort}/health");
+                    request.Headers.Add("X-RevitMcp-Nonce", nonce);
+                    using var response = await ProbeClient.SendAsync(request,
                         HttpCompletionOption.ResponseHeadersRead, _shutdown.Token).ConfigureAwait(false);
                     statusCode = (int)response.StatusCode;
+                    if (response.Headers.TryGetValues("X-RevitMcp-Proof", out var proofs))
+                        proof = proofs.SingleOrDefault();
                 }
                 catch (Exception exception)
                 {
                     exceptionTypeName = exception.GetType().Name;
                 }
-                if (statusCode == 200) break;
+                if (!HttpListenerStatus.FromSelfProbe(statusCode, exceptionTypeName, _settings.Token, nonce, proof).IsFailed) break;
                 if (attempt < 2)
                     await Task.Delay(1000, _shutdown.Token).ConfigureAwait(false);
             }
             if (_shutdown.IsCancellationRequested || _closing) return;
-            Status = HttpListenerStatus.FromSelfProbe(statusCode, exceptionTypeName);
+            Status = HttpListenerStatus.FromSelfProbe(statusCode, exceptionTypeName, _settings.Token, nonce, proof);
             StatusChanged?.Invoke(Status);
             if (Status.IsFailed)
                 PluginLog.Warn($"HTTP self-probe failed. Reason='{Status.Reason}'.{(statusCode == 503 ? $" A wildcard reservation for the same port (http://+:{_settings.HttpPort}/) also causes this; remove it with netsh http delete urlacl url=http://+:{_settings.HttpPort}/." : string.Empty)}");
@@ -182,31 +194,46 @@ internal sealed class HttpChannel : IDisposable
                 await JsonAsync(context, 403, new() { ["error"] = "This network interface is disabled." }).ConfigureAwait(false);
                 return;
             }
+            var headerStatus = HttpRequestPolicy.ValidateHeaders(_settings.HttpBind, _settings.HttpPort,
+                context.Request.LocalEndPoint.Address, context.Request.Headers["Host"], context.Request.Headers["Origin"],
+                context.Request.HasEntityBody, context.Request.ContentType);
+            if (headerStatus != 0)
+            {
+                context.Response.KeepAlive = false;
+                await JsonAsync(context, headerStatus, new() { ["error"] = HttpRequestPolicy.RefusalReason(headerStatus) }).ConfigureAwait(false);
+                return;
+            }
             var path = context.Request.Url!.AbsolutePath;
             var method = context.Request.HttpMethod;
+            if (method == "GET" && path == "/health" &&
+                HealthProof.TryCompute(_settings.Token, context.Request.Headers["X-RevitMcp-Nonce"], out var proof))
+                context.Response.Headers["X-RevitMcp-Proof"] = proof;
+            if (!HttpRequestPolicy.Authenticated(_settings.Token, context.Request.Headers["Authorization"]))
+            {
+                context.Response.AddHeader("WWW-Authenticate", "Bearer");
+                await JsonAsync(context, 401, new() { ["error"] = "A valid bearer token is required." }).ConfigureAwait(false);
+                return;
+            }
             if (method == "GET" && path == "/health")
             {
-                if (HealthProof.TryCompute(_settings.Token, context.Request.Headers["X-RevitMcp-Nonce"], out var proof))
-                    context.Response.Headers["X-RevitMcp-Proof"] = proof;
-                await JsonAsync(context, 200, new()
+                var enabledToolsets = _toolsetSettings.Load(out var toolsetDiagnostic);
+                var health = new Dictionary<string, object>
                 {
                     ["ok"] = true,
                     ["revitVersion"] = _version,
                     ["addinVersion"] = Application.AddinVersion,
                     ["protocolVersion"] = Application.ProtocolVersion,
-                    ["commands"] = Application.SupportedCommands,
+                    ["commands"] = _channel.HasPackRoutes
+                        ? Application.SupportedCommands.Concat(ControlExecutionPolicy.PackCommands).Distinct(StringComparer.Ordinal).ToArray()
+                        : Application.SupportedCommands,
                     ["documentName"] = _documentName,
                     ["processId"] = _processId,
                     ["startedUtc"] = ChannelDirectory.StartedUtc,
                     ["readOnly"] = ActionCommandExecutor.ReadOnlyLock.State,
-                    ["policy"] = PolicyProvider.Summary()
-                }).ConfigureAwait(false);
-                return;
-            }
-            if (!Authenticated(context.Request.Headers["Authorization"]))
-            {
-                context.Response.AddHeader("WWW-Authenticate", "Bearer");
-                await JsonAsync(context, 401, new() { ["error"] = "A valid bearer token is required." }).ConfigureAwait(false);
+                    ["policy"] = Consent.ConsentSession.Summary()
+                };
+                if (toolsetDiagnostic is null) health["enabledToolsets"] = enabledToolsets;
+                await JsonAsync(context, 200, health).ConfigureAwait(false);
                 return;
             }
             if (method == "GET" && path.StartsWith("/jobs/", StringComparison.Ordinal))
@@ -221,6 +248,12 @@ internal sealed class HttpChannel : IDisposable
                         await ExpiredAsync(context, path.Substring(6)).ConfigureAwait(false);
                     else
                         await JsonAsync(context, 404, new() { ["error"] = "Job not found or expired." }).ConfigureAwait(false);
+                    return;
+                }
+                if (ControlExecutionPolicy.IsPackCommand(existing.Command.Command) &&
+                    !string.Equals(context.Request.Headers["X-Model-MCP-Client-Id"], existing.Command.ClientId, StringComparison.Ordinal))
+                {
+                    await JsonAsync(context, 404, new() { ["error"] = "Job not found or expired." }).ConfigureAwait(false);
                     return;
                 }
                 await SendStatusAsync(context, existing, 0).ConfigureAwait(false);
@@ -408,16 +441,6 @@ internal sealed class HttpChannel : IDisposable
         });
     }
 
-    private bool Authenticated(string? authorization)
-    {
-        if (authorization is null || !authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return false;
-        using var hash = SHA256.Create();
-        var actual = hash.ComputeHash(Encoding.UTF8.GetBytes(authorization.Substring(7)));
-        var expected = hash.ComputeHash(Encoding.UTF8.GetBytes(_settings.Token));
-        var difference = 0;
-        for (var index = 0; index < expected.Length; index++) difference |= actual[index] ^ expected[index];
-        return difference == 0;
-    }
 
     private static bool TryTimeout(HttpListenerContext context, out int timeout)
     {
@@ -435,17 +458,12 @@ internal sealed class HttpChannel : IDisposable
     private async Task<HttpJob?> SubmitAsync(HttpListenerContext context, ControlJobParseResult command, string payload)
     {
         RemoveExpiredResults();
-        if (ReadOnlyGatePolicy.RefusesSubmission(command.Command) && ActionCommandExecutor.ReadOnlyMode)
+        if (_channel.AdmissionRefusal(command, JobOrigin.Http) is string refusal)
         {
-            await JsonAsync(context, 403, new() { ["error"] = PolicyProvider.ReadOnlyMessage, ["correlationId"] = command.CorrelationId ?? string.Empty }).ConfigureAwait(false);
+            await JsonAsync(context, 403, new() { ["error"] = refusal, ["correlationId"] = command.CorrelationId ?? string.Empty }).ConfigureAwait(false);
             return null;
         }
-        if (PolicyProvider.Refusal(command.Command) is { } policyRefusal)
-        {
-            await JsonAsync(context, 403, new() { ["error"] = policyRefusal, ["correlationId"] = command.CorrelationId ?? string.Empty }).ConfigureAwait(false);
-            return null;
-        }
-        var submitted = _channel.SubmitHttp(command, payload, out var completion);
+        var submitted = _channel.SubmitTransport(command, payload, JobOrigin.Http, out var completion);
         if (submitted.Job is null)
         {
             var body = new Dictionary<string, object>

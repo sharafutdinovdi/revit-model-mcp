@@ -41,6 +41,37 @@ Otherwise, they return `Cannot run '<command>' on '<title>' because it is not th
 Jobs without `targetDocument` retain the active-document behavior.
 `activeView` always reports the actual active view, even when a mutation targets another document.
 
+## Managed pack actions
+
+Pack install, update, and removal change the workstation catalogue, not the open model.
+Revit Undo does not revert catalogue changes.
+Read-only blocks install, update, removal, and saved-code runs before source-file transfer.
+Catalogue listing, explicit diff, and confirmed export remain available subject to policy.
+
+The first export, install, or removal call reviews the proposed operation without modifying the catalogue or creating the destination file.
+The AI app presents the complete review and obtains an explicit yes before repeating the same request with `confirm_token`.
+A returned `jobId` is recovered through `revit_jobs`; it is not a reason to submit again.
+A partial review does not authorize confirmation.
+The same connection retrieves its full review through `revit_jobs` before offering confirmation.
+The token expires, cannot be reused, and binds the reviewed caller, Revit process, file digests, destination, selection, and choices.
+Install review does not grant consent to execute C#.
+
+Files refer to the exchange folder on the AI-side server, not unrestricted Revit workstation paths.
+The default folder is `Documents/Model MCP/Packs` under the server user's home.
+The server creates it on first use; `REVIT_MCP_EXCHANGE_ROOT` can select an existing user-scoped folder instead.
+Local and SSH references accept file names or absolute paths inside that folder.
+HTTP file references accept only basenames; HTTP does not access browser-local files.
+Exports publish new files exclusively and return a basename, byte count, SHA-256, and pack fingerprint.
+
+Managed runs accept `input_files` keyed by declared input name, with `file` and `sha256` for each input.
+Managed spreadsheet runs require the local or SSH transport.
+An explicit empty object selects the managed route for a form without file inputs.
+Preview returns a `previewId` for managed commit; commit supplies that value as `preview_id` with unchanged arguments and file digests.
+The add-in authorizes transfer before the server opens input files.
+`output_dir` is a client-side folder inside the exchange root; `.` selects the root.
+Omitting it leaves output artifacts in managed run storage and returns their receipts.
+Client copies never replace an existing file.
+
 ## Long action jobs
 
 `revit_process_models`, `revit_export`, `revit_export_nwc`, `revit_edit_families`, audited `revit_open_document`, and `revit_execute_code` can outlive the tool wait.
@@ -65,7 +96,7 @@ Cancellation is refused while the workstation read-only lock is on.
 
 | Tool | Arguments | Action and units |
 | --- | --- | --- |
-| `revit_cancel_job` | `job_id`, `document=null`, `process_id=null` | Request cancellation. Process-models stops before the next model. Poll `revit_jobs` for the final result. Completed changes remain committed. |
+| `revit_cancel_job` | `job_id`, `document=null`, `process_id=null` | Request cancellation. Process-models stops before the next model; completed models remain committed. Scripts and tagging stop at a cancellation check or on return, then roll back. Poll `revit_jobs` for the final result. |
 | `revit_select` | `element_ids` | Select IDs; `[]` clears selection. Return `count`, the current selection size after the call. |
 | `revit_show` | `element_ids`, `select=true` | Frame nonempty IDs in an explicitly selected level plan or orthographic 3D view; return `activeView`, `viewOpened`, `elapsedMs` and `count`. With `select=false`, `count` reports the requested element count. |
 | `revit_override_graphics` | `element_ids`, `color="#FF0000"`, `views="active"`, `halftone_others=false`, `line_weight=null`, `fill=true`, `transparency=0`, `reset=false` | Highlight visible elements in the active view, all eligible model views or named views. Reset restores graphics saved in the current Revit session. Returns `viewsTouched` and `elementsPerView`. |
@@ -88,7 +119,7 @@ Cancellation is refused while the workstation read-only lock is on.
 | `revit_apply_view_template` | `views`, `template` | Apply a matching template to one or more views. Type mismatches are reported in `typeMismatches`. When no view matches the template type the call is refused and nothing is committed. |
 | `revit_create_sheet` | `number`, `name`, `title_block=null` | Create a sheet with a loaded title block. Sheet numbers must be unique. |
 | `revit_place_views_on_sheet` | `sheet`, `views` | Place views and schedules. Each item has `view` and optional paired `x_mm`, `y_mm` sheet coordinates. Missing positions lay out left to right with 20 mm gaps and row wrapping. Cannot run in a batch. |
-| `revit_tag_elements` | `view`, `categories=null`, `element_ids=null`, `leader=false`, `orientation="horizontal"`, `tag_type=null`, `skip_tagged=true`, `max_elements=5000` | Tag elements in a view, chosen by category names or by element IDs (exactly one). Returns the created tag IDs in `createdElementIds`. Elements that already have a tag in the view are left alone unless `skip_tagged=false`. Inputs Revit cannot tag are listed in `skipped` with a reason, and the call fails when no tag is created. `tag_type` matches a tag type name, a family name or `Family: Type`; without it Revit uses the default tag type of each category. Room tags need a plan view and ignore `orientation`. Spaces and areas are not supported. Cannot run in a batch. |
+| `revit_tag_elements` | `view`, `categories=null`, `element_ids=null`, `leader=false`, `orientation="horizontal"`, `tag_type=null`, `skip_tagged=true`, `max_elements=500` | Tag elements in a view, chosen by category names or by element IDs (exactly one). Returns the created tag IDs in `createdElementIds`. Elements that already have a tag in the view are left alone unless `skip_tagged=false`. Inputs Revit cannot tag are listed in `skipped` with a reason, and the call fails when no tag is created. `tag_type` matches a tag type name, a family name or `Family: Type`; without it Revit uses the default tag type of each category. Room tags need a plan view and ignore `orientation`. Spaces and areas are not supported. Cannot run in a batch. |
 | `revit_create_schedule` | `category`, `fields`, `name=null`, `filters=null`, `sort=null`, `itemized=true` | Create a schedule for one category. `fields` are Revit UI field names in column order. `filters` are `{field, operator, value}` records; `operator` is `equal`, `not_equal`, `greater_than`, `greater_than_or_equal`, `less_than`, `less_than_or_equal`, `contains`, `not_contains`, `begins_with`, `not_begins_with`, `ends_with`, `not_ends_with`, `has_value` or `has_no_value` (the last two take no value). Numeric values use mm for lengths, m2 for areas and m3 for volumes. For fields that reference an element (Level, Phase), `value` is the element name; it is resolved to the element and filtered by its ID, and an unknown or ambiguous name is reported in `skipped`. `sort` records are `{field, descending=false, header=false, footer=false, blank_line=false}`; a header or footer groups rows. A field used only by a filter or sort is added hidden. Returns the schedule view ID in `viewId`, the resolved `fields`, `filtersApplied` and `sortApplied`. Names Revit does not know are listed in `skipped`, and the call fails when no field resolves. Cannot run in a batch. |
 | `revit_set_parameter` | `element_id`, `parameter`, `value`, optional `parameter_id` | Set exactly one instance or type parameter. Group members that Revit refuses to change fail with a clear message, including in dry runs. `parameter_id` is a `BuiltInParameter` enum name, shared parameter GUID or positive decimal `ParameterElement` ID. `parameter` remains required. Without an ID, names accept the localized Revit UI name, a `BuiltInParameter` enum name or a supported English alias. Multiple matches are refused with each candidate's ID, name, storage type, owner and kind. No name guessing occurs. Use a JSON string for String, integer for Integer or number for Double. Lengths use mm, areas m2, other doubles internal units. |
 | `revit_delete` | `element_ids`, `dry_run=false`, `confirm_token=null` | Delete nonempty IDs and their dependents. A real deletion of more than 500 elements, dependents included, needs a confirmation token. |
@@ -100,8 +131,16 @@ Cancellation is refused while the workstation read-only lock is on.
 | `revit_align_link_datums` | All `revit_compare_link_datums` arguments, `create_missing=true`, `level_type=null`, `grid_type=null`, `include_pinned=false`, `create_plan_views=false`, `plan_view_type=null`, `dry_run=false`, `timeout_seconds=600` | Move same-name grids and levels to a linked model; optionally create missing datums and floor plans. Cannot be used in a batch. |
 | `revit_set_view_visibility` | `view`, `hide_categories=null`, `show_categories=null`, `category_classes=null`, `hide_categories_by_type=null`, `worksets=null`, `filters=null`, `template_mode=null`, `dry_run=false` | Change view category, class, workset and filter visibility. Cannot be used in a batch. |
 | `revit_remove_links` | `links` (names, IDs or `"*"`), `kinds=null` (`revit`, `cad` and `point_cloud`; `image` only when listed), `include_imported_cad=false`, `dry_run=false`, `confirm_token=null` | Remove selected link types and their instances. `dry_run` lists the links and dependent elements without deleting anything and leaves links loaded. A real removal needs a confirmation token. Cannot be used in a batch. |
-| `revit_execute_code` | `code`, `transaction="auto"`, `dry_run=false`, `confirm_token=null`, `timeout_seconds=600` | Compile and run C# on the Revit API thread. Every call except `dry_run` needs a confirmation token. Cannot be used in a batch. |
+| `revit_execute_code` | `code`, `transaction="auto"`, `dry_run=false`, `confirm_token=null`, `timeout_seconds=600`, `max_seconds=null` | Compile and run C# on the Revit API thread. Every call except `dry_run` needs a confirmation token. Cannot be used in a batch. |
 | `revit_undo_last` | `document` | Undo the last MCP action through Revit's own undo command; refused unless it is still Revit's last undo entry. |
+
+`revit_tag_elements` refuses a resolved selection above `max_elements` before creating any tags, for previews and committed runs.
+The refusal reports the matched count; a narrower selection or an explicit higher limit is required.
+The default limit is 500, reduced from 5000; the maximum is 20000.
+`revit_cancel_job` requests cancellation between elements; cancellation rolls back the tagging transaction and reports the number processed, not the number retained.
+Independent-tag runs isolate ordered batches of at most 20 targets, disabling temporary isolation between batches and before verification or rollback.
+Existing temporary modes, unsupported views and room targets use the normal path; an isolation refusal restores visibility and uses the normal path for the remaining run.
+A debug log summary reports the isolation path, batch count and fallback reason without model identifiers.
 
 `revit_create_view` leaves settings controlled by the view's template unchanged and lists them in `templateControlled` when any are skipped.
 The result includes the template name in `viewTemplate` when the view has a template.
@@ -160,6 +199,9 @@ Missing XML and type load failures appear in `skipped` and `skippedCount`.
 
 ### Execute C# code
 
+With `dry_run=true` and `transaction="none"`, execution uses `auto` and rolls back its transaction.
+The response includes `warnings: ["dry_run forced transaction=auto"]` alongside any existing warnings.
+
 Code return values can be incomplete independently of transaction success.
 `data.resultCompleteness` reports `truncated`, `retainedCount`, `omittedCount` and `reasons`.
 Truncation sets top-level `partial` and skipped diagnostics; `data.resultArtifact` identifies the full JSON file when publication succeeds.
@@ -168,6 +210,30 @@ Saved-tool runs use the same result limiter and artifact handling.
 Script logs retain the first 2000 non-empty lines; omitted lines appear in `logOmittedCount` beside `log`, including per-model code results in `revit_process_models`; successful results also set `partial`, `skipped` and `skippedCount`, and `resultCompleteness` describes only the return value.
 
 `revit_execute_code` accepts up to 200,000 C# characters. Submit either the body of `public static object Execute(ScriptContext ctx)` or a full compilation unit declaring `public static class Script` with that method. Method bodies have common `System` and Revit namespaces imported. `ScriptContext` provides `UiApplication`, `Application`, `UiDocument`, `Document`, `Log`, `ToMm` and `FromMm`. The target document follows the normal `document` resolution rules. Both supported transaction modes require a target document.
+
+`ctx.CancellationRequested` reports client cancellation or expiry of the optional `max_seconds` execution limit.
+`ctx.ThrowIfCancellationRequested()` throws on either condition; the managed run fails and rolls back its owned transactions and groups where possible.
+The failure reports elapsed seconds in the error and elapsed milliseconds in `data.elapsedMs`.
+There is no default execution limit.
+`timeout_seconds` only limits the client's wait; it does not stop Revit execution.
+Loops over many elements must call `ctx.ThrowIfCancellationRequested()` between elements, especially when calling `Document.Regenerate()` inside the loop.
+Cancellation never aborts the Revit thread and cannot interrupt a single blocking API call.
+The runner also checks before invocation and after the script returns.
+Running scripts and tagging jobs accept cancellation through `revit_cancel_job(job_id=...)` from the AI app.
+The activity pane's Cancel link applies to queued jobs; the Revit UI thread cannot handle its click while a script or tagging job is running.
+Cooperative script cancellation is enabled only for `revit_execute_code` and `revit_run_tool`.
+In `revit_process_models` code steps, `ctx.CancellationRequested` remains false and `ctx.ThrowIfCancellationRequested()` does not throw.
+Cancelling model processing lets the current model finish and save, then stops before the next model.
+A cancelled script that never checks the flag runs to its end, then the runner checks and rolls back the managed run; document receipts remain authoritative.
+
+```csharp
+for (var index = 0; index < 10000; index++)
+{
+    ctx.ThrowIfCancellationRequested();
+    System.Threading.Thread.Sleep(100);
+}
+return null;
+```
 
 The default `auto` mode owns one Revit transaction inside a group. Scripts in this mode must not open transactions.
 `EditFamily` and the family-document `LoadFamily` overloads require an unmodifiable target document.
@@ -295,13 +361,73 @@ The activity pane shows the first non-empty source line and a SHA-256 prefix. So
 
 ### Model file export
 
-`revit_export` writes to `output_dir`, or to `%LOCALAPPDATA%\RevitModelMcp\exports\<document title>\<UTC timestamp>` when omitted. The directory must be an absolute drive path or a UNC path under `trustedNetworkRoots`. Device paths and `..` segments are refused. Existing output files require `overwrite=true`. When `overwrite=true` and at least one target file already exists, the first call returns `needsConfirmation` with the files that would be replaced; retry with `confirm_token`. The token is bound to the document, the target paths and their size and modification time. With no existing target, or with `dry_run`, no token is needed. Exports inside `revit_process_models` are not gated. `dry_run=true` returns resolved targets and planned names without writing. The result includes `folder`, `files` with sizes, `targets`, `skipped`, `elapsedMs` and `summary`. File export changes no model elements and creates no undo entry.
+`revit_export` writes to `output_dir`, or to `%LOCALAPPDATA%\RevitModelMcp\exports\<document title>\<UTC timestamp>` when omitted.
+The directory must be an absolute drive path or a UNC path under `trustedNetworkRoots`.
+Device paths and `..` segments are refused.
+Existing output files require `overwrite=true`.
+When `overwrite=true` and at least one target file already exists, the first call returns `needsConfirmation` with the files that would be replaced; retry with `confirm_token`.
+The token binds the document, the complete planned file paths, ordered resolved view, sheet or schedule IDs, effective content options, format, `overwrite`, `dry_run`, and each target's existence, size and modification time.
+Omitted options and their explicit defaults have the same binding.
+Changing the plan requires a new confirmation; a supplied token is checked even when the new plan has no existing files or uses `dry_run`.
+With no existing target, or with `dry_run`, no token is needed when none is supplied.
+Exports inside `revit_process_models` are not gated.
+`dry_run=true` returns resolved targets and planned names without writing.
+The result includes `folder`, `files` with sizes, `targets`, `skipped`, `elapsedMs` and `summary`.
+File export changes no model elements and creates no undo entry.
 A target that another program holds open, or a read-only target, is refused before the export starts.
 An export that leaves an existing target unchanged is reported as failed.
+The failure message lists written files and files not written across the complete plan.
+Completed file writes and replacements are not undone.
 
 PDF and DWG accept any combination of view names or IDs, sheet numbers, names or IDs, a saved `sheet_set`, and `all_sheets=true`. At least one printable target is required; templates and unprintable views are rejected. PDF `options` are `combine=true`, `file_name`, `naming="sheet_number_name"` or `"view_name"`, `color="color"`, `"grayscale"` or `"black_line"`, `zoom_percent=100`, `paper="auto"`, `hide_crop_boundaries=true` and `hide_scope_boxes=true`. DWG options are `setup` (saved export setup), `merged_views=false` and `file_version` (Revit ACADVersion name).
 
-IFC exports the whole model or one view selected through `views`. Its options are `version="IFC2x3CV2"`, `"IFC4RV"` or `"IFC4x3"`, `file_name`, `export_base_quantities=true`, `space_boundaries=0` and `split_walls_by_level=false`. The required IFC transaction is rolled back after export. CSV accepts schedule names or IDs in `views`; omitting `views` exports all non-template schedules except revision and keynote legends. CSV options are `delimiter=","`, `headers=true`, `title=false`, `group_headers=false` and `encoding="utf-8"`. Revit exports the visible schedule fields. The file is then encoded as UTF-8 with a BOM for Excel. With path redaction enabled, the response `folder` contains only the final folder name.
+IFC exports the whole model or one view selected through `views`.
+Its options are `version="IFC2x3CV2"`, `"IFC4RV"` or `"IFC4x3"` (Revit 2023 builds exposing that API value and Revit 2024-2027), `file_name`, `export_base_quantities=true`, `space_boundaries=0` (0, 1 or 2) and `split_walls_by_level=false`.
+Other IFC option keys, including `site_placement` and exporter `AddOption` keys such as `SitePlacement`, are refused before submission, also in `revit_process_models`.
+The tool does not expose site placement, file type, phase overrides or active-view geometry options.
+Revit builds without the requested `IFCVersion` value refuse it before creating the output directory, including in dry runs, and list the versions supported by the loaded API.
+The required IFC transaction is rolled back after export.
+An IFC file containing no physical element instances is reported as failed when the export scope contains physical model candidates with a bounding box.
+View-specific elements and reference-only, linked-only, imported-only, spatial-only, curve-only and terrain-only scopes do not trigger this check.
+Datum, sketch, point-cloud, analytical and grouping elements do not establish a physical model scope.
+The check streams STEP records with bounded memory; project, site, storey, type and geometry records alone do not qualify.
+MEP, furnishing, proxy and structural element instances qualify without requiring a wall.
+This check detects metadata-only exports, not missing individual elements or invalid geometry.
+The failed file remains on disk for diagnosis.
+
+CSV accepts schedule names or IDs in `views`; omitting `views` exports all non-template schedules except revision and keynote legends.
+CSV options are `delimiter=","`, `headers=true`, `title=false`, `group_headers=false` and `encoding="utf-8"`.
+Revit exports the visible schedule fields.
+The file is then encoded as UTF-8 with a BOM for Excel.
+With path redaction enabled, the response `folder` contains only the final folder name.
+
+#### Revit 2022 IFC diagnosis
+
+The Revit 2022-2027 API references expose the same `FilterViewId`, `ExportBaseQuantities`, `SpaceBoundaryLevel` and `WallAndColumnSplitting` properties.
+`IFC4x3` is absent from the Revit 2022 and baseline 2023.0.1 `IFCVersion` enumerations; it is present in 2023.1.90 and the Revit 2024-2027 references.
+The export uses `IFC2x3CV2` by default, the selected view ID or `InvalidElementId`, and no `AddOption` keys.
+The [2022 export API](https://www.revitapidocs.com/2022/7efa4eb3-8d94-b8e7-f608-3dbae751331d.htm) requires an open transaction; removing the transaction is not a supported workaround.
+The [2022 exporter](https://github.com/Autodesk/revit-ifc/blob/Release_22.x.x/Source/Revit.IFC.Export/Exporter/Exporter.cs) explicitly permits a plan view as a visibility filter while exporting 3D geometry.
+It catches nonfatal element export exceptions, writes their details to the Revit journal, and can continue without those elements.
+The [2022 options cache](https://github.com/Autodesk/revit-ifc/blob/Release_22.x.x/Source/Revit.IFC.Export/Utility/ExportOptionsCache.cs) selects the filter view phase, or the final document phase without a filter view.
+Its default file format is STEP IFC; `IFCFileType`, `ActivePhaseId`, `UseActiveViewGeometry`, `ActiveViewId` and `SitePlacement` are exporter-specific named options, not required arguments to `Document.Export`.
+The [2026 options cache](https://github.com/Autodesk/revit-ifc/blob/Release_26.x.x/Source/Revit.IFC.Export/Utility/ExportOptionsCache.cs) retains these keys but gives the filter view phase precedence over an explicit phase.
+The tool passes no conflicting phase override.
+
+The leading hypothesis is a Revit 2022 exporter/native export-path defect or exporter installation mismatch, with low-to-moderate confidence.
+The [upstream empty-export report](https://github.com/Autodesk/revit-ifc/issues/411) reproduces with 2022 exporters 22.4.0-22.4.2 and the built-in exporter, and Autodesk records REVIT-190535.
+The [related Autodesk discussion](https://forums.autodesk.com/t5/revit-api-forum/ifc-export-result-empty-files/td-p/11082264) reports successful UI export with unsuccessful API export.
+That report is view-filtered; the whole-model, new-wall reproduction in this issue prevents attributing this issue solely to `FilterViewId` or an existing model phase.
+Whether the open-source exporter is installed and registered in the affected Revit 2022 process remains unverified.
+No exporter workaround or transaction change is applied without a matching workstation reproduction.
+
+On Revit 2022, compare UI and API exports of a new wall and the sample model with no view filter and with a 3D filter, using IFC2x3CV2 and IFC4RV, with base quantities enabled and disabled.
+Record the Revit build, loaded IFC exporter assembly version and registration, the journal element-export exceptions, the filter view phase and final document phase.
+Compare the built-in exporter with the latest compatible open-source 2022 exporter on the same build.
+The proposed remediation is the compatible exporter update if this comparison isolates it; any code workaround remains conditional on an isolated 2022-only cause.
+Revit 2022 must refuse IFC4x3 and metadata-only output instead of reporting success.
+Revit 2026 must retain full-model and view-scoped export, quantities, splitting and space boundaries, with unchanged model state after rollback.
+Both years must reject unsupported options without creating files, accept MEP-only output, and permit metadata-only output for an empty scope.
 
 ### Process many models
 
@@ -606,6 +732,11 @@ The view may already be active if zoom fails.
 `revit_close_views` defaults to closing all views except the active one. It reports a refused last or active view without failing the call.
 
 `revit_new_document` uses the default project template unless `template` is supplied. Family creation requires a `.rft` template; project templates use `.rte`. Template and `save_as` paths follow the existing path and trusted network root rules. An existing `save_as` target is refused. With `activate=true` and no `save_as`, the document is saved under `%LOCALAPPDATA%\RevitModelMcp\new` so Revit can activate it. Activation keeps the created document when Revit returns another wrapper for it. If Revit opens a separate copy, the action closes only the background original. The action checks that documents open before creation remain open. `name` sets the temporary file name without an extension and must be a safe file name. The default is `Project yyyyMMdd-HHmmss` or `Family yyyyMMdd-HHmmss`; an existing file adds a numeric suffix. `revit_ui_state.activeView.isActive` is true, and `openViews` marks the active view. Session actions have activity entries and summaries but no model transaction or undo entry. They are not batch steps and are refused in read-only mode.
+The response returns the written location in `data.path` and reports `data.saved=true` when a file is written.
+With path redaction enabled, `data.path` contains only the file name.
+Automatic saving for activation is explained in `data.warning`: activation requires a saved path.
+With `activate=false` and no `save_as`, the document remains unsaved.
+Call `revit_save_document` with `save_as`, complete its confirmation handshake, then call `revit_activate_document` to activate that background document.
 
 `revit_close_document` closes a background document. The active document cannot be closed through this tool. `save=false` is the default. Closing a modified document without saving needs confirmation, except an MCP-opened detached document that has not been saved to central. Closing with `save=true` always needs confirmation.
 
@@ -624,7 +755,7 @@ Five more calls use the same two-step flow, with the same response fields (`need
 
 - `revit_delete`, only when more than 500 elements would be removed, dependents included. The threshold is fixed at 500 for now. The token is bound to the document, the requested IDs, the dependent count and the document state. One undo entry restores the deletion. `dry_run` returns the count with no token. In `revit_run_actions` and `revit_process_models` steps such a deletion is refused; use `revit_delete` on its own.
 - `revit_remove_links` without `dry_run`. The token is bound to the document, the exact set of selected link types and the document state.
-- `revit_export` and `revit_export_nwc` with `overwrite=true`, only when at least one target file already exists. The token is bound to the target paths and their size and modification time. Without an existing target there is no token.
+- `revit_export` and `revit_export_nwc` with `overwrite=true`, only when at least one target file already exists. The token is bound to the target paths and their size and modification time. `revit_export` also binds the complete planned file set, ordered resolved target IDs, effective content options, format, `overwrite` and `dry_run`; a supplied token is checked even if no target exists. Without an existing target there is no new token.
 - `revit_execute_code` without `dry_run`. The token is bound to the SHA-256 of the code, the transaction mode and the target document.
 - `revit_process_models` with `code` and without `dry_run`. The token is bound to the whole request and the source files.
 
@@ -743,12 +874,16 @@ Schema and documentation checks run without Revit; independent preview rollback,
 | Contract | Implementation |
 | --- | --- |
 | Confirmation, first saved-tool preview and execution intent | [ActionCommandExecutor.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Addin/Control/ActionCommandExecutor.cs), [MyTools.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Core/Control/MyTools.cs) |
+| Export confirmation binds the complete file plan, ordered resolved targets and effective content options | [ActionCommandExecutor.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Addin/Control/ActionCommandExecutor.cs), [ActionJobParser.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Core/Control/ActionJobParser.cs), [ConfirmationBindingTests.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/tests/RevitModelMcp.Core.Tests/Control/ConfirmationBindingTests.cs) |
+| Export failures retain completed writes and unwritten targets | [ActionCommandExecutor.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Addin/Control/ActionCommandExecutor.cs), [ActionJobParser.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Core/Control/ActionJobParser.cs), [ActionJobParserTests.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/tests/RevitModelMcp.Core.Tests/Control/ActionJobParserTests.cs) |
 | Shared tool file integrity and local import review | [ToolShare.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Core/Control/ToolShare.cs), [ToolShareDialogs.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Addin/Control/ToolShareDialogs.cs) |
 | Conditional close and detached-document exemption | [DocumentActions.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Addin/Control/DocumentActions.cs) |
 | Transaction ownership and native scopes | [CodeExecution.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Addin/Control/CodeExecution.cs) |
 | Independent batch previews and shared parameter transaction | [BatchActionExecutor.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Addin/Control/BatchActionExecutor.cs) |
 | CAD segment coverage and placement anchors | [ActionMutations.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Addin/Control/ActionMutations.cs) |
 | Atomic workstation lock and Windows sharing | [ReadOnlyLock.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Core/Control/ReadOnlyLock.cs) |
+| HTTP authentication, private health details and pre-authentication header checks | [HttpRequestPolicy.cs](../src/RevitModelMcp.Core/Control/HttpRequestPolicy.cs), [HttpChannel.cs](../src/RevitModelMcp.Addin/Control/HttpChannel.cs), [Core policy tests](../tests/RevitModelMcp.Core.Tests/Control/HttpRequestPolicyTests.cs), [HTTP client tests](../server/tests/test_http_host.py) |
+| Credential-free HTTP startup probe and listener identity | [HttpListenerStatus.cs](../src/RevitModelMcp.Core/Control/HttpListenerStatus.cs), [probe decision tests](../tests/RevitModelMcp.Core.Tests/Control/HttpListenerStatusTests.cs), [release smoke gate](../build/release-smoke.ps1) |
 | Source-model read-only collection and orchestration permissions | [BatchReadOnlyPolicy.cs](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/src/RevitModelMcp.Core/Batch/BatchReadOnlyPolicy.cs), [batch.py](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/server/revit_model_mcp/batch.py) |
 | Write-new client files | [atomic_write.py](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/server/revit_model_mcp/atomic_write.py) |
 | Read diagnostics, timeout schemas and workflow instructions | [server.py](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/server/revit_model_mcp/server.py) |

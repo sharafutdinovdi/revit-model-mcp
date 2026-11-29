@@ -148,31 +148,36 @@ internal sealed class ViewElementReader
             .ToList();
     }
 
-    private static RoomDetails ReadRoom(Room room)
+    private static RoomDetails ReadRoom(Room room) => ReadRoom(room, includeBoundaries: true);
+
+    internal static RoomDetails ReadRoom(Room room, bool includeBoundaries)
     {
-        using var options = new SpatialElementBoundaryOptions();
-        var boundaries = room.GetBoundarySegments(options) ?? new List<IList<BoundarySegment>>();
-        return new RoomDetails
+        using var options = includeBoundaries ? new SpatialElementBoundaryOptions() : null;
+        var boundaries = options is null ? null : room.GetBoundarySegments(options);
+        var details = new RoomDetails
         {
             Level = room.Level?.Name,
             AreaM2 = UnitConverter.SquareFeetToSquareMeters(room.Area),
-            VolumeM3 = UnitConverter.CubicFeetToCubicMeters(room.Volume),
-            Boundaries = boundaries.Select(loop => new RoomBoundaryLoop
-            {
-                Segments = loop.Select(segment =>
-                {
-                    using var boundary = segment;
-                    using var curve = boundary.GetCurve();
-                    return new RoomBoundarySegment
-                    {
-                        ElementId = RevitValueReader.GetId(boundary.ElementId),
-                        LengthMm = UnitConverter.FeetToMillimeters(curve.Length),
-                        StartMm = RevitValueReader.ToVector(curve.GetEndPoint(0), true),
-                        EndMm = RevitValueReader.ToVector(curve.GetEndPoint(1), true)
-                    };
-                }).ToList()
-            }).ToList()
+            VolumeM3 = UnitConverter.CubicFeetToCubicMeters(room.Volume)
         };
+        if (boundaries is null) return details;
+
+        details.Boundaries = boundaries.Select(loop => new RoomBoundaryLoop
+        {
+            Segments = loop.Select(segment =>
+            {
+                using var boundary = segment;
+                using var curve = boundary.GetCurve();
+                return new RoomBoundarySegment
+                {
+                    ElementId = RevitValueReader.GetId(boundary.ElementId),
+                    LengthMm = UnitConverter.FeetToMillimeters(curve.Length),
+                    StartMm = RevitValueReader.ToVector(curve.GetEndPoint(0), true),
+                    EndMm = RevitValueReader.ToVector(curve.GetEndPoint(1), true)
+                };
+            }).ToList()
+        }).ToList();
+        return details;
     }
 
     public string? GetTypeIdentity(Element element, ViewElementDump dump)
@@ -367,25 +372,20 @@ internal sealed class ViewElementReader
             return detail;
         }
 
-        var value = parameter.AsDouble();
-        var dataType = parameter.Definition?.GetDataType();
-        if (dataType == SpecTypeId.Length)
-        {
-            detail.MetricValue = UnitConverter.FeetToMillimeters(value);
-            detail.MetricUnit = "mm";
-        }
-        else if (dataType == SpecTypeId.Area)
-        {
-            detail.MetricValue = UnitConverter.SquareFeetToSquareMeters(value);
-            detail.MetricUnit = "m2";
-        }
-        else if (dataType == SpecTypeId.Volume)
-        {
-            detail.MetricValue = UnitConverter.CubicFeetToCubicMeters(value);
-            detail.MetricUnit = "m3";
-        }
+        (detail.MetricValue, detail.MetricUnit) = ReadDisplayMeasurement(
+            parameter.AsDouble(), parameter.Definition?.GetDataType(), includeAngle: false);
 
         return detail;
+    }
+
+    internal static (double? Value, string? Unit) ReadDisplayMeasurement(double value, ForgeTypeId? dataType, bool includeAngle)
+    {
+        if (dataType == SpecTypeId.Length) return (UnitConverter.FeetToMillimeters(value), "mm");
+        if (dataType == SpecTypeId.Area) return (UnitConverter.SquareFeetToSquareMeters(value), "m2");
+        if (dataType == SpecTypeId.Volume) return (UnitConverter.CubicFeetToCubicMeters(value), "m3");
+        if (includeAngle && dataType == SpecTypeId.Angle)
+            return (UnitUtils.ConvertFromInternalUnits(value, UnitTypeId.Degrees), "deg");
+        return (null, null);
     }
 
     private static bool Matches(string name, IEnumerable<string> candidates)

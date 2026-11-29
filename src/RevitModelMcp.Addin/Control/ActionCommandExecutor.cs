@@ -10,9 +10,11 @@ using Autodesk.Revit.UI.Events;
 using Nice3point.Revit.Extensions;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Capture;
+using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Batch;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Export;
 using RevitModelMcp.Core.Formatting;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Output;
@@ -50,7 +52,9 @@ internal static class ActionCommandExecutor
             ReadCommandReader.ReadResponder(application), job.CorrelationId).Write(response);
     }
 
-    public static void Execute(UIApplication application, ControlJobParseResult job, DateTimeOffset startedAt, RibbonToolApproval? ribbonApproval = null)
+    public static void Execute(UIApplication application, ControlJobParseResult job, DateTimeOffset startedAt,
+        RibbonToolApproval? ribbonApproval = null, Action<ActionJobContract>? managedGate = null,
+        Action<CommandResponse<ActionResultData>>? managedCompleted = null)
     {
         ActivityPaneAutoShow.EnsureShown();
         if (job.Command is "save-tool" or "delete-tool" or "list-tools" or "get-tool")
@@ -98,7 +102,7 @@ internal static class ActionCommandExecutor
         try
         {
             if (ReadOnlyMode || Environment.GetEnvironmentVariable("REVIT_MCP_BATCH_WORKER") == "1") throw new InvalidOperationException(PolicyProvider.ReadOnlyMessage);
-            if (PolicyProvider.Refusal(job.Command) is { } policyRefusal) throw new InvalidOperationException(policyRefusal);
+            if (ConsentSession.Refusal(job.Command) is { } policyRefusal) throw new InvalidOperationException(policyRefusal);
             if (job.Error is not null) throw new ArgumentException(job.Error);
             if (job.Command is "open-document" or "close-document" or "save-document" or "sync-document" or "activate-document" or "activate-view" or "close-views" or "new-document")
             {
@@ -131,17 +135,26 @@ internal static class ActionCommandExecutor
                     responder, job.CorrelationId).Write(response);
                 return;
             }
-            if (job.Command == "run-tool") MyTools.PrepareRun(job.Action!);
+            if (job.Command == "run-tool")
+            {
+                MyTools.PrepareRun(job.Action!);
+                managedGate?.Invoke(job.Action!);
+                if (ribbonApproval is null && PackForms.PackRunArguments.Active is null && MyTools.Store.Get(job.Action!.Name!).Form is { Length: > 0 })
+                    throw new InvalidOperationException("This tool has a managed form. Use managed inputs or open the form in Revit.");
+            }
             if (ribbonApproval is not null)
             {
-                if (job.Command != "run-tool" || job.Action?.ToolApprovalBinding != ribbonApproval.Binding ||
-                    job.Action.ToolRevision != ribbonApproval.Revision)
+                if (job.Command != "run-tool" || job.Action is null ||
+                    ConsentSession.ExecutionBinding(job.Action) != ribbonApproval.Binding ||
+                    job.Action.ToolRevision != ribbonApproval.Revision || ribbonApproval.RemainsVisibleAndBound?.Invoke() == false)
                     throw new InvalidOperationException("The tool changed. Review it again before running.");
             }
             document = job.Command is "execute-code" or "run-tool" && job.TargetDocument is null
                 ? application.ActiveUIDocument?.Document
                 : ResolveDocument(application, job.TargetDocument);
             responder = ReadCommandReader.ReadResponder(application, document);
+            if (job.Command is "execute-code" or "run-tool")
+                ConsentSession.RequireExecutionAdmission(job.Command, ribbonApproval is not null);
             CommandResponseFileWriter.Create(startedAt.LocalDateTime, job.Command, responder, job.CorrelationId)
                 .Write(CommandResponse<string>.PartialResult(job.Command, "accepted", "Command accepted and running.", stopwatch.ElapsedMilliseconds));
             if (document is not null && !(job.Command == "execute-code" && job.Action?.TransactionMode == "none"))
@@ -154,8 +167,12 @@ internal static class ActionCommandExecutor
             if (job.Command is "export" or "export-nwc") action.ConfirmOverwrites = true;
             if (job.Command is "execute-code" or "run-tool")
             {
-                if (ribbonApproval is null && (action.ConfirmToken is not null || (job.Command == "run-tool"
-                    ? MyTools.Session.RequiresConfirmation(action.ToolName!, action.ToolRevision!, action.ToolMode, action.DryRun)
+                var origin = ribbonApproval is not null ? JobOrigin.Ribbon : ConsentSession.CurrentOrigin ?? JobOrigin.Http;
+                if (ConsentSession.ExecutionRefusal(job.Command, origin) is string refusal) throw new InvalidOperationException(refusal);
+                var native = ConsentSession.Mode == CodeConsentMode.Ask;
+                var definitionBinding = ConsentSession.ExecutionBinding(action);
+                if (!native && ribbonApproval is null && managedGate is null && (action.ConfirmToken is not null || (job.Command == "run-tool"
+                    ? MyTools.Session.RequiresConfirmation(action.ToolName!, definitionBinding, action.ToolMode, action.DryRun)
                     : !action.DryRun)))
                     data = ConfirmationStore.Gate(job.Command,
                         document is null ? "none" : DocumentConfirmationBinding.Identity(document.PathName, document.Title),
@@ -163,8 +180,8 @@ internal static class ActionCommandExecutor
                         action.ToolConfirmationText ?? $"Run C# code (SHA-256 {DocumentConfirmationBinding.CodeHash(action.Code!)[..12]}, {action.Code!.Length} characters, transaction {action.TransactionMode}) on '{document?.Title ?? "no document"}'. The code has full Revit API access and the user's file and network rights. Review it before confirming.",
                         action.ToolName is null ? "Needs confirmation to run C# code." : $"Needs confirmation to run {action.ToolName} ({action.ToolRevision}).",
                         "The confirmation state changed. Repeat the call without confirm_token to get a new one.");
-                if (ribbonApproval is null && job.Command == "run-tool" && data is null)
-                    MyTools.Session.Confirm(action.ToolName!, action.ToolRevision!);
+                if (!native && ribbonApproval is null && job.Command == "run-tool" && data is null)
+                    MyTools.Session.Confirm(action.ToolName!, definitionBinding);
                 if (data is null)
                 {
                     var output = CommandResponseFileWriter.Create(startedAt.LocalDateTime, job.Command,
@@ -184,8 +201,15 @@ internal static class ActionCommandExecutor
                         }
                     }
                     using var dialogs = new CallDialogs(application, PublishDialog);
-                    data = CodeExecution.Execute(application, document, uiDocument, action, failures, job.ClientName, job.JobId,
-                        ribbonSource: ribbonApproval is not null);
+                    var previousRibbonBinding = ConsentSession.CurrentRibbonBinding;
+                    ConsentSession.CurrentRibbonBinding = ribbonApproval?.InputBinding;
+                    try
+                    {
+                        data = CodeExecution.Execute(application, document, uiDocument, action, failures, job.ClientName, job.JobId,
+                            ribbonSource: ribbonApproval is not null, cooperativeCancellation: true,
+                            remainsVisibleAndBound: ribbonApproval?.RemainsVisibleAndBound);
+                    }
+                    finally { ConsentSession.CurrentRibbonBinding = previousRibbonBinding; }
                     dialogs.Finish();
                     data.Dialogs = dialogs.Records.Count > 0 ? dialogs.Records.ToList() : null;
                 }
@@ -217,12 +241,23 @@ internal static class ActionCommandExecutor
                     _ => exception.Message
                 }
                 : exception.Message;
+            if (job.Command == "tag-elements" && exception is ActionMutations.MatchLimitException tagLimit)
+                error = ActionJobParser.TagElementLimitError(tagLimit.Count, job.Action!.MaxElements)!;
             response = CommandResponse<ActionResultData>.Fail(job.Command, error, stopwatch.ElapsedMilliseconds);
             response.Error = error;
             if (exception is ActionMutations.FamilyNotLoadedException missing)
                 response.Data = new ActionResultData { ClosestFamilies = missing.ClosestFamilies };
             if (exception is ActionMutations.MatchLimitException limit)
                 response.Data = new ActionResultData { MatchedCount = limit.Count, Count = limit.Count };
+            if (job.Command == "tag-elements" && exception is OperationCanceledException)
+                response.Data = new ActionResultData
+                {
+                    Count = exception.Data["processedCount"] is int processed ? processed : 0,
+                    Cancelled = true,
+                    RolledBack = true,
+                    Committed = false,
+                    ElapsedMs = stopwatch.ElapsedMilliseconds
+                };
             if (job.Command is "export-nwc" or "load-family" or "place-families" or "export" or "link-cad" or "open-document" or "close-document" or "save-document" or "sync-document" or "activate-document" or "activate-view" or "close-views" or "new-document")
                 PluginLog.Warn($"Action failed. Command='{job.Command}'; path and exception details omitted from log.");
             else if (job.Command is "execute-code" or "run-tool")
@@ -248,6 +283,11 @@ internal static class ActionCommandExecutor
             UndoTracker.Restore(changes.UndoStateAtStart);
         responder.ActiveDocument = ReadCommandReader.ReadResponder(application).ActiveDocument;
         ribbonApproval?.Completed(response);
+        if (managedCompleted is not null)
+        {
+            managedCompleted(response);
+            return;
+        }
         CommandResponseFileWriter.Create(startedAt.LocalDateTime, job.Command,
             responder, job.CorrelationId).Write(response);
     }
@@ -278,7 +318,8 @@ internal static class ActionCommandExecutor
             if (job.Error is not null) throw new ArgumentException(job.Error);
             var request = job.Action?.ProcessModels ?? throw new ArgumentException("process is required.");
             if (PolicyProvider.Refusal("process-models") is { } processRefusal) throw new InvalidOperationException(processRefusal);
-            if (request.Code is not null && PolicyProvider.Refusal("execute-code") is { } codeRefusal) throw new InvalidOperationException(codeRefusal);
+            if (request.Code is not null && ConsentSession.ExecutionRefusal("process-models", ConsentSession.CurrentOrigin ?? JobOrigin.Http) is { } codeRefusal)
+                throw new InvalidOperationException(codeRefusal);
             foreach (var stepRefusal in (request.Steps ?? []).Select(step => PolicyProvider.Refusal(step.Command)))
                 if (stepRefusal is not null) throw new InvalidOperationException(stepRefusal);
             var paths = request.Paths ?? Directory.EnumerateFiles(request.Folder!, request.Pattern ?? "*.rvt",
@@ -496,7 +537,7 @@ internal static class ActionCommandExecutor
                     TransactionMode = request.Code.Transaction ?? "auto",
                     DryRun = request.DryRun
                 };
-                var code = CodeExecution.Execute(application, document, null, codeAction, failures, job.ClientName, job.JobId);
+                var code = CodeExecution.Execute(application, document, null, codeAction, failures, job.ClientName, job.JobId, processModels: true);
                 result.Code = new ProcessModelCodeResult
                 {
                     ReturnValue = code.ReturnValue,
@@ -834,6 +875,8 @@ internal static class ActionCommandExecutor
         if (document.IsFamilyDocument) throw new ArgumentException("File export requires a project document.");
         var request = action.Export;
         request.Validate();
+        if (request.Format == "ifc")
+            request.Options.ValidateIfcVersion(document.Application.VersionNumber, Enum.GetNames(typeof(IFCVersion)));
         var folder = request.Folder ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevitModelMcp", "exports",
             FileExportJob.FileName(document.Title, "tmp")[..^4], DateTime.UtcNow.ToString("yyyyMMddTHHmmssZ"));
@@ -898,15 +941,16 @@ internal static class ActionCommandExecutor
             if (locked is not null)
                 throw new IOException($"'{Path.GetFileName(locked)}' is open in another program or is read-only. Close it and repeat the export.");
         }
-        if (request.Overwrite && !action.DryRun && action.ConfirmOverwrites)
+        if (action.ConfirmOverwrites)
         {
-            var existing = planned.Select(name => Path.Combine(folder, name)).Where(File.Exists).ToList();
-            if (existing.Count > 0)
+            var paths = planned.Select(name => Path.Combine(folder, name)).ToList();
+            var existing = paths.Where(File.Exists).ToList();
+            if (action.ConfirmToken is not null || request.Overwrite && !action.DryRun && existing.Count > 0)
             {
                 var gate = ConfirmationStore.Gate("export",
                     DocumentConfirmationBinding.Identity(document.PathName, document.Title),
-                    DocumentConfirmationBinding.ExportArguments("export", existing),
-                    DocumentConfirmationBinding.FileState(existing), action.ConfirmToken,
+                    request.ConfirmationArguments(paths, selected.Select(view => RevitValueReader.GetId(view.Id)), action.DryRun),
+                    DocumentConfirmationBinding.FileState(paths), action.ConfirmToken,
                     "Exporting will overwrite these existing files: " + string.Join(", ", existing),
                     $"Needs confirmation to overwrite {existing.Count} export files.",
                     "The export targets changed on disk after the preview (size or modification time). The confirmation token is used up; repeat the call without confirm_token to get a new one.");
@@ -925,104 +969,147 @@ internal static class ActionCommandExecutor
         };
         if (action.DryRun) return result;
         Directory.CreateDirectory(folder);
-        var before = request.Overwrite
-            ? FileExportJob.CaptureState(planned.Select(name => Path.Combine(folder, name)))
-            : null;
+        var pathsToWrite = planned.Select(name => Path.Combine(folder, name)).ToList();
+        var before = FileExportJob.CaptureState(pathsToWrite);
         void RefuseUnchangedFile(string path)
         {
-            if (before is not null && FileExportJob.IsUnchanged(before, path))
+            if (FileExportJob.IsUnchanged(before, path))
                 throw new InvalidOperationException($"Export did not replace '{Path.GetFileName(path)}'; the existing file is unchanged.");
         }
         var stopwatch = Stopwatch.StartNew();
-        if (request.Format == "pdf")
+        try
         {
-            foreach (var group in (options.Combine ?? true) ? new[] { selected } : selected.Select(view => new List<View> { view }))
+            if (request.Format == "pdf")
             {
-                var name = planned[(options.Combine ?? true) ? 0 : selected.IndexOf(group[0])];
-                using var pdf = new PDFExportOptions
+                foreach (var group in (options.Combine ?? true) ? new[] { selected } : selected.Select(view => new List<View> { view }))
                 {
-                    Combine = true,
-                    FileName = Path.GetFileNameWithoutExtension(name),
-                    ColorDepth = options.Color switch
+                    var name = planned[(options.Combine ?? true) ? 0 : selected.IndexOf(group[0])];
+                    using var pdf = new PDFExportOptions
                     {
-                        "grayscale" => ColorDepthType.GrayScale,
-                        "black_line" => ColorDepthType.BlackLine,
-                        _ => ColorDepthType.Color
-                    },
-                    ZoomType = ZoomType.Zoom,
-                    ZoomPercentage = options.ZoomPercent ?? 100,
-                    HideCropBoundaries = options.HideCropBoundaries ?? true,
-                    HideScopeBoxes = options.HideScopeBoxes ?? true
-                };
-                if (!document.Export(folder, group.Select(view => view.Id).ToList(), pdf))
-                    throw new InvalidOperationException($"PDF export failed for '{name}'.");
+                        Combine = true,
+                        FileName = Path.GetFileNameWithoutExtension(name),
+                        ColorDepth = options.Color switch
+                        {
+                            "grayscale" => ColorDepthType.GrayScale,
+                            "black_line" => ColorDepthType.BlackLine,
+                            _ => ColorDepthType.Color
+                        },
+                        ZoomType = ZoomType.Zoom,
+                        ZoomPercentage = options.ZoomPercent ?? 100,
+                        HideCropBoundaries = options.HideCropBoundaries ?? true,
+                        HideScopeBoxes = options.HideScopeBoxes ?? true
+                    };
+                    if (!document.Export(folder, group.Select(view => view.Id).ToList(), pdf))
+                        throw new InvalidOperationException($"PDF export failed for '{name}'.");
+                }
             }
-        }
-        else if (request.Format == "dwg")
-        {
-            var setup = options.Setup;
-            using var dwg = setup is null ? new DWGExportOptions() : DWGExportOptions.GetPredefinedOptions(document, setup)
-                ?? throw new ArgumentException($"DWG setup '{setup}' was not found.");
-            dwg.MergedViews = options.MergedViews ?? false;
-            if (options.FileVersion is not null)
+            else if (request.Format == "dwg")
             {
-                if (!Enum.TryParse<ACADVersion>(options.FileVersion, true, out var version) || !Enum.IsDefined(typeof(ACADVersion), version))
-                    throw new ArgumentException("file_version is invalid.");
-                dwg.FileVersion = version;
-            }
-            for (var index = 0; index < selected.Count; index++)
-                if (!document.Export(folder, Path.GetFileNameWithoutExtension(planned[index]), [selected[index].Id], dwg))
-                    throw new InvalidOperationException($"DWG export failed for '{planned[index]}'.");
-        }
-        else if (request.Format == "ifc")
-        {
-            using var ifc = new IFCExportOptions
-            {
-                FileVersion = Enum.Parse<IFCVersion>(options.Version ?? "IFC2x3CV2"),
-                FilterViewId = selected.Count == 1 ? selected[0].Id : ElementId.InvalidElementId,
-                ExportBaseQuantities = options.ExportBaseQuantities ?? true,
-                SpaceBoundaryLevel = options.SpaceBoundaries ?? 0,
-                WallAndColumnSplitting = options.SplitWallsByLevel ?? false
-            };
-            using var temporaryUndoState = UndoTracker.BeginTemporary();
-            using var transaction = new Transaction(document, "MCP IFC export");
-            transaction.Start();
-            try
-            {
-                if (!document.Export(folder, Path.GetFileNameWithoutExtension(planned[0]), ifc)) throw new InvalidOperationException("IFC export failed.");
-            }
-            finally { transaction.RollBack(); }
-        }
-        else
-        {
-            for (var index = 0; index < selected.Count; index++)
-            {
-                var schedule = (ViewSchedule)selected[index];
-                using var csvOptions = new ViewScheduleExportOptions
+                var setup = options.Setup;
+                using var dwg = setup is null ? new DWGExportOptions() : DWGExportOptions.GetPredefinedOptions(document, setup)
+                    ?? throw new ArgumentException($"DWG setup '{setup}' was not found.");
+                dwg.MergedViews = options.MergedViews ?? false;
+                if (options.FileVersion is not null)
                 {
-                    FieldDelimiter = options.Delimiter ?? ",",
-                    TextQualifier = ExportTextQualifier.DoubleQuote,
-                    HeadersFootersBlanks = options.GroupHeaders ?? false,
-                    Title = options.Title ?? false,
-                    ColumnHeaders = options.Headers == false ? ExportColumnHeaders.None :
-                        options.GroupHeaders == true ? ExportColumnHeaders.MultipleRows : ExportColumnHeaders.OneRow
+                    if (!Enum.TryParse<ACADVersion>(options.FileVersion, true, out var version) || !Enum.IsDefined(typeof(ACADVersion), version))
+                        throw new ArgumentException("file_version is invalid.");
+                    dwg.FileVersion = version;
+                }
+                for (var index = 0; index < selected.Count; index++)
+                    if (!document.Export(folder, Path.GetFileNameWithoutExtension(planned[index]), [selected[index].Id], dwg))
+                        throw new InvalidOperationException($"DWG export failed for '{planned[index]}'.");
+            }
+            else if (request.Format == "ifc")
+            {
+                using var ifc = new IFCExportOptions
+                {
+                    FileVersion = Enum.Parse<IFCVersion>(options.Version ?? "IFC2x3CV2"),
+                    FilterViewId = selected.Count == 1 ? selected[0].Id : ElementId.InvalidElementId,
+                    ExportBaseQuantities = options.ExportBaseQuantities ?? true,
+                    SpaceBoundaryLevel = options.SpaceBoundaries ?? 0,
+                    WallAndColumnSplitting = options.SplitWallsByLevel ?? false
                 };
-                schedule.Export(folder, planned[index], csvOptions);
-                var path = Path.Combine(folder, planned[index]);
+                using var scope = selected.Count == 1
+                    ? new FilteredElementCollector(document, selected[0].Id)
+                    : new FilteredElementCollector(document);
+                var hasModelElements = scope.WhereElementIsNotElementType().Any(element =>
+                {
+                    var kind = element switch
+                    {
+                        RevitLinkInstance => IfcExportElementKind.Link,
+                        ImportInstance => IfcExportElementKind.Import,
+                        SpatialElement => IfcExportElementKind.Spatial,
+                        CurveElement => IfcExportElementKind.Curve,
+                        BasePoint or InternalOrigin or ReferencePoint => IfcExportElementKind.ReferencePoint,
+                        Autodesk.Revit.DB.Architecture.TopographySurface => IfcExportElementKind.Terrain,
+#if REVIT2024_OR_GREATER
+                        Toposolid => IfcExportElementKind.Terrain,
+#endif
+#if REVIT2025_OR_GREATER
+                        FaceToposolid => IfcExportElementKind.Terrain,
+#endif
+                        DatumPlane or SketchPlane or Sketch => IfcExportElementKind.Construction,
+                        PointCloudInstance => IfcExportElementKind.PointCloud,
+                        Group or PartMaker => IfcExportElementKind.Container,
+                        _ => IfcExportElementKind.Physical
+                    };
+#if REVIT2023_OR_GREATER
+                    if (element is Autodesk.Revit.DB.Structure.AnalyticalElement)
+                        kind = IfcExportElementKind.Construction;
+#endif
+                    return IfcFileValidation.IsPhysicalModelElement(kind,
+                        element.Category?.CategoryType == CategoryType.Model, element.ViewSpecific) &&
+                        element.get_BoundingBox(null) is not null;
+                });
+                using var temporaryUndoState = UndoTracker.BeginTemporary();
+                using var transaction = new Transaction(document, "MCP IFC export");
+                transaction.Start();
+                try
+                {
+                    if (!document.Export(folder, Path.GetFileNameWithoutExtension(planned[0]), ifc)) throw new InvalidOperationException("IFC export failed.");
+                }
+                finally { transaction.RollBack(); }
+                var path = Path.Combine(folder, planned[0]);
+                if (!File.Exists(path))
+                    throw new InvalidOperationException($"Export did not produce '{planned[0]}'.");
+                using var reader = File.OpenText(path);
+                IfcFileValidation.RequireBuildingElements(reader, hasModelElements);
+            }
+            else
+            {
+                for (var index = 0; index < selected.Count; index++)
+                {
+                    var schedule = (ViewSchedule)selected[index];
+                    using var csvOptions = new ViewScheduleExportOptions
+                    {
+                        FieldDelimiter = options.Delimiter ?? ",",
+                        TextQualifier = ExportTextQualifier.DoubleQuote,
+                        HeadersFootersBlanks = options.GroupHeaders ?? false,
+                        Title = options.Title ?? false,
+                        ColumnHeaders = options.Headers == false ? ExportColumnHeaders.None :
+                            options.GroupHeaders == true ? ExportColumnHeaders.MultipleRows : ExportColumnHeaders.OneRow
+                    };
+                    schedule.Export(folder, planned[index], csvOptions);
+                    var path = Path.Combine(folder, planned[index]);
+                    RefuseUnchangedFile(path);
+                    using var reader = new StreamReader(path, Encoding.Default, true);
+                    var contents = reader.ReadToEnd();
+                    reader.Close();
+                    File.WriteAllText(path, contents, new UTF8Encoding(true));
+                }
+            }
+            foreach (var file in result.Files!)
+            {
+                var path = Path.Combine(folder, file.Name);
+                if (!File.Exists(path) || new FileInfo(path).Length == 0)
+                    throw new InvalidOperationException($"Export did not produce '{file.Name}'.");
                 RefuseUnchangedFile(path);
-                using var reader = new StreamReader(path, Encoding.Default, true);
-                var contents = reader.ReadToEnd();
-                reader.Close();
-                File.WriteAllText(path, contents, new UTF8Encoding(true));
+                file.SizeBytes = new FileInfo(path).Length;
             }
         }
-        foreach (var file in result.Files!)
+        catch (Exception exception)
         {
-            var path = Path.Combine(folder, file.Name);
-            if (!File.Exists(path) || new FileInfo(path).Length == 0)
-                throw new InvalidOperationException($"Export did not produce '{file.Name}'.");
-            RefuseUnchangedFile(path);
-            file.SizeBytes = new FileInfo(path).Length;
+            throw new InvalidOperationException(FileExportJob.FailureMessage(exception.Message, pathsToWrite, before), exception);
         }
         result.ElapsedMs = stopwatch.ElapsedMilliseconds;
         return result;

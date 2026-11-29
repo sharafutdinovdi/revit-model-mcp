@@ -99,6 +99,14 @@ Notice files travel with it in the `licenses` folder: `PYTHON-LICENSE.txt` (Pyth
 PyInstaller is GPL-2.0-or-later with the bootloader exception, which permits distributing the executables it produces under any license; its bootloader is the only part of PyInstaller that ships.
 The runtime also carries libraries that CPython itself builds on (OpenSSL, SQLite, zlib, libffi and others); their licenses are listed in the CPython documentation under "Licenses and Acknowledgements".
 
+## Bundled fonts
+
+The add-in embeds Archivo (`Archivo-ExtraBold.ttf`) and Inter (`Inter-Regular.ttf`, `Inter-SemiBold.ttf`, `Inter-Bold.ttf`) for its Revit windows.
+Both are licensed under the SIL Open Font License 1.1.
+Archivo: Copyright 2020 The Archivo Project Authors ([source](https://github.com/Omnibus-Type/Archivo)).
+Inter: Copyright 2016 The Inter Project Authors ([source](https://github.com/rsms/inter)).
+The full license text is in `src/RevitModelMcp.Addin/Resources/Fonts/OFL-NOTICE.txt`.
+
 ## Release verification
 
 Sourcy.DotNet 1.1.1 has no license element in its NuGet metadata.

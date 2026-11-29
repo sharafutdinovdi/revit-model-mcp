@@ -263,7 +263,7 @@ internal static class ActionMutations
             {
                 StorageType.String => parameter.Set((string)value),
                 StorageType.Integer => parameter.Set((int)value),
-                StorageType.Double => parameter.Set(ParameterDouble(parameter, (double)value)),
+                StorageType.Double => parameter.Set(ParameterDouble(parameter, (double)value, useScriptUnits: false)),
                 _ => throw new ArgumentException("Only String, Integer and Double parameters are supported.")
             };
             if (!changed) throw new InvalidOperationException($"Revit could not set parameter on element {targetId}.");
@@ -1240,16 +1240,7 @@ internal static class ActionMutations
         var (parameter, candidate) = ResolveParameter(element, action.Parameter!, action.ParameterId);
         if (parameter.IsReadOnly) throw new InvalidOperationException($"Parameter '{action.Parameter}' is read-only.");
         var oldValue = ParameterValue(parameter);
-        var value = ParameterResolution.ValidateValue(action.Parameter!, parameter.StorageType.ToString(), action.Value!);
-        var changed = parameter.StorageType switch
-        {
-            StorageType.String => parameter.Set((string)value),
-            StorageType.Integer => parameter.Set((int)value),
-            StorageType.Double => parameter.Set(ParameterDouble(parameter, (double)value)),
-            _ => throw new ArgumentException("Only String, Integer and Double parameters are supported; ElementId parameters cannot be set.")
-        };
-        if (!changed)
-            throw new InvalidOperationException($"Revit could not set parameter '{action.Parameter}'.");
+        WriteParameter(parameter, action.Parameter!, action.Value!, useScriptUnits: false);
         return new ActionResultData
         {
             OldValue = oldValue,
@@ -1258,7 +1249,24 @@ internal static class ActionMutations
         };
     }
 
-    internal static (Parameter Parameter, ParameterCandidate Candidate) ResolveParameter(Element element, string name, string? parameterId, bool includeType = true)
+    internal static void WriteParameter(Parameter parameter, string name, object input, bool useScriptUnits)
+    {
+        var value = ParameterResolution.ValidateValue(name, parameter.StorageType.ToString(), input);
+        var changed = parameter.StorageType switch
+        {
+            StorageType.String => parameter.Set((string)value),
+            StorageType.Integer => parameter.Set((int)value),
+            StorageType.Double => parameter.Set(ParameterDouble(parameter, (double)value, useScriptUnits)),
+            _ => throw new ArgumentException("Only String, Integer and Double parameters are supported; ElementId parameters cannot be set.")
+        };
+        if (!changed) throw new InvalidOperationException($"Revit could not set parameter '{name}'.");
+    }
+
+    internal static (Parameter Parameter, ParameterCandidate Candidate) ResolveParameter(Element element, string name,
+        string? parameterId, bool includeType = true, bool preferInstance = false)
+        => ResolveParameter(CollectParameterCandidates(element, includeType), name, parameterId, preferInstance);
+
+    internal static List<(Parameter Parameter, ParameterCandidate Candidate)> CollectParameterCandidates(Element element, bool includeType)
     {
         var found = new List<(Parameter Parameter, ParameterCandidate Candidate)>();
         void Collect(Element owner, string scope)
@@ -1271,7 +1279,8 @@ internal static class ActionMutations
                 var stableId = parameter.IsShared ? parameter.GUID.ToString("D")
                     : builtInName ?? id.ToString(CultureInfo.InvariantCulture);
                 found.Add((parameter, new ParameterCandidate(stableId, parameter.Definition.Name,
-                    parameter.StorageType.ToString(), scope, kind, builtInName, id > 0 ? id : null)));
+                    parameter.StorageType.ToString(), scope, kind, builtInName, id > 0 ? id : null,
+                    builtInName is not null ? id : null)));
             }
         }
         Collect(element, "instance");
@@ -1280,16 +1289,27 @@ internal static class ActionMutations
             var type = element.Document.GetElement(element.GetTypeId());
             if (type is not null) Collect(type, "type");
         }
-        var selected = ParameterResolution.Resolve(name, parameterId, found.Select(item => item.Candidate));
+        return found;
+    }
+
+    internal static (Parameter Parameter, ParameterCandidate Candidate) ResolveParameter(
+        List<(Parameter Parameter, ParameterCandidate Candidate)> found, string name, string? parameterId, bool preferInstance = false)
+    {
+        var selected = ParameterResolution.Resolve(name, parameterId, found.Select(item => item.Candidate),
+            static requested => (long?)RevitValueReader.ParseBuiltInParameterName(requested), preferInstance);
         return found.First(item => item.Candidate == selected);
     }
 
-    private static double ParameterDouble(Parameter parameter, double value)
+    private static double ParameterDouble(Parameter parameter, double value, bool useScriptUnits)
     {
         var spec = parameter.Definition.GetDataType();
         if (spec == SpecTypeId.Length) return Millimeters(value);
         if (spec == SpecTypeId.Area) return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.SquareMeters);
-        return value;
+        if (!useScriptUnits) return value;
+        if (spec == SpecTypeId.Volume) return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.CubicMeters);
+        if (spec == SpecTypeId.Angle) return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.Degrees);
+        if (spec == SpecTypeId.Number || !UnitUtils.IsMeasurableSpec(spec)) return value;
+        throw new ArgumentException($"Parameter '{parameter.Definition.Name}' has no supported display unit.");
     }
 
     internal static string ParameterValue(Parameter parameter)

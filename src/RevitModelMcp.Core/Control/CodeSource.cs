@@ -32,6 +32,32 @@ public static class CodeSource
 
     public static bool IsCompilationUnit(string code) => ScriptClass.IsMatch(code);
 
+    internal static void ValidateDisplayText(string value)
+    {
+        for (var index = 0; index < value.Length; index++)
+        {
+            var character = value[index];
+            if (character is '\t' or '\n' or '\r') continue;
+            if (char.IsControl(character) || character is '\u2028' or '\u2029' ||
+                char.IsLowSurrogate(character) ||
+                char.IsHighSurrogate(character) && (index + 1 == value.Length || !char.IsLowSurrogate(value[index + 1])) ||
+                CharUnicodeInfo.GetUnicodeCategory(value, index) == UnicodeCategory.Format)
+                throw new InvalidDataException($"Source or review text contains an unsupported character at position {index + 1}.");
+            if (char.IsHighSurrogate(character)) index++;
+        }
+    }
+
+    public static bool CancellationRequested(bool requested, TimeSpan elapsed, int? maxSeconds) =>
+        requested || maxSeconds.HasValue && elapsed.TotalSeconds >= maxSeconds.Value;
+
+    public static void ThrowIfCancellationRequested(bool requested, TimeSpan elapsed, int? maxSeconds)
+    {
+        if (requested)
+            throw new OperationCanceledException($"Script cancelled after {elapsed.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture)} seconds.");
+        if (maxSeconds.HasValue && elapsed.TotalSeconds >= maxSeconds.Value)
+            throw new OperationCanceledException($"Script exceeded max_seconds={maxSeconds.Value} after {elapsed.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture)} seconds.");
+    }
+
     public static string CacheKey(string code, string transaction)
     {
         using var sha = SHA256.Create();
@@ -79,6 +105,77 @@ public static class CodeResultLimiter
     {
         var builder = new StringBuilder();
         WriteJson(builder, value);
+        return builder.ToString();
+    }
+
+    /// <summary>Text for result windows: strings render as-is with real line breaks; objects and arrays render as indented JSON.</summary>
+    public static string ToDisplayText(object? value) => value is string text ? text : Indent(ToJson(value));
+
+    // Core targets net48 without System.Text.Json, so re-indent the compact JSON text directly.
+    private static string Indent(string json)
+    {
+        if (json.Length < 2 || (json[0] != '{' && json[0] != '['))
+        {
+            return json;
+        }
+
+        var builder = new StringBuilder(json.Length * 2);
+        var depth = 0;
+        var inString = false;
+        for (var i = 0; i < json.Length; i++)
+        {
+            var c = json[i];
+            if (inString)
+            {
+                builder.Append(c);
+                if (c == '\\' && i + 1 < json.Length)
+                {
+                    builder.Append(json[++i]);
+                }
+                else if (c == '"')
+                {
+                    inString = false;
+                }
+
+                continue;
+            }
+
+            switch (c)
+            {
+                case '"':
+                    inString = true;
+                    builder.Append(c);
+                    break;
+                case '{':
+                case '[':
+                    var close = c == '{' ? '}' : ']';
+                    if (i + 1 < json.Length && json[i + 1] == close)
+                    {
+                        builder.Append(c).Append(close);
+                        i++;
+                        break;
+                    }
+
+                    depth++;
+                    builder.Append(c).Append('\n').Append(' ', depth * 2);
+                    break;
+                case '}':
+                case ']':
+                    depth--;
+                    builder.Append('\n').Append(' ', depth * 2).Append(c);
+                    break;
+                case ',':
+                    builder.Append(c).Append('\n').Append(' ', depth * 2);
+                    break;
+                case ':':
+                    builder.Append(": ");
+                    break;
+                default:
+                    builder.Append(c);
+                    break;
+            }
+        }
+
         return builder.ToString();
     }
 

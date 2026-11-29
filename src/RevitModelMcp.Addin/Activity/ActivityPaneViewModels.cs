@@ -185,7 +185,9 @@ public sealed class QueueRowView(ScheduledJob job)
     {
         JobState.Running => PaneText.Running,
         JobState.WaitingRevit => PaneText.WaitingRevit,
+        JobState.WaitingApproval => "Waiting for approval",
         _ => PaneText.QueuePosition(Job.Position)
     };
-    public bool CanCancel => Job.State is JobState.Queued or JobState.WaitingRevit or JobState.Running;
+    public bool CanReview => Job.State == JobState.WaitingApproval;
+    public bool CanCancel => Job.State is JobState.Queued or JobState.WaitingRevit or JobState.Running or JobState.WaitingApproval;
 }

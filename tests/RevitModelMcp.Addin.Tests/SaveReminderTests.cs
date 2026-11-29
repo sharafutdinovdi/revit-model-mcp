@@ -21,7 +21,7 @@ public sealed class SaveReminderTests : RevitApiUiTest
         {
             var jobId = Guid.NewGuid().ToString("N");
             var payload = $$"""{"command":"ping","jobId":"{{jobId}}","clientId":"dialog-test","clientName":"Dialog test"}""";
-            channel.SubmitHttp(ControlJobParser.Parse(payload), payload, out _);
+            channel.SubmitTransport(ControlJobParser.Parse(payload), payload, JobOrigin.Http, out _);
             if (running) channel.Scheduler.TakeNext();
             var selectedResult = 0;
             var dismissed = channel.DismissSaveReminder("TaskDialog_Project_Not_Saved_Recently",

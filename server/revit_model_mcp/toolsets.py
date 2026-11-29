@@ -1,6 +1,6 @@
-"""Toolsets: named groups of tools that decide which tools tools/list exposes.
+"""Toolsets limit discovery and tool calls.
 
-A toolset limits visibility only. It is not a permission: read-only mode, confirmation
+A toolset grants no permission: read-only mode, confirmation
 tokens and the add-in's own checks apply to every tool that is listed.
 """
 
@@ -19,6 +19,11 @@ TOOLSETS: dict[str, tuple[str, ...]] = {
         "revit_jobs",
         "revit_cancel_job",
         "revit_undo_last",
+        "revit_list_tools",
+        "revit_export_pack",
+        "revit_install_pack",
+        "revit_diff_packs",
+        "revit_remove_pack",
     ),
     "read": (
         "revit_list_catalog",
@@ -115,7 +120,6 @@ TOOLSETS: dict[str, tuple[str, ...]] = {
         "revit_execute_code",
         "revit_api_lookup",
         "revit_save_tool",
-        "revit_list_tools",
         "revit_get_tool",
         "revit_run_tool",
         "revit_delete_tool",
@@ -130,9 +134,27 @@ PRESETS: dict[str, tuple[str, ...]] = {
     "preset:batch": ("read", "batch", "documents", "code", "export"),
 }
 
+RIBBON_PRESETS = {
+    "coordinator": ("read", "documents", "links", "export", "batch"),
+    "sheets": PRESETS["preset:sheets"],
+    "code-first": ("documents", "code"),
+}
+
 ALL = "all"
 ALWAYS_ON = "core"
 ENVIRONMENT_VARIABLE = "REVIT_MCP_TOOLSETS"
+CONTROL_TOOLS = frozenset(
+    (
+        *TOOLSETS[ALWAYS_ON],
+        "revit_save_tool",
+        "revit_get_tool",
+        "revit_run_tool",
+        "revit_delete_tool",
+    )
+)
+SWITCHABLE_TOOLS = {
+    tool: group for group, tools in TOOLSETS.items() for tool in tools if tool not in CONTROL_TOOLS
+}
 
 
 def parse_toolsets(value: str | None) -> list[str]:
@@ -160,9 +182,11 @@ def select_tools(value: str | None) -> set[str]:
 
 def apply_toolsets(server: Any, value: str | None) -> list[str]:
     """Remove every tool outside the selected toolsets; return the names removed."""
-    if not parse_toolsets(value):
+    selected = parse_toolsets(value)
+    server._deployment_toolsets = frozenset(selected or TOOLSETS)
+    if not selected:
         return []
-    keep = select_tools(value)
+    keep = select_tools(value) | CONTROL_TOOLS
     removed = [tool.name for tool in server._tool_manager.list_tools() if tool.name not in keep]
     for name in removed:
         server.remove_tool(name)

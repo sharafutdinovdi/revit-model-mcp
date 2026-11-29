@@ -8,12 +8,13 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Events;
 using Autodesk.Revit.UI;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
+using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Batch;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Models;
+using RevitModelMcp.Output;
 
 #if !NETFRAMEWORK
 using System.Runtime.Loader;
@@ -26,6 +27,10 @@ public sealed class ScriptContext
     private readonly ScriptLog _log = new();
     [ThreadStatic] internal static ScriptContext? Current;
     private readonly List<IDisposable> _scopes = [];
+    private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
+    internal int? MaxSeconds { get; init; }
+    internal bool CooperativeCancellation { get; init; }
+    internal bool TracksScopes { get; init; }
 
     /// <summary>Registers a disposable scope with the current script execution.</summary>
     /// <typeparam name="T">The disposable scope type.</typeparam>
@@ -33,7 +38,7 @@ public sealed class ScriptContext
     /// <returns>The supplied scope.</returns>
     public static T TrackScope<T>(T scope) where T : IDisposable
     {
-        if (scope is not null) Current?._scopes.Add(scope);
+        if (scope is not null && Current is { TracksScopes: true } context) context._scopes.Add(scope);
         return scope!;
     }
 
@@ -93,6 +98,16 @@ public sealed class ScriptContext
     public IReadOnlyList<string> Lines => _log.Lines;
     /// <summary>Gets the arguments supplied to the script.</summary>
     public IReadOnlyDictionary<string, object> Args { get; internal set; } = new Dictionary<string, object>();
+    /// <summary>Gets whether cancellation or the cooperative execution limit was requested.</summary>
+    public bool CancellationRequested => CooperativeCancellation && CodeSource.CancellationRequested(
+        ResponseDelivery.CancellationRequested?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
+    /// <summary>Throws when cancellation or the cooperative execution limit was requested.</summary>
+    public void ThrowIfCancellationRequested()
+    {
+        if (!CooperativeCancellation) return;
+        CodeSource.ThrowIfCancellationRequested(
+            ResponseDelivery.CancellationRequested?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
+    }
     /// <summary>Records nonempty message lines up to the execution limit of 2000 lines.</summary>
     /// <param name="message">The message to record.</param>
     public void Log(string message) => _log.Add(message);
@@ -129,10 +144,21 @@ internal static class CodeExecution
     [ThreadStatic] private static ActionCommandExecutor.ActionFailures? _currentFailures;
 
     public static ActionResultData Execute(UIApplication application, Document? document, UIDocument? uiDocument,
-        ActionJobContract action, ActionCommandExecutor.ActionFailures failures, string clientName, string? jobId, bool compileOnly = false, bool ribbonSource = false)
+        ActionJobContract action, ActionCommandExecutor.ActionFailures failures, string clientName, string? jobId,
+        bool compileOnly = false, bool ribbonSource = false, bool cooperativeCancellation = false, bool processModels = false,
+        Func<bool>? remainsVisibleAndBound = null)
     {
         var stopwatch = Stopwatch.StartNew();
         var code = action.Code ?? throw new ArgumentException("code is required.");
+        CodeSource.ValidateDisplayText(code);
+        var command = processModels ? "process-models" : action.ToolName is null ? "execute-code" : "run-tool";
+        var consentMode = ConsentSession.Mode;
+        if (!compileOnly)
+        {
+            if (consentMode == CodeConsentMode.Ask && application.Application.IsJournalPlaying())
+                throw new InvalidOperationException("Code approval is unavailable during journal playback.");
+            ConsentSession.RequireExecution(command, action, document, ribbonSource);
+        }
         var documentTitle = document?.Title ?? string.Empty;
         var result = new ActionResultData
         {
@@ -151,21 +177,10 @@ internal static class CodeExecution
         if (!compileOnly) WriteAudit(code, clientName, document?.Title, document?.PathName, action.TransactionMode, jobId);
         if (!compileOnly && action.ToolName is not null)
             PluginLog.Info(ToolSession.AuditText(action.ToolName, action.ToolRevision!, action.Args.Keys) + (ribbonSource ? "; source=ribbon" : "; source=mcp"));
-        var key = action.ToolRevision is null ? CodeSource.CacheKey(code, action.TransactionMode) : ToolSession.CacheKey(action.ToolRevision) + ":" + action.TransactionMode;
+        var key = CodeSource.CacheKey(code, action.TransactionMode);
         if (!Cache.TryGet(key, out var compiled) || compileOnly)
         {
-            var source = CodeSource.BuildSource(code);
-            var references = GetReferences();
-            var compilation = CSharpCompilation.Create("McpScript_" + key.Replace(":", "_").Substring(0, 16),
-                [CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest))],
-                references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
-                    optimizationLevel: OptimizationLevel.Release));
-            if (action.TransactionMode is "auto" or "group")
-            {
-                var tree = compilation.SyntaxTrees.Single();
-                var rewritten = new ScopeTrackingRewriter(compilation.GetSemanticModel(tree)).Visit(tree.GetRoot())!;
-                compilation = compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options));
-            }
+            var compilation = ScriptCompilation.Create(code, action.TransactionMode, GetReferences(), key);
             using var assemblyStream = new MemoryStream();
             using var symbolsStream = new MemoryStream();
             var emitted = compilation.Emit(assemblyStream, symbolsStream,
@@ -213,7 +228,13 @@ internal static class CodeExecution
         }
 
         if (compileOnly) return result;
-        var context = new ScriptContext(application, uiDocument, document) { Args = action.Args };
+        var context = new ScriptContext(application, uiDocument, document)
+        {
+            Args = action.Args,
+            MaxSeconds = action.MaxSeconds,
+            CooperativeCancellation = cooperativeCancellation,
+            TracksScopes = action.TransactionMode is "auto" or "group"
+        };
         void ProcessFailures(object? sender, FailuresProcessingEventArgs arguments)
         {
             if (ReferenceEquals(_currentFailures, failures)) failures.ProcessCallFailures(arguments);
@@ -285,6 +306,18 @@ internal static class CodeExecution
         var loadContext = new ScriptLoadContext("McpScript_" + key.Substring(0, 12));
 #endif
         var previousContext = ScriptContext.Current;
+        var previousDiagnostics = SkippedReadDiagnostics.Current;
+
+        void SetReturnValue(object? value)
+        {
+            if (SkippedReadDiagnostics.Current is { Count: > 0 } diagnostics)
+                value = new { skipped = diagnostics.Items, skippedCount = diagnostics.Count, value };
+            var limited = CodeResultLimiter.Limit(value, ConvertSpecial);
+            result.ReturnValue = limited.Value;
+            result.ResultCompleteness = limited;
+            if (limited.FullJson is not null)
+                result.ResultArtifact = Convert.ToBase64String(Encoding.UTF8.GetBytes(limited.FullJson));
+        }
         var previousFailures = _currentFailures;
         _currentFailures = failures;
         using var handlers = new ScopedCallHandlers(
@@ -292,6 +325,7 @@ internal static class CodeExecution
             () => application.Application.FailuresProcessing -= ProcessFailures);
         try
         {
+            SkippedReadDiagnostics.Current = null;
             if (counting)
             {
                 if (document is null) throw new InvalidOperationException("No active Revit document.");
@@ -354,7 +388,15 @@ internal static class CodeExecution
             object? returned;
             try
             {
-                ScriptContext.Current = counting ? context : null;
+                ScriptContext.Current = context;
+                if (cooperativeCancellation) context.ThrowIfCancellationRequested();
+                var origin = ribbonSource ? JobOrigin.Ribbon : ConsentSession.CurrentOrigin ?? JobOrigin.Http;
+                if (ConsentSession.ExecutionRefusal(command, origin) is string refusal) throw new InvalidOperationException(refusal);
+                if (ConsentSession.Mode != consentMode || document?.IsValidObject == false)
+                    throw new InvalidOperationException("The code policy or target model changed before execution.");
+                if (remainsVisibleAndBound?.Invoke() == false || action.ToolName is string name &&
+                    ConsentSession.ExecutionBinding(MyTools.Store.Get(name), action.TransactionMode) != ConsentSession.ExecutionBinding(action))
+                    throw new InvalidOperationException("The saved tool changed. Review it again before running.");
                 returned = method.Invoke(null, [context]);
             }
             catch (TargetInvocationException exception) when (exception.InnerException is not null)
@@ -362,14 +404,11 @@ internal static class CodeExecution
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
                 throw;
             }
+            if (cooperativeCancellation) context.ThrowIfCancellationRequested();
             if (failures.Message is not null) throw new InvalidOperationException(failures.Message);
             if (context.CloseOpenScopes() || action.TransactionMode == "group" && document!.IsModifiable)
                 throw new InvalidOperationException("The script left a transaction or edit scope open. Inspect documentReceipts for rollback outcomes.");
-            var limited = CodeResultLimiter.Limit(returned, ConvertSpecial);
-            result.ReturnValue = limited.Value;
-            result.ResultCompleteness = limited;
-            if (limited.FullJson is not null)
-                result.ResultArtifact = Convert.ToBase64String(Encoding.UTF8.GetBytes(limited.FullJson));
+            SetReturnValue(returned);
             if (transaction is not null)
             {
                 var status = rollbackRequested ? transaction.RollBack() : transaction.Commit();
@@ -428,6 +467,9 @@ internal static class CodeExecution
         finally
         {
             context.ApplyLogTo(result);
+            if (result.ResultCompleteness is null && SkippedReadDiagnostics.Current is { Count: > 0 })
+                SetReturnValue(null);
+            SkippedReadDiagnostics.Current = previousDiagnostics;
             ScriptContext.Current = previousContext;
             handlers.Dispose();
             _currentFailures = previousFailures;
@@ -503,43 +545,6 @@ internal static class CodeExecution
         }
         if (action.ToolName is not null) result.Summary = $"{action.ToolName}: {result.Summary}";
         return result;
-    }
-
-    private sealed class ScopeTrackingRewriter(SemanticModel model) : CSharpSyntaxRewriter
-    {
-
-        public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
-        {
-            var visited = (InvocationExpressionSyntax)base.VisitInvocationExpression(node)!;
-            if (node.Expression is not MemberAccessExpressionSyntax member || member.Name.Identifier.ValueText != "Start")
-                return visited;
-            if (!IsScope(model.GetTypeInfo(member.Expression).Type)) return visited;
-            var visitedMember = (MemberAccessExpressionSyntax)visited.Expression;
-            return visited.WithExpression(visitedMember.WithExpression(Track(visitedMember.Expression)));
-        }
-
-        public override SyntaxNode? VisitConditionalAccessExpression(ConditionalAccessExpressionSyntax node)
-        {
-            var visited = (ConditionalAccessExpressionSyntax)base.VisitConditionalAccessExpression(node)!;
-            if (node.WhenNotNull is InvocationExpressionSyntax { Expression: MemberBindingExpressionSyntax member }
-                && member.Name.Identifier.ValueText == "Start" && IsScope(model.GetTypeInfo(node.Expression).Type))
-                return visited.WithExpression(Track(visited.Expression));
-            return visited;
-        }
-
-        private static bool IsScope(ITypeSymbol? type)
-        {
-            for (var current = type; current is not null; current = current.BaseType)
-            {
-                if (current.ToDisplayString() is "Autodesk.Revit.DB.Transaction" or "Autodesk.Revit.DB.SubTransaction"
-                    or "Autodesk.Revit.DB.TransactionGroup" or "Autodesk.Revit.DB.EditScope") return true;
-            }
-            return false;
-        }
-
-        private static ExpressionSyntax Track(ExpressionSyntax scope) => SyntaxFactory.InvocationExpression(
-            SyntaxFactory.ParseExpression("global::RevitModelMcp.Control.ScriptContext.TrackScope"),
-            SyntaxFactory.ArgumentList(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(scope))));
     }
 
     private static IEnumerable<Assembly> GetBoundAssemblies() =>

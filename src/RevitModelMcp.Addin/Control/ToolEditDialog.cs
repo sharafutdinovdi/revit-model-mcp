@@ -31,8 +31,13 @@ internal static class ToolEditDialog
             AutomationProperties.SetAutomationId(control, "Edit." + id);
             AutomationProperties.SetName(control, name);
         }
-        TextBlock Caption(string text) => new() { Text = text, FontSize = 11.5, Foreground = (Brush)dialog.FindResource("Muted"), Margin = new Thickness(0, 12, 0, 4), TextWrapping = TextWrapping.Wrap };
-        var root = new DockPanel { Margin = new Thickness(16) };
+        static TextBlock Caption(string text)
+        {
+            var caption = new TextBlock { Text = text, FontSize = 11.5, Margin = new Thickness(0, 12, 0, 4), TextWrapping = TextWrapping.Wrap };
+            caption.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            return caption;
+        }
+        var root = new DockPanel { Margin = new Thickness(20) };
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         var cancel = new Button { Content = "Cancel", IsCancel = true };
         var save = new Button { Content = "Save", IsDefault = true, Style = (Style)dialog.FindResource("PrimaryButton"), Margin = new Thickness(8, 0, 0, 0) };
@@ -40,6 +45,9 @@ internal static class ToolEditDialog
         footer.Children.Add(cancel); footer.Children.Add(save);
         DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
         var content = new StackPanel();
+        var heading = KitTheme.Heading(label, 18);
+        heading.Margin = new Thickness(0, 0, 0, 12);
+        content.Children.Add(heading);
         var labelRow = new DockPanel();
         var preview = new Image { Source = ToolIcons.Load(chosen, 32, false), Width = 32, Height = 32, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         RenderOptions.SetBitmapScalingMode(preview, BitmapScalingMode.HighQuality);

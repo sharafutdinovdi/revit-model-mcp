@@ -283,9 +283,11 @@ internal sealed class PipeChannel : IDisposable
             RevitVersion = _revitVersion,
             AddinVersion = Application.AddinVersion,
             ProtocolVersion = Application.ProtocolVersion,
-            Commands = Application.SupportedCommands.ToList(),
+            Commands = (_channel.HasPackRoutes
+                ? Application.SupportedCommands.Concat(ControlExecutionPolicy.PackCommands).Distinct(StringComparer.Ordinal)
+                : Application.SupportedCommands).ToList(),
             Documents = _documents().ToList(),
-            Policy = ControlPayloadJsonSerializer.Serialize(PolicyProvider.Summary()
+            Policy = ControlPayloadJsonSerializer.Serialize(Consent.ConsentSession.Summary()
                 .ToDictionary(pair => pair.Key, pair => (object)pair.Value))
         };
     }
@@ -298,11 +300,10 @@ internal sealed class PipeChannel : IDisposable
             return command.Kind == ControlJobKind.Invalid
                 ? Error(request.Id, "invalid_job", command.Error ?? "Invalid job.")
                 : Error(request.Id, "client_mismatch", "The job clientId must match the hello clientId.");
-        if (ReadOnlyGatePolicy.RefusesSubmission(command.Command) && ActionCommandExecutor.ReadOnlyMode)
-            return Error(request.Id, "read_only", PolicyProvider.ReadOnlyMessage);
-        if (PolicyProvider.Refusal(command.Command) is { } policyRefusal)
-            return Error(request.Id, "policy_blocked", policyRefusal);
-        var submitted = _channel.SubmitHttp(command, request.Job, out var completion);
+        if (_channel.AdmissionRefusal(command, JobOrigin.Pipe) is string refusal)
+            return Error(request.Id, ActionCommandExecutor.ReadOnlyMode && ReadOnlyGatePolicy.RefusesSubmission(command.Command)
+                ? "read_only" : "policy_blocked", refusal);
+        var submitted = _channel.SubmitTransport(command, request.Job, JobOrigin.Pipe, out var completion);
         if (submitted.Job is null || completion is null)
         {
             var error = Error(request.Id, submitted.Error ?? "submission_failed", JobScheduler.SubmissionMessage(submitted.Error) ?? "The job was not queued.");
@@ -328,7 +329,8 @@ internal sealed class PipeChannel : IDisposable
     private PipeMessage Status(Connection connection, PipeMessage request)
     {
         var status = request.JobId is null ? null : _channel.Scheduler.Status(request.JobId);
-        if (status is null || (status.ClientId != connection.ClientId && !ActionJobParser.IsAction(status.Command)))
+        if (status is null || (status.ClientId != connection.ClientId &&
+            (ControlExecutionPolicy.IsPackCommand(status.Command) || !ActionJobParser.IsAction(status.Command))))
         {
             var error = Error(request.Id, "not_found", "Job not found or expired.");
             error.JobId = request.JobId;
@@ -352,7 +354,6 @@ internal sealed class PipeChannel : IDisposable
     private PipeMessage Cancel(Connection connection, PipeMessage request)
     {
         if (request.JobId is null) return Error(request.Id, "job_id_required", "cancel requires jobId.");
-        if (ActionCommandExecutor.ReadOnlyMode) return Error(request.Id, "read_only", PolicyProvider.ReadOnlyMessage);
         var cancellation = _channel.CancelJob(request.JobId, connection.ClientId!);
         return new PipeMessage
         {
@@ -425,7 +426,8 @@ internal sealed class PipeChannel : IDisposable
         {
             // A running job, and above all a running action, always finishes.
             var job = _channel.Scheduler.Status(jobId);
-            if (job is null || ActionJobParser.IsAction(job.Command) || job.State is not (JobState.Queued or JobState.WaitingRevit)) continue;
+            if (job is null || ActionJobParser.IsAction(job.Command) || ControlExecutionPolicy.IsPackCommand(job.Command) ||
+                job.State is not (JobState.Queued or JobState.WaitingRevit)) continue;
             try
             {
                 _channel.CancelJob(jobId, connection.ClientId);

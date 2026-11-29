@@ -134,9 +134,7 @@ public partial class ActivityPaneView : UserControl
 
     private void RefreshLive()
     {
-        var jobs = (ActivityHost.Scheduler?.ActiveJobs() ?? [])
-            .Where(job => job.State is JobState.Queued or JobState.WaitingRevit or JobState.Running)
-            .ToList();
+        var jobs = ActivityHost.Scheduler?.ActiveJobs() ?? [];
 
         var signature = string.Join("|", jobs.Select(job => $"{job.JobId}:{job.State}:{job.Position}"));
         if (signature != _queueSignature)
@@ -154,15 +152,25 @@ public partial class ActivityPaneView : UserControl
         {
             State.LiveClient = live.ClientName;
             State.LiveLane = ClientLane.For(live.ClientName);
-            State.LiveTitle = live.State == JobState.WaitingRevit
-                ? PaneText.WaitingRevit
-                : ActivityTitleBuilder.BuildRunning(live.Command);
+            State.LiveTitle = live.State switch
+            {
+                JobState.WaitingRevit => PaneText.WaitingRevit,
+                JobState.WaitingApproval => "Waiting for approval",
+                _ => ActivityTitleBuilder.BuildRunning(live.Command)
+            };
         }
         else
         {
             QueueToggle.IsChecked = false;
         }
         UpdateLiveMotion();
+    }
+
+    private void OnQueueReviewClick(object sender, RoutedEventArgs arguments)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not QueueRowView { CanReview: true } row) return;
+        QueueToggle.IsChecked = false;
+        ActivityHost.Dispatch(application => ActivityHost.ReviewJob?.Invoke(application, row.Job.JobId));
     }
 
     /// <summary>Pulses the live node (0.45-1 opacity, 1.2 s) and sweeps the progress line (1.4 s) while a job runs.</summary>

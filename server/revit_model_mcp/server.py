@@ -14,9 +14,10 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_type_hints
 
-from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.shared.subscriptions import ToolsListChanged
 from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
+from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from revit_model_mcp import CHANNEL, package_version
@@ -24,22 +25,29 @@ from revit_model_mcp.actions import env_flag, redact_model_paths, register_actio
 from revit_model_mcp.batch import register_batch
 from revit_model_mcp.errors import unavailable
 from revit_model_mcp.http_host import HttpHost
+from revit_model_mcp.packs import PACK_TOOLS, register_packs
 from revit_model_mcp.pipe_host import LocalPipeHost
 from revit_model_mcp.policy import policy_refusal
 from revit_model_mcp.revit_channel import (
     CHANNEL_DIRECTORY,
     DEFAULT_HOST,
     DEFAULT_TIMEOUT_SECONDS,
+    PACK_COMMANDS,
     Job,
     RevitChannel,
     RevitChannelError,
     TransportUnavailableError,
+    revit_client_identity,
     with_client_identity,
 )
 from revit_model_mcp.ssh_host import SshPowerShellHost
+from revit_model_mcp.stdio import MCPServer, finish_stdio_process
 from revit_model_mcp.toolsets import (
+    ALWAYS_ON,
     ENVIRONMENT_VARIABLE,
     PRESETS,
+    RIBBON_PRESETS,
+    SWITCHABLE_TOOLS,
     TOOLSETS,
     apply_toolsets,
     parse_toolsets,
@@ -77,7 +85,7 @@ TimeoutSeconds = Annotated[
     int,
     Field(
         validation_alias=AliasChoices("timeout_seconds", "timeoutSeconds"),
-        description="Seconds to wait for a result (default 120).",
+        description="Result wait in seconds.",
     ),
 ]
 GroupBy = Annotated[
@@ -176,12 +184,16 @@ OptionalViewName = Annotated[
     ),
 ]
 ElementId = Annotated[
-    int,
+    int | None,
     Field(
         ge=1,
         validation_alias=AliasChoices("element_id", "elementId", "id"),
         description="Revit element ID from revit_query_elements or revit_view_elements.",
     ),
+]
+ReadLink = Annotated[
+    str | Annotated[int, Field(gt=0, strict=True)] | None,
+    Field(description="Linked IDs are local to the link, not accepted by action tools."),
 ]
 WarningText = Annotated[
     str | None,
@@ -222,14 +234,14 @@ Document = Annotated[
     str | None,
     Field(
         validation_alias=AliasChoices("document", "targetDocument"),
-        description="Session documentId, full path, title/file substring; selects among several Revit instances.",
+        description="doc: ID/path/title across several Revit instances.",
     ),
 ]
 ProcessId = Annotated[
     int | None,
     Field(
         validation_alias=AliasChoices("process_id", "processId"),
-        description="Process ID; must also match document.",
+        description="Revit PID; must match document.",
     ),
 ]
 _addressed_process_id: contextvars.ContextVar[int | None] = contextvars.ContextVar(
@@ -316,26 +328,151 @@ def _without_generated_titles(schema: Any) -> Any:
 
 
 class RevitMCPServer(MCPServer):
-    """Rejects arguments a tool does not declare instead of dropping them."""
+    """Applies the Revit toolset selection and rejects undeclared tool arguments."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._enabled_toolsets: frozenset[str] | None = None
+        self._deployment_toolsets = frozenset(TOOLSETS)
+        self._toolsets_by_process: dict[tuple[int, str | None, str | None], frozenset[str]] = {}
+        self._toolset_lock = asyncio.Lock()
+        self.middleware.append(self._refresh_toolsets)
+
+    async def _refresh_toolsets(self, context, call_next):
+        method = context.method
+        if method not in {"initialize", "server/discover", "ping", "tools/list", "tools/call"}:
+            return await call_next(context)
+
+        discovery = method in {"initialize", "server/discover"}
+        if discovery:
+            result = await call_next(context)
+
+        async with self._toolset_lock:
+            try:
+                instances = await asyncio.wait_for(self._toolset_instances(), 5)
+            except (RevitChannelError, TimeoutError):
+                instances = []
+
+            previous = self._enabled_toolsets
+            enabled = previous if previous is not None else frozenset(TOOLSETS)
+            if instances:
+                refreshed = {}
+                for instance in instances:
+                    identity = (
+                        instance["processId"],
+                        instance.get("startedUtc"),
+                        instance.get("instanceId"),
+                    )
+                    names = instance.get("enabledToolsets")
+                    if "enabledToolsets" not in instance and len(instances) == 1:
+                        try:
+                            with revit_client_identity(context.session):
+                                ping = await channel.execute(
+                                    Job.ping().for_process(identity[0]), 3, 3
+                                )
+                            names = ping.get("enabledToolsets")
+                        except (RevitChannelError, TimeoutError):
+                            pass
+                    if isinstance(names, list) and all(
+                        isinstance(name, str) and name in TOOLSETS for name in names
+                    ):
+                        refreshed[identity] = frozenset(names) | {ALWAYS_ON}
+                    elif identity in self._toolsets_by_process:
+                        refreshed[identity] = self._toolsets_by_process[identity]
+                self._toolsets_by_process = refreshed
+                enabled = (
+                    frozenset.intersection(*refreshed.values())
+                    if refreshed
+                    else frozenset(TOOLSETS)
+                )
+            self._enabled_toolsets = enabled
+            if not discovery and previous is not None and enabled != previous:
+                await self._subscriptions.publish(ToolsListChanged())
+                if context.protocol_version not in MODERN_PROTOCOL_VERSIONS:
+                    await context.session.send_tool_list_changed()
+
+        if discovery:
+            disabled = TOOLSETS.keys() - enabled - {ALWAYS_ON}
+            if disabled:
+                instructions = result.get("instructions") or ""
+                result["instructions"] = (
+                    f"{instructions}\nSwitched-off toolsets: {', '.join(sorted(disabled))}. "
+                    "Enable them in My tools > Settings in Revit."
+                ).lstrip()
+            if method == "initialize":
+                result["capabilities"]["tools"]["listChanged"] = True
+            return result
+        return await call_next(context)
+
+    @staticmethod
+    async def _toolset_instances():
+        # Discovery reads registration without submitting a Revit-thread job.
+        if isinstance(host, LocalPipeHost):
+            instances = host.heartbeats()
+        elif isinstance(host, SshPowerShellHost):
+            instances = [
+                instance
+                for instance in await host._discover_instances()
+                if instance.get("updatedUtc")
+            ]
+        else:
+            instances = await host.list_revit_instances()
+        return instances
+
+    def toolset_summary(self):
+        live = self._enabled_toolsets if self._enabled_toolsets is not None else frozenset(TOOLSETS)
+        enabled = live & self._deployment_toolsets
+        active = (
+            "all"
+            if live == TOOLSETS.keys()
+            else next(
+                (name for name, groups in RIBBON_PRESETS.items() if live == {ALWAYS_ON, *groups}),
+                "custom",
+            )
+        )
+        return {
+            "activePreset": active,
+            "disabledToolsets": sorted(TOOLSETS.keys() - enabled),
+            "deploymentDisabledToolsets": sorted(TOOLSETS.keys() - self._deployment_toolsets),
+        }
+
+    def _disabled_toolset(self, name):
+        group = SWITCHABLE_TOOLS.get(name)
+        if group is not None and (
+            group not in self._deployment_toolsets
+            or (self._enabled_toolsets is not None and group not in self._enabled_toolsets)
+        ):
+            return group
+        return None
 
     async def list_tools(self):
         return [
             tool.model_copy(
                 update={
-                    "input_schema": _without_generated_titles(tool.input_schema),
+                    "input_schema": {
+                        **_without_generated_titles(tool.input_schema),
+                        **({"additionalProperties": False} if tool.name in PACK_TOOLS else {}),
+                    },
                     "output_schema": _without_generated_titles(tool.output_schema),
                 }
             )
             for tool in await super().list_tools()
+            if self._disabled_toolset(tool.name) is None
         ]
 
     async def call_tool(self, name, arguments, context=None):
+        if (group := self._disabled_toolset(name)) is not None:
+            raise ToolError(
+                f"The {group} toolset is switched off. Enable it in My tools > Settings in Revit."
+            )
         tool = self._tool_manager.get_tool(name)
         if tool is not None:
             accepted = _accepted_argument_names(tool)
             unknown = sorted(key for key in arguments if key not in accepted)
             if unknown:
                 raise ToolError(_unknown_argument_message(name, unknown, accepted))
+            if name in PACK_TOOLS and any(value is None for value in arguments.values()):
+                raise ToolError("Omit optional pack fields instead of supplying null.")
         return await super().call_tool(name, arguments, context)
 
 
@@ -371,7 +508,18 @@ mcp = RevitMCPServer(
         "incomplete evidence. Also inspect partial, truncated and paging indicators. "
         "A lost reply does not prove rollback: recover the original request with revit_jobs before "
         "resubmitting. Progress notifications are not completion evidence. "
-        "The guide revit://guides/coordinator describes the recommended tool order."
+        "The guide revit://guides/coordinator describes the recommended tool order. "
+        "The guide revit://guides/ui-kit describes saved-tool parameters, pack form blocks, "
+        "and the Revit UI Design Kit. "
+        "A reusable Revit button, ribbon tool, macro or plugin is a saved tool: revit_save_tool "
+        "creates it and revit_export_pack packages saved tools. A standalone C# .csproj add-in, "
+        "hand edits inside %LOCALAPPDATA%\\RevitModelMcp and desktop or GUI automation to pin "
+        "buttons are outside this workflow. Script bodies are statements only, with no using "
+        "directives, namespace or class wrapper; System, System.Linq, Autodesk.Revit.DB and "
+        "Autodesk.Revit.UI are already imported and the body returns a value. "
+        "Model MCP picks a domain vector icon from the tool name (for example visibility or "
+        "hidden, clash, cleanup, door, sheet, mep); the user enables the ribbon button in one "
+        "click from Model MCP > My tools."
     ),
 )
 
@@ -383,6 +531,15 @@ mcp = RevitMCPServer(
 )
 def coordinator_guide() -> str:
     return files("revit_model_mcp").joinpath("guides", "coordinator.md").read_text(encoding="utf-8")
+
+
+@mcp.resource(
+    "revit://guides/ui-kit",
+    mime_type="text/markdown",
+    description="Model MCP Design Kit for saved tools, pack form blocks, icons, typography and layout.",
+)
+def ui_kit_guide() -> str:
+    return files("revit_model_mcp").joinpath("guides", "ui-kit.md").read_text(encoding="utf-8")
 
 
 @mcp.prompt(
@@ -636,7 +793,7 @@ async def _execute(
     timeout_seconds: int,
     document: str | None,
 ) -> dict[str, Any]:
-    if (blocked := policy_refusal(job.command)) is not None:
+    if job.command not in PACK_COMMANDS and (blocked := policy_refusal(job.command)) is not None:
         raise ToolError(blocked)
     try:
         result = await channel.execute(
@@ -662,9 +819,11 @@ async def _execute(
 
 
 def addressed_tool(function):
-    function.__doc__ = (
-        function.__doc__ or ""
-    ) + " skipped means incomplete; skippedCount is the total skipped."
+    function.__doc__ = (function.__doc__ or "") + (
+        " skipped means incomplete; skippedCount is the total skipped."
+        if function.__name__ == "revit_export_view"
+        else " skippedCount counts omissions."
+    )
     title = {
         "revit_ping": "Check Revit Connection",
         "revit_jobs": "List Revit Jobs",
@@ -680,7 +839,7 @@ def addressed_tool(function):
         "revit_view_info": "View Info",
         "revit_capture_elements": "Capture Elements",
         "revit_issue_register": "Issue Register",
-        "revit_export_view": "Export View to PNG",
+        "revit_export_view": "Save view as PNG",
         "revit_schedule_data": "Read Schedule Data",
         "revit_view_elements": "View Elements",
         "revit_element_details": "Element Details",
@@ -764,7 +923,17 @@ async def revit_jobs(
     job = Job.jobs()
     if job_id is not None:
         job = Job("jobs", {"command": "jobs", "fetchJobId": job_id, "waitSeconds": wait_seconds})
-    return await _execute(job, timeout_seconds, document)
+    target = pack_tools.job_target(job_id, _addressed_process_id.get())
+    if target is not None:
+        if document is not None and document != target.document:
+            raise ToolError("The job belongs to a different target document.")
+        if (result := pack_tools.local_result(job_id)) is not None:
+            return await pack_tools.finish_job(job_id, result)
+        job = Job(job.command, job.payload, expected_instance=target.generation).for_process(
+            target.process
+        )
+    result = await _execute(job, timeout_seconds, document)
+    return await pack_tools.finish_job(job_id, result)
 
 
 @addressed_tool
@@ -942,13 +1111,37 @@ async def revit_model_health(
 
     if target is None or health.get("success") is False:
         return health
-    warning_result = await _execute(
-        Job.list_warnings(None, True),
-        timeout_seconds,
-        document,
-    )
+    try:
+        warning_result = await _execute(
+            Job.list_warnings(None, True),
+            timeout_seconds,
+            document,
+        )
+    except ToolError as error:
+        warning_result = {"success": False, "error": str(error)}
     if warning_result.get("success") is False:
-        return warning_result
+        skipped = [
+            *health.get("skipped", []),
+            *warning_result.get("skipped", []),
+            {
+                "what": "list-warnings",
+                "reason": "Workbook was not written: "
+                + (
+                    warning_result.get("error")
+                    or warning_result.get("message")
+                    or "Warning details could not be read."
+                ),
+                "response": warning_result,
+            },
+        ]
+        return {
+            **health,
+            "partial": True,
+            "skipped": skipped,
+            "skippedCount": max(health.get("skippedCount", 0), len(health.get("skipped", [])))
+            + max(warning_result.get("skippedCount", 0), len(warning_result.get("skipped", [])))
+            + 1,
+        }
     groups = warning_result["data"]["groups"]
     selected = sorted(range(len(groups)), key=lambda i: groups[i]["count"], reverse=True)[:5]
     snapshots, notes, warnings = {}, {}, []
@@ -1165,8 +1358,12 @@ async def revit_query_elements(
     include_geometry: IncludeGeometry = False,
     timeout_seconds: TimeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
     document: Document = None,
+    link: ReadLink = None,
+    unique_id: Annotated[
+        str | None, Field(validation_alias=AliasChoices("unique_id", "uniqueId"))
+    ] = None,
 ) -> dict[str, Any]:
-    """Read a page of matching element rows. Lengths use mm, areas m2, volumes m3; optional geometry is in model mm. roomCenterMm is a point inside the room, a bounding-box centre can lie outside it. hasMore=true means further pages exist."""
+    """Read matching rows with filters and paging. link: instance ID, exact name or * (top-level loaded links); omitted: host. view cannot combine with link. unique_id: UniqueId lookup. Linked rows name their instance; geometry is in host model mm, levels use link names. Lengths mm, areas m2, volumes m3. roomCenterMm is inside the room. hasMore=true: more pages."""
     return await _execute(
         Job.query_elements(
             categories,
@@ -1184,6 +1381,8 @@ async def revit_query_elements(
             sort_field,
             sort_direction,
             include_geometry,
+            link,
+            unique_id,
         ),
         timeout_seconds,
         document,
@@ -1197,7 +1396,7 @@ async def revit_list_sheets(
     limit: Annotated[int, Field(ge=1, le=5000)] = 200,
     document: Document = None,
 ) -> dict[str, Any]:
-    """List sheets with title blocks, revisions and placed view IDs, plus unplaced views."""
+    """List sheets, placed view IDs and unplaced views. Counts: sheetCount, unplacedViewCount."""
     return await _execute(
         Job(
             "list-sheets",
@@ -1318,7 +1517,7 @@ async def revit_export_view(
     output_path: SaveTo = None,
     document: Document = None,
 ) -> dict[str, Any]:
-    """Save a picture of the selected view as a PNG file in a folder the user names on the AI app computer. output_path names the new file; without it, a temporary folder is used. Existing files are refused. The active view and model stay unchanged."""
+    """Write a PNG image of the selected Revit view to the new .png file the user names through output_path on the computer running the AI app. Omitting output_path uses a temporary folder. A destination already present is refused. The active view and model remain unchanged."""
     return await _execute(
         Job.export_view(view, pixel_size, output_path),
         DEFAULT_TIMEOUT_SECONDS,
@@ -1345,12 +1544,18 @@ async def revit_view_elements(
 
 @addressed_tool
 async def revit_element_details(
-    element_id: ElementId,
+    element_id: ElementId = None,
     timeout_seconds: TimeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
     document: Document = None,
+    link: ReadLink = None,
+    unique_id: Annotated[
+        str | None, Field(validation_alias=AliasChoices("unique_id", "uniqueId"))
+    ] = None,
 ) -> dict[str, Any]:
-    """Read parameters and geometry of an element by Revit ID, with its type parameters and related warnings. Geometry is in model mm; roomCenterMm is a point inside the room."""
-    return await _execute(Job.element_details(element_id), timeout_seconds, document)
+    """Read parameters, type, warnings and geometry by element_id or unique_id (UniqueId). link: instance ID, exact name or *; omitted: host. Top-level links only; ambiguous matches require an instance ID. Linked geometry is in host model mm. roomCenterMm is inside the room."""
+    return await _execute(
+        Job.element_details(element_id, link, unique_id), timeout_seconds, document
+    )
 
 
 @addressed_tool
@@ -1428,14 +1633,64 @@ async def revit_family_audit(
         raise ToolError("families must contain 1 to 200 non-empty names.")
     if families is not None and "*" in families and families != ["*"]:
         raise ToolError("The '*' family selector must be alone.")
-    return await _execute(
+    result = await _execute(
         Job("family-audit", {"command": "family-audit", "families": families, "detail": detail}),
         timeout_seconds,
         document,
     )
+    data = result.get("data") or {}
+    if (
+        result.get("partial")
+        and data.get("mode") == "project"
+        and (
+            data.get("stoppedAtReadBoundary") is True
+            or any(
+                item.get("what") == "family-audit remaining families"
+                for item in result.get("skipped", [])
+            )
+        )
+    ):
+        completed = data.get("families", [])
+        audited = sum(item.get("status") == "audited" for item in completed)
+        if families and families != ["*"]:
+            processed = {item["name"].casefold() for item in completed}
+            remaining = [name for name in families if name.casefold() not in processed]
+            guidance = (
+                f"{audited} of {len(families)} requested families audited. "
+                f"Continue with families={json.dumps(remaining)}."
+                if remaining
+                else f"{audited} of {len(families)} requested families audited; "
+                "review skipped and failed entries before retrying those names explicitly."
+            )
+        else:
+            has_limited_names = any(
+                item.get("reason") == "The audit is limited to the first 200 editable families."
+                for item in data.get("skipped", [])
+            )
+            coverage = (
+                f"{audited} families audited. Remaining names past the 200-family limit "
+                "are listed in data.skipped; names unprocessed within the first 200 "
+                "are not supplied."
+                if has_limited_names
+                else f"{audited} families audited; total and remaining family names "
+                "are unavailable in this response."
+            )
+            guidance = (
+                coverage + " Use revit_list_catalog with section='family-types' to find "
+                "names, exclude returned families, and continue with an explicit families=[...] "
+                "list of up to 200 names."
+            )
+        result = {
+            **result,
+            "message": (result.get("message") or "")
+            + " Inspection stopped at the read time budget or cancellation boundary. "
+            + guidance,
+        }
+    return result
 
 
-register_actions(mcp, _execute, lambda: host)
+pack_tools = register_packs(mcp, _execute, lambda: host)
+register_actions(mcp, _execute, lambda: host, pack_tools)
 register_batch(mcp, lambda: host, lambda: channel)
 
 
@@ -1764,7 +2019,7 @@ def main() -> None:
         help=(
             "Comma-separated toolsets whose tools are listed: all (default), "
             f"{', '.join(TOOLSETS)}, {', '.join(PRESETS)}. "
-            f"core is always included; overrides {ENVIRONMENT_VARIABLE}."
+            f"Control tools are always included; overrides {ENVIRONMENT_VARIABLE}."
         ),
     )
     parser.add_argument(
@@ -1808,15 +2063,20 @@ def main() -> None:
     apply_toolsets(mcp, args.toolsets)
     if CHANNEL != "store":
         check_for_updates()
+    exit_code = 1
     try:
         mcp.run(transport="stdio")
-    except KeyboardInterrupt:
+        exit_code = 0
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        exit_code = 0
         return
     except Exception as error:
         message = redact_model_paths({"error": str(error)})["error"]
         message = " ".join(message.splitlines())
         print(f"revit-model-mcp: {type(error).__name__}: {message}", file=sys.stderr)
         raise
+    finally:
+        finish_stdio_process(exit_code)
 
 
 if __name__ == "__main__":

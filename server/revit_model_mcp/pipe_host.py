@@ -13,7 +13,6 @@ import sys
 import tempfile
 from collections.abc import Awaitable, Callable
 from ctypes import wintypes
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -22,7 +21,7 @@ from revit_model_mcp.policy import POLICY_REFUSAL_PREFIX
 from revit_model_mcp.revit_channel import (
     ACTION_COMMANDS,
     CHANNEL_DIRECTORY,
-    CLIENT_ID,
+    PACK_COMMANDS,
     Job,
     JobPickupStatus,
     PolicyRefusedError,
@@ -32,8 +31,10 @@ from revit_model_mcp.revit_channel import (
     RevitChannelError,
     SubmissionRefusedError,
     TransportUnavailableError,
+    current_client_id,
     current_progress_reporter,
     matches_document,
+    resolve_document_selector,
     select_instance,
 )
 from revit_model_mcp.ssh_host import SshPowerShellHost
@@ -358,7 +359,7 @@ class LocalPipeHost:
         self.fallback = fallback or SshPowerShellHost("local", local=True)
         self._connector = connector
         self._directory = directory
-        self._connections: dict[int, PipeConnection] = {}
+        self._connections: dict[tuple[int, str], PipeConnection] = {}
         self._connect_lock = asyncio.Lock()
 
     @property
@@ -415,6 +416,7 @@ class LocalPipeHost:
                             "addinVersion",
                             "protocolVersion",
                             "commands",
+                            "enabledToolsets",
                         )
                         if key in status
                     },
@@ -426,6 +428,7 @@ class LocalPipeHost:
         instances = self.heartbeats()
         if not instances or any(PIPE_PROTOCOL not in _protocols(item) for item in instances):
             return await self.fallback.list_revit_instances(document)
+        document = resolve_document_selector(instances, document)
         matched = [item for item in instances if not document or matches_document(item, document)]
 
         async def ping(instance: dict[str, Any]) -> dict[str, Any]:
@@ -443,22 +446,22 @@ class LocalPipeHost:
             await self.fallback._discover_instances() if job.is_action else self.heartbeats()
         )
         if any(PIPE_PROTOCOL in _protocols(item) for item in instances):
-            instance = select_instance(instances, job)
+            instance, selected_job = select_instance(instances, job)
             if PIPE_PROTOCOL in _protocols(instance):
                 try:
                     connection = await self.connection(instance)
                 except PipeDisconnectedError as error:
                     LOGGER.warning("Revit pipe unavailable; using the file channel: %s", error)
                 else:
-                    return PipeJobHost(self, instance, connection), replace(
-                        job, payload={**job.payload, "targetProcessId": instance["processId"]}
-                    )
+                    return PipeJobHost(self, instance, connection), selected_job
         return await self.fallback.select_job(job)
 
     async def connection(self, instance: dict[str, Any]) -> PipeConnection:
         process_id = instance["processId"]
+        client_id = current_client_id()
+        key = (process_id, client_id)
         async with self._connect_lock:
-            current = self._connections.get(process_id)
+            current = self._connections.get(key)
             if (
                 current is not None
                 and not current.closed
@@ -467,7 +470,7 @@ class LocalPipeHost:
                 return current
             if current is not None:
                 await current.aclose()
-                del self._connections[process_id]
+                del self._connections[key]
             reader, writer = await self._connector(process_id)
             connection = PipeConnection(reader, writer)
             try:
@@ -475,7 +478,7 @@ class LocalPipeHost:
                     {
                         "type": "hello",
                         "protocol": PIPE_PROTOCOL,
-                        "clientId": CLIENT_ID,
+                        "clientId": client_id,
                         "clientName": "revit-model-mcp",
                     },
                     timeout=10,
@@ -497,7 +500,7 @@ class LocalPipeHost:
                 await connection.aclose()
                 raise
             connection.hello = hello
-            self._connections[process_id] = connection
+            self._connections[key] = connection
             return connection
 
     async def aclose(self) -> None:
@@ -565,7 +568,7 @@ class PipeJobHost:
         try:
             reply = await self._connection.request({"type": "submit", "job": payload})
         except PipeDisconnectedError as error:
-            if error.before_send and command in ACTION_COMMANDS:
+            if error.before_send and command in ACTION_COMMANDS | PACK_COMMANDS:
                 self._connection.forget(job_id)
                 raise
             # A lost reply may follow acceptance. Query the original id before another submission.
@@ -584,7 +587,7 @@ class PipeJobHost:
                     self._result = json.dumps(result, ensure_ascii=False)
                 return set()
             # A missing status cannot prove that an action never executed.
-            if command in ACTION_COMMANDS:
+            if command in ACTION_COMMANDS | PACK_COMMANDS:
                 raise RevitChannelError(
                     f"Action outcome unknown; query revit_jobs with jobId {job_id}."
                 )

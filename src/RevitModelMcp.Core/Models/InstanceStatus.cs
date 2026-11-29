@@ -58,6 +58,9 @@ public sealed class InstanceStatus
 
     [DataMember(Name = "httpReason", Order = 18, EmitDefaultValue = false)]
     public string? HttpReason { get; set; }
+
+    [DataMember(Name = "enabledToolsets", Order = 19, EmitDefaultValue = false)]
+    public string[]? EnabledToolsets { get; set; }
 }
 
 [DataContract]

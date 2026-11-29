@@ -26,10 +26,15 @@ from revit_model_mcp.revit_channel import (
     ResponseParseError,
     ResponseTimeoutError,
     ResultExpiredError,
+    RevitChannel,
     RevitChannelError,
     SubmissionRefusedError,
     TransportUnavailableError,
+    _progress_reporter,
+    current_client_id,
+    is_active_document_selector,
     matches_document,
+    resolve_document_selector,
     select_instance,
 )
 
@@ -41,20 +46,6 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 class HttpUnavailableError(TransportUnavailableError):
     transport = "HTTP"
-
-
-def _policy_refusal_text(error: urllib.error.HTTPError) -> str | None:
-    """Return the organization policy refusal text from a 403 body, if the add-in sent one."""
-    try:
-        text = json.loads(error.read(65536)).get("error")
-    except (OSError, ValueError, AttributeError):
-        return None
-    return (
-        text
-        if isinstance(text, str)
-        and (text.startswith(POLICY_REFUSAL_PREFIX) or text.startswith("Read-only is "))
-        else None
-    )
 
 
 def _is_job_submission_path(path: str) -> bool:
@@ -95,7 +86,7 @@ class HttpHost:
             else None
         )
         _, body, response_headers = await self._request(
-            "GET", "/health", authenticated=False, extra_headers=headers
+            "GET", "/health", authenticated=False, extra_headers=headers, proof_probe=True
         )
         if nonce is not None:
             expected = base64.urlsafe_b64encode(
@@ -110,6 +101,12 @@ class HttpHost:
                     "Update the add-in, or another process may be using the port. "
                     "Check that REVIT_MCP_TOKEN or --token matches the workstation settings.json."
                 )
+            self._verified_token = token
+        if not token:
+            raise RevitChannelError(
+                "Set REVIT_MCP_TOKEN or --token to the token in the workstation settings.json."
+            )
+        _, body, _ = await self._request("GET", "/health")
         result = self._json(body)
         if result.get("ok") is not True or not isinstance(result.get("processId"), int):
             raise ResponseParseError("Invalid Revit health response.")
@@ -124,29 +121,44 @@ class HttpHost:
     async def list_revit_instances(self, document: str | None = None) -> list[dict[str, object]]:
         status = await self.health()
         name = status.get("documentName", "")
-        if document and not matches_document(status, document):
-            return []
-        return [
-            {
-                **status,
-                "documentTitle": name,
-                "documentPath": "",
-                "windowTitle": "",
-                "pluginResponding": True,
-            }
-        ]
+        instance = {
+            **status,
+            "documentTitle": name,
+            "documentPath": "",
+            "windowTitle": "",
+            "pluginResponding": True,
+        }
+        document = resolve_document_selector([instance], document)
+        return [instance] if not document or matches_document(instance, document) else []
 
     async def select_job(self, job: Job) -> tuple[HttpHost, Job]:
         # Health advertises only the active title, not the open documents or their IDs.
         # Resolve the document in the add-in after selecting the configured endpoint.
         endpoint_job = replace(job, payload={**job.payload, "targetDocument": None})
-        instance = select_instance(await self.list_revit_instances(), endpoint_job)
+        instance, endpoint_job = select_instance(await self.list_revit_instances(), endpoint_job)
+        document = job.payload.get("targetDocument")
+        if is_active_document_selector(document) and job.payload.get("fetchJobId"):
+            # Existing jobs are addressed by ID. Document discovery would queue behind the job.
+            if resolve_document_selector([instance], document) is None:
+                job = endpoint_job
+        elif is_active_document_selector(document):
+            progress_token = _progress_reporter.set(None)
+            try:
+                documents = await RevitChannel(self).execute(
+                    Job("documents", {"command": "documents", "includeLinked": True}).for_process(
+                        instance["processId"]
+                    )
+                )
+            finally:
+                _progress_reporter.reset(progress_token)
+            if not isinstance(documents.get("data"), list) or documents.get("partial"):
+                raise ResponseParseError("Could not resolve the selector against open documents.")
+            instance = {**instance, "documentTitle": "", "documents": documents["data"]}
+            _, job = select_instance([instance], job)
         selected = copy.copy(self)
         selected._verified_token = None
         selected._identity = instance
-        return selected, replace(
-            job, payload={**job.payload, "targetProcessId": instance["processId"]}
-        )
+        return selected, job.for_process(instance["processId"])
 
     async def fetch_job(self, job_id: str) -> dict[str, Any]:
         _, body, _ = await self._request("GET", "/jobs/" + urllib.parse.quote(job_id, safe=""))
@@ -317,8 +329,11 @@ class HttpHost:
         timeout: float = 10,
         authenticated: bool = True,
         extra_headers: dict[str, str] | None = None,
+        proof_probe: bool = False,
     ):
         headers = {"Accept": "application/json, image/png"}
+        if path.startswith("/jobs/") and (method == "GET" or path.endswith("/cancel")):
+            headers["X-Model-MCP-Client-Id"] = current_client_id()
         if extra_headers is not None:
             headers.update(extra_headers)
         if body is not None:
@@ -344,10 +359,41 @@ class HttpHost:
                 with self._opener.open(request, timeout=timeout) as response:
                     return response.status, response.read(), response.headers
             except urllib.error.HTTPError as error:
+                if proof_probe and error.code == 401:
+                    try:
+                        return error.code, error.read(), error.headers
+                    finally:
+                        error.close()
                 submission = method == "POST" and _is_job_submission_path(path)
-                refused = submission and error.code in {400, 401, 403, 408, 413, 429, 503}
-                policy_text = _policy_refusal_text(error) if error.code == 403 else None
+                refused = submission and error.code in {400, 401, 403, 408, 413, 415, 429, 503}
+                rule_text = None
+                if error.code in {400, 403, 415}:
+                    try:
+                        text = json.loads(error.read(65536)).get("error")
+                    except (OSError, ValueError, AttributeError):
+                        text = None
+                    if text in {
+                        "Host header is not allowed.",
+                        "Origin header is not allowed.",
+                        "Content-Type must be application/json.",
+                    }:
+                        rule_text = text
+                    elif isinstance(text, str) and (
+                        text.startswith(POLICY_REFUSAL_PREFIX) or text.startswith("Read-only is ")
+                    ):
+                        policy_text = text
+                    else:
+                        policy_text = None
+                else:
+                    policy_text = None
                 error.close()
+                if rule_text is not None:
+                    failure = (SubmissionRefusedError if submission else RevitChannelError)(
+                        "Revit rejected the HTTP request: " + rule_text
+                    )
+                    if submission:
+                        failure.before_send = True
+                    raise failure from None
                 if policy_text is not None:
                     if policy_text.startswith("Read-only is on for this Windows user"):
                         raise ReadOnlyRefusedError(policy_text) from None

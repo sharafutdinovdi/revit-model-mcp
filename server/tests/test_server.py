@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import os
@@ -18,11 +19,12 @@ import pytest
 from mcp import Client, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.server.mcpserver.exceptions import ToolError
+from test_revit_channel import FakeRemoteHost, instance_status
 
 from revit_model_mcp import package_version
 from revit_model_mcp import server as revit_server
 from revit_model_mcp.pipe_host import LocalPipeHost
-from revit_model_mcp.revit_channel import Job, parse_response
+from revit_model_mcp.revit_channel import Job, RevitChannel, parse_response
 from revit_model_mcp.ssh_host import SshPowerShellHost
 
 MCP_DIRECTORY = Path(__file__).resolve().parents[1]
@@ -65,6 +67,8 @@ EXPECTED_TOOLS = {
     "revit_batch_start",
     "revit_batch_status",
     "revit_batch_cancel",
+    "revit_export_pack",
+    "revit_diff_packs",
     "revit_batch_fetch",
 }
 ACTION_TOOL_NAMES = {
@@ -77,6 +81,8 @@ ACTION_TOOL_NAMES = {
     "revit_get_tool",
     "revit_run_tool",
     "revit_delete_tool",
+    "revit_install_pack",
+    "revit_remove_pack",
     "revit_select",
     "revit_show",
     "revit_isolate",
@@ -309,6 +315,8 @@ EXPECTED_PARAMETERS = {
         "include_geometry",
         "timeout_seconds",
         "document",
+        "link",
+        "unique_id",
     ],
     "revit_list_sheets": ["include_unplaced_views", "offset", "limit", "document"],
     "revit_list_views": [
@@ -343,6 +351,8 @@ EXPECTED_PARAMETERS = {
         "element_id",
         "timeout_seconds",
         "document",
+        "link",
+        "unique_id",
     ],
     "revit_view_warnings": ["view", "timeout_seconds", "document"],
     "revit_list_warnings": [
@@ -619,6 +629,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 tool.name
                 not in {
                     "revit_capture_elements",
+                    "revit_export_pack",
                     "revit_export_view",
                     "revit_model_health",
                     "revit_issue_register",
@@ -626,6 +637,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                     "revit_model_audit",
                     "revit_audit_report",
                     "revit_batch_start",
+                    "revit_batch_status",
                     "revit_batch_cancel",
                     "revit_batch_fetch",
                 },
@@ -677,7 +689,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
             3000,
         )
         self.assertIn(
-            "The active view and model stay unchanged", tools["revit_export_view"].description
+            "The active view and model remain unchanged", tools["revit_export_view"].description
         )
         self.assertFalse(
             tools["revit_query_elements"].input_schema["properties"]["include_geometry"]["default"]
@@ -746,6 +758,26 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(channel.calls[-1][0].payload["includeGeometry"])
             await revit_server.mcp.call_tool("revit_query_elements", {})
             self.assertNotIn("includeGeometry", channel.calls[-1][0].payload)
+
+    async def test_link_and_unique_id_reach_read_jobs(self) -> None:
+        channel = RecordingChannel()
+        with patch.object(revit_server, "channel", channel):
+            for link in (42, "MEP.rvt", "*"):
+                await revit_server.mcp.call_tool(
+                    "revit_query_elements",
+                    {"link": link, "unique_id": "external-id", "offset": 2, "limit": 3},
+                )
+                payload = channel.calls[-1][0].payload
+                self.assertEqual(payload["link"], str(link))
+                self.assertEqual(payload["uniqueId"], "external-id")
+                self.assertEqual((payload["offset"], payload["limit"]), (2, 3))
+                await revit_server.mcp.call_tool(
+                    "revit_element_details", {"link": link, "uniqueId": "external-id"}
+                )
+                self.assertEqual(channel.calls[-1][0].payload["uniqueId"], "external-id")
+                self.assertEqual(channel.calls[-1][0].payload["link"], str(link))
+            await revit_server.mcp.call_tool("revit_element_details", {"element_id": 7})
+            self.assertNotIn("link", channel.calls[-1][0].payload)
 
     async def test_list_instances_reads_processes_without_channel(self) -> None:
         class RecordingHost:
@@ -897,10 +929,11 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
             "data": {
                 "sheets": [],
                 "unplacedViews": [],
-                "total": 0,
+                "total": 55,
                 "offset": 200,
                 "limit": 25,
                 "hasMore": False,
+                "sheetCount": 55,
             },
         }
         with patch.object(revit_server, "_execute", AsyncMock(return_value=response)) as execute:
@@ -920,6 +953,37 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
             execute.call_args.args[0].payload,
             {"command": "list-sheets", "includeUnplacedViews": True, "offset": 0, "limit": 200},
         )
+
+    async def test_list_sheets_passes_counts_through_structured_content(self) -> None:
+        data = {
+            "sheets": [{"id": 1}],
+            "unplacedViews": [{"id": 2}],
+            "total": 55,
+            "offset": 0,
+            "limit": 1,
+            "hasMore": True,
+            "sheetCount": 55,
+            "unplacedViewCount": 122,
+        }
+        response = {
+            "command": "list-sheets",
+            "success": True,
+            "data": data,
+            "skipped": [{"what": "unplaced view 3", "reason": "Unavailable"}],
+            "skippedCount": 1,
+        }
+        with patch.object(revit_server.channel, "execute", AsyncMock(return_value=response)):
+            result = await revit_server.mcp.call_tool("revit_list_sheets", {"limit": 1})
+        self.assertFalse(result.is_error)
+        self.assertEqual(result.structured_content["data"], data)
+        self.assertEqual(result.structured_content["skippedCount"], 1)
+
+    async def test_list_sheets_documents_count_fields(self) -> None:
+        tool = next(
+            tool for tool in await revit_server.mcp.list_tools() if tool.name == "revit_list_sheets"
+        )
+        self.assertIn("sheetCount", tool.description)
+        self.assertIn("unplacedViewCount", tool.description)
 
     async def test_read_diagnostics_survive_tool_response_and_redact_reason(self) -> None:
         response = {
@@ -1129,6 +1193,22 @@ def test_redaction_accepts_boolean_string(monkeypatch):
     }
 
 
+@pytest.mark.parametrize(
+    ("name", "title"),
+    [
+        ("revit_export_view", "Save view as PNG"),
+        ("revit_export", "Save PDF, DWG, IFC or CSV files"),
+        ("revit_export_nwc", "Save NWC file"),
+    ],
+)
+def test_file_saving_tool_titles(name, title):
+    import asyncio
+
+    tools = {tool.name: tool for tool in asyncio.run(revit_server.mcp.list_tools())}
+    assert tools[name].title == title
+    assert tools[name].annotations.title == title
+
+
 def test_in_process_read_tool_titles():
     import asyncio
 
@@ -1142,6 +1222,7 @@ def test_in_process_read_tool_titles():
             tool.name
             not in {
                 "revit_capture_elements",
+                "revit_export_pack",
                 "revit_export_view",
                 "revit_model_health",
                 "revit_issue_register",
@@ -1149,6 +1230,7 @@ def test_in_process_read_tool_titles():
                 "revit_model_audit",
                 "revit_audit_report",
                 "revit_batch_start",
+                "revit_batch_status",
                 "revit_batch_cancel",
                 "revit_batch_fetch",
             }
@@ -1519,3 +1601,187 @@ def test_manifests_do_not_offer_the_removed_server_read_only_setting():
         assert revit_server.LEGACY_READ_ONLY_VARIABLE not in {
             variable["name"] for variable in package["environmentVariables"]
         }
+
+
+def test_registry_description_fits_the_registry_limit():
+    registry = json.loads((MCP_DIRECTORY / "server.json").read_text())
+    assert len(registry["description"]) <= 100
+
+
+@pytest.fixture
+def addressed_server(monkeypatch, tmp_path):
+    instances = [
+        instance_status(
+            process_id,
+            title,
+            documents=[{"title": title, "path": rf"C:\Models\{title}.rvt", "isActive": True}],
+            commands=["list-warnings", "activate-view", "save-document", "close-document"],
+        )
+        for process_id, title in ((42, "Structural"), (84, "Architectural"))
+    ]
+    remote = FakeRemoteHost()
+    remote._handshake = AsyncMock()
+    host = SshPowerShellHost("test-host")
+
+    def for_instance(instance):
+        remote.instance_info = instance
+        return remote
+
+    monkeypatch.setattr(host, "_discover_instances", AsyncMock(return_value=instances))
+    monkeypatch.setattr(host, "_for_instance", for_instance)
+    monkeypatch.setattr(revit_server, "host", host)
+    monkeypatch.setattr(revit_server, "channel", RevitChannel(host))
+    monkeypatch.setattr(
+        "revit_model_mcp.revit_channel._request_journal_directory", lambda: tmp_path
+    )
+    return instances, remote
+
+
+@pytest.mark.parametrize(
+    ("command", "arguments"),
+    [("list-warnings", {}), ("activate-view", {"view": "Level 1"})],
+)
+@pytest.mark.parametrize("selector", ["active", "  AcTiVe  "])
+@pytest.mark.parametrize("process_id", [None, 84])
+def test_active_selector_matches_omission(
+    addressed_server, command, arguments, selector, process_id
+):
+    instances, remote = addressed_server
+    if process_id is None:
+        del instances[1:]
+    else:
+        arguments = {**arguments, "process_id": process_id}
+    selected = instances[-1]
+    remote.response_content = json.dumps(
+        {
+            "command": command,
+            "success": True,
+            "data": {},
+        }
+    )
+
+    async def call():
+        tool = f"revit_{command.replace('-', '_')}"
+        omitted = await revit_server.mcp.call_tool(tool, arguments)
+        omitted_payload = json.loads(remote.written_content)
+        active = await revit_server.mcp.call_tool(tool, {**arguments, "document": selector})
+        assert active.structured_content == omitted.structured_content
+        payload = json.loads(remote.written_content)
+        assert payload["targetProcessId"] == selected["processId"]
+        assert "targetDocument" not in payload
+        assert payload["targetProcessId"] == omitted_payload["targetProcessId"]
+        assert "targetDocument" not in omitted_payload
+
+    asyncio.run(call())
+
+
+@pytest.mark.parametrize(
+    ("title", "path"), [("active", ""), ("Annex", r"C:\Models\Campus Active Annex.rvt")]
+)
+def test_literal_active_document_wins_in_background(addressed_server, title, path):
+    instances, remote = addressed_server
+    instances[1]["documents"].append({"title": title, "path": path, "isActive": False})
+    remote.response_content = json.dumps(
+        {
+            "command": "list-warnings",
+            "success": True,
+            "data": {},
+        }
+    )
+
+    asyncio.run(revit_server.mcp.call_tool("revit_list_warnings", {"document": "  ACTIVE "}))
+    payload = json.loads(remote.written_content)
+    assert payload["targetProcessId"] == 84
+    assert payload["targetDocument"] == "ACTIVE"
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "message"),
+    [
+        ("revit_list_warnings", {}, "Pass document"),
+        ("revit_activate_view", {"view": "Level 1"}, "requires an exact document ID"),
+    ],
+)
+def test_active_selector_does_not_choose_between_processes(
+    addressed_server, tool, arguments, message
+):
+    _, remote = addressed_server
+
+    async def call():
+        with pytest.raises(ToolError, match=message) as omitted:
+            await revit_server.mcp.call_tool(tool, arguments)
+        with pytest.raises(ToolError, match=message) as active:
+            await revit_server.mcp.call_tool(tool, {**arguments, "document": "active"})
+        assert str(active.value) == str(omitted.value)
+
+    asyncio.run(call())
+    assert remote.written_content is None
+
+
+def test_unmatched_document_other_than_active_keeps_existing_error(addressed_server):
+    instances, remote = addressed_server
+    del instances[1:]
+    with pytest.raises(
+        ToolError, match="Document 'active project' is not open in Revit process 42"
+    ):
+        asyncio.run(
+            revit_server.mcp.call_tool("revit_list_warnings", {"document": "active project"})
+        )
+    assert remote.written_content is None
+
+
+def test_active_selector_preserves_instance_filtering(addressed_server):
+    instances, _ = addressed_server
+
+    async def call():
+        omitted = await revit_server.mcp.call_tool("revit_list_instances", {})
+        unmatched = await revit_server.mcp.call_tool("revit_list_instances", {"document": "active"})
+        assert unmatched.structured_content == omitted.structured_content
+
+        instances[1]["documents"].append({"title": "active", "isActive": False})
+        matched = await revit_server.mcp.call_tool("revit_list_instances", {"document": "active"})
+        assert [item["processId"] for item in matched.structured_content["instances"]] == [84]
+
+    asyncio.run(call())
+
+
+@pytest.mark.parametrize("command", ["save-document", "close-document"])
+@pytest.mark.parametrize(
+    ("document", "matches", "error"),
+    [
+        (" AcTiVe ", False, "document is required."),
+        (None, False, "document is required."),
+        ("active", True, "document is required."),
+        ("active", False, "read-only mode"),
+    ],
+)
+def test_required_document_error_on_file_channel(
+    addressed_server, command, document, matches, error
+):
+    instances, remote = addressed_server
+    del instances[1:]
+    if matches:
+        instances[0]["documents"].append({"title": "active", "isActive": False})
+    remote.response_content = json.dumps(
+        {"command": command, "success": False, "error": error, "message": error}
+    )
+    expected = error
+    if not matches and document and error == "document is required.":
+        expected = (
+            'This tool requires an exact document. "active" is accepted only when document may be '
+            "omitted. Call revit_documents and pass the document ID."
+        )
+
+    async def call():
+        if document is None:
+            # The public schema rejects empty input before the add-in can refuse it.
+            return await revit_server.channel.execute(Job(command, {"command": command}))
+        tool = f"revit_{command.replace('-', '_')}"
+        result = await revit_server.mcp.call_tool(tool, {"document": document})
+        return result.structured_content
+
+    result = asyncio.run(call())
+    assert result["error"] == result["message"] == expected
+    assert json.loads(remote.written_content).get("targetDocument") == (
+        document if matches else None
+    )

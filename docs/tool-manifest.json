@@ -9,7 +9,7 @@
   "tools": [
     {
       "name": "revit_jobs",
-      "description": "List recent jobs, or wait up to wait_seconds (0 to 50, default 40) for the result of an action jobId. Results stay on the workstation for 24 hours, across server restarts. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "List recent jobs, or wait up to wait_seconds (0 to 50, default 40) for the result of an action jobId. Results stay on the workstation for 24 hours, across server restarts. skippedCount counts omissions.",
       "toolset": "core",
       "access": "read_only",
       "annotations": {
@@ -28,7 +28,7 @@
     },
     {
       "name": "revit_compare_link_datums",
-      "description": "Compare host grids and levels with one loaded Revit link. Changes nothing. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Compare host grids and levels with one loaded Revit link. Changes nothing. skippedCount counts omissions.",
       "toolset": "links",
       "access": "read_only",
       "annotations": {
@@ -47,7 +47,7 @@
     },
     {
       "name": "revit_ping",
-      "description": "Check the connection to Revit without reading the model. Returns data=\"pong\", even when no document is active. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Check the connection to Revit without reading the model. Returns data=\"pong\", even when no document is active. skippedCount counts omissions.",
       "toolset": "core",
       "access": "read_only",
       "annotations": {
@@ -66,7 +66,7 @@
     },
     {
       "name": "revit_nwc_settings_check",
-      "description": "Parse a Navisworks exporter XML file on the Revit workstation without exporting. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Parse a Navisworks exporter XML file on the Revit workstation without exporting. skippedCount counts omissions.",
       "toolset": "export",
       "access": "read_only",
       "annotations": {
@@ -86,7 +86,7 @@
     },
     {
       "name": "revit_document_info",
-      "description": "Read model filename, Revit version, levels (mm), area schemes, worksets and view count. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read model filename, Revit version, levels (mm), area schemes, worksets and view count. skippedCount counts omissions.",
       "toolset": "core",
       "access": "read_only",
       "annotations": {
@@ -105,7 +105,7 @@
     },
     {
       "name": "revit_documents",
-      "description": "List every open document in one Revit process, including background documents. Linked documents are listed only when include_linked is set. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "List every open document in one Revit process, including background documents. Linked documents are listed only when include_linked is set. skippedCount counts omissions.",
       "toolset": "core",
       "access": "read_only",
       "annotations": {
@@ -124,7 +124,7 @@
     },
     {
       "name": "revit_ui_state",
-      "description": "Read the active document, open views, selection and open documents. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read the active document, open views, selection and open documents. skippedCount counts omissions.",
       "toolset": "core",
       "access": "read_only",
       "annotations": {
@@ -143,7 +143,7 @@
     },
     {
       "name": "revit_api_lookup",
-      "description": "Look up public Revit API types and members. The agent calls this before writing C# for an unfamiliar type. Results describe the running Revit's API version only. XML summaries are optional. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Look up public Revit API types and members. The agent calls this before writing C# for an unfamiliar type. Results describe the running Revit's API version only. XML summaries are optional. skippedCount counts omissions.",
       "toolset": "code",
       "access": "read_only",
       "annotations": {
@@ -162,7 +162,7 @@
     },
     {
       "name": "revit_model_snapshot",
-      "description": "Read schema-v1 project snapshots for batch audits; closed worksets can omit data. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read schema-v1 project snapshots for batch audits; closed worksets can omit data. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -181,7 +181,7 @@
     },
     {
       "name": "revit_model_health",
-      "description": "Read model quality counts: project metadata, file size, counts, units and the ten most frequent warning groups. Unavailable metrics are null and listed in skipped. output_path also writes an .xlsx health report with up to five snapshots. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read model quality counts: project metadata, file size, counts, units and the ten most frequent warning groups. Unavailable metrics are null and listed in skipped. output_path also writes an .xlsx health report with up to five snapshots. skippedCount counts omissions.",
       "toolset": "read",
       "access": "modifying",
       "annotations": {
@@ -201,7 +201,7 @@
     },
     {
       "name": "revit_links_status",
-      "description": "Read RVT, CAD and image link status. Each list is capped at 100 entries; summary counts cover all links. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read RVT, CAD and image link status. Each list is capped at 100 entries; summary counts cover all links. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -220,7 +220,7 @@
     },
     {
       "name": "revit_shared_coordinates",
-      "description": "Read project and survey coordinates: base and survey points, active site, project locations and link offsets (mm, degrees). Lists are capped at 100 with total counts. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read project and survey coordinates: base and survey points, active site, project locations and link offsets (mm, degrees). Lists are capped at 100 with total counts. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -239,7 +239,7 @@
     },
     {
       "name": "revit_parameter_fill_check",
-      "description": "Count filled, empty and missing parameters per parameter and category, with samples of empty and missing element IDs. Numeric zero counts as filled. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Count filled, empty and missing parameters per parameter and category, with samples of empty and missing element IDs. Numeric zero counts as filled. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -258,7 +258,7 @@
     },
     {
       "name": "revit_list_catalog",
-      "description": "List categories, family-types, levels, area-schemes, views, worksets, ownership, phases or parameters. Worksets: counts, owner, open state. Ownership: limit candidates, checked-out rows, nextOffset, no name_contains. Worksharing requires a workshared model. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "List categories, family-types, levels, area-schemes, views, worksets, ownership, phases or parameters. Worksets: counts, owner, open state. Ownership: limit candidates, checked-out rows, nextOffset, no name_contains. Worksharing requires a workshared model. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -277,7 +277,7 @@
     },
     {
       "name": "revit_aggregate_elements",
-      "description": "Summarize matching elements by one or two fields, with optional sum and average. Lengths use mm, areas m2, volumes m3. For area totals, group by level and select the area scheme. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Summarize matching elements by one or two fields, with optional sum and average. Lengths use mm, areas m2, volumes m3. For area totals, group by level and select the area scheme. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -296,7 +296,7 @@
     },
     {
       "name": "revit_query_elements",
-      "description": "Read a page of matching element rows. Lengths use mm, areas m2, volumes m3; optional geometry is in model mm. roomCenterMm is a point inside the room, a bounding-box centre can lie outside it. hasMore=true means further pages exist. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read matching rows with filters and paging. link: instance ID, exact name or * (top-level loaded links); omitted: host. view cannot combine with link. unique_id: UniqueId lookup. Linked rows name their instance; geometry is in host model mm, levels use link names. Lengths mm, areas m2, volumes m3. roomCenterMm is inside the room. hasMore=true: more pages. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -315,7 +315,7 @@
     },
     {
       "name": "revit_list_sheets",
-      "description": "List sheets with title blocks, revisions and placed view IDs, plus unplaced views. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "List sheets, placed view IDs and unplaced views. Counts: sheetCount, unplacedViewCount. skippedCount counts omissions.",
       "toolset": "views-sheets",
       "access": "read_only",
       "annotations": {
@@ -334,7 +334,7 @@
     },
     {
       "name": "revit_list_views",
-      "description": "List non-template views with id, name, type, level, scale and template. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "List non-template views with id, name, type, level, scale and template. skippedCount counts omissions.",
       "toolset": "views-sheets",
       "access": "read_only",
       "annotations": {
@@ -353,7 +353,7 @@
     },
     {
       "name": "revit_view_info",
-      "description": "Inspect one view's template, display, categories, worksets, filters and links. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Inspect one view's template, display, categories, worksets, filters and links. skippedCount counts omissions.",
       "toolset": "views-sheets",
       "access": "read_only",
       "annotations": {
@@ -372,7 +372,7 @@
     },
     {
       "name": "revit_view_summary",
-      "description": "Read element categories and counts for a selected view. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read element categories and counts for a selected view. skippedCount counts omissions.",
       "toolset": "views-sheets",
       "access": "read_only",
       "annotations": {
@@ -391,7 +391,7 @@
     },
     {
       "name": "revit_schedule_data",
-      "description": "Read displayed schedule header and body cell text, with paging. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read displayed schedule header and body cell text, with paging. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -410,7 +410,7 @@
     },
     {
       "name": "revit_capture_elements",
-      "description": "Capture 1-500 elements as PNG (3d/plan, local/SSH); temporary view rolls back. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Capture 1-500 elements as PNG (3d/plan, local/SSH); temporary view rolls back. skippedCount counts omissions.",
       "toolset": "views-sheets",
       "access": "modifying",
       "annotations": {
@@ -430,7 +430,7 @@
     },
     {
       "name": "revit_export_view",
-      "description": "Save a picture of the selected view as a PNG file in a folder the user names on the AI app computer. output_path names the new file; without it, a temporary folder is used. Existing files are refused. The active view and model stay unchanged. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Write a PNG image of the selected Revit view to the new .png file the user names through output_path on the computer running the AI app. Omitting output_path uses a temporary folder. A destination already present is refused. The active view and model remain unchanged. skipped means incomplete; skippedCount is the total skipped.",
       "toolset": "views-sheets",
       "access": "modifying",
       "annotations": {
@@ -450,7 +450,7 @@
     },
     {
       "name": "revit_view_elements",
-      "description": "Read one page of elements in a selected view, with IDs, category, family, type, level and measurements (mm, m2, m3). skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read one page of elements in a selected view, with IDs, category, family, type, level and measurements (mm, m2, m3). skippedCount counts omissions.",
       "toolset": "views-sheets",
       "access": "read_only",
       "annotations": {
@@ -469,7 +469,7 @@
     },
     {
       "name": "revit_element_details",
-      "description": "Read parameters and geometry of an element by Revit ID, with its type parameters and related warnings. Geometry is in model mm; roomCenterMm is a point inside the room. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read parameters, type, warnings and geometry by element_id or unique_id (UniqueId). link: instance ID, exact name or *; omitted: host. Top-level links only; ambiguous matches require an instance ID. Linked geometry is in host model mm. roomCenterMm is inside the room. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -488,7 +488,7 @@
     },
     {
       "name": "revit_view_warnings",
-      "description": "Read warnings involving elements present in a selected view. A warning may also involve elements outside the view. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read warnings involving elements present in a selected view. A warning may also involve elements outside the view. skippedCount counts omissions.",
       "toolset": "views-sheets",
       "access": "read_only",
       "annotations": {
@@ -507,7 +507,7 @@
     },
     {
       "name": "revit_list_warnings",
-      "description": "Group model warnings by description text. warning_text with include_elements=true returns the elements of one group. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Group model warnings by description text. warning_text with include_elements=true returns the elements of one group. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -526,7 +526,7 @@
     },
     {
       "name": "revit_list_relations",
-      "description": "Read model object membership or dependencies. relation is level-rooms, area-scheme-elements or view-template-dependents (with source_name), or group-elements or nested-family (with source_id). skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Read model object membership or dependencies. relation is level-rooms, area-scheme-elements or view-template-dependents (with source_name), or group-elements or nested-family (with source_id). skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -564,7 +564,7 @@
     },
     {
       "name": "revit_family_audit",
-      "description": "Audit an open family or named project families without saving or loading changes. Project mode takes exact family names or [\"*\"]; family mode takes none. detail=\"summary\" returns parameter counts and up to 20 unused parameter names; detail=\"full\" returns all parameter metadata with group IDs and groupName labels. The wildcard audits the first 200 editable families sorted by name; data.skipped lists each remaining name and reason, with skippedCount. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Audit an open family or named project families without saving or loading changes. Project mode takes exact family names or [\"*\"]; family mode takes none. detail=\"summary\" returns parameter counts and up to 20 unused parameter names; detail=\"full\" returns all parameter metadata with group IDs and groupName labels. The wildcard audits the first 200 editable families sorted by name; data.skipped lists each remaining name and reason, with skippedCount. skippedCount counts omissions.",
       "toolset": "family",
       "access": "read_only",
       "annotations": {
@@ -578,6 +578,92 @@
       },
       "fileSystem": {
         "access": "none"
+      },
+      "networkAccess": "none"
+    },
+    {
+      "name": "revit_export_pack",
+      "description": "Export ordered tools or an installed pack to a new client file. confirm_token: shown review and explicit yes. revit_jobs recovers jobId.",
+      "toolset": "core",
+      "access": "modifying",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "irreversible": true,
+      "confirmation": {
+        "required": "always",
+        "mechanism": "confirm_token client handshake",
+        "condition": "Every export after review of contents and destination."
+      },
+      "fileSystem": {
+        "access": "read_write",
+        "scope": "Approved saved tools and one new client exchange file."
+      },
+      "networkAccess": "none"
+    },
+    {
+      "name": "revit_install_pack",
+      "description": "Review pack install. Copy its .mcptools.json into ~/Documents/Model MCP/Packs (or REVIT_MCP_EXCHANGE_ROOT); pass name and sha256. confirm_token: shown full review and explicit yes. revit_jobs recovers jobId.",
+      "toolset": "core",
+      "access": "modifying",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "irreversible": true,
+      "confirmation": {
+        "required": "always",
+        "mechanism": "confirm_token client handshake",
+        "condition": "Every install, update, or downgrade after full review."
+      },
+      "fileSystem": {
+        "access": "read_write",
+        "scope": "Explicit client exchange file and the Revit user pack store."
+      },
+      "networkAccess": "none"
+    },
+    {
+      "name": "revit_diff_packs",
+      "description": "Diff installed packs or client files with SHA-256. revit_jobs recovers jobId.",
+      "toolset": "core",
+      "access": "read_only",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "irreversible": false,
+      "confirmation": {
+        "required": "never"
+      },
+      "fileSystem": {
+        "access": "read",
+        "scope": "Installed pack snapshots or explicitly named client exchange files."
+      },
+      "networkAccess": "none"
+    },
+    {
+      "name": "revit_remove_pack",
+      "description": "Review removal and retained edits. confirm_token requires a shown review and explicit yes. No Undo. revit_jobs recovers jobId.",
+      "toolset": "core",
+      "access": "modifying",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "irreversible": true,
+      "confirmation": {
+        "required": "always",
+        "mechanism": "confirm_token client handshake",
+        "condition": "Every removal after review of matching and retained tools."
+      },
+      "fileSystem": {
+        "access": "write",
+        "scope": "Removes matching members and pack state from the Revit user store."
       },
       "networkAccess": "none"
     },
@@ -807,7 +893,7 @@
     },
     {
       "name": "revit_save_tool",
-      "description": "Compile C#/schema without execution; confirm to save. Returns full source, hash and token. Uses a two-step AI app token handshake.",
+      "description": "Compile C#/schema without execution; confirm to save. Returns full source, hash and token. Makes reusable buttons; standalone .csproj add-ins and GUI automation are outside this workflow. code: statements only, no using directives or wrappers, System and Autodesk.Revit namespaces pre-imported. Icon is auto-picked from the name; enable in Model MCP > My tools. Uses a two-step AI app token handshake.",
       "toolset": "code",
       "access": "modifying",
       "annotations": {
@@ -829,8 +915,8 @@
     },
     {
       "name": "revit_list_tools",
-      "description": "List saved tools and schemas without source.",
-      "toolset": "code",
+      "description": "List saved tools, packs and disabled sets. My tools > Settings enables built-ins. revit_get_tool reviews saved schemas.",
+      "toolset": "core",
       "access": "read_only",
       "annotations": {
         "readOnlyHint": true,
@@ -869,7 +955,7 @@
     },
     {
       "name": "revit_run_tool",
-      "description": "Run saved C#. First run per session needs confirm_token, even read/dry_run. Action commits need a token. Read/dry_run roll back. transaction=group allows script-owned transactions and edit scopes in one Undo group. Uses execute_code gates; store runs need machine ExecuteCode=confirm, even read/dry_run. Timeouts may follow commit. Uses a two-step AI app token handshake.",
+      "description": "Run saved C#; review via revit_get_tool. First run and commits need consent; read/dry_run rolls back. Managed forms use input_files (even {}), output_dir and preview_id. Store needs ExecuteCode=confirm. Timeouts may follow commit; use revit_jobs for jobId. Uses a two-step AI app token handshake.",
       "toolset": "code",
       "access": "modifying",
       "annotations": {
@@ -913,7 +999,7 @@
     },
     {
       "name": "revit_execute_code",
-      "description": "Run a C# body or public static Script.Execute(ScriptContext ctx) on the Revit thread. revit_api_lookup supplies API metadata. Auto owns a Transaction; group lets scripts own Transactions and edit scopes inside one Undo group. Close all scopes before returning; transaction=\"none\" is refused. Needs confirm_token except dry_run, which rolls back. May commit; revit_jobs polls; retry repeats.",
+      "description": "Run a C# body or public static Script.Execute(ScriptContext ctx). Body: statements only, no using directives or wrappers; System and Autodesk.Revit namespaces pre-imported. Buttons: revit_save_tool. docs/script-library.md describes helpers; revit_api_lookup resolves unfamiliar members. auto owns a Transaction; group permits script-owned scopes. All scopes must close; transaction=\"none\" is refused. Needs confirm_token except dry_run (rollback). May commit; revit_jobs polls; retry repeats.",
       "toolset": "code",
       "access": "modifying",
       "annotations": {
@@ -973,7 +1059,7 @@
     },
     {
       "name": "revit_cancel_job",
-      "description": "Request cancellation of an action jobId. Process-models stops before the next model and marks unstarted models cancelled; a single running Revit operation finishes, and completed changes stay committed.",
+      "description": "Process-models stops between models; completed models stay committed. Scripts and tagging roll back at a check or on return.",
       "toolset": "core",
       "access": "modifying",
       "annotations": {
@@ -1490,7 +1576,7 @@
     },
     {
       "name": "revit_export",
-      "description": "Save PDF, DWG, IFC or schedule CSV files to a folder the user names with output_dir on the Revit workstation; dry_run returns planned file names. Replacing existing files (overwrite=true) uses a two-step confirm_token handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog. May commit; revit_jobs polls; retry repeats.",
+      "description": "Write PDF, DWG or IFC documents, or CSV schedules, to the folder the user names with output_dir on the Revit workstation. CSV exports include all schedules when views is omitted. Omitting output_dir uses a dated folder under %LOCALAPPDATA%\\RevitModelMcp\\exports on the Revit workstation. dry_run lists the planned names. overwrite=true replaces an existing destination only through the two-step confirm_token handshake with the AI app. The AI app is expected to show the action to the user; Model MCP provides no separate dialog. The action may commit before returning status=running and jobId; revit_jobs retrieves its result. Resubmitting repeats the action.",
       "toolset": "export",
       "access": "modifying",
       "annotations": {
@@ -1614,11 +1700,11 @@
     },
     {
       "name": "revit_batch_status",
-      "description": "Read durable run and model status after the initiating client exits.",
+      "description": "Read durable run and model status; can record a stopped supervisor in the run's saved state.",
       "toolset": "batch",
-      "access": "read_only",
+      "access": "modifying",
       "annotations": {
-        "readOnlyHint": true,
+        "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": true
       },
@@ -1673,7 +1759,7 @@
     },
     {
       "name": "revit_model_audit",
-      "description": "Audit live or offline snapshots_dir with per-model history. capture_evidence: 25 PNGs/210s. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Audit live or offline snapshots_dir with per-model history. capture_evidence: 25 PNGs/210s. skippedCount counts omissions.",
       "toolset": "read",
       "access": "modifying",
       "annotations": {
@@ -1731,7 +1817,7 @@
     },
     {
       "name": "revit_issue_register",
-      "description": "Write a new local .xlsx issue register with element snapshots and review documents. Takes 1 to 60 issues; captures at most 25 snapshots (by severity) within a 210-second budget, and failed snapshots become cell notes. Snapshots need local or SSH transport. Existing output files are refused. skipped means incomplete; skippedCount is the total skipped.",
+      "description": "Write a new local .xlsx issue register with element snapshots and review documents. Takes 1 to 60 issues; captures at most 25 snapshots (by severity) within a 210-second budget, and failed snapshots become cell notes. Snapshots need local or SSH transport. Existing output files are refused. skippedCount counts omissions.",
       "toolset": "export",
       "access": "modifying",
       "annotations": {
@@ -1755,6 +1841,11 @@
       "uri": "revit://guides/coordinator",
       "name": "coordinator_guide",
       "description": "Guide for reviewing a Revit model: tool order, result fields and reporting conventions."
+    },
+    {
+      "uri": "revit://guides/ui-kit",
+      "name": "ui_kit_guide",
+      "description": "Model MCP Design Kit for saved tools, pack form blocks, icons, typography and layout."
     }
   ],
   "prompts": [

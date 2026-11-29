@@ -13,6 +13,8 @@ namespace RevitModelMcp.Control;
 
 internal static class ReadCommandExecutor
 {
+    private static readonly ToolsetSettingsStore ToolsetSettings = new(ToolsetSettingsStore.DefaultPath);
+
     public static void Execute(UIApplication application, ControlJobParseResult job, DateTimeOffset startedAt)
     {
         SkippedReadDiagnostics.Current = new SkippedReadDiagnostics();
@@ -33,8 +35,11 @@ internal static class ReadCommandExecutor
             if (job.Kind == ControlJobKind.Ping)
             {
                 stopwatch.Stop();
-                var response = ReadCommandResponseFactory.Ping(stopwatch.ElapsedMilliseconds, PolicyProvider.Summary());
+                var response = ReadCommandResponseFactory.Ping(stopwatch.ElapsedMilliseconds, Consent.ConsentSession.Summary());
                 response.ReadOnly = ActionCommandExecutor.ReadOnlyLock.State;
+                var enabledToolsets = ToolsetSettings.Load(out var diagnostic);
+                if (diagnostic is null) response.EnabledToolsets = enabledToolsets;
+                if (diagnostic is not null) PluginLog.Warn(diagnostic);
                 output.Write(response);
                 LogFinished(job.Command, "success", stopwatch.ElapsedMilliseconds, output.FilePath, null);
                 return;
@@ -42,6 +47,16 @@ internal static class ReadCommandExecutor
 
             if (job.Kind == ControlJobKind.ApiLookup)
             {
+                if (string.Equals(job.ApiLookup!.Query, nameof(Lib), StringComparison.OrdinalIgnoreCase))
+                {
+                    using var stream = typeof(Lib).Assembly.GetManifestResourceStream("RevitModelMcp.ScriptLibrary.md")
+                        ?? throw new InvalidOperationException("The embedded script library reference is missing.");
+                    using var reader = new System.IO.StreamReader(stream);
+                    WriteSuccess(output, job.Command,
+                        new Dictionary<string, string> { ["documentation"] = reader.ReadToEnd() }, stopwatch);
+                    return;
+                }
+
                 var lookup = ApiLookup.Lookup([typeof(Document).Assembly, typeof(UIApplication).Assembly],
                     job.ApiLookup!, assembly =>
                     {
@@ -65,6 +80,7 @@ internal static class ReadCommandExecutor
                 var audit = FamilyAuditReader.Read(application, target, action.Families, action.Detail,
                     () => budgetStopped |= FastCommandBudget.ShouldStopBetweenFamilies(stopwatch.ElapsedMilliseconds,
                         ResponseDelivery.CancellationRequested?.Invoke() == true), out var partial);
+                audit.StoppedAtReadBoundary = budgetStopped;
                 if (budgetStopped)
                     SkippedReadDiagnostics.Current?.Add("family-audit remaining families",
                         new InvalidOperationException("Inspection stopped at the read budget or cancellation boundary."));
@@ -389,6 +405,11 @@ internal static class ReadCommandExecutor
         ControlJobParseResult job,
         Stopwatch stopwatch)
     {
+        if (job.Link is not null || job.UniqueId is not null)
+        {
+            WriteSuccess(output, job.Command, LinkedElementReader.ReadDetails(document, job), stopwatch);
+            return;
+        }
         var id = CreateElementId(job.ElementId!.Value);
         var element = id is null ? null : document.GetElement(id);
         if (element is null)

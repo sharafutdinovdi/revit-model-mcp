@@ -11,6 +11,39 @@ namespace RevitModelMcp.Core.Tests.Serialization;
 public sealed class CommandResponseJsonSerializerTests
 {
     [Test]
+    public async Task NewDocument_RedactsSavedPathAndPreservesActivationExplanation()
+    {
+        const string warning = "Saved to the returned path: activation requires a saved path.";
+        var response = CommandResponse<ActionResultData>.Ok("new-document", new ActionResultData
+        {
+            Path = @"C:\Private\New\Project.rvt",
+            Saved = true,
+            Active = true,
+            Warning = warning
+        }, 1);
+        var redacted = CommandResponseJsonSerializer.RedactPaths(CommandResponseJsonSerializer.Serialize(response));
+        using var json = JsonDocument.Parse(redacted);
+        var data = json.RootElement.GetProperty("data");
+        await Assert.That(data.GetProperty("path").GetString()).IsEqualTo("Project.rvt");
+        await Assert.That(data.GetProperty("saved").GetBoolean()).IsTrue();
+        await Assert.That(data.GetProperty("warning").GetString()).IsEqualTo(warning);
+        await Assert.That(redacted.Contains("Private")).IsFalse();
+    }
+
+    [Test]
+    public async Task NewDocument_OmitsAbsentWarning()
+    {
+        var response = CommandResponse<ActionResultData>.Ok("new-document", new ActionResultData
+        {
+            Path = @"C:\New\Project.rvt",
+            Saved = true,
+            Warning = null
+        }, 1);
+        using var json = JsonDocument.Parse(CommandResponseJsonSerializer.Serialize(response));
+        await Assert.That(json.RootElement.GetProperty("data").TryGetProperty("warning", out _)).IsFalse();
+    }
+
+    [Test]
     public async Task CreateView_SerializesTemplateControlledSettings()
     {
         var result = new ActionResultData
@@ -151,7 +184,9 @@ public sealed class CommandResponseJsonSerializerTests
                 Total = 201,
                 Offset = 0,
                 Limit = 200,
-                HasMore = true
+                HasMore = true,
+                SheetCount = 201,
+                UnplacedViewCount = 2
             };
             var serialized = CommandResponseJsonSerializer.Serialize(CommandResponse<SheetListData>.Ok("list-sheets", result, 1));
             using var json = JsonDocument.Parse(serialized);
@@ -169,11 +204,17 @@ public sealed class CommandResponseJsonSerializerTests
             await Assert.That(data.GetProperty("offset").GetInt32()).IsEqualTo(0);
             await Assert.That(data.GetProperty("limit").GetInt32()).IsEqualTo(200);
             await Assert.That(data.GetProperty("hasMore").GetBoolean()).IsTrue();
+            await Assert.That(data.GetProperty("sheets").GetArrayLength()).IsEqualTo(2);
+            await Assert.That(data.GetProperty("sheetCount").GetInt32()).IsEqualTo(201);
+            await Assert.That(data.GetProperty("unplacedViews").GetArrayLength()).IsEqualTo(1);
+            await Assert.That(data.GetProperty("unplacedViewCount").GetInt32()).IsEqualTo(2);
             await Assert.That(json.RootElement.GetProperty("skippedCount").GetInt32()).IsEqualTo(1);
             await Assert.That(json.RootElement.GetProperty("skipped")[0].GetProperty("what").GetString()).IsEqualTo("sheet 99");
             var roundTrip = RoundTripCoordinator("list-sheets", result);
             await Assert.That(roundTrip.Sheets[0].TitleBlock).IsEqualTo("A1");
             await Assert.That(roundTrip.UnplacedViews[0].Id).IsEqualTo(3);
+            await Assert.That(roundTrip.SheetCount).IsEqualTo(201);
+            await Assert.That(roundTrip.UnplacedViewCount).IsEqualTo(2);
         }
         finally { SkippedReadDiagnostics.Current = null; }
     }
@@ -188,6 +229,18 @@ public sealed class CommandResponseJsonSerializerTests
         await Assert.That(data.GetProperty("unplacedViews").GetArrayLength()).IsEqualTo(0);
         await Assert.That(data.GetProperty("hasMore").GetBoolean()).IsFalse();
         await Assert.That(data.GetProperty("offset").GetInt32()).IsEqualTo(200);
+        await Assert.That(data.GetProperty("sheetCount").GetInt32()).IsEqualTo(0);
+        await Assert.That(data.TryGetProperty("unplacedViewCount", out _)).IsFalse();
+    }
+
+    [Test]
+    public async Task ListSheets_IncludedEmptyUnplacedViewsSerializeZeroCount()
+    {
+        using var json = JsonDocument.Parse(CommandResponseJsonSerializer.Serialize(
+            CommandResponse<SheetListData>.Ok("list-sheets", new SheetListData { UnplacedViewCount = 0 }, 1)));
+        var data = json.RootElement.GetProperty("data");
+        await Assert.That(data.GetProperty("unplacedViews").GetArrayLength()).IsEqualTo(0);
+        await Assert.That(data.GetProperty("unplacedViewCount").GetInt32()).IsEqualTo(0);
     }
 
     [Test]
@@ -260,6 +313,42 @@ public sealed class CommandResponseJsonSerializerTests
         await Assert.That(result.GetProperty("skipped").GetArrayLength()).IsEqualTo(150);
         await Assert.That(result.GetProperty("skipped")[0].GetProperty("what").GetString()).IsEqualTo("Family 201");
         await Assert.That(result.GetProperty("skipped")[149].GetProperty("reason").GetString()).Contains("200");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task FamilyAudit_SerializesReadBoundaryOutsideCappedDiagnostics(bool stoppedAtReadBoundary)
+    {
+        var data = new FamilyAuditData
+        {
+            Mode = "project",
+            StoppedAtReadBoundary = stoppedAtReadBoundary,
+            SkippedCount = 241,
+            Skipped = Enumerable.Range(201, 241).Select(index => new SkippedRead
+            {
+                What = $"Family {index}",
+                Reason = "The audit is limited to the first 200 editable families."
+            }).ToList()
+        };
+        var marker = new SkippedRead
+        {
+            What = "family-audit remaining families",
+            Reason = "Inspection stopped at the read budget or cancellation boundary."
+        };
+        var response = CommandResponse<FamilyAuditData>.PartialResult("family-audit", data, "Partial.", 60_000);
+        response.Skipped = [.. data.Skipped, marker];
+        response.SkippedCount = 242;
+        using var json = Parse(response);
+        var root = json.RootElement;
+        await Assert.That(root.GetProperty("partial").GetBoolean()).IsTrue();
+        await Assert.That(root.GetProperty("skipped").GetArrayLength()).IsEqualTo(100);
+        await Assert.That(root.GetProperty("skippedCount").GetInt32()).IsEqualTo(242);
+        var result = root.GetProperty("data");
+        await Assert.That(result.GetProperty("stoppedAtReadBoundary").GetBoolean()).IsEqualTo(stoppedAtReadBoundary);
+        await Assert.That(result.GetProperty("skippedCount").GetInt32()).IsEqualTo(241);
+        await Assert.That(result.GetProperty("skipped").GetArrayLength()).IsEqualTo(241);
+        await Assert.That(result.GetProperty("skipped")[240].GetProperty("what").GetString()).IsEqualTo("Family 441");
     }
 
     [Test]

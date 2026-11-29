@@ -12,6 +12,7 @@ internal static class ActivityHost
 {
     public static JobScheduler? Scheduler { get; set; }
     public static Func<string, string, JobCancellation>? CancelJob { get; set; }
+    public static Action<UIApplication, string>? ReviewJob { get; set; }
 
     public static void Dispatch(Action<UIApplication> action) =>
         new Nice3point.Revit.Toolkit.External.ExternalEvent(action).Raise();
@@ -20,5 +21,6 @@ internal static class ActivityHost
     {
         Scheduler = null;
         CancelJob = null;
+        ReviewJob = null;
     }
 }

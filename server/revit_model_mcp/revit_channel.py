@@ -11,6 +11,7 @@ import re
 import sys
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -39,6 +40,13 @@ CLIENT_ID = uuid.uuid4().hex
 _client_name: contextvars.ContextVar[str] = contextvars.ContextVar(
     "revit_client_name", default="unknown"
 )
+_client_id: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "revit_client_id", default=CLIENT_ID
+)
+
+
+def current_client_id() -> str:
+    return _client_id.get()
 
 
 def _dialog_wait_message(dialog: dict[str, Any]) -> str:
@@ -238,6 +246,23 @@ def current_progress_reporter() -> ProgressReporter:
     return _progress_reporter.get() or ProgressReporter()
 
 
+@contextmanager
+def revit_client_identity(session):
+    params = getattr(session, "client_params", None)
+    name = getattr(getattr(params, "client_info", None), "name", None)
+    token = _client_name.set(name or "unknown")
+    identifier = getattr(session, "_rmm_client_id", None)
+    if session is not None and not isinstance(identifier, str):
+        identifier = uuid.uuid4().hex
+        session._rmm_client_id = identifier
+    scope = _client_id.set(identifier if isinstance(identifier, str) else CLIENT_ID)
+    try:
+        yield
+    finally:
+        _client_name.reset(token)
+        _client_id.reset(scope)
+
+
 def with_client_identity(function):
     signature = inspect.signature(function)
     hints = get_type_hints(function, include_extras=True)
@@ -245,17 +270,15 @@ def with_client_identity(function):
     @functools.wraps(function)
     async def wrapped(*args, ctx: Context | None = None, **kwargs):
         try:
-            params = ctx.session.client_params if ctx is not None else None
+            session = ctx.session if ctx is not None else None
         except ValueError:
-            params = None
-        name = getattr(getattr(params, "client_info", None), "name", None)
-        token = _client_name.set(name or "unknown")
+            session = None
         progress_token = _progress_reporter.set(ProgressReporter(ctx))
         try:
-            return await function(*args, **kwargs)
+            with revit_client_identity(session):
+                return await function(*args, **kwargs)
         finally:
             _progress_reporter.reset(progress_token)
-            _client_name.reset(token)
 
     wrapped.__signature__ = signature.replace(
         parameters=[
@@ -272,6 +295,19 @@ def with_client_identity(function):
     wrapped.__annotations__ = {**hints, "ctx": Context}
     return wrapped
 
+
+PACK_COMMANDS = frozenset(
+    {
+        "pack-review",
+        "pack-apply",
+        "pack-describe",
+        "pack-export",
+        "pack-stage",
+        "pack-fetch",
+        "pack-run-prepare",
+        "pack-run-queue",
+    }
+)
 
 ACTION_COMMANDS = frozenset(
     {
@@ -323,11 +359,27 @@ ACTION_COMMANDS = frozenset(
         "save-tool",
         "delete-tool",
         "run-tool",
+        "pack-apply",
+        "pack-export",
+        "pack-run-queue",
     }
 )
 
 
-LONG_ACTION_COMMANDS = frozenset({"process-models", "export", "export-nwc", "edit-families"})
+LONG_ACTION_COMMANDS = frozenset(
+    {
+        "process-models",
+        "export",
+        "export-nwc",
+        "edit-families",
+        "pack-review",
+        "pack-apply",
+        "pack-describe",
+        "pack-export",
+        "pack-run-prepare",
+        "pack-run-queue",
+    }
+)
 
 
 def configured_pickup_timeout_seconds() -> int:
@@ -387,8 +439,18 @@ def running_job(
         source = data
     if source.get("state") == "waiting_dialog":
         waiting = {"state": "waiting_dialog", "dialog": source.get("dialog")}
+    elif (
+        source.get("state") or (data.get("state") if isinstance(data, dict) else data)
+    ) == "waiting_approval":
+        waiting = {"state": "waiting_approval"}
     dialog = waiting.get("dialog")
-    waiting_message = _dialog_wait_message(dialog) + ". " if isinstance(dialog, dict) else ""
+    waiting_message = (
+        _dialog_wait_message(dialog) + ". "
+        if isinstance(dialog, dict)
+        else "Revit is waiting for native approval. "
+        if waiting.get("state") == "waiting_approval"
+        else ""
+    )
     identity = identity or {}
     documents = [entry for entry in identity.get("documents", []) if isinstance(entry, dict)]
     active_document = next((entry for entry in documents if entry.get("isActive")), None)
@@ -520,6 +582,8 @@ class Job:
     command: str
     payload: dict[str, Any]
     output_path: str | None = None
+    unmatched_active_selector: bool = False
+    expected_instance: tuple[object, object] | None = None
 
     @property
     def is_action(self) -> bool:
@@ -613,10 +677,24 @@ class Job:
         return cls("view-elements", payload)
 
     @classmethod
-    def element_details(cls, element_id: int) -> Job:
-        if element_id <= 0:
+    def element_details(
+        cls,
+        element_id: int | None = None,
+        link: str | int | None = None,
+        unique_id: str | None = None,
+    ) -> Job:
+        if element_id is not None and (isinstance(element_id, bool) or element_id <= 0):
             raise RevitChannelError("element-details requires a positive element id.")
-        return cls("element-details", {"command": "element-details", "id": element_id})
+        if (element_id is not None) == (unique_id is not None):
+            raise RevitChannelError("Supply exactly one element_id or unique_id.")
+        payload: dict[str, Any] = {"command": "element-details"}
+        if element_id is not None:
+            payload["id"] = element_id
+        if unique_id is not None:
+            payload["uniqueId"] = _required_text(unique_id, "unique_id")
+        if link is not None:
+            payload["link"] = _required_text(str(link), "link")
+        return cls("element-details", payload)
 
     @classmethod
     def view_warnings(cls, view: str) -> Job:
@@ -643,7 +721,13 @@ class Job:
         sort_field: str = "id",
         sort_direction: str = "asc",
         include_geometry: bool = False,
+        link: str | int | None = None,
+        unique_id: str | None = None,
     ) -> Job:
+        if link is not None and _optional_text(view) is not None:
+            raise RevitChannelError(
+                "view cannot be combined with link; host-view visibility in linked documents is not supported."
+            )
         try:
             payload = query_payload(
                 categories,
@@ -667,6 +751,10 @@ class Job:
             raise RevitChannelError(str(error)) from error
         if include_geometry:
             payload["includeGeometry"] = True
+        if link is not None:
+            payload["link"] = _required_text(str(link), "link")
+        if unique_id is not None:
+            payload["uniqueId"] = _required_text(unique_id, "unique_id")
         return cls("query-elements", payload)
 
     @classmethod
@@ -829,6 +917,16 @@ def matches_document(instance: dict[str, Any], document: str) -> bool:
     )
 
 
+def is_active_document_selector(document: str | None) -> bool:
+    return document is not None and document.strip().casefold() == "active"
+
+
+def resolve_document_selector(instances: list[dict[str, Any]], document: str | None) -> str | None:
+    if document is None or not is_active_document_selector(document):
+        return document
+    return document if any(matches_document(instance, document) for instance in instances) else None
+
+
 def _describe_instance(instance: dict[str, Any]) -> str:
     documents = instance.get("documents")
     if isinstance(documents, list) and documents:
@@ -882,8 +980,9 @@ def resolve_instance(
     return matches[0]
 
 
-def select_instance(instances: list[dict[str, Any]], job: Job) -> dict[str, Any]:
-    document = job.payload.get("targetDocument")
+def select_instance(instances: list[dict[str, Any]], job: Job) -> tuple[dict[str, Any], Job]:
+    requested_document = job.payload.get("targetDocument")
+    document = resolve_document_selector(instances, requested_document)
     process_id = job.payload.get("targetProcessId")
     if process_id is not None:
         if type(process_id) is not int or process_id <= 0:
@@ -894,6 +993,11 @@ def select_instance(instances: list[dict[str, Any]], job: Job) -> dict[str, Any]
         selected = matches[0]
     else:
         selected = resolve_instance(instances, document, action=job.is_action)
+    if job.expected_instance is not None and job.expected_instance != (
+        selected.get("instanceId"),
+        selected.get("startedUtc"),
+    ):
+        raise RevitChannelError("The reviewed Revit process generation changed.")
     if (
         document
         and (process_id is not None or isinstance(selected.get("documents"), list))
@@ -907,7 +1011,31 @@ def select_instance(instances: list[dict[str, Any]], job: Job) -> dict[str, Any]
             + ("; ".join(_describe_instance(item) for item in matches) or "none")
             + ". Use revit_list_instances to choose a document or process."
         )
-    return selected
+    payload = {**job.payload, "targetProcessId": selected["processId"]}
+    if document is None:
+        payload.pop("targetDocument", None)
+    return selected, replace(
+        job,
+        payload=payload,
+        unmatched_active_selector=job.unmatched_active_selector
+        or (document is None and is_active_document_selector(requested_document)),
+    )
+
+
+def _clarify_required_document(job: Job, result: dict[str, Any]) -> None:
+    if (
+        not job.unmatched_active_selector
+        or result.get("success") is not False
+        or result.get("error") != "document is required."
+    ):
+        return
+    message = (
+        'This tool requires an exact document. "active" is accepted only when document may be '
+        "omitted. Call revit_documents and pass the document ID."
+    )
+    if result.get("message") == result["error"]:
+        result["message"] = message
+    result["error"] = message
 
 
 class RemoteHost(Protocol):
@@ -979,6 +1107,8 @@ class RevitChannel:
     def __init__(self, remote: RemoteHost) -> None:
         self.remote = remote
         self._lock = asyncio.Lock()
+        self._selection_failure: Exception | None = None
+        self._selection_generation = 0
         self._job_routes: dict[str, tuple[dict[str, Any], Job, float]] = {}
 
     async def execute(
@@ -1006,7 +1136,7 @@ class RevitChannel:
             )
             return result
         except ReadOnlyRefusedError as error:
-            if job.command in ACTION_COMMANDS or (
+            if job.command in ACTION_COMMANDS | PACK_COMMANDS or (
                 job.command == "jobs" and job.payload.get("requestCancellation")
             ):
                 return refused_response(job.command, error)
@@ -1039,13 +1169,25 @@ class RevitChannel:
                 if requested_process not in (None, identity.get("processId")):
                     raise RevitChannelError("The job belongs to a different Revit process.")
                 requested_document = job.payload.get("targetDocument")
-                if requested_document and requested_document != original_job.payload.get(
-                    "targetDocument"
+                if (
+                    requested_document
+                    and not is_active_document_selector(requested_document)
+                    and requested_document != original_job.payload.get("targetDocument")
                 ):
                     raise RevitChannelError("The job belongs to a different target document.")
                 job = job.for_process(identity.get("processId"))
-            remote, job = await self.remote.select_job(job)
+            try:
+                remote, job = await asyncio.wait_for(self.remote.select_job(job), timeout_seconds)
+            except TimeoutError as error:
+                raise RevitChannelError(
+                    "Host discovery timed out; this request was not submitted."
+                ) from error
             if route is not None:
+                requested_document = job.payload.get("targetDocument")
+                if is_active_document_selector(requested_document) and requested_document != (
+                    original_job.payload.get("targetDocument")
+                ):
+                    raise RevitChannelError("The job belongs to a different target document.")
                 current = getattr(remote, "instance_info", {})
                 if any(
                     identity.get(key) != current.get(key)
@@ -1077,9 +1219,18 @@ class RevitChannel:
             while True:
                 response = await remote.fetch_job(job_id)
                 validate_job_identity(response, getattr(remote, "instance_info", {}))
+                if response.get("command") in PACK_COMMANDS:
+                    client = response.get("client")
+                    if not isinstance(client, dict) or client.get("id") != current_client_id():
+                        raise RevitChannelError("The pack job is not available for this caller.")
                 await current_progress_reporter().observe(response)
-                if not _is_intermediate_response(response):
+                waiting_approval = (
+                    response.get("partial") is True and response.get("data") == "waiting_approval"
+                )
+                if not waiting_approval and not _is_intermediate_response(response):
                     result = parse_response(json.dumps(response), response.get("command", ""))
+                    if route is not None:
+                        _clarify_required_document(original_job, result)
                     if Job(response.get("command", ""), {}).is_action:
                         for key in ("processId", "revitVersion"):
                             if key in getattr(remote, "instance_info", {}):
@@ -1097,8 +1248,37 @@ class RevitChannel:
                     )
                 await asyncio.sleep(min(0.25, remaining))
 
-        async with self._lock:
-            remote, job = await self.remote.select_job(job)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout_seconds
+        generation = self._selection_generation
+        try:
+            await asyncio.wait_for(self._lock.acquire(), max(0, deadline - loop.time()))
+        except TimeoutError as error:
+            raise RevitChannelError(
+                "Timed out waiting for the channel; not submitted, nothing ran in Revit, safe to retry."
+            ) from error
+        try:
+            if generation != self._selection_generation:
+                raise RevitChannelError(
+                    f"Host discovery failed while this request was queued; nothing was submitted: "
+                    f"{str(self._selection_failure) or 'Transport unavailable.'}"
+                )
+            try:
+                remote, job = await asyncio.wait_for(
+                    self.remote.select_job(job), max(0, deadline - loop.time())
+                )
+            except TransportUnavailableError as error:
+                self._selection_failure = error
+                self._selection_generation += 1
+                raise
+            except TimeoutError as error:
+                raise RevitChannelError(
+                    "Host discovery timed out; not submitted, nothing ran in Revit, safe to retry."
+                ) from error
+            if loop.time() >= deadline:
+                raise RevitChannelError(
+                    "Submission deadline expired; not submitted, nothing ran in Revit, safe to retry."
+                )
             instance = getattr(remote, "instance_info", {})
             if not isinstance(instance, dict):
                 instance = {}
@@ -1108,9 +1288,10 @@ class RevitChannel:
             try:
                 result = await channel._execute_serial(job, timeout_seconds, pickup_timeout_seconds)
             except ReadOnlyRefusedError as error:
-                if not job.is_action:
+                if not job.is_action and job.command not in PACK_COMMANDS:
                     raise
                 result = refused_response(job.command, error)
+            _clarify_required_document(job, result)
             if job.is_action:
                 for key in ("processId", "revitVersion"):
                     if key in instance:
@@ -1122,6 +1303,8 @@ class RevitChannel:
                     if "httpReason" in instance:
                         result["httpListener"]["reason"] = instance["httpReason"]
             return result
+        finally:
+            self._lock.release()
 
     async def _execute_serial(
         self, job: Job, timeout_seconds: int, pickup_timeout_seconds: int
@@ -1163,7 +1346,7 @@ class RevitChannel:
                 "correlationId": correlation_id,
                 "jobId": job_id,
                 "attempt": "retry" if job.payload.get("jobId") else "initial",
-                "clientId": CLIENT_ID,
+                "clientId": current_client_id(),
                 "clientName": _client_name.get(),
             },
         )
@@ -1455,7 +1638,7 @@ def _is_intermediate_response(response: dict[str, Any]) -> bool:
     data = data if isinstance(data, dict) else {}
     state = response.get("state", data.get("state"))
     if state is not None:
-        return state in {"queued", "waiting_revit", "running", "waiting_dialog"}
+        return state in {"queued", "waiting_revit", "running", "waiting_dialog", "waiting_approval"}
     if isinstance(response.get("progress", data.get("progress")), dict):
         return True
     if response.get("error") == "Pending":
@@ -1493,7 +1676,7 @@ def parse_response(content: str, expected_command: str) -> dict[str, Any]:
             "Invalid response: field success is missing or has the wrong type."
         )
     if response["success"] is False:
-        if expected_command in ACTION_COMMANDS:
+        if expected_command in ACTION_COMMANDS | PACK_COMMANDS:
             return with_error_code(response)
         if _is_intermediate_response(response) or (
             response.get("partial") is True
