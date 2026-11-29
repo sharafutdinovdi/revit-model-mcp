@@ -8,6 +8,51 @@ My tools saves an approved C# procedure with parameters on the Revit workstation
 The MCP catalog stays fixed: saved procedures run through `revit_run_tool`, without dynamic tool registration.
 The `code` toolset contains the saved tool commands.
 
+## The My tools window in 3.0
+
+The **My tools** window has three areas.
+
+- **Packs** lists installed tool packs. Each pack card has **Show on ribbon** and a **Large / Compact** layout selector.
+- **Saved** lists standalone tools that are not part of a pack, with search, **Import…** and **Export…**.
+- **AI sets** opens the settings for the tool sets your AI app can use.
+
+**Show on ribbon** puts the pack buttons on the `Model MCP` tab.
+**Large** gives each tool a large button, or a menu when a pack has three or more buttons.
+**Compact** packs the same buttons into small stacked buttons.
+The choice applies to the whole pack.
+
+![My tools window with pack cards and the Large and Compact layout selector](assets/v3/my-tools-layout.png)
+
+### Export and install a pack
+
+Use **Export** to write selected tools to a `.mcptools.json` pack.
+Use **Install pack** to review and install a pack from a colleague.
+The review lists every tool, its source and its fingerprint before anything is saved.
+Installing never runs the code and never grants approval to run it.
+
+![Install pack review window listing the tools in a pack](assets/v3/install-pack.png)
+
+AI apps can do the same through `revit_export_pack`, `revit_install_pack`, `revit_diff_packs` and `revit_remove_pack`.
+Pack files live in the exchange folder `~/Documents/Model MCP/Packs` on the computer that runs the server.
+`revit_install_pack` takes the file name and its `sha256`, so the reviewed file is the file that gets installed.
+The first call reviews the change and installs nothing.
+The AI app shows the review, and only an explicit yes lets it repeat the call with `confirm_token`.
+See [managed pack actions](actions.md#managed-pack-actions) for the full contract.
+
+### Model QA Starter example pack
+
+[`examples/model-qa-starter.mcptools.json`](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/examples/model-qa-starter.mcptools.json) is a ready pack with three QA tools: a linked clash check, a pre-issue model cleanup and a hidden element diagnostic.
+Copy it into the exchange folder, then ask your AI app to review and install it, or use **Install pack** in the window.
+To build your own pack, use the [tool pack builder skill](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/skills/revit-tool-pack-builder/SKILL.md).
+
+### Result cards and tables
+
+Tool results use Design Kit result cards with a short summary, a status and the returned values.
+Tabular results appear in a sortable `DataGrid`.
+
+![Result card with a status, summary and key values](assets/v3/result-cards.png)
+![Result table in a DataGrid](assets/v3/result-table.png)
+
 ## Save a procedure
 
 After a successful multi-step or C# procedure, the agent offers once to save it as a parameterized tool.
@@ -132,17 +177,16 @@ MCP clients read the same rules at `revit://guides/ui-kit`.
 
 ## Ribbon and settings
 
-**My tools** is a pulldown on the Model MCP panel.
-Its first 24 visible approved tools have individual buttons with labels, icons, descriptions, modes, short revisions and tested years.
+Packs and saved tools that you put on the ribbon appear on the single **Model MCP** tab, right next to the **Model MCP** panel.
+There is no separate **My tools** tab.
 Buttons are ordered by presentation order, then by the MCP tool name.
-Unused slots are hidden; overflow tools remain runnable in **Settings**.
-The pulldown refreshes at startup, after a save or deletion through MCP in this process, and after Settings closes.
+The ribbon refreshes at startup, after a save or deletion through MCP in this process, and after the **My tools** window closes.
 Each refresh reads the shared per-user store, including changes made by another Revit process.
-**Settings** remains available without a document; tool buttons require an active document.
+The **My tools** window opens without a document; tool buttons require an active document.
 
-![My tools pulldown on the Model MCP ribbon panel with six saved tools and Settings](screenshots/my-tools-ribbon.png)
+![Model MCP ribbon tab in Revit 2026 with installed packs next to the Model MCP panel](assets/v3/ribbon-packs.png)
 
-**Settings** shows one list of every saved tool.
+The **Saved** page shows one list of every saved tool.
 The top bar contains search, **Import…** and **Export…**.
 Search matches the tool identifier, label or description.
 A ticked checkbox puts the tool on the ribbon.
