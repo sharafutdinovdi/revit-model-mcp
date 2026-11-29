@@ -162,7 +162,7 @@
     },
     {
       "name": "revit_model_snapshot",
-      "description": "Read schema-v1 project snapshots for batch audits; closed worksets can omit data. skippedCount counts omissions.",
+      "description": "Read schema-v1 project snapshots for batch audits; closed worksets can omit data. Quality counts: revit_model_health. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -181,7 +181,7 @@
     },
     {
       "name": "revit_model_health",
-      "description": "Read model quality counts: project metadata, file size, counts, units and the ten most frequent warning groups. Unavailable metrics are null and listed in skipped. output_path also writes an .xlsx health report with up to five snapshots. skippedCount counts omissions.",
+      "description": "Read model quality counts: project metadata, file size, counts, units and the ten most frequent warning groups. Unavailable metrics are null and listed in skipped. output_path also writes an .xlsx health report with up to five snapshots. Rule checks: revit_model_audit. skippedCount counts omissions.",
       "toolset": "read",
       "access": "modifying",
       "annotations": {
@@ -277,7 +277,7 @@
     },
     {
       "name": "revit_aggregate_elements",
-      "description": "Summarize matching elements by one or two fields, with optional sum and average. Lengths use mm, areas m2, volumes m3. For area totals, group by level and select the area scheme. skippedCount counts omissions.",
+      "description": "Summarize matching elements by one or two fields, with optional sum and average. Lengths use mm, areas m2, volumes m3. For area totals, group by level and select the area scheme. Rows: revit_query_elements. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -296,7 +296,7 @@
     },
     {
       "name": "revit_query_elements",
-      "description": "Read matching rows with filters and paging. link: instance ID, exact name or * (top-level loaded links); omitted: host. view cannot combine with link. unique_id: UniqueId lookup. Linked rows name their instance; geometry is in host model mm, levels use link names. Lengths mm, areas m2, volumes m3. roomCenterMm is inside the room. hasMore=true: more pages. skippedCount counts omissions.",
+      "description": "Read matching rows with filters and paging. link: instance ID, exact name or * (top-level loaded links); omitted: host. view cannot combine with link. unique_id: UniqueId lookup. Linked rows name their instance; geometry in host mm. Lengths mm, areas m2, volumes m3. roomCenterMm is inside the room. hasMore=true: more pages. One view: revit_view_elements; counts: revit_aggregate_elements. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -450,7 +450,7 @@
     },
     {
       "name": "revit_view_elements",
-      "description": "Read one page of elements in a selected view, with IDs, category, family, type, level and measurements (mm, m2, m3). skippedCount counts omissions.",
+      "description": "Read one page of elements in a selected view, with IDs, category, family, type, level and measurements (mm, m2, m3). Model-wide: revit_query_elements. skippedCount counts omissions.",
       "toolset": "views-sheets",
       "access": "read_only",
       "annotations": {
@@ -469,7 +469,7 @@
     },
     {
       "name": "revit_element_details",
-      "description": "Read parameters, type, warnings and geometry by element_id or unique_id (UniqueId). link: instance ID, exact name or *; omitted: host. Top-level links only; ambiguous matches require an instance ID. Linked geometry is in host model mm. roomCenterMm is inside the room. skippedCount counts omissions.",
+      "description": "Read parameters, type, warnings and geometry by element_id or unique_id (UniqueId). link: instance ID, exact name or *; omitted: host. Top-level links only; ambiguous matches need an instance ID. Linked geometry in host mm. roomCenterMm is inside the room. Search: revit_query_elements. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -564,7 +564,7 @@
     },
     {
       "name": "revit_family_audit",
-      "description": "Audit an open family or named project families without saving or loading changes. Project mode takes exact family names or [\"*\"]; family mode takes none. detail=\"summary\" returns parameter counts and up to 20 unused parameter names; detail=\"full\" returns all parameter metadata with group IDs and groupName labels. The wildcard audits the first 200 editable families sorted by name; data.skipped lists each remaining name and reason, with skippedCount. skippedCount counts omissions.",
+      "description": "Audit an open family or named project families without saving or loading changes. Project mode takes exact family names or [\"*\"]; family mode takes none. detail=\"summary\" returns parameter counts and up to 20 unused parameter names; detail=\"full\" returns all parameter metadata with group IDs and names. The wildcard audits the first 200 editable families by name; data.skipped lists the rest with reasons, plus skippedCount. skippedCount counts omissions.",
       "toolset": "family",
       "access": "read_only",
       "annotations": {
@@ -1249,7 +1249,7 @@
     },
     {
       "name": "revit_update_parameters",
-      "description": "Update a parameter on elements matching the same filters as revit_query_elements. Group members are reported in skipped.inGroup instead of failing the call; dry_run predicts this.",
+      "description": "Update a parameter on elements matching the same filters as revit_query_elements. Group members go to skipped.inGroup instead of failing; dry_run predicts this.",
       "toolset": "actions",
       "access": "modifying",
       "annotations": {
@@ -1498,7 +1498,7 @@
     },
     {
       "name": "revit_tag_elements",
-      "description": "Tag elements in a view, chosen by category names or by element IDs (exactly one of the two). Returns created tag IDs in createdElementIds; already tagged elements are skipped unless skip_tagged is false, and untaggable inputs are listed in skipped. tag_type matches a tag type name, a family name or \"Family: Type\"; the default tag type is used otherwise. Room tags need a plan view. dry_run rolls back and returns the tags that would be created.",
+      "description": "Tag elements in a view, chosen by category names or by element IDs (exactly one of the two). Returns createdElementIds; tagged elements are skipped unless skip_tagged=false; untaggable inputs are listed in skipped. tag_type matches a tag type name, a family name or \"Family: Type\"; otherwise the default type. Room tags need a plan view. dry_run rolls back and returns the planned tags.",
       "toolset": "views-sheets",
       "access": "modifying",
       "annotations": {
@@ -1517,7 +1517,7 @@
     },
     {
       "name": "revit_create_schedule",
-      "description": "Create a schedule for one category with the named fields in the given order, using Revit UI names such as Mark, Level or Count. filters keep rows by field, operator and value; sort orders and, with header or footer, groups rows. Lengths in mm, areas in m2, volumes in m3. itemized=false collapses identical rows. Returns viewId and the resolved fields; unknown names are listed in skipped. dry_run rolls back.",
+      "description": "Create a schedule for one category with the named fields in the given order, using Revit UI names such as Mark, Level or Count. filters keep rows by field, operator and value; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back.",
       "toolset": "views-sheets",
       "access": "modifying",
       "annotations": {
@@ -1536,7 +1536,7 @@
     },
     {
       "name": "revit_set_parameter",
-      "description": "Set one instance or type parameter. parameter_id selects by BuiltInParameter name, shared GUID or ParameterElement ID; otherwise parameter takes a localized UI name, BuiltInParameter name or English alias, and ambiguous matches are refused. Value is a string, integer or number by storage type; lengths in mm, areas in m2. Group members fail with a clear message. dry_run rolls back and returns the verification block.",
+      "description": "Set one instance or type parameter. parameter_id selects by BuiltInParameter name, shared GUID or ParameterElement ID; otherwise parameter takes a localized UI name, BuiltInParameter name or English alias; ambiguous matches are refused. Value type follows storage type; lengths mm, areas m2. Group members fail with a clear message. dry_run rolls back and returns the verification block.",
       "toolset": "actions",
       "access": "modifying",
       "annotations": {
@@ -1576,7 +1576,7 @@
     },
     {
       "name": "revit_export",
-      "description": "Write PDF, DWG or IFC documents, or CSV schedules, to the folder the user names with output_dir on the Revit workstation. CSV exports include all schedules when views is omitted. Omitting output_dir uses a dated folder under %LOCALAPPDATA%\\RevitModelMcp\\exports on the Revit workstation. dry_run lists the planned names. overwrite=true replaces an existing destination only through the two-step confirm_token handshake with the AI app. The AI app is expected to show the action to the user; Model MCP provides no separate dialog. The action may commit before returning status=running and jobId; revit_jobs retrieves its result. Resubmitting repeats the action.",
+      "description": "Write PDF, DWG or IFC documents, or CSV schedules, to the folder the user names with output_dir on the Revit workstation. CSV exports include all schedules when views is omitted. Omitting output_dir uses a dated folder under %LOCALAPPDATA%\\RevitModelMcp\\exports. dry_run lists the planned names. overwrite=true replaces an existing destination only through the two-step confirm_token handshake with the AI app. The AI app is expected to show the action to the user; Model MCP provides no separate dialog. The action may commit before returning status=running and jobId; revit_jobs retrieves its result. Resubmitting repeats the action.",
       "toolset": "export",
       "access": "modifying",
       "annotations": {
@@ -1598,7 +1598,7 @@
     },
     {
       "name": "revit_export_nwc",
-      "description": "Save an NWC file to a folder the user names through path on the Revit workstation; needs the Navisworks exporter. settings_xml applies exporter XML values, explicit arguments take precedence. Replacing an existing file (overwrite=true) uses a two-step confirm_token handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog. May commit; revit_jobs polls; retry repeats.",
+      "description": "Save an NWC file to a folder the user names through path on the Revit workstation; needs the Navisworks exporter. settings_xml sets exporter XML values; explicit arguments win. Replacing an existing file (overwrite=true) uses a two-step confirm_token handshake with the AI app. May commit; revit_jobs polls; retry repeats.",
       "toolset": "export",
       "access": "modifying",
       "annotations": {
@@ -1759,7 +1759,7 @@
     },
     {
       "name": "revit_model_audit",
-      "description": "Audit live or offline snapshots_dir with per-model history. capture_evidence: 25 PNGs/210s. skippedCount counts omissions.",
+      "description": "Audit live or offline snapshots_dir with per-model history. capture_evidence: 25 PNGs/210s. Report: revit_audit_report. skippedCount counts omissions.",
       "toolset": "read",
       "access": "modifying",
       "annotations": {
@@ -1778,7 +1778,7 @@
     },
     {
       "name": "revit_audit_report",
-      "description": "Write server-side XLSX, image-embedded HTML or BCF 2.1 from audit JSON; all selects all. XLSX links sibling PNGs. Refuse existing files.",
+      "description": "Write server-side XLSX, image-embedded HTML or BCF 2.1 from audit JSON; all selects all. XLSX links sibling PNGs. Refuse existing files. Snapshots: revit_build_report.",
       "toolset": "batch",
       "access": "modifying",
       "annotations": {
@@ -1797,7 +1797,7 @@
     },
     {
       "name": "revit_build_report",
-      "description": "Build local snapshot Excel reports without Revit.",
+      "description": "Build local snapshot Excel reports without Revit. Audit findings: revit_audit_report.",
       "toolset": "batch",
       "access": "modifying",
       "annotations": {

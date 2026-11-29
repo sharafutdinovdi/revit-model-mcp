@@ -1062,7 +1062,7 @@ async def revit_model_snapshot(
     timeout_seconds: TimeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
     document: Document = None,
 ) -> dict[str, Any]:
-    """Read schema-v1 project snapshots for batch audits; closed worksets can omit data."""
+    """Read schema-v1 project snapshots for batch audits; closed worksets can omit data. Quality counts: revit_model_health."""
     return await _execute(
         Job(
             "model-snapshot",
@@ -1088,7 +1088,7 @@ async def revit_model_health(
         ),
     ] = None,
 ) -> dict[str, Any]:
-    """Read model quality counts: project metadata, file size, counts, units and the ten most frequent warning groups. Unavailable metrics are null and listed in skipped. output_path also writes an .xlsx health report with up to five snapshots."""
+    """Read model quality counts: project metadata, file size, counts, units and the ten most frequent warning groups. Unavailable metrics are null and listed in skipped. output_path also writes an .xlsx health report with up to five snapshots. Rule checks: revit_model_audit."""
     target = None
     try:
         if output_path is not None:
@@ -1319,7 +1319,7 @@ async def revit_aggregate_elements(
     timeout_seconds: TimeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
     document: Document = None,
 ) -> dict[str, Any]:
-    """Summarize matching elements by one or two fields, with optional sum and average. Lengths use mm, areas m2, volumes m3. For area totals, group by level and select the area scheme."""
+    """Summarize matching elements by one or two fields, with optional sum and average. Lengths use mm, areas m2, volumes m3. For area totals, group by level and select the area scheme. Rows: revit_query_elements."""
     return await _execute(
         Job.aggregate_elements(
             group_by,
@@ -1363,7 +1363,7 @@ async def revit_query_elements(
         str | None, Field(validation_alias=AliasChoices("unique_id", "uniqueId"))
     ] = None,
 ) -> dict[str, Any]:
-    """Read matching rows with filters and paging. link: instance ID, exact name or * (top-level loaded links); omitted: host. view cannot combine with link. unique_id: UniqueId lookup. Linked rows name their instance; geometry is in host model mm, levels use link names. Lengths mm, areas m2, volumes m3. roomCenterMm is inside the room. hasMore=true: more pages."""
+    """Read matching rows with filters and paging. link: instance ID, exact name or * (top-level loaded links); omitted: host. view cannot combine with link. unique_id: UniqueId lookup. Linked rows name their instance; geometry in host mm. Lengths mm, areas m2, volumes m3. roomCenterMm is inside the room. hasMore=true: more pages. One view: revit_view_elements; counts: revit_aggregate_elements."""
     return await _execute(
         Job.query_elements(
             categories,
@@ -1534,7 +1534,7 @@ async def revit_view_elements(
     timeout_seconds: TimeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
     document: Document = None,
 ) -> dict[str, Any]:
-    """Read one page of elements in a selected view, with IDs, category, family, type, level and measurements (mm, m2, m3)."""
+    """Read one page of elements in a selected view, with IDs, category, family, type, level and measurements (mm, m2, m3). Model-wide: revit_query_elements."""
     return await _execute(
         Job.view_elements(view, categories, offset, limit),
         timeout_seconds,
@@ -1552,7 +1552,7 @@ async def revit_element_details(
         str | None, Field(validation_alias=AliasChoices("unique_id", "uniqueId"))
     ] = None,
 ) -> dict[str, Any]:
-    """Read parameters, type, warnings and geometry by element_id or unique_id (UniqueId). link: instance ID, exact name or *; omitted: host. Top-level links only; ambiguous matches require an instance ID. Linked geometry is in host model mm. roomCenterMm is inside the room."""
+    """Read parameters, type, warnings and geometry by element_id or unique_id (UniqueId). link: instance ID, exact name or *; omitted: host. Top-level links only; ambiguous matches need an instance ID. Linked geometry in host mm. roomCenterMm is inside the room. Search: revit_query_elements."""
     return await _execute(
         Job.element_details(element_id, link, unique_id), timeout_seconds, document
     )
@@ -1628,7 +1628,7 @@ async def revit_family_audit(
     timeout_seconds: Annotated[int, Field(ge=30, le=3600)] = 600,
     document: Document = None,
 ) -> dict[str, Any]:
-    """Audit an open family or named project families without saving or loading changes. Project mode takes exact family names or ["*"]; family mode takes none. detail="summary" returns parameter counts and up to 20 unused parameter names; detail="full" returns all parameter metadata with group IDs and groupName labels. The wildcard audits the first 200 editable families sorted by name; data.skipped lists each remaining name and reason, with skippedCount."""
+    """Audit an open family or named project families without saving or loading changes. Project mode takes exact family names or ["*"]; family mode takes none. detail="summary" returns parameter counts and up to 20 unused parameter names; detail="full" returns all parameter metadata with group IDs and names. The wildcard audits the first 200 editable families by name; data.skipped lists the rest with reasons, plus skippedCount."""
     if families is not None and (not families or any(not name.strip() for name in families)):
         raise ToolError("families must contain 1 to 200 non-empty names.")
     if families is not None and "*" in families and families != ["*"]:
@@ -1707,7 +1707,7 @@ async def revit_model_audit(
     batch_models: list[dict[str, Any]] | None = None,
     camera_coordinate_base: Literal["shared", "internal"] = "shared",
 ) -> dict[str, Any]:
-    """Audit live or offline snapshots_dir with per-model history. capture_evidence: 25 PNGs/210s."""
+    """Audit live or offline snapshots_dir with per-model history. capture_evidence: 25 PNGs/210s. Report: revit_audit_report."""
     from jsonschema import ValidationError
 
     from revit_model_mcp.audit.evaluate import Evaluator, LiveReadSource, NotAssessed
@@ -1808,7 +1808,7 @@ def revit_audit_report(
     output: str,
     format: Literal["xlsx", "html", "both", "bcf", "all"] = "both",
 ) -> dict[str, Any]:
-    """Write server-side XLSX, image-embedded HTML or BCF 2.1 from audit JSON; all selects all. XLSX links sibling PNGs. Refuse existing files."""
+    """Write server-side XLSX, image-embedded HTML or BCF 2.1 from audit JSON; all selects all. XLSX links sibling PNGs. Refuse existing files. Snapshots: revit_build_report."""
     from revit_model_mcp.audit.report import build_report
     from revit_model_mcp.audit.result import local_file_error
 
@@ -1865,7 +1865,7 @@ def revit_build_report(
         ),
     ] = None,
 ) -> dict[str, Any]:
-    """Build local snapshot Excel reports without Revit."""
+    """Build local snapshot Excel reports without Revit. Audit findings: revit_audit_report."""
     if (blocked := policy_refusal("revit_build_report")) is not None:
         raise ToolError(blocked)
     from revit_model_mcp.audit.result import local_file_error, redact_path
