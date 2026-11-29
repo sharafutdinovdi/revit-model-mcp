@@ -4,8 +4,8 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 93 tools, about 27,606 tokens.
-The `core,read` selection contains 31 tools, about 8,496 tokens.
+The default tool list contains 93 tools, about 27,702 tokens.
+The `core,read` selection contains 31 tools, about 8,608 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 
 confirm_token is a two-step handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog. The token does not prove human approval.
@@ -68,33 +68,33 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 
 | Toolset | Tools | Bytes | About tokens |
 | --- | --- | --- | --- |
-| `core` | 14 | 11,883 | 2,970 |
-| `read` | 13 | 18,413 | 4,603 |
-| `actions` | 9 | 10,860 | 2,715 |
+| `core` | 14 | 11,887 | 2,971 |
+| `read` | 13 | 18,588 | 4,647 |
+| `actions` | 9 | 10,810 | 2,702 |
 | `documents` | 6 | 4,879 | 1,219 |
-| `views-sheets` | 22 | 24,764 | 6,191 |
-| `family` | 5 | 8,589 | 2,147 |
+| `views-sheets` | 22 | 24,702 | 6,175 |
+| `family` | 5 | 8,562 | 2,140 |
 | `links` | 3 | 3,902 | 975 |
 | `cad-mep` | 4 | 5,612 | 1,403 |
-| `export` | 4 | 7,262 | 1,815 |
-| `batch` | 7 | 8,100 | 2,025 |
-| `code` | 6 | 6,163 | 1,540 |
-| `all` (default) | 93 | 110,427 | 27,606 |
-| `core,read` | 31 | 33,985 | 8,496 |
+| `export` | 4 | 7,132 | 1,783 |
+| `batch` | 7 | 8,167 | 2,041 |
+| `code` | 6 | 6,567 | 1,641 |
+| `all` (default) | 93 | 110,808 | 27,702 |
+| `core,read` | 31 | 34,435 | 8,608 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 93 | 110,835 | 27,708 | 110,996 |
-| `core,read` | 31 | 34,260 | 8,565 | 34,359 |
-| `preset:audit` | 37 | 39,139 | 9,784 | 39,244 |
-| `preset:edit` | 68 | 74,763 | 18,690 | 74,899 |
-| `preset:families` | 44 | 50,335 | 12,583 | 50,447 |
-| `preset:sheets` | 63 | 71,165 | 17,791 | 71,296 |
-| `preset:batch` | 50 | 57,108 | 14,277 | 57,226 |
-| `coordinator` | 51 | 58,403 | 14,600 | 58,522 |
-| `sheets` | 63 | 71,165 | 17,791 | 71,296 |
+| `all` | 93 | 110,808 | 27,702 | 110,969 |
+| `core,read` | 31 | 34,435 | 8,608 | 34,534 |
+| `preset:audit` | 37 | 39,314 | 9,828 | 39,419 |
+| `preset:edit` | 68 | 74,826 | 18,706 | 74,962 |
+| `preset:families` | 44 | 50,483 | 12,620 | 50,595 |
+| `preset:sheets` | 63 | 71,148 | 17,787 | 71,279 |
+| `preset:batch` | 50 | 57,220 | 14,305 | 57,338 |
+| `coordinator` | 51 | 58,515 | 14,628 | 58,634 |
+| `sheets` | 63 | 71,148 | 17,787 | 71,279 |
 | `code-first` | 26 | 23,333 | 5,833 | 23,427 |
 
 The preset measurements include always-listed controls in both distributions.

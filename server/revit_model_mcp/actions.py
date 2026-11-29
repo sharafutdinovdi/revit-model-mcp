@@ -1498,7 +1498,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         dry_run: bool = False,
         document: Document = None,
     ) -> dict[str, Any]:
-        """Update a parameter on elements matching the same filters as revit_query_elements. Group members are reported in skipped.inGroup instead of failing the call; dry_run predicts this."""
+        """Update a parameter on elements matching the same filters as revit_query_elements. Group members go to skipped.inGroup instead of failing; dry_run predicts this."""
         return await send(
             "update-parameters",
             queryFilters=query_filter_payload(filters),
@@ -1842,7 +1842,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         dry_run: bool = False,
         document: Document = None,
     ) -> dict[str, Any]:
-        """Tag elements in a view, chosen by category names or by element IDs (exactly one of the two). Returns created tag IDs in createdElementIds; already tagged elements are skipped unless skip_tagged is false, and untaggable inputs are listed in skipped. tag_type matches a tag type name, a family name or "Family: Type"; the default tag type is used otherwise. Room tags need a plan view. dry_run rolls back and returns the tags that would be created."""
+        """Tag elements in a view, chosen by category names or by element IDs (exactly one of the two). Returns createdElementIds; tagged elements are skipped unless skip_tagged=false; untaggable inputs are listed in skipped. tag_type matches a tag type name, a family name or "Family: Type"; otherwise the default type. Room tags need a plan view. dry_run rolls back and returns the planned tags."""
         if (categories is None) == (element_ids is None):
             raise ToolError("Supply exactly one of categories or element_ids.")
         return await send(
@@ -1870,7 +1870,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         dry_run: bool = False,
         document: Document = None,
     ) -> dict[str, Any]:
-        """Create a schedule for one category with the named fields in the given order, using Revit UI names such as Mark, Level or Count. filters keep rows by field, operator and value; sort orders and, with header or footer, groups rows. Lengths in mm, areas in m2, volumes in m3. itemized=false collapses identical rows. Returns viewId and the resolved fields; unknown names are listed in skipped. dry_run rolls back."""
+        """Create a schedule for one category with the named fields in the given order, using Revit UI names such as Mark, Level or Count. filters keep rows by field, operator and value; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back."""
         return await send(
             "create-schedule",
             category=category,
@@ -1901,7 +1901,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         document: Document = None,
         parameter_id: ParameterId | None = None,
     ) -> dict[str, Any]:
-        """Set one instance or type parameter. parameter_id selects by BuiltInParameter name, shared GUID or ParameterElement ID; otherwise parameter takes a localized UI name, BuiltInParameter name or English alias, and ambiguous matches are refused. Value is a string, integer or number by storage type; lengths in mm, areas in m2. Group members fail with a clear message. dry_run rolls back and returns the verification block."""
+        """Set one instance or type parameter. parameter_id selects by BuiltInParameter name, shared GUID or ParameterElement ID; otherwise parameter takes a localized UI name, BuiltInParameter name or English alias; ambiguous matches are refused. Value type follows storage type; lengths mm, areas m2. Group members fail with a clear message. dry_run rolls back and returns the verification block."""
         return await send(
             "set-parameter",
             elementId=element_id,
@@ -1943,7 +1943,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         confirm_token: str | None = None,
         timeout_seconds: Annotated[int, Field(ge=30, le=3600)] = 1800,
     ) -> dict[str, Any]:
-        """Write PDF, DWG or IFC documents, or CSV schedules, to the folder the user names with output_dir on the Revit workstation. CSV exports include all schedules when views is omitted. Omitting output_dir uses a dated folder under %LOCALAPPDATA%\\RevitModelMcp\\exports on the Revit workstation. dry_run lists the planned names. overwrite=true replaces an existing destination only through the two-step confirm_token handshake with the AI app. The AI app is expected to show the action to the user; Model MCP provides no separate dialog. The action may commit before returning status=running and jobId; revit_jobs retrieves its result. Resubmitting repeats the action."""
+        """Write PDF, DWG or IFC documents, or CSV schedules, to the folder the user names with output_dir on the Revit workstation. CSV exports include all schedules when views is omitted. Omitting output_dir uses a dated folder under %LOCALAPPDATA%\\RevitModelMcp\\exports. dry_run lists the planned names. overwrite=true replaces an existing destination only through the two-step confirm_token handshake with the AI app. The AI app is expected to show the action to the user; Model MCP provides no separate dialog. The action may commit before returning status=running and jobId; revit_jobs retrieves its result. Resubmitting repeats the action."""
         if format == "ifc":
             try:
                 _validate_ifc_options(options)
@@ -1992,7 +1992,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         confirm_token: str | None = None,
         timeout_seconds: Annotated[int, Field(ge=30, le=3600)] = 1800,
     ) -> dict[str, Any]:
-        """Save an NWC file to a folder the user names through path on the Revit workstation; needs the Navisworks exporter. settings_xml applies exporter XML values, explicit arguments take precedence. Replacing an existing file (overwrite=true) uses a two-step confirm_token handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog."""
+        """Save an NWC file to a folder the user names through path on the Revit workstation; needs the Navisworks exporter. settings_xml sets exporter XML values; explicit arguments win. Replacing an existing file (overwrite=true) uses a two-step confirm_token handshake with the AI app."""
         if scope == "view" and not view:
             raise ToolError("view is required for scope=view.")
         if scope == "selection" and not element_ids:

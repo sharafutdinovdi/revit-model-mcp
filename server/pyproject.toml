@@ -20,8 +20,10 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering",
+    "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 dependencies = ["mcp>=2.0.0", "openpyxl>=3.1.0", "pillow>=13.0.0", "opentelemetry-api>=1.45.1", "pyyaml>=6", "jsonschema>=4", "regex>=2024.11.6"]
 
@@ -29,7 +31,7 @@ dependencies = ["mcp>=2.0.0", "openpyxl>=3.1.0", "pillow>=13.0.0", "opentelemetr
 Homepage = "https://sharafutdinov.online/products/revit-model-mcp"
 Changelog = "https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/CHANGELOG.md"
 Repository = "https://github.com/sharafutdinovdi/revit-model-mcp"
-Documentation = "https://github.com/sharafutdinovdi/revit-model-mcp#readme"
+Documentation = "https://sharafutdinovdi.github.io/revit-model-mcp/"
 Issues = "https://github.com/sharafutdinovdi/revit-model-mcp/issues"
 
 [project.scripts]

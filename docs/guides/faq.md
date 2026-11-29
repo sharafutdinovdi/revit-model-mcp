@@ -45,7 +45,7 @@ Model MCP does not provide a hosted ChatGPT connector. ChatGPT cloud chat cannot
 
 ## How many tools are available?
 
-The documented default catalog has 89 tools. The core and read selection has 22. See the maintained [tool reference](../tools.md#toolsets) for the current release and toolset controls.
+The documented default catalog has 93 tools. The core and read selection has 22. See the maintained [tool reference](../tools.md#toolsets) for the current release and toolset controls.
 
 ## Does model data leave the PC?
 
