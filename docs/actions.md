@@ -784,8 +784,7 @@ longer applies.
 
 ### MCP activity pane
 
-![MCP activity pane in the dark Revit theme](screenshots/activity-pane-dark.png)
-![An expanded activity row with changed, created and deleted elements](screenshots/activity-pane-expanded.png)
+![MCP activity pane with two finished runs and an expanded row listing changed elements](screenshots/activity-pane-expanded.png)
 
 The add-in keeps an in-memory ring buffer of the last 500 finished action jobs, also appended as JSON lines
 to `%LOCALAPPDATA%\RevitModelMcp\activity.log`: time, client, command, document, state (`done`, `failed` or
@@ -808,7 +807,7 @@ element IDs, aligned host datums, removed link types and instances, or the affec
 include incidental dependents unless the action result reports them explicitly, as deletion does. IDs created
 during a dry run are provisional.
 
-Toggle the dockable pane with the "Activity" button in the MCP panel on Revit's Add-Ins tab. The pane is English in
+Toggle the dockable pane with the "Activity" button in the **Model MCP** panel on the **Model MCP** tab. The pane is English in
 every Revit UI language. Rows are grouped by day, newest first: "Today", "Yesterday", a weekday name within
 the last six days, then a date such as "Sep 21" (or "Sep 21, 2025" in an earlier year). Labels use the local
 calendar date of the entry and of now, so they follow midnight and daylight saving changes; the pane refreshes
@@ -858,8 +857,8 @@ The [batch collector](batch.md) uses a separate worker with an add-in read-only 
 The first MCP run in each Revit session requires the token handshake, including read mode and dry runs.
 Every committed MCP action-mode run also requires the handshake; read-mode runs always roll back model transactions.
 The **My tools** ribbon runs through the same execution gates with independent local revision review and model-change confirmation.
-Its parameter form offers Preview and Run; Settings also runs approved overflow or hidden tools.
-Settings exports shared tool files under `get-tool` policy and imports them after source review under `save-tool` policy and the workstation read-only lock.
+Its parameter form offers Preview and Run; the **My tools** window also runs approved overflow or hidden tools.
+The **My tools** window exports shared tool files under `get-tool` policy and installs them after source review under `save-tool` policy and the workstation read-only lock.
 The token does not prove human approval, and rollback does not undo C# file, network, or process effects.
 In the store channel only machine policy `ExecuteCode=confirm` enables saved C#, including read mode and dry runs.
 Committed changes use one undo entry named `Model MCP: <tool name>` and appear in Activity with a summary.

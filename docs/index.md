@@ -8,6 +8,8 @@ description: "Model MCP connects AI assistants to live Revit 2022-2027 models fo
 Model MCP connects AI assistants to live Autodesk Revit models for queries, BIM coordination, and model edits with one named Undo entry per committed transactional change.
 Supports **Revit 2022-2027 on Windows** with optional read-only mode.
 
+![Model MCP 3.0.0: the Design Kit UI for Revit](assets/social-card.png)
+
 ## What is new in 3.0.0
 
 - **Design Kit UI.** Every Revit window follows one calm engineering look in Light and Dark themes. See the [Design Kit](design/ui-kit.md).

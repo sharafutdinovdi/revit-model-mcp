@@ -47,8 +47,10 @@ For checksum provenance verification, see [Verify downloads](security.md#verify-
 ## Register the server
 
 Start Revit, choose **Always Load** for Model MCP on first start, and open a model.
-In Revit, **Model MCP > Model MCP > Connect AI app** registers the bundled executable in the selected client.
-Claude Code receives a copy-paste registration command.
+In Revit, **Model MCP > Model MCP > Connect AI app** registers the bundled executable in the selected client when you click **Connect**.
+Claude Code registers in one click, and **Copy command** stays as a fallback.
+The full-UI SingleUser MSI also offers a **Connect AI apps** step at the end of installation; silent installs skip it.
+**Check connection** reads the channel state and starts the bundled server briefly to verify its version and tools.
 Restart the client after registration.
 The bundled executable needs no separate Python or uv installation.
 
@@ -88,7 +90,7 @@ Client configuration or a local diagnostic result alone does not establish eithe
 ## Uninstall
 
 Close Revit, then use Windows **Installed apps > Model MCP > Uninstall**.
-Client configurations remain; remove the `revit-model-mcp` entry through Connect AI app before uninstalling or through the client afterward.
+Client configurations remain; remove the `revit-model-mcp` entry through **Connect AI app** before uninstalling or through the client afterward.
 
 ## Offline and managed installations
 

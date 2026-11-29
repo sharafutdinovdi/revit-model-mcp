@@ -159,7 +159,7 @@ Optional blank text boxes and enum fields without a selection are also omitted.
 The form remembers the last validated arguments for the current Windows user.
 **Run** executes the tool; **Cancel** closes the form.
 Action tools with inputs also offer **Preview**, which rolls back Revit model changes and displays the result.
-Transaction mode comes from **Edit…** in Settings, not from a per-run choice.
+Transaction mode comes from **Edit…** in the **My tools** window, not from a per-run choice.
 Tools without inputs skip the form and use the stored transaction mode.
 Action tools without inputs require **Run <label>?** confirmation before execution.
 Read tools run with rollback.
@@ -168,14 +168,14 @@ The result window shows **Done**, **Preview finished. Nothing was changed.** or 
 It shows the returned value and log when present, truncated for display with **Copy result**.
 
 ![Run form of an action tool with one text input, Preview and Run](screenshots/my-tools-run-form.png)
-![Result window of a read tool with the returned value and Copy result](screenshots/my-tools-result.png)
+![Result card of a read tool with the returned value and Copy result](assets/v3/result-cards.png)
 
 ## Tool UI and Design Kit
 
 Saved tool forms, code views and result dialogs follow [the Model MCP Design Kit](design/ui-kit.md).
 MCP clients read the same rules at `revit://guides/ui-kit`.
 
-## Ribbon and settings
+## Ribbon and saved tools
 
 Packs and saved tools that you put on the ribbon appear on the single **Model MCP** tab, right next to the **Model MCP** panel.
 There is no separate **My tools** tab.
@@ -187,7 +187,7 @@ The **My tools** window opens without a document; tool buttons require an active
 ![Model MCP ribbon tab in Revit 2026 with installed packs next to the Model MCP panel](assets/v3/ribbon-packs.png)
 
 The **Saved** page shows one list of every saved tool.
-The top bar contains search, **Import…** and **Export…**.
+Its toolbar contains search, **Import…** and **Export…**.
 Search matches the tool identifier, label or description.
 A ticked checkbox puts the tool on the ribbon.
 When all 24 slots are occupied, the other checkboxes are disabled until a tool is unticked.
@@ -197,7 +197,7 @@ Other valid tools follow by label; invalid tools appear last with a reason.
 A click on a row expands its description, inputs, read or action mode, saved date and **View code**.
 **View code** opens a read-only source viewer with metadata and **Copy code**.
 
-![Settings list of saved tools with one row expanded and one tool off the ribbon](screenshots/my-tools-list.png)
+![My tools window with the Packs and Saved pages and the Show on ribbon option](assets/v3/my-tools-layout.png)
 
 The **⋯** button or a right click opens **Run…**, **Edit…**, **Export…** and **Delete…**.
 Ribbon tools also have **Move up** and **Move down**.
@@ -208,9 +208,6 @@ The default transaction mode is `auto`.
 Icons use the default script icon or an imported, single-frame PNG of at most 256 KB and 1024 pixels per dimension.
 Imported icons are resized into 16 px and 32 px copies.
 Stored and imported PNG dimensions are checked before full pixel decoding.
-
-![Actions menu of a ribbon tool with Run, Edit, Export, Move up, Move down and Delete](screenshots/my-tools-menu.png)
-![Edit tool dialog with the label, icon buttons and the transaction checkbox](screenshots/my-tools-edit.png)
 
 `Ctrl+F` focuses search; `Esc` clears a nonempty search.
 On a focused row, `F2` opens **Edit tool**, `Delete` requests deletion, `Alt+Up` and `Alt+Down` move ribbon tools, and the menu key opens actions.
@@ -230,7 +227,7 @@ Deletion cannot be undone in Revit.
 
 ## Share a tool
 
-**Export…** in the Settings top bar lists every valid tool with checkboxes and **Select all**.
+**Export…** on the **Saved** page lists every valid tool with checkboxes and **Select all**.
 All tools are selected by default.
 **Export…** in a tool's actions opens the same list with only that tool selected.
 One selected tool is written to `<name>.mcptool.json`.
@@ -268,7 +265,7 @@ The first local run of an unreviewed name and revision still requires review, an
 Imported C# retains the Windows user's file, network and Revit API rights.
 Import only code that has been read or comes from a trusted author.
 
-![Import review listing one new tool and one that replaces an existing tool](screenshots/my-tools-import.png)
+![Install pack review listing the tools to install and their states](assets/v3/install-pack.png)
 
 Chat exchange uses the `Documents/Model MCP/Packs` folder on the computer running the AI-side server.
 The server creates it on first use.
@@ -318,7 +315,7 @@ Lock acquisition retries for up to two seconds and then reports `My tools store 
 The revision hash covers source normalized to LF line endings with outer whitespace removed and one final newline.
 Approval also covers metadata and schema with a store-local HMAC signature.
 A changed source, signature, schema, mode, or pointer causes `revision not approved` at run time.
-Copying revision files from another store does not approve them; use Settings import with source review or the MCP save confirmation flow.
+Copying revision files from another store does not approve them; use **Import…** or **Install pack** with source review or the MCP save confirmation flow.
 The local approval key remains in the per-user tools directory.
 
 Presentation lives separately under `%LOCALAPPDATA%\RevitModelMcp\tool-presentation\<name>.json`.
@@ -374,12 +371,12 @@ Core tests cover normalized hashes, argument validation, approval binding, tampe
 Python tests cover schemas, confirmation forwarding, annotations, and policy refusals.
 Run the following workstation checklist in Revit 2022 and 2026 at minimum; other supported years also require workstation verification.
 
-1. Check all 24 slot commands, hidden and overflow tools, zero-document Settings, and refresh after MCP save/delete, Settings close and changes in another Revit process.
+1. Check all 24 slot commands, hidden and overflow tools, zero-document **My tools** window, and refresh after MCP save/delete, **My tools** close and changes in another Revit process.
 2. Check first-use revision review, tested-year warnings, independent MCP tokens and ribbon review, and confirmation of every action run.
 3. Check typed fields, named validation errors, remembered arguments, Preview rollback, and stored `auto`/`group` modes both with and without a parameter form.
 4. Check the workstation lock, `ExecuteCode=off`, `ToolDeny` for `run-tool`, ToolAllow, and both Store authorization routes.
 5. Check label editing, Move up/down, ribbon checkboxes, default and custom icons, oversized or corrupt stored/imported PNG rejection before pixel decoding, keyboard order, both themes and no animation.
-6. Delete through MCP and Settings without prior presentation data, then with locked or read-only presentation data; verify successful deletion, a neutral note without local paths, and immediate ribbon refresh.
+6. Delete through MCP and the **My tools** window without prior presentation data, then with locked or read-only presentation data; verify successful deletion, a neutral note without local paths, and immediate ribbon refresh.
 7. Check named Activity rows, one named Undo entry, audit source without argument values, result copying and truncation, and wait feedback during long execution.
 8. Export under one Revit year and Windows user, then import under another year and user; check source, parameters, icons and local approval.
 9. Check identical-content import, name collision replacement, rename during import, and refusal when the installed revision changes during review.
@@ -396,9 +393,9 @@ An exception while raising a native wake-up does not discard the pending request
 To verify recovery in Revit 2022 and 2026:
 
 1. Start a fresh session and confirm that MCP ping and list-tools complete.
-2. Open My tools Settings, then **Edit…**, and submit an MCP ping while **Edit tool** remains open.
-3. Close **Edit tool** and Settings; verify that the queued ping completes once after Revit becomes idle, then submit another ping and list-tools.
-4. Repeat with an overflow tool run from Settings, label editing, **Use default**, valid PNG, rejected PNG imports, **View code** and keyboard navigation before closing the dialogs.
+2. Open the **My tools** window, then **Edit…**, and submit an MCP ping while **Edit tool** remains open.
+3. Close **Edit tool** and the **My tools** window; verify that the queued ping completes once after Revit becomes idle, then submit another ping and list-tools.
+4. Repeat with an overflow tool run from the **My tools** window, label editing, **Use default**, valid PNG, rejected PNG imports, **View code** and keyboard navigation before closing the dialogs.
 5. Compare with the earlier build using the same sequence and inspect request completion and Activity; a fresh heartbeat alone is not proof of working dispatch.
 
 ## Approval across Revit versions
