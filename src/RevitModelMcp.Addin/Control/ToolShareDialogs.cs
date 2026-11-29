@@ -11,6 +11,7 @@ using Autodesk.Revit.UI;
 using Microsoft.Win32;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Catalogue;
+using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Policy;
@@ -97,7 +98,7 @@ internal static class ToolShareDialogs
 
     internal static string Export(UIApplication application, Window owner, string? name = null, PackManifest? pack = null)
     {
-        if (PolicyProvider.Refusal("get-tool") is string refusal) throw new InvalidOperationException(refusal);
+        if (ConsentSession.Refusal("get-tool", true) is string refusal) throw new InvalidOperationException(refusal);
         var shares = MyTools.Store.List()
             .Select(tool => ToolShare.From(tool, MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters))))
             .OrderBy(share => share.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
@@ -170,7 +171,7 @@ internal static class ToolShareDialogs
         root.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         dialog.Content = root; Update();
         if (dialog.ShowDialog() != true) return "Export canceled.";
-        if (PolicyProvider.Refusal("get-tool") is string exportRefusal) throw new InvalidOperationException(exportRefusal);
+        if (ConsentSession.Refusal("get-tool", true) is string exportRefusal) throw new InvalidOperationException(exportRefusal);
         var selectedShares = checks.Where(entry => entry.Check.IsChecked == true).Select(entry => entry.Share).ToArray();
         var findings = ToolShare.FindPrivateDataBatch(selectedShares, LocalTerms(application));
         if (findings.Any(result => result.Incomplete || result.Data?.TotalCount > 0) && !ConfirmExport(owner, findings)) return "Export canceled.";
@@ -182,7 +183,7 @@ internal static class ToolShareDialogs
             OverwritePrompt = true
         };
         if (picker.ShowDialog(owner) != true) return "Export canceled.";
-        if (PolicyProvider.Refusal("get-tool") is string writeRefusal) throw new InvalidOperationException(writeRefusal);
+        if (ConsentSession.Refusal("get-tool", true) is string writeRefusal) throw new InvalidOperationException(writeRefusal);
         var text = pack is not null ? ToolShare.ToPackText(ToolShare.CreatePack(pack, selectedShares))
             : single ? selectedShares[0].ToFileText() : ToolShare.ToPackText(selectedShares);
         ToolStore.AtomicWrite(picker.FileName, text);
@@ -192,7 +193,7 @@ internal static class ToolShareDialogs
 
     internal static string ExportInstalledPack(UIApplication application, Window owner, string packId)
     {
-        if (PolicyProvider.Refusal("get-tool") is string refusal) throw new InvalidOperationException(refusal);
+        if (ConsentSession.Refusal("get-tool", true) is string refusal) throw new InvalidOperationException(refusal);
         var store = new PackStore(MyTools.Store);
         var exchange = store.Get(packId).Exchange;
         var manifest = exchange.Pack;
@@ -206,7 +207,7 @@ internal static class ToolShareDialogs
         if (findings.Any(result => result.Incomplete || result.Data?.TotalCount > 0) && !ConfirmExport(owner, findings)) return "Export canceled.";
         var picker = new SaveFileDialog { FileName = packId + ".mcptools.json", Filter = "Model MCP pack (*.mcptools.json)|*.mcptools.json", OverwritePrompt = true };
         if (picker.ShowDialog(owner) != true) return "Export canceled.";
-        if (PolicyProvider.Refusal("get-tool") is string writeRefusal) throw new InvalidOperationException(writeRefusal);
+        if (ConsentSession.Refusal("get-tool", true) is string writeRefusal) throw new InvalidOperationException(writeRefusal);
         if (store.Get(packId).Exchange.Fingerprint != exchange.Fingerprint)
             throw new InvalidOperationException("This pack changed during export review. Open the pack again.");
         ToolStore.AtomicWrite(picker.FileName, ToolShare.ToPackText(exchange));
@@ -269,7 +270,7 @@ internal static class ToolShareDialogs
     {
         ActionCommandExecutor.ReadOnlyLock.Refresh();
         if (ActionCommandExecutor.ReadOnlyMode) throw new InvalidOperationException(PolicyProvider.ReadOnlyMessage);
-        if (PolicyProvider.Refusal("save-tool") is string refusal) throw new InvalidOperationException(refusal);
+        if (ConsentSession.Refusal("save-tool", true) is string refusal) throw new InvalidOperationException(refusal);
     }
 
     private static ToolDefinition? Installed(string name)
