@@ -15,12 +15,12 @@ namespace RevitModelMcp.Catalogue;
 internal static class PackCatalogueActions
 {
     internal static string? InstallRefusal() => MutationRefusal("save-tool")
-        ?? PolicyProvider.Refusal("get-tool") ?? ConsentSession.ExecutionRefusal("save-tool", JobOrigin.Ribbon);
+        ?? ConsentSession.Refusal("get-tool", true) ?? ConsentSession.ExecutionRefusal("save-tool", JobOrigin.Ribbon);
 
     internal static string? MutationRefusal(string command)
     {
         ActionCommandExecutor.ReadOnlyLock.Refresh();
-        return ActionCommandExecutor.ReadOnlyMode ? PolicyProvider.ReadOnlyMessage : PolicyProvider.Refusal(command);
+        return ActionCommandExecutor.ReadOnlyMode ? PolicyProvider.ReadOnlyMessage : ConsentSession.Refusal(command, true);
     }
 
     internal static string? Install(UIApplication application, Window owner)

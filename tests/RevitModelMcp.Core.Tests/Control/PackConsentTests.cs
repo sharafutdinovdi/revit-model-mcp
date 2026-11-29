@@ -24,6 +24,23 @@ public sealed class PackConsentTests
     }
 
     [Test]
+    [Arguments("list-tools")]
+    [Arguments("get-tool")]
+    [Arguments("save-tool")]
+    [Arguments("delete-tool")]
+    public async Task StoreCatalogueFollowsSessionSwitchAndMachinePolicy(string command)
+    {
+        var off = MachinePolicy.Parse(new Dictionary<string, object> { ["ExecuteCode"] = "off" });
+        var denied = MachinePolicy.Parse(new Dictionary<string, object> { ["ToolDeny"] = new[] { command } });
+        await Assert.That(CodeConsent.Mode(UpdateChannel.Store, MachinePolicy.Empty, false)).IsEqualTo(CodeConsentMode.Off);
+        await Assert.That(CodeConsent.Mode(UpdateChannel.Store, MachinePolicy.Empty, true)).IsEqualTo(CodeConsentMode.Ask);
+        await Assert.That(MachinePolicy.Empty.Refusal(command)).IsNull();
+        await Assert.That(CodeConsent.Mode(UpdateChannel.Store, off, true)).IsEqualTo(CodeConsentMode.Off);
+        await Assert.That(off.Refusal(command)).IsNotNull();
+        await Assert.That(denied.Refusal(command)).IsNotNull();
+    }
+
+    [Test]
     [Arguments("execute-code", "Pipe", false, false)]
     [Arguments("execute-code", "File", false, false)]
     [Arguments("run-tool", "File", false, false)]
