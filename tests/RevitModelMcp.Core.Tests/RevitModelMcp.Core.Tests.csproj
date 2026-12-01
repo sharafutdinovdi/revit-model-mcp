@@ -11,8 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="FsCheck" Version="3.3.2" />
-    <PackageReference Include="TUnit" Version="1.81.10" />
+    <PackageReference Include="FsCheck" Version="3.6.0" />
+    <PackageReference Include="TUnit" Version="1.90.2" />
   </ItemGroup>
 
   <ItemGroup>
