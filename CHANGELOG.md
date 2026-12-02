@@ -6,6 +6,23 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.1](https://github.com/sharafutdinovdi/revit-model-mcp/compare/v3.0.0...v3.0.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **store:** place Code toggle next to Read-only as a large 32px ribbon button ([#489](https://github.com/sharafutdinovdi/revit-model-mcp/issues/489)) ([8bf661d](https://github.com/sharafutdinovdi/revit-model-mcp/commit/8bf661d71563c1c5c98682e8c48bbc0c42e720e3))
+* **store:** respect session code consent in My tools and add Code ribbon icon ([#486](https://github.com/sharafutdinovdi/revit-model-mcp/issues/486)) ([26a970b](https://github.com/sharafutdinovdi/revit-model-mcp/commit/26a970b743e3938d107f9fc9f3e664a8f7740a8e))
+* **store:** reword revit_export_pack and add local data cleanup ([#496](https://github.com/sharafutdinovdi/revit-model-mcp/issues/496)) ([d57f253](https://github.com/sharafutdinovdi/revit-model-mcp/commit/d57f2534cedddeadbb381a0c276d2604db11057b))
+
+
+### Documentation
+
+* **readme:** render header badges inside centered paragraph ([#485](https://github.com/sharafutdinovdi/revit-model-mcp/issues/485)) ([989d655](https://github.com/sharafutdinovdi/revit-model-mcp/commit/989d655d7f10ee4596e6037c92397ca670bdb50f))
+* **site:** refresh all GitHub Pages screenshots, install guides, and 3.0.0 UI references ([#490](https://github.com/sharafutdinovdi/revit-model-mcp/issues/490)) ([c3961d8](https://github.com/sharafutdinovdi/revit-model-mcp/commit/c3961d817e982c2ba5872674ebde00b5a7f6ca9f))
+* **site:** update GitHub Pages for Model MCP 3.0.0 with Design Kit screenshots ([#488](https://github.com/sharafutdinovdi/revit-model-mcp/issues/488)) ([ab79dc9](https://github.com/sharafutdinovdi/revit-model-mcp/commit/ab79dc9f770de2bc8af8e3914de36fbc0a69e49a))
+* **tools:** clarify read and audit tool boundaries and update PyPI metadata ([#491](https://github.com/sharafutdinovdi/revit-model-mcp/issues/491)) ([986a5ae](https://github.com/sharafutdinovdi/revit-model-mcp/commit/986a5aec98ea7e0c1d11f9ed28e6cb2740cf4a1c))
+
 ## [3.0.0](https://github.com/sharafutdinovdi/revit-model-mcp/compare/v2.1.0...v3.0.0) (2026-11-29)
 
 
