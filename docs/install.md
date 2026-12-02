@@ -261,6 +261,15 @@ Release assets include GitHub build provenance attestations; see optional [downl
 
 Close Revit, then remove the add-in from **Apps > Installed apps** (or delete the bundle folder). Remove the server by deleting its entry from your MCP client. Settings and logs remain until you delete them; the [privacy policy](privacy.md#data-retention) lists the folders.
 
+### Removing local data
+
+Model MCP keeps activity logs, settings and the HTTP access key, saved tools and packs, and audit history in `%LOCALAPPDATA%\RevitModelMcp` and `%LOCALAPPDATA%\revit-model-mcp`. Remove them in either way:
+
+- Open **About** in the Model MCP ribbon tab, choose **Delete local data...** and confirm. Close Revit afterwards so no new log entries are written.
+- Close Revit and run `revit-model-mcp clear-data --yes`. Add `--dry-run` to preview or `--json` for machine-readable output. If some files are still in use, close Revit and run the command again.
+
+If read-only mode is on, turn it off first: cleanup refuses to delete anything while the workstation lock is active.
+
 ## Get help
 
 Report problems in [GitHub issues](https://github.com/sharafutdinovdi/revit-model-mcp/issues/new/choose) and ask usage questions in [Discussions](https://github.com/sharafutdinovdi/revit-model-mcp/discussions). Remove model names and paths from logs and screenshots first.
