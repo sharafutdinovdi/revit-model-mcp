@@ -170,7 +170,7 @@
     },
     {
       "name": "revit_export_pack",
-      "description": "Export ordered tools or an installed pack to a new client file. confirm_token: shown review and explicit yes. revit_jobs recovers jobId."
+      "description": "Save ordered tools or an installed pack to a new local .mcptools.json file on the client machine. Existing destination files are refused. confirm_token: shown review and explicit yes. revit_jobs recovers jobId."
     },
     {
       "name": "revit_install_pack",

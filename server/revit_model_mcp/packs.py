@@ -590,7 +590,7 @@ def register_packs(mcp, execute, host_provider) -> PackTools:
 
         return decorate
 
-    @register("Export Pack")
+    @register("Save Tool Pack")
     async def revit_export_pack(
         output_path: str,
         pack_id: PackId | None = None,
@@ -599,7 +599,7 @@ def register_packs(mcp, execute, host_provider) -> PackTools:
         process_id: ProcessId = None,
         confirm_token: str | None = None,
     ) -> Result:
-        """Export ordered tools or an installed pack to a new client file. confirm_token: shown review and explicit yes. revit_jobs recovers jobId."""
+        """Save ordered tools or an installed pack to a new local .mcptools.json file on the client machine. Existing destination files are refused. confirm_token: shown review and explicit yes. revit_jobs recovers jobId."""
         return await service.export(output_path, pack_id, pack, tools, process_id, confirm_token)
 
     @register("Install Pack", destructive=True)

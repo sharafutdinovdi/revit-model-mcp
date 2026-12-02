@@ -68,7 +68,7 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 
 | Toolset | Tools | Bytes | About tokens |
 | --- | --- | --- | --- |
-| `core` | 14 | 11,887 | 2,971 |
+| `core` | 14 | 11,967 | 2,991 |
 | `read` | 13 | 18,588 | 4,647 |
 | `actions` | 9 | 10,810 | 2,702 |
 | `documents` | 6 | 4,879 | 1,219 |
@@ -86,16 +86,16 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 93 | 110,808 | 27,702 | 110,969 |
-| `core,read` | 31 | 34,435 | 8,608 | 34,534 |
-| `preset:audit` | 37 | 39,314 | 9,828 | 39,419 |
-| `preset:edit` | 68 | 74,826 | 18,706 | 74,962 |
-| `preset:families` | 44 | 50,483 | 12,620 | 50,595 |
-| `preset:sheets` | 63 | 71,148 | 17,787 | 71,279 |
-| `preset:batch` | 50 | 57,220 | 14,305 | 57,338 |
-| `coordinator` | 51 | 58,515 | 14,628 | 58,634 |
-| `sheets` | 63 | 71,148 | 17,787 | 71,279 |
-| `code-first` | 26 | 23,333 | 5,833 | 23,427 |
+| `all` | 93 | 110,888 | 27,722 | 111,049 |
+| `core,read` | 31 | 34,515 | 8,628 | 34,614 |
+| `preset:audit` | 37 | 39,394 | 9,848 | 39,499 |
+| `preset:edit` | 68 | 74,906 | 18,726 | 75,042 |
+| `preset:families` | 44 | 50,563 | 12,640 | 50,675 |
+| `preset:sheets` | 63 | 71,228 | 17,807 | 71,359 |
+| `preset:batch` | 50 | 57,300 | 14,325 | 57,418 |
+| `coordinator` | 51 | 58,595 | 14,648 | 58,714 |
+| `sheets` | 63 | 71,228 | 17,807 | 71,359 |
+| `code-first` | 26 | 23,413 | 5,853 | 23,507 |
 
 The preset measurements include always-listed controls in both distributions.
 Store adds native consent without changing the discovery schemas.
