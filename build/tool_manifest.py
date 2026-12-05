@@ -98,7 +98,7 @@ FILE_SYSTEM = {
     ),
     "revit_install_pack": (
         "read_write",
-        "Explicit client exchange file and the Revit user pack store.",
+        "Explicit client exchange file or a verified catalog download into the exchange folder, and the Revit user pack store.",
     ),
     "revit_diff_packs": (
         "read",
@@ -178,6 +178,7 @@ FILE_SYSTEM = {
 }
 
 UNRESTRICTED_NETWORK = {"revit_execute_code", "revit_process_models", "revit_run_tool"}
+PACK_CATALOG_NETWORK = {"revit_catalog_packs", "revit_install_pack"}
 
 _UPDATE_CHECK_DISABLE = (
     "Install with UPDATEMODE=off (or UPDATECHECK=0), set updateMode to off "
@@ -309,6 +310,8 @@ def _tool_entry(tool) -> dict:
         "networkAccess": (
             "unrestricted_by_confirmed_code"
             if tool.name in UNRESTRICTED_NETWORK
+            else "pack_catalog_https"
+            if tool.name in PACK_CATALOG_NETWORK
             else "none"
         ),
     }

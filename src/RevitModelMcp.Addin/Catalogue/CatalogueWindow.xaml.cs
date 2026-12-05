@@ -29,6 +29,11 @@ public partial class CatalogueWindow : Window
     private readonly UIApplication _application;
     private readonly bool _hasActiveDocument;
     private IReadOnlyList<PackCatalogEntry> _packs = [];
+    private IReadOnlyList<PackCatalogIndexEntry>? _catalog;
+    private CatalogState _catalogState;
+    private string? _catalogError;
+    private string? _downloadingId;
+    private enum CatalogState { Idle, Loading, Loaded, Failed }
     private List<ToolRow> _rows = [];
     private List<string> _slots = [];
     private string? _expanded;
@@ -99,6 +104,7 @@ public partial class CatalogueWindow : Window
     {
         try
         {
+            if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Idle) _ = LoadCatalogAsync();
             if (ConsentSession.Refusal("list-tools", true) is string refusal) throw new InvalidOperationException(refusal);
             var tools = MyTools.Store.List(out var invalid);
             _packs = new PackStore(MyTools.Store).Catalogue();
@@ -189,7 +195,10 @@ public partial class CatalogueWindow : Window
         PacksTab.Content = $"Packs ({_packs.Count})";
         SavedTab.Content = $"Saved ({standalone})";
         var saved = SavedTab.IsChecked == true;
-        PackList.Visibility = saved ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+        var catalog = CatalogTab.IsChecked == true;
+        CatalogTab.Content = _catalog is null ? "Catalog" : $"Catalog ({_catalog.Count})";
+        PackList.Visibility = saved || catalog ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+        CatalogList.Visibility = catalog ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         Rows.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         LooseImportButton.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         EmptyState.Text = _packs.Count == 0 ? "No packs installed" : "No matching packs";
@@ -198,6 +207,11 @@ public partial class CatalogueWindow : Window
             foreach (var row in filtered.Where(row => row.Pack is null))
                 Rows.Children.Add(BuildRow(row, focus == row.Name, showIcons: true));
             NoMatches.Visibility = Rows.Children.Count == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        }
+        else if (catalog)
+        {
+            RenderCatalog();
+            NoMatches.Visibility = WpfVisibility.Collapsed;
         }
         else
         {
@@ -500,7 +514,11 @@ public partial class CatalogueWindow : Window
 
     private void SearchChanged(object sender, TextChangedEventArgs args) => Render();
 
-    private void PageClick(object sender, RoutedEventArgs args) => Render();
+    private void PageClick(object sender, RoutedEventArgs args)
+    {
+        if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Idle) _ = LoadCatalogAsync();
+        Render();
+    }
     private void ClearSearchClick(object sender, RoutedEventArgs args) { Search.Clear(); Search.Focus(); }
     private void Export(string? name = null) { SetNotice(ToolShareDialogs.Export(_application, this, name)); Refresh(); }
     private void ExportClick(object sender, RoutedEventArgs args) => Execute(() => ExportPack());

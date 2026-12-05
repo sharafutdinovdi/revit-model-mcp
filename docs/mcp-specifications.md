@@ -15,7 +15,7 @@ Model A: the server runs on the user's machine. It is a Python process that the 
 | Server name | `revit-model-mcp` |
 | Transport | `stdio` |
 | Latest MCP specification version | `2026-07-28` |
-| Tools | 93 (36 read-only, 57 modifying) |
+| Tools | 94 (37 read-only, 57 modifying) |
 | Resources | 1 (`revit://guides/coordinator`) |
 | Prompts | 7 |
 

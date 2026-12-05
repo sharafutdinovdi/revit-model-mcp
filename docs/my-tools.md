@@ -39,6 +39,44 @@ The first call reviews the change and installs nothing.
 The AI app shows the review, and only an explicit yes lets it repeat the call with `confirm_token`.
 See [managed pack actions](actions.md#managed-pack-actions) for the full contract.
 
+### Pack catalog
+
+`revit_catalog_packs` lists the packs in the online pack catalog: id, name, version, description, publisher, capabilities, tool count, supported Revit years and fingerprint.
+It filters by `query` (text in id, name or description) and `revit_year`.
+When Revit is connected, each of the first 25 matches also reports whether the pack is installed, its installed version and a status of `installed`, `update-available`, `available` or `unknown`.
+The catalog is `https://raw.githubusercontent.com/sharafutdinovdi/revit-model-mcp-packs/main/index.json`.
+Set `REVIT_MCP_PACK_CATALOG_URL` to an HTTPS URL without credentials or a fragment to read another catalog, for example an internal mirror.
+The catalog file is limited to 2 MiB and 500 packs, and a pack file to 16 MiB.
+
+`revit_install_pack` takes either `file` with `sha256`, or `catalog_pack_id`.
+With `catalog_pack_id` the server downloads the pack file into the exchange folder before the review.
+It checks the size and SHA-256 from the catalog first, then the pack's own fingerprints, id and version.
+A file that fails a check is discarded and nothing is written.
+An existing file is never overwritten; a different file with the same name gets a numbered name.
+The download is not an installation: the same review, `confirm_token` and explicit yes apply as for a local file.
+The confirming call repeats `catalog_pack_id` and reuses the downloaded file.
+These tools contact the catalog and download URLs only when called.
+Machine policy has no network setting for these tools; `ToolDeny` can block either one.
+
+### Pack manifest fields for catalogs
+
+A pack can declare two optional manifest fields, both covered by the pack fingerprint:
+
+- `capabilities`: a distinct, non-empty list of `read`, `action`, `file-io` and `csharp-code`.
+- `source`: where the pack was published, with `repository` (an HTTPS URL without credentials), `path` (relative, no `..`) and `commit` (40 lowercase hexadecimal characters).
+
+[`schemas/pack.schema.json`](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/schemas/pack.schema.json) describes the file structure.
+A schema cannot verify fingerprints, so check a file offline with the server command:
+
+```sh
+revit-model-mcp pack check path/to/pack.mcptools.json
+```
+
+It prints `OK <id> <version> fingerprint <fingerprint> tools <count>` and exits with 0.
+For an invalid or forged file it prints `error: <reason>` to standard error and exits with 1; a usage error exits with 2.
+The command does not start the MCP server and does not contact Revit.
+Revit validates the pack again before it installs it.
+
 ### Model QA Starter example pack
 
 [`examples/model-qa-starter.mcptools.json`](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/examples/model-qa-starter.mcptools.json) is a ready pack with three QA tools: a linked clash check, a pre-issue model cleanup and a hidden element diagnostic.

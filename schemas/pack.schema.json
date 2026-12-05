@@ -1,0 +1,386 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sharafutdinovdi.github.io/revit-model-mcp/schemas/pack.schema.json",
+  "title": "Model MCP tool pack",
+  "description": "Envelope and manifest of a revit-model-mcp/tool-pack file (format version 2). The schema checks structure only. It cannot verify the member and pack fingerprints; run `revit-model-mcp pack check <file>` for that.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "formatVersion",
+    "pack",
+    "tools",
+    "fingerprint"
+  ],
+  "properties": {
+    "format": {
+      "const": "revit-model-mcp/tool-pack"
+    },
+    "formatVersion": {
+      "const": 2
+    },
+    "pack": {
+      "$ref": "#/$defs/manifest"
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/member"
+      }
+    },
+    "fingerprint": {
+      "$ref": "#/$defs/sha256"
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "semver": {
+      "type": "string",
+      "maxLength": 80,
+      "pattern": "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:[0-9A-Za-z-]+\\.)*[0-9A-Za-z-]+)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "httpsUrl": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https://[^@/?#\\s]+(?:[/?#]\\S*)?$"
+    },
+    "png": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 87384,
+      "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+      "description": "Canonical Base64 of a PNG. The icon16 icon is 16 by 16 pixels and icon32 is 32 by 32."
+    },
+    "capability": {
+      "enum": [
+        "read",
+        "action",
+        "file-io",
+        "csharp-code"
+      ]
+    },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "version",
+        "publisher",
+        "description",
+        "minProductVersion",
+        "revitYears"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "version": {
+          "$ref": "#/$defs/semver"
+        },
+        "publisher": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "minProductVersion": {
+          "$ref": "#/$defs/semver"
+        },
+        "revitYears": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 9999
+          },
+          "uniqueItems": true,
+          "description": "Ascending four-digit years."
+        },
+        "publisherUrl": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "homepage": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "support": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "licence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "aiInstruction": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "At most eight lines."
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/capability"
+          },
+          "description": "What the pack's tools can do: read the model, change it, read or write files, or run C# code."
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "icon16": {
+          "$ref": "#/$defs/png"
+        },
+        "icon32": {
+          "$ref": "#/$defs/png"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "path",
+        "commit"
+      ],
+      "description": "Where the pack was published from.",
+      "properties": {
+        "repository": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^(?!/)(?!.*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)).+$"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        }
+      }
+    },
+    "member": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "formatVersion",
+        "name",
+        "label",
+        "description",
+        "mode",
+        "testedRevitYears",
+        "transaction",
+        "parameters",
+        "code",
+        "fingerprint"
+      ],
+      "properties": {
+        "format": {
+          "const": "revit-model-mcp/tool"
+        },
+        "formatVersion": {
+          "const": 2
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{2,47}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "mode": {
+          "enum": [
+            "read",
+            "action"
+          ]
+        },
+        "testedRevitYears": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 2022,
+            "maximum": 2027
+          },
+          "uniqueItems": true
+        },
+        "transaction": {
+          "enum": [
+            "auto",
+            "group"
+          ]
+        },
+        "parameters": {
+          "type": "string",
+          "maxLength": 65536,
+          "description": "A closed scalar JSON schema serialized as text."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "C# source, at most 256 KB."
+        },
+        "fingerprint": {
+          "$ref": "#/$defs/sha256"
+        },
+        "form": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/formBlock"
+          }
+        },
+        "icon16": {
+          "$ref": "#/$defs/png"
+        },
+        "icon32": {
+          "$ref": "#/$defs/png"
+        }
+      }
+    },
+    "formBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name",
+        "label"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "file",
+            "table",
+            "elements",
+            "options",
+            "preview"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "extensions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              ".csv",
+              ".xlsx"
+            ]
+          }
+        },
+        "direction": {
+          "enum": [
+            "in",
+            "out"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "file": {
+          "type": "string"
+        },
+        "sheet": {
+          "type": "string",
+          "maxLength": 31
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "type",
+              "required"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "type": {
+                "enum": [
+                  "text",
+                  "number",
+                  "integer",
+                  "boolean"
+                ]
+              },
+              "required": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "uniqueKey": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "default": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        }
+      }
+    }
+  }
+}
