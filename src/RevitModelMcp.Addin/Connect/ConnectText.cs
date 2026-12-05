@@ -24,6 +24,7 @@ internal static class ConnectText
     public const string CopyCommand = "Copy command";
     public const string Copied = "Command copied.";
     public const string CopyFailed = "The clipboard is busy. Select the command and copy it by hand.";
+    public const string InstallSkill = "Install the Model MCP agent skill (SKILL.md) for Claude Code, Cursor, Visual Studio Code and Codex";
     public const string Add = "Connect";
     public const string Connecting = "Connecting...";
     public const string Update = "Update";

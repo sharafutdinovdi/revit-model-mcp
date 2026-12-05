@@ -1,0 +1,70 @@
+using RevitModelMcp.Core.Connect;
+
+namespace RevitModelMcp.Core.Tests.Connect;
+
+public sealed class AgentSkillInstallerTests
+{
+    [Test]
+    [Arguments("claude", ".claude/skills")]
+    [Arguments("codex", ".codex/skills")]
+    [Arguments("cursor", ".cursor/skills")]
+    [Arguments("antigravity", ".gemini/antigravity/skills")]
+    [Arguments("vscode", ".copilot/skills")]
+    public async Task ResolvesPathPerClient(string client, string root)
+    {
+        using var home = new TempDirectory();
+        var expected = Path.Combine(home.Path, Path.Combine(root.Split('/')), "revit-model-mcp", "SKILL.md");
+        await Assert.That(new AgentSkillInstaller(home.Path).SkillPath(client)).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task InstallsBundledContentForEveryClientThenReportsUpToDate()
+    {
+        using var home = new TempDirectory();
+        var installer = new AgentSkillInstaller(home.Path);
+        foreach (var client in AgentSkillInstaller.Clients)
+        {
+            var first = installer.Install(client);
+            await Assert.That(first.Status).IsEqualTo(AgentSkillStatus.Installed);
+            await Assert.That(File.ReadAllBytes(first.Path).SequenceEqual(AgentSkillInstaller.Content())).IsTrue();
+            await Assert.That(installer.Install(client).Status).IsEqualTo(AgentSkillStatus.UpToDate);
+        }
+    }
+
+    [Test]
+    public async Task BundledSkillHasFrontmatterAndNoDashes()
+    {
+        var text = System.Text.Encoding.UTF8.GetString(AgentSkillInstaller.Content());
+        await Assert.That(text.StartsWith("---", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(text.Contains("name: revit-model-mcp")).IsTrue();
+        await Assert.That(text.Contains('\u2014') || text.Contains('\u2013')).IsFalse();
+    }
+
+    [Test]
+    public async Task ModifiedFileIsKeptUnlessForced()
+    {
+        using var home = new TempDirectory();
+        var installer = new AgentSkillInstaller(home.Path);
+        var path = installer.Install("codex").Path;
+        File.WriteAllText(path, "mine");
+        await Assert.That(installer.Install("codex").Status).IsEqualTo(AgentSkillStatus.SkippedModified);
+        await Assert.That(File.ReadAllText(path)).IsEqualTo("mine");
+        await Assert.That(installer.Install("codex", force: true).Status).IsEqualTo(AgentSkillStatus.Updated);
+        await Assert.That(File.ReadAllBytes(path).SequenceEqual(AgentSkillInstaller.Content())).IsTrue();
+    }
+
+    [Test]
+    public async Task LinkedTargetIsRejected()
+    {
+        using var home = new TempDirectory();
+        var installer = new AgentSkillInstaller(home.Path);
+        var target = installer.SkillPath("cursor");
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var outside = home.Combine("outside.md");
+        File.WriteAllText(outside, "x");
+        try { File.CreateSymbolicLink(target, outside); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return; }
+        await Assert.That(installer.Install("cursor", force: true).Status).IsEqualTo(AgentSkillStatus.Failed);
+        await Assert.That(File.ReadAllText(outside)).IsEqualTo("x");
+    }
+}

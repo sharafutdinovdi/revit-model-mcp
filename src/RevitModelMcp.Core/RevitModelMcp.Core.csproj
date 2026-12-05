@@ -17,6 +17,7 @@
     <InternalsVisibleTo Include="RevitModelMcp.Addin.Tests" />
     <InternalsVisibleTo Include="PackCompiler" />
     <EmbeddedResource Include="Tools/first-party-pins.json" />
+    <EmbeddedResource Include="../../server/revit_model_mcp/skills/revit-model-mcp/SKILL.md" LogicalName="RevitModelMcp.Core.Connect.SKILL.md" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
