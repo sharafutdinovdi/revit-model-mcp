@@ -21,6 +21,7 @@ TOOLSETS: dict[str, tuple[str, ...]] = {
         "revit_undo_last",
         "revit_list_tools",
         "revit_export_pack",
+        "revit_catalog_packs",
         "revit_install_pack",
         "revit_diff_packs",
         "revit_remove_pack",

@@ -32,25 +32,68 @@ internal static class PackCatalogueActions
 #endif
         var picker = new OpenFileDialog { Filter = "Model MCP pack (*.mcptools.json)|*.mcptools.json" };
         if (picker.ShowDialog(owner) != true) return null;
-        var fileName = Path.GetFileName(picker.FileName);
+        return Review(application, owner, Path.GetFileName(picker.FileName), () => ReadPackFile(picker.FileName));
+    }
+
+    /// <summary>Opens the review window for a pack that was downloaded from the catalog and verified. Nothing installs without approval.</summary>
+    internal static string? ReviewDownloaded(UIApplication application, Window owner, string fileName, byte[] bytes)
+    {
+        if (InstallRefusal() is string refusal) throw new InvalidOperationException(refusal);
+#if STORE_CHANNEL
+        if (application.Application.IsJournalPlaying())
+            throw new InvalidOperationException("Pack approval is unavailable during journal playback.");
+#endif
+        return Review(application, owner, fileName, () => bytes);
+    }
+
+    /// <summary>Saves a verified download beside other exchange packs without replacing an existing file.</summary>
+    internal static string SaveDownloaded(PackCatalogIndexEntry entry, byte[] bytes)
+    {
+        var root = Environment.GetEnvironmentVariable("REVIT_MCP_EXCHANGE_ROOT");
+        var directory = string.IsNullOrWhiteSpace(root)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Model MCP", "Packs") : root!;
+        Directory.CreateDirectory(directory);
+        var stem = $"{entry.Id}-{entry.Version}".Replace('+', '_');
+        for (var attempt = 0; attempt < 1000; attempt++)
+        {
+            var path = Path.Combine(directory, stem + (attempt == 0 ? "" : "-" + attempt.ToString(CultureInfo.InvariantCulture)) + ".mcptools.json");
+            try
+            {
+                using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                stream.Write(bytes, 0, bytes.Length);
+                return path;
+            }
+            catch (IOException) when (File.Exists(path)) { }
+        }
+        throw new IOException("A free file name for the downloaded pack could not be found.");
+    }
+
+    private static byte[] ReadPackFile(string path)
+    {
+        using var stream = File.OpenRead(path);
+        var length = stream.Length;
+        if (length > ToolShare.MaxPackBytes) throw new ArgumentException("The pack exceeds the 16 MB file limit.");
+        var bytes = new byte[(int)length];
+        var offset = 0;
+        while (offset < bytes.Length)
+        {
+            var count = stream.Read(bytes, offset, bytes.Length - offset);
+            if (count == 0) throw new IOException("The pack changed while it was being read.");
+            offset += count;
+        }
+        if (stream.ReadByte() != -1) throw new IOException("The pack changed while it was being read.");
+        return bytes;
+    }
+
+    private static string? Review(UIApplication application, Window owner, string fileName, Func<byte[]> load)
+    {
         var lifecycle = CreateLifecycle(application, InstallRefusal);
         byte[] bytes;
         PackLifecyclePlan plan;
         try
         {
             if (InstallRefusal() is string beforeRead) throw new InvalidOperationException(beforeRead);
-            using var stream = File.OpenRead(picker.FileName);
-            var length = stream.Length;
-            if (length > ToolShare.MaxPackBytes) throw new ArgumentException("The pack exceeds the 16 MB file limit.");
-            bytes = new byte[(int)length];
-            var offset = 0;
-            while (offset < bytes.Length)
-            {
-                var count = stream.Read(bytes, offset, bytes.Length - offset);
-                if (count == 0) throw new IOException("The pack changed while it was being read.");
-                offset += count;
-            }
-            if (stream.ReadByte() != -1) throw new IOException("The pack changed while it was being read.");
+            bytes = load();
             plan = lifecycle.ReviewInstall(bytes);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or FormatException or System.Runtime.Serialization.SerializationException)

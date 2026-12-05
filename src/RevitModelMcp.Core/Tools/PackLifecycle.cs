@@ -434,6 +434,7 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
         ("description", before.Description != after.Description), ("publisherUrl", before.PublisherUrl != after.PublisherUrl),
         ("homepage", before.Homepage != after.Homepage), ("support", before.Support != after.Support), ("licence", before.Licence != after.Licence),
         ("revitYears", !(before.RevitYears ?? []).SequenceEqual(after.RevitYears ?? [])), ("aiInstruction", before.AiInstruction != after.AiInstruction),
+        ("capabilities", !(before.Capabilities ?? []).SequenceEqual(after.Capabilities ?? [])), ("source", before.Source != after.Source),
         ("icon16", before.Icon16 != after.Icon16), ("icon32", before.Icon32 != after.Icon32));
 
     private static string[] MemberFields(PackExchangeMember before, PackExchangeMember after) => Changed(
