@@ -1333,3 +1333,57 @@ def test_release_smoke_rejects_unauthenticated_details(
         asyncio.run(check(host.host, host.token))
     assert rows == []
     assert state["requests"] == [("GET", "/health", None)]
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://8.8.8.8:53110", "http://example.com", "http://[2001:db8::1]"],
+)
+def test_plain_http_to_public_hosts_is_rejected(url, monkeypatch):
+    monkeypatch.delenv("REVIT_MCP_ALLOW_INSECURE_HTTP", raising=False)
+    with pytest.raises(ValueError, match="Plain http://"):
+        HttpHost(url)
+    monkeypatch.setenv("REVIT_MCP_ALLOW_INSECURE_HTTP", "1")
+    HttpHost(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:1",
+        "http://127.0.0.1:1",
+        "http://[::1]:1",
+        "http://192.168.1.5:1",
+        "http://10.0.0.5:1",
+        "http://100.100.1.1:1",
+        "http://169.254.1.1:1",
+        "https://example.com",
+    ],
+)
+def test_plain_http_to_local_hosts_is_allowed(url, monkeypatch):
+    monkeypatch.delenv("REVIT_MCP_ALLOW_INSECURE_HTTP", raising=False)
+    HttpHost(url)
+
+
+def test_oversized_http_response_is_refused(monkeypatch):
+    import io
+
+    from revit_model_mcp import http_host
+    from revit_model_mcp.revit_channel import RevitChannelError
+
+    monkeypatch.setattr(http_host, "MAX_HTTP_RESPONSE_BYTES", 8)
+
+    class Response(io.BytesIO):
+        status = 200
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    host = HttpHost("http://127.0.0.1:1", "t" * 32)
+    monkeypatch.setattr(host._opener, "open", lambda request, timeout: Response(b"x" * 9))
+    with pytest.raises(RevitChannelError, match="exceeds"):
+        asyncio.run(host._request("GET", "/health", authenticated=False))

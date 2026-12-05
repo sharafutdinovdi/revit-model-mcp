@@ -31,6 +31,7 @@ from revit_model_mcp.universal_jobs import common_payload
 ElementId = Annotated[int, Field(strict=True, gt=0, le=9223372036854775807)]
 ElementIds = list[ElementId]
 NonEmptyIds = Annotated[ElementIds, Field(min_length=1)]
+DeleteIds = Annotated[ElementIds, Field(min_length=1, max_length=500)]
 Number = Annotated[float, Field(allow_inf_nan=False)]
 PositiveLength = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 Name = Annotated[str, Field(min_length=1, pattern=r"\S")]
@@ -255,7 +256,7 @@ _BATCH_FIELDS = {
         "parameter_id": (ParameterId | None, None),
         "value": (ParameterValue, ...),
     },
-    "delete": {"element_ids": (NonEmptyIds, ...)},
+    "delete": {"element_ids": (DeleteIds, ...)},
     "create_view": {
         "kind": (
             Literal["floor_plan", "ceiling_plan", "structural_plan", "section", "3d", "drafting"],

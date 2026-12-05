@@ -1733,6 +1733,7 @@ def test_ssh_command_reuses_private_runtime_directory(monkeypatch, tmp_path):
         f"ControlPath={directory}/mux-%C",
         "-o",
         "ControlPersist=600",
+        "--",
         "revit-host",
         "powershell.exe",
         "-NoProfile",
@@ -1823,11 +1824,12 @@ def test_ssh_command_can_disable_mux_and_append_options(monkeypatch):
         command = SshPowerShellHost("revit-host")._build_command("'ok'")
     mkdir.assert_not_called()
     assert not any(option.startswith("Control") for option in command)
-    assert command[21:27] == [
+    assert command[21:28] == [
         "-p",
         "2222",
         "-o",
         "IdentityFile=/keys/revit key",
+        "--",
         "revit-host",
         "powershell.exe",
     ]
@@ -1852,11 +1854,13 @@ def test_ssh_extra_options_follow_mux_options(monkeypatch, tmp_path):
     monkeypatch.delenv("REVIT_MCP_SSH_MUX", raising=False)
     monkeypatch.setenv("REVIT_MCP_SSH_OPTIONS", "-o ServerAliveInterval=30")
     command = SshPowerShellHost("revit-host")._build_command("'ok'")
-    assert command[24:28] == [
+    assert command[24:30] == [
         "ControlPersist=600",
         "-o",
         "ServerAliveInterval=30",
+        "--",
         "revit-host",
+        "powershell.exe",
     ]
 
 
@@ -3299,7 +3303,7 @@ def test_ssh_keepalive_user_options_replace_defaults(monkeypatch, options):
     assert "ServerAliveInterval=15" not in command
     assert "ServerAliveCountMax=3" not in command
     assert command[
-        command.index("revit-host") - len(shlex.split(options)) : command.index("revit-host")
+        command.index("--") - len(shlex.split(options)) : command.index("--")
     ] == shlex.split(options)
 
 
@@ -4227,3 +4231,30 @@ def test_queue_discovery_deadline_never_reduces_submitted_execution_budget(disco
             assert clock.return_value > 101.95
 
     asyncio.run(asyncio.wait_for(check(), 2))
+
+
+def test_ssh_command_ends_options_before_host(monkeypatch):
+    monkeypatch.setenv("REVIT_MCP_SSH_MUX", "0")
+    monkeypatch.delenv("REVIT_MCP_SSH_OPTIONS", raising=False)
+    command = SshPowerShellHost("revit-host")._build_command("'ok'")
+    index = command.index("revit-host")
+    assert command[index - 1] == "--"
+    assert command[index + 1] == "powershell.exe"
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        "-o ProxyCommand=evil",
+        "-oProxyCommand=evil",
+        "-o localcommand=evil",
+        "-oLocalCommand=evil",
+        "-o KnownHostsCommand=evil",
+        "-o 'proxycommand evil'",
+    ],
+)
+def test_ssh_options_reject_command_execution(monkeypatch, options):
+    monkeypatch.setenv("REVIT_MCP_SSH_MUX", "0")
+    monkeypatch.setenv("REVIT_MCP_SSH_OPTIONS", options)
+    with pytest.raises(RevitChannelError, match="must not set"):
+        SshPowerShellHost("revit-host")._build_command("'ok'")
