@@ -188,7 +188,7 @@ def build_report(audit, output, format="both"):
                     "<table>"
                     + "".join(
                         "<tr>"
-                        + "".join("<td>" + html.escape(text(v)) + "</td>" for v in row)
+                        + "".join("<td>" + html.escape(text(v), quote=True) + "</td>" for v in row)
                         + "</tr>"
                         for row in rows
                     )
@@ -197,11 +197,11 @@ def build_report(audit, output, format="both"):
 
             sections = []
             for title, rows in content.items():
-                sections.append("<h2>" + title + "</h2>")
+                sections.append("<h2>" + html.escape(title, quote=True) + "</h2>")
                 if title == "Findings":
                     severity_column = rows[0].index("Severity")
                     for severity in ("critical", "major", "minor", "info"):
-                        sections.append("<h3>" + severity + "</h3>")
+                        sections.append("<h3>" + html.escape(severity, quote=True) + "</h3>")
                         sections.append(
                             table(
                                 [
@@ -214,7 +214,7 @@ def build_report(audit, output, format="both"):
                         if index in images:
                             sections.append(
                                 "<figure><figcaption>"
-                                + html.escape(str(finding["id"]))
+                                + html.escape(str(finding["id"]), quote=True)
                                 + '</figcaption><img alt="Finding evidence" style="max-width:100%" src="data:image/png;base64,'
                                 + finding["evidence"]["png"]
                                 + '"></figure>'
