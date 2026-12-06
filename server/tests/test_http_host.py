@@ -477,11 +477,11 @@ if ($env:OS -eq 'Windows_NT') {
         $env:REVIT_MCP_HTTP_ENABLED = '1'
         $env:REVIT_MCP_HTTP_PORT = '53112'
         $env:REVIT_MCP_HTTP_BIND = '127.0.0.2'
-        $env:REVIT_MCP_TOKEN = 'test-override-token'
+        $env:REVIT_MCP_TOKEN = 'test-override-token-0123456789abcdef'
         $settings = [HttpSettings]::Load($directory)
         $settings.ApplyHttpOverrides()
         if (!$settings.HttpEnabled -or $settings.HttpPort -ne 53112 -or
-            $settings.HttpBind -ne '127.0.0.2' -or $settings.Token -ne 'test-override-token') {
+            $settings.HttpBind -ne '127.0.0.2' -or $settings.Token -ne 'test-override-token-0123456789abcdef') {
             throw 'Environment overrides were not applied'
         }
         $path = Join-Path $directory 'settings.json'
