@@ -9,7 +9,10 @@ internal enum PackCatalogStatus { Available, Installed, UpdateAvailable }
 
 internal sealed record PackCatalogIndexEntry(
     string Id, string Name, string Version, string Description, string Publisher, string MinProductVersion,
-    int[] RevitYears, string[] Capabilities, int ToolCount, string Fingerprint, string DownloadUrl, string Sha256, long SizeBytes);
+    int[] RevitYears, string[] Capabilities, int ToolCount, string Fingerprint, string DownloadUrl, string Sha256, long SizeBytes,
+    PackCatalogSource? Source = null);
+
+internal sealed record PackCatalogSource(string Repository, string Path, string? Commit);
 
 /// <summary>Reads the public pack catalog index and verifies pack downloads. Revit-independent.</summary>
 internal static class PackCatalog
@@ -28,6 +31,8 @@ internal static class PackCatalog
         "id", "name", "version", "description", "publisher", "minProductVersion", "revitYears", "capabilities", "toolCount",
         "fingerprint", "downloadUrl", "sha256", "sizeBytes"
     ];
+
+    private static readonly string[] OptionalRoot = ["catalogId", "name", "updatedAt"];
 
     internal static string ResolveUrl()
     {
@@ -53,11 +58,12 @@ internal static class PackCatalog
         object? root;
         try { root = PackCanonicalJson.Parse(PackCanonicalJson.Decode(bytes, MaxCatalogBytes)); }
         catch (ArgumentException exception) { throw new ArgumentException("The pack catalog is not valid JSON: " + exception.Message, exception); }
-        if (root is not Dictionary<string, object?> fields || fields.Count != 3 ||
+        if (root is not Dictionary<string, object?> fields || fields.Keys.Any(key => key is not ("format" or "formatVersion" or "packs") && Array.IndexOf(OptionalRoot, key) < 0) ||
             !fields.TryGetValue("format", out var format) || !Equals(format, Format) ||
             !fields.TryGetValue("formatVersion", out var version) || version is not PackCanonicalJson.JsonNumber { Text: "1" } ||
             !fields.TryGetValue("packs", out var packs) || packs is not List<object?> list)
             throw new ArgumentException("The pack catalog must be a " + Format + " version 1 object with a packs array.");
+        foreach (var key in OptionalRoot) if (fields.TryGetValue(key, out var meta)) Text(fields, key);
         if (list.Count > MaxPacks) throw new ArgumentException($"The pack catalog can list at most {MaxPacks} packs.");
         var entries = list.Select(ReadEntry).ToArray();
         if (entries.Select(entry => entry.Id).Distinct(StringComparer.Ordinal).Count() != entries.Length)
@@ -132,13 +138,14 @@ internal static class PackCatalog
     private static PackCatalogIndexEntry ReadEntry(object? value)
     {
         if (value is not Dictionary<string, object?> fields || Required.Any(key => !fields.ContainsKey(key)) ||
-            fields.Keys.Any(key => Array.IndexOf(Required, key) < 0))
+            fields.Keys.Any(key => key != "source" && Array.IndexOf(Required, key) < 0))
             throw new ArgumentException("A catalog entry has missing or unknown fields.");
         var id = Text(fields, "id");
         var entry = new PackCatalogIndexEntry(id, Text(fields, "name"), Text(fields, "version"), Text(fields, "description"),
             Text(fields, "publisher"), Text(fields, "minProductVersion"), Integers(fields, "revitYears"),
             Strings(fields, "capabilities"), (int)Number(fields, "toolCount", 0, 1000), Hex(fields, "fingerprint"),
-            Text(fields, "downloadUrl"), Hex(fields, "sha256"), Number(fields, "sizeBytes", 1, MaxPackBytes));
+            Text(fields, "downloadUrl"), Hex(fields, "sha256"), Number(fields, "sizeBytes", 1, MaxPackBytes),
+            fields.ContainsKey("source") ? ReadSource(fields["source"]) : null);
         // Reuse the manifest rules for id, versions, display text, years and capabilities.
         new PackManifest
         {
@@ -153,6 +160,14 @@ internal static class PackCatalog
         }.ValidateV2();
         ValidateDownloadUrl(entry.DownloadUrl);
         return entry;
+    }
+
+    private static PackCatalogSource ReadSource(object? value)
+    {
+        if (value is not Dictionary<string, object?> source || !source.ContainsKey("repository") || !source.ContainsKey("path") ||
+            source.Keys.Any(key => key is not ("repository" or "path" or "commit")))
+            throw new ArgumentException("Catalog field source must list repository, path and optional commit.");
+        return new PackCatalogSource(Text(source, "repository"), Text(source, "path"), source.ContainsKey("commit") ? Text(source, "commit") : null);
     }
 
     private static string Text(Dictionary<string, object?> fields, string name) =>

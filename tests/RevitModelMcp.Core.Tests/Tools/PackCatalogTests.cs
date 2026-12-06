@@ -87,6 +87,25 @@ public sealed class PackCatalogTests
     }
 
     [Test]
+    public async Task LiveShapeWithCatalogMetadataAndSourceParses()
+    {
+        var root = JsonNode.Parse(Index(With(entry => entry["source"] = new JsonObject
+        {
+            ["repository"] = "https://github.com/example/packs",
+            ["path"] = "packs/studio.schedules/studio.schedules.mcptools.json"
+        })))!.AsObject();
+        root["catalogId"] = "official";
+        root["name"] = "Official catalog";
+        root["updatedAt"] = "2026-12-01T00:00:00Z";
+        var entry = PackCatalog.Parse(Encoding.UTF8.GetBytes(root.ToJsonString())).Single();
+        await Assert.That(entry.Source!.Repository).IsEqualTo("https://github.com/example/packs");
+        await Assert.That(entry.Source.Commit).IsNull();
+        root["catalogId"] = 1;
+        Assert.Throws<ArgumentException>(() => PackCatalog.Parse(Encoding.UTF8.GetBytes(root.ToJsonString())));
+        Assert.Throws<ArgumentException>(() => PackCatalog.Parse(Index(With(e => e["source"] = new JsonObject { ["repository"] = "x" }))));
+    }
+
+    [Test]
     public async Task StructuralViolationsAreRejected()
     {
         Assert.Throws<ArgumentException>(() => PackCatalog.Parse(Index(With(entry => entry["extra"] = 1))));

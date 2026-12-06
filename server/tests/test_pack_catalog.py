@@ -294,6 +294,28 @@ def test_invalid_catalog_entry_is_rejected(changes):
         pack_catalog.parse_catalog(catalog(entry(**changes)))
 
 
+def test_live_catalog_shape_with_metadata_and_source_is_accepted():
+    source = {"repository": "https://github.com/example/packs", "path": "packs/a.mcptools.json"}
+    document = json.loads(catalog(entry(source=source)))
+    document.update(catalogId="official", name="Official", updatedAt="2026-12-01T00:00:00Z")
+    parsed = pack_catalog.parse_catalog(json.dumps(document).encode())
+    assert parsed[0].source == source
+    for bad in ({"catalogId": 1}, {"extra": "x"}):
+        with pytest.raises(pack_catalog.PackCatalogError):
+            pack_catalog.parse_catalog(json.dumps({**document, **bad}).encode())
+    with pytest.raises(pack_catalog.PackCatalogError, match="source"):
+        pack_catalog.parse_catalog(catalog(entry(source={"repository": "x"})))
+
+
+LIVE_INDEX = REPOSITORY.parent / "revit-model-mcp-packs" / "index.json"
+
+
+@pytest.mark.skipif(not LIVE_INDEX.is_file(), reason="packs repository is not checked out")
+def test_real_packs_index_parses():
+    parsed = pack_catalog.parse_catalog(LIVE_INDEX.read_bytes())
+    assert parsed and all(item.source for item in parsed)
+
+
 def test_unknown_and_missing_entry_keys_are_rejected():
     with pytest.raises(pack_catalog.PackCatalogError, match="missing or unknown"):
         pack_catalog.parse_catalog(catalog(entry(extra="x")))

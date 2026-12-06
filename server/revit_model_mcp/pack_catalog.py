@@ -56,6 +56,11 @@ _ENTRY_KEYS = (
     "sha256",
     "sizeBytes",
 )
+_OPTIONAL_ENTRY_KEYS = ("source",)
+_ROOT_KEYS = {"format", "formatVersion", "packs"}
+_OPTIONAL_ROOT_KEYS = {"catalogId", "name", "updatedAt"}
+_SOURCE_KEYS = {"repository", "path"}
+_OPTIONAL_SOURCE_KEYS = {"commit"}
 
 
 class PackCatalogError(Exception):
@@ -77,6 +82,7 @@ class CatalogEntry:
     download_url: str
     sha256: str
     size_bytes: int
+    source: dict[str, str] | None = None
 
 
 def check_https_url(url: str) -> str:
@@ -199,13 +205,26 @@ def _list(fields: dict[str, Any], name: str, kind: type) -> list:
     return value
 
 
+def _source(value: Any) -> dict[str, str]:
+    if (
+        not isinstance(value, dict)
+        or not _SOURCE_KEYS <= set(value)
+        or set(value) - _SOURCE_KEYS - _OPTIONAL_SOURCE_KEYS
+    ):
+        raise PackCatalogError(
+            "Catalog field source must list repository, path and optional commit."
+        )
+    return {key: _text(value, key) for key in value}
+
+
 def _entry(value: Any) -> CatalogEntry:
     if (
         not isinstance(value, dict)
         or any(key not in value for key in _ENTRY_KEYS)
-        or any(key not in _ENTRY_KEYS for key in value)
+        or any(key not in _ENTRY_KEYS and key not in _OPTIONAL_ENTRY_KEYS for key in value)
     ):
         raise PackCatalogError("A catalog entry has missing or unknown fields.")
+    source = _source(value["source"]) if "source" in value else None
     years, capabilities = _list(value, "revitYears", int), _list(value, "capabilities", str)
     entry = CatalogEntry(
         id=_text(value, "id"),
@@ -221,6 +240,7 @@ def _entry(value: Any) -> CatalogEntry:
         download_url=_text(value, "downloadUrl"),
         sha256=_hex(value, "sha256"),
         size_bytes=_number(value, "sizeBytes", 1, PACK_MAX_BYTES),
+        source=source,
     )
     try:
         check_pack_metadata(
@@ -253,7 +273,8 @@ def parse_catalog(data: bytes) -> list[CatalogEntry]:
         raise PackCatalogError("The pack catalog is not valid JSON.") from error
     if (
         not isinstance(root, dict)
-        or set(root) != {"format", "formatVersion", "packs"}
+        or not _ROOT_KEYS <= set(root)
+        or set(root) - _ROOT_KEYS - _OPTIONAL_ROOT_KEYS
         or root["format"] != CATALOG_FORMAT
         or isinstance(root["formatVersion"], bool)
         or root["formatVersion"] != CATALOG_FORMAT_VERSION
@@ -262,6 +283,8 @@ def parse_catalog(data: bytes) -> list[CatalogEntry]:
         raise PackCatalogError(
             f"The pack catalog must be a {CATALOG_FORMAT} version 1 object with a packs array."
         )
+    for key in _OPTIONAL_ROOT_KEYS & set(root):
+        _text(root, key)
     if len(root["packs"]) > MAX_CATALOG_PACKS:
         raise PackCatalogError(f"The pack catalog can list at most {MAX_CATALOG_PACKS} packs.")
     entries = [_entry(item) for item in root["packs"]]
