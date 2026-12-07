@@ -222,6 +222,15 @@ def test_valid_catalog_is_parsed():
     assert entries[0].capabilities == ("read", "action")
 
 
+def test_tested_revit_years_are_optional_and_must_be_a_subset():
+    assert pack_catalog.parse_catalog(catalog(entry()))[0].tested_revit_years is None
+    tested = pack_catalog.parse_catalog(catalog(entry(testedRevitYears=[2026])))[0]
+    assert tested.tested_revit_years == (2026,)
+    for bad in ([2030], [], [2026.5]):
+        with pytest.raises(pack_catalog.PackCatalogError):
+            pack_catalog.parse_catalog(catalog(entry(testedRevitYears=bad)))
+
+
 def test_empty_catalog_is_valid():
     assert pack_catalog.parse_catalog(catalog()) == []
 

@@ -56,7 +56,7 @@ _ENTRY_KEYS = (
     "sha256",
     "sizeBytes",
 )
-_OPTIONAL_ENTRY_KEYS = ("source",)
+_OPTIONAL_ENTRY_KEYS = ("source", "testedRevitYears")
 _ROOT_KEYS = {"format", "formatVersion", "packs"}
 _OPTIONAL_ROOT_KEYS = {"catalogId", "name", "updatedAt"}
 _SOURCE_KEYS = {"repository", "path"}
@@ -83,6 +83,7 @@ class CatalogEntry:
     sha256: str
     size_bytes: int
     source: dict[str, str] | None = None
+    tested_revit_years: tuple[int, ...] | None = None
 
 
 def check_https_url(url: str) -> str:
@@ -226,6 +227,11 @@ def _entry(value: Any) -> CatalogEntry:
         raise PackCatalogError("A catalog entry has missing or unknown fields.")
     source = _source(value["source"]) if "source" in value else None
     years, capabilities = _list(value, "revitYears", int), _list(value, "capabilities", str)
+    tested = _list(value, "testedRevitYears", int) if "testedRevitYears" in value else None
+    if tested is not None and (not tested or any(year not in years for year in tested)):
+        raise PackCatalogError(
+            "Catalog field testedRevitYears must be a non-empty subset of revitYears."
+        )
     entry = CatalogEntry(
         id=_text(value, "id"),
         name=_text(value, "name"),
@@ -241,6 +247,7 @@ def _entry(value: Any) -> CatalogEntry:
         sha256=_hex(value, "sha256"),
         size_bytes=_number(value, "sizeBytes", 1, PACK_MAX_BYTES),
         source=source,
+        tested_revit_years=tuple(tested) if tested is not None else None,
     )
     try:
         check_pack_metadata(

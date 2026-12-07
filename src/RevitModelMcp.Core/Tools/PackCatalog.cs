@@ -10,7 +10,7 @@ internal enum PackCatalogStatus { Available, Installed, UpdateAvailable }
 internal sealed record PackCatalogIndexEntry(
     string Id, string Name, string Version, string Description, string Publisher, string MinProductVersion,
     int[] RevitYears, string[] Capabilities, int ToolCount, string Fingerprint, string DownloadUrl, string Sha256, long SizeBytes,
-    PackCatalogSource? Source = null);
+    PackCatalogSource? Source = null, int[]? TestedRevitYears = null);
 
 internal sealed record PackCatalogSource(string Repository, string Path, string? Commit);
 
@@ -95,6 +95,37 @@ internal static class PackCatalog
         return exchange;
     }
 
+    internal const string OfficialRepository = "https://github.com/sharafutdinovdi/revit-model-mcp-packs";
+    private const string OfficialDownloadPrefix = "https://raw.githubusercontent.com/sharafutdinovdi/revit-model-mcp-packs/";
+
+    /// <summary>True when the pack comes from the official packs repository. The publisher name alone is self-declared and proves nothing.</summary>
+    internal static bool IsOfficial(PackCatalogIndexEntry entry)
+    {
+        if (entry is null) throw new ArgumentNullException(nameof(entry));
+        var repository = entry.Source?.Repository.TrimEnd('/');
+        return string.Equals(repository, OfficialRepository, StringComparison.OrdinalIgnoreCase) ||
+            entry.DownloadUrl.StartsWith(OfficialDownloadPrefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Plain-language summary of what a pack may do, for example "Read-only" or "Edits model, File I/O".</summary>
+    internal static string CapabilitySummary(IReadOnlyCollection<string> capabilities)
+    {
+        if (capabilities is null) throw new ArgumentNullException(nameof(capabilities));
+        var parts = new List<string> { capabilities.Contains("action") ? "Edits model" : "Read-only" };
+        if (capabilities.Contains("file-io")) parts.Add("File I/O");
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>Compatibility line such as "v1.0.0 · 3 tools · Revit 2022-2027 · Tested: 2026".</summary>
+    internal static string CompatibilitySummary(PackCatalogIndexEntry entry)
+    {
+        if (entry is null) throw new ArgumentNullException(nameof(entry));
+        var years = entry.RevitYears.Length == 0 ? "" : entry.RevitYears.Length == 1 || entry.RevitYears.Min() == entry.RevitYears.Max()
+            ? $" · Revit {entry.RevitYears[0]}" : $" · Revit {entry.RevitYears.Min()}-{entry.RevitYears.Max()}";
+        var tested = entry.TestedRevitYears is { Length: > 0 } ? " · Tested: " + string.Join(", ", entry.TestedRevitYears) : "";
+        return $"v{entry.Version} · {entry.ToolCount} {(entry.ToolCount == 1 ? "tool" : "tools")}{years}{tested}";
+    }
+
     internal static PackCatalogStatus Status(PackCatalogIndexEntry entry, string? installedVersion)
     {
         if (entry is null) throw new ArgumentNullException(nameof(entry));
@@ -138,14 +169,15 @@ internal static class PackCatalog
     private static PackCatalogIndexEntry ReadEntry(object? value)
     {
         if (value is not Dictionary<string, object?> fields || Required.Any(key => !fields.ContainsKey(key)) ||
-            fields.Keys.Any(key => key != "source" && Array.IndexOf(Required, key) < 0))
+            fields.Keys.Any(key => key is not ("source" or "testedRevitYears") && Array.IndexOf(Required, key) < 0))
             throw new ArgumentException("A catalog entry has missing or unknown fields.");
         var id = Text(fields, "id");
         var entry = new PackCatalogIndexEntry(id, Text(fields, "name"), Text(fields, "version"), Text(fields, "description"),
             Text(fields, "publisher"), Text(fields, "minProductVersion"), Integers(fields, "revitYears"),
             Strings(fields, "capabilities"), (int)Number(fields, "toolCount", 0, 1000), Hex(fields, "fingerprint"),
             Text(fields, "downloadUrl"), Hex(fields, "sha256"), Number(fields, "sizeBytes", 1, MaxPackBytes),
-            fields.ContainsKey("source") ? ReadSource(fields["source"]) : null);
+            fields.ContainsKey("source") ? ReadSource(fields["source"]) : null,
+            fields.ContainsKey("testedRevitYears") ? Integers(fields, "testedRevitYears") : null);
         // Reuse the manifest rules for id, versions, display text, years and capabilities.
         new PackManifest
         {
@@ -158,6 +190,8 @@ internal static class PackCatalog
             RevitYears = entry.RevitYears,
             Capabilities = entry.Capabilities
         }.ValidateV2();
+        if (entry.TestedRevitYears is { } tested && (tested.Length == 0 || tested.Any(year => Array.IndexOf(entry.RevitYears, year) < 0)))
+            throw new ArgumentException("Catalog field testedRevitYears must be a non-empty subset of revitYears.");
         ValidateDownloadUrl(entry.DownloadUrl);
         return entry;
     }

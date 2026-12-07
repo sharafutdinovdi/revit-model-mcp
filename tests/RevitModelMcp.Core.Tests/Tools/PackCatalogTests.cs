@@ -87,6 +87,43 @@ public sealed class PackCatalogTests
     }
 
     [Test]
+    public async Task OfficialOriginIsDecidedBySourceRepositoryOrDownloadUrlNotPublisherName()
+    {
+        var community = PackCatalog.Parse(Index(With(entry => entry["publisher"] = "Model MCP"))).Single();
+        await Assert.That(PackCatalog.IsOfficial(community)).IsFalse();
+        var bySource = PackCatalog.Parse(Index(With(entry => entry["source"] = new JsonObject
+        {
+            ["repository"] = PackCatalog.OfficialRepository + "/",
+            ["path"] = "packs/studio.schedules/studio.schedules.mcptools.json"
+        }))).Single();
+        await Assert.That(PackCatalog.IsOfficial(bySource)).IsTrue();
+        var byUrl = PackCatalog.Parse(Index(With(entry => entry["downloadUrl"] =
+            "https://raw.githubusercontent.com/sharafutdinovdi/revit-model-mcp-packs/main/packs/a.mcptools.json"))).Single();
+        await Assert.That(PackCatalog.IsOfficial(byUrl)).IsTrue();
+    }
+
+    [Test]
+    public async Task TestedRevitYearsAreOptionalAndMustBeASubsetOfRevitYears()
+    {
+        var plain = PackCatalog.Parse(Index(Entry())).Single();
+        await Assert.That(plain.TestedRevitYears).IsNull();
+        await Assert.That(PackCatalog.CompatibilitySummary(plain)).IsEqualTo("v1.2.0 · 3 tools · Revit 2024-2026");
+        var tested = PackCatalog.Parse(Index(With(entry => entry["testedRevitYears"] = new JsonArray(2026)))).Single();
+        await Assert.That(PackCatalog.CompatibilitySummary(tested)).IsEqualTo("v1.2.0 · 3 tools · Revit 2024-2026 · Tested: 2026");
+        Assert.Throws<ArgumentException>(() => PackCatalog.Parse(Index(With(entry => entry["testedRevitYears"] = new JsonArray(2030)))));
+        Assert.Throws<ArgumentException>(() => PackCatalog.Parse(Index(With(entry => entry["testedRevitYears"] = new JsonArray()))));
+    }
+
+    [Test]
+    public async Task CapabilitiesAreSummarisedInPlainLanguage()
+    {
+        await Assert.That(PackCatalog.CapabilitySummary(["read", "csharp-code"])).IsEqualTo("Read-only");
+        await Assert.That(PackCatalog.CapabilitySummary(["read", "action"])).IsEqualTo("Edits model");
+        await Assert.That(PackCatalog.CapabilitySummary(["read", "action", "file-io"])).IsEqualTo("Edits model, File I/O");
+        await Assert.That(PackCatalog.CapabilitySummary(["read", "file-io"])).IsEqualTo("Read-only, File I/O");
+    }
+
+    [Test]
     public async Task LiveShapeWithCatalogMetadataAndSourceParses()
     {
         var root = JsonNode.Parse(Index(With(entry => entry["source"] = new JsonObject
