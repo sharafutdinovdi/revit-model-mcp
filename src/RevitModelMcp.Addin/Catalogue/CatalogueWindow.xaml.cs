@@ -514,11 +514,12 @@ public partial class CatalogueWindow : Window
 
     private void SearchChanged(object sender, TextChangedEventArgs args) => Render();
 
-    private void PageClick(object sender, RoutedEventArgs args)
+    private void PageClick(object sender, RoutedEventArgs args) => Execute(() =>
     {
-        if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Idle) _ = LoadCatalogAsync();
+        if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Idle) _catalogState = CatalogState.Loading;
         Render();
-    }
+        if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Loading && _catalog is null && _catalogError is null) _ = LoadCatalogAsync();
+    });
     private void ClearSearchClick(object sender, RoutedEventArgs args) { Search.Clear(); Search.Focus(); }
     private void Export(string? name = null) { SetNotice(ToolShareDialogs.Export(_application, this, name)); Refresh(); }
     private void ExportClick(object sender, RoutedEventArgs args) => Execute(() => ExportPack());
