@@ -2002,6 +2002,33 @@ async def revit_issue_register(
 LEGACY_READ_ONLY_VARIABLE = "REVIT_MCP_READ_ONLY"
 
 
+def pack_main(argv: list[str]) -> int:
+    """Offline pack commands. `pack check <file>` validates a pack and its fingerprints."""
+    from revit_model_mcp.pack_contract import PACK_MAX_BYTES, PackFileError, validate_pack_file
+
+    if len(argv) != 2 or argv[0] != "check":
+        print("usage: revit-model-mcp pack check <file.mcptools.json>", file=sys.stderr)
+        return 2
+    try:
+        with open(argv[1], "rb") as stream:
+            data = stream.read(PACK_MAX_BYTES + 1)
+        summary = validate_pack_file(data)
+    except OSError as error:
+        print(
+            f"error: the file could not be read ({error.strerror or type(error).__name__})",
+            file=sys.stderr,
+        )
+        return 1
+    except PackFileError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    print(
+        f"OK {summary.id} {summary.version} fingerprint {summary.fingerprint} "
+        f"tools {summary.tool_count}"
+    )
+    return 0
+
+
 def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] == "doctor":
         from revit_model_mcp.doctor import main as doctor_main
@@ -2019,6 +2046,8 @@ def main() -> None:
         from revit_model_mcp.data_cleanup import main as clear_data_main
 
         raise SystemExit(clear_data_main(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "pack":
+        raise SystemExit(pack_main(sys.argv[2:]))
     if LEGACY_READ_ONLY_VARIABLE in os.environ:
         print(
             "REVIT_MCP_READ_ONLY is no longer used; use the workstation read-only lock "

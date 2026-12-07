@@ -313,7 +313,7 @@ internal sealed record ToolShare
     private static PackManifest ReadManifest(object? value)
     {
         var fields = ReadObject(value, ["id", "name", "version", "publisher", "description", "minProductVersion", "revitYears"],
-            "publisherUrl", "homepage", "support", "licence", "aiInstruction", "icon16", "icon32");
+            "publisherUrl", "homepage", "support", "licence", "aiInstruction", "capabilities", "source", "icon16", "icon32");
         return new PackManifest
         {
             Id = Read<string>(fields, "id"),
@@ -328,8 +328,22 @@ internal sealed record ToolShare
             Support = Optional<string>(fields, "support"),
             Licence = Optional<string>(fields, "licence"),
             AiInstruction = Optional<string>(fields, "aiInstruction"),
+            Capabilities = Optional<List<object?>>(fields, "capabilities")?.Select(item => item as string ??
+                throw new ArgumentException("Pack capabilities must be strings.")).ToArray(),
+            Source = fields.ContainsKey("source") ? ReadSource(fields["source"]) : null,
             Icon16 = Optional<string>(fields, "icon16"),
             Icon32 = Optional<string>(fields, "icon32")
+        };
+    }
+
+    private static PackManifestSource ReadSource(object? value)
+    {
+        var fields = ReadObject(value, ["repository", "path", "commit"]);
+        return new PackManifestSource
+        {
+            Repository = Read<string>(fields, "repository"),
+            Path = Read<string>(fields, "path"),
+            Commit = Read<string>(fields, "commit")
         };
     }
 
@@ -384,7 +398,9 @@ internal sealed record ToolShare
             ("id", manifest.Id), ("name", manifest.Name), ("version", manifest.Version), ("publisher", manifest.Publisher),
             ("description", manifest.Description), ("minProductVersion", manifest.MinProductVersion), ("revitYears", manifest.RevitYears),
             ("publisherUrl", manifest.PublisherUrl), ("homepage", manifest.Homepage), ("support", manifest.Support), ("licence", manifest.Licence),
-            ("aiInstruction", manifest.AiInstruction), ("icon16", manifest.Icon16), ("icon32", manifest.Icon32)),
+            ("aiInstruction", manifest.AiInstruction), ("capabilities", manifest.Capabilities),
+            ("source", manifest.Source is null ? null : PresentFields(("repository", manifest.Source.Repository),
+                ("path", manifest.Source.Path), ("commit", manifest.Source.Commit))), ("icon16", manifest.Icon16), ("icon32", manifest.Icon32)),
         ["tools"] = tools
     };
 

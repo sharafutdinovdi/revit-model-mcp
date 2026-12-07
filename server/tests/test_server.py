@@ -69,6 +69,7 @@ EXPECTED_TOOLS = {
     "revit_batch_cancel",
     "revit_export_pack",
     "revit_diff_packs",
+    "revit_catalog_packs",
     "revit_batch_fetch",
 }
 ACTION_TOOL_NAMES = {

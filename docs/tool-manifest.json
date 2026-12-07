@@ -605,7 +605,7 @@
     },
     {
       "name": "revit_install_pack",
-      "description": "Review pack install. Copy its .mcptools.json into ~/Documents/Model MCP/Packs (or REVIT_MCP_EXCHANGE_ROOT); pass name and sha256. confirm_token: shown full review and explicit yes. revit_jobs recovers jobId.",
+      "description": "Review pack install from a pack file in ~/Documents/Model MCP/Packs (or REVIT_MCP_EXCHANGE_ROOT) by name and sha256, or from the catalog by catalog_pack_id. confirm_token: shown full review and explicit yes. revit_jobs recovers jobId.",
       "toolset": "core",
       "access": "modifying",
       "annotations": {
@@ -621,9 +621,28 @@
       },
       "fileSystem": {
         "access": "read_write",
-        "scope": "Explicit client exchange file and the Revit user pack store."
+        "scope": "Explicit client exchange file or a verified catalog download into the exchange folder, and the Revit user pack store."
       },
-      "networkAccess": "none"
+      "networkAccess": "pack_catalog_https"
+    },
+    {
+      "name": "revit_catalog_packs",
+      "description": "List packs in the online pack catalog, not Revit categories. Installed state comes from Revit for the first 25 matches.",
+      "toolset": "core",
+      "access": "read_only",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "irreversible": false,
+      "confirmation": {
+        "required": "never"
+      },
+      "fileSystem": {
+        "access": "none"
+      },
+      "networkAccess": "pack_catalog_https"
     },
     {
       "name": "revit_diff_packs",

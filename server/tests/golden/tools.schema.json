@@ -861,6 +861,52 @@
     ],
     "type": "object"
   },
+  "revit_catalog_packs": {
+    "additionalProperties": false,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": null,
+      "readOnlyHint": true
+    },
+    "properties": {
+      "process_id": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "query": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "revit_year": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "type": "object"
+  },
   "revit_change_type": {
     "annotations": {
       "destructiveHint": true,
@@ -3224,6 +3270,19 @@
         "default": false,
         "type": "boolean"
       },
+      "catalog_pack_id": {
+        "anyOf": [
+          {
+            "maxLength": 80,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
       "confirm_token": {
         "anyOf": [
           {
@@ -3236,7 +3295,15 @@
         "default": null
       },
       "file": {
-        "type": "string"
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
       },
       "process_id": {
         "anyOf": [
@@ -3267,14 +3334,18 @@
         "default": null
       },
       "sha256": {
-        "pattern": "^[a-f0-9]{64}$",
-        "type": "string"
+        "anyOf": [
+          {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
       }
     },
-    "required": [
-      "file",
-      "sha256"
-    ],
     "type": "object"
   },
   "revit_isolate": {

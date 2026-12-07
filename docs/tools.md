@@ -4,8 +4,8 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 93 tools, about 27,702 tokens.
-The `core,read` selection contains 31 tools, about 8,608 tokens.
+The default tool list contains 94 tools, about 27,953 tokens.
+The `core,read` selection contains 32 tools, about 8,860 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 
 confirm_token is a two-step handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog. The token does not prove human approval.
@@ -43,7 +43,7 @@ For example, creating model geometry requires `cad-mep`; editing elements is not
 
 | Toolset | Tools |
 | --- | --- |
-| `core` | `revit_ping`, `revit_list_instances`, `revit_documents`, `revit_document_info`, `revit_ui_state`, `revit_set_read_only`, `revit_jobs`, `revit_cancel_job`, `revit_undo_last`, `revit_list_tools`, `revit_export_pack`, `revit_install_pack`, `revit_diff_packs`, `revit_remove_pack` |
+| `core` | `revit_ping`, `revit_list_instances`, `revit_documents`, `revit_document_info`, `revit_ui_state`, `revit_set_read_only`, `revit_jobs`, `revit_cancel_job`, `revit_undo_last`, `revit_list_tools`, `revit_export_pack`, `revit_catalog_packs`, `revit_install_pack`, `revit_diff_packs`, `revit_remove_pack` |
 | `read` | `revit_list_catalog`, `revit_aggregate_elements`, `revit_query_elements`, `revit_element_details`, `revit_list_relations`, `revit_model_health`, `revit_model_audit`, `revit_list_warnings`, `revit_links_status`, `revit_shared_coordinates`, `revit_parameter_fill_check`, `revit_model_snapshot`, `revit_schedule_data` |
 | `actions` | `revit_set_parameter`, `revit_update_parameters`, `revit_move`, `revit_rotate`, `revit_copy`, `revit_mirror`, `revit_change_type`, `revit_delete`, `revit_run_actions` |
 | `documents` | `revit_open_document`, `revit_activate_document`, `revit_new_document`, `revit_close_document`, `revit_save_document`, `revit_sync_document` |
@@ -68,34 +68,34 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 
 | Toolset | Tools | Bytes | About tokens |
 | --- | --- | --- | --- |
-| `core` | 14 | 11,967 | 2,991 |
+| `core` | 15 | 12,894 | 3,223 |
 | `read` | 13 | 18,469 | 4,617 |
 | `actions` | 9 | 10,810 | 2,702 |
 | `documents` | 6 | 4,879 | 1,219 |
-| `views-sheets` | 22 | 24,583 | 6,145 |
+| `views-sheets` | 22 | 24,702 | 6,175 |
 | `family` | 5 | 8,562 | 2,140 |
 | `links` | 3 | 3,902 | 975 |
 | `cad-mep` | 4 | 5,612 | 1,403 |
-| `export` | 4 | 7,083 | 1,770 |
-| `batch` | 7 | 8,136 | 2,034 |
+| `export` | 4 | 7,132 | 1,783 |
+| `batch` | 7 | 8,167 | 2,041 |
 | `code` | 6 | 6,567 | 1,641 |
-| `all` (default) | 93 | 110,570 | 27,642 |
-| `core,read` | 31 | 34,435 | 8,608 |
+| `all` (default) | 94 | 111,497 | 27,874 |
+| `core,read` | 32 | 35,323 | 8,830 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 93 | 110,570 | 27,642 | 110,731 |
-| `core,read` | 31 | 34,396 | 8,599 | 34,495 |
-| `preset:audit` | 37 | 39,275 | 9,818 | 39,380 |
-| `preset:edit` | 68 | 74,668 | 18,667 | 74,804 |
-| `preset:families` | 44 | 50,444 | 12,611 | 50,556 |
-| `preset:sheets` | 63 | 70,941 | 17,735 | 71,072 |
-| `preset:batch` | 50 | 57,101 | 14,275 | 57,219 |
-| `coordinator` | 51 | 58,396 | 14,599 | 58,515 |
-| `sheets` | 63 | 70,941 | 17,735 | 71,072 |
-| `code-first` | 26 | 23,413 | 5,853 | 23,507 |
+| `all` | 94 | 111,497 | 27,874 | 111,659 |
+| `core,read` | 32 | 35,323 | 8,830 | 35,423 |
+| `preset:audit` | 38 | 40,202 | 10,050 | 40,308 |
+| `preset:edit` | 69 | 75,595 | 18,898 | 75,732 |
+| `preset:families` | 45 | 51,371 | 12,842 | 51,484 |
+| `preset:sheets` | 64 | 71,868 | 17,967 | 72,000 |
+| `preset:batch` | 51 | 58,028 | 14,507 | 58,147 |
+| `coordinator` | 52 | 59,323 | 14,830 | 59,443 |
+| `sheets` | 64 | 71,868 | 17,967 | 72,000 |
+| `code-first` | 27 | 24,340 | 6,085 | 24,435 |
 
 The preset measurements include always-listed controls in both distributions.
 Store adds native consent without changing the discovery schemas.
@@ -477,7 +477,8 @@ Local clicks use the same execution gates and do not waive MCP token confirmatio
 | Tool | Purpose |
 | --- | --- |
 | `revit_export_pack` | Review an installed pack or build from a manifest and ordered saved-tool names; confirm to create a new exchange file. |
-| `revit_install_pack` | Review an explicitly named file and SHA-256; confirm the exact install or update. |
+| `revit_catalog_packs` | List packs from the online pack catalog, with install state from Revit when connected. |
+| `revit_install_pack` | Review an explicitly named file and SHA-256, or a catalog pack by `catalog_pack_id`; confirm the exact install or update. |
 | `revit_diff_packs` | Compare two installed or explicitly named, SHA-256-bound file snapshots without installation. |
 | `revit_remove_pack` | Review removal and retained edits, then confirm catalogue removal. |
 

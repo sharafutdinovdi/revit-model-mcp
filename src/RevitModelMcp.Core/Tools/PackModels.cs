@@ -25,8 +25,12 @@ internal sealed record PackManifest
     [DataMember(Name = "licence", EmitDefaultValue = false)] public string? Licence { get; init; }
     [DataMember(Name = "revitYears", EmitDefaultValue = false)] public int[]? RevitYears { get; init; }
     [DataMember(Name = "aiInstruction", EmitDefaultValue = false)] public string? AiInstruction { get; init; }
+    [DataMember(Name = "capabilities", EmitDefaultValue = false)] public string[]? Capabilities { get; init; }
+    [DataMember(Name = "source", EmitDefaultValue = false)] public PackManifestSource? Source { get; init; }
     [DataMember(Name = "icon16", EmitDefaultValue = false)] public string? Icon16 { get; init; }
     [DataMember(Name = "icon32", EmitDefaultValue = false)] public string? Icon32 { get; init; }
+
+    internal static readonly string[] AllowedCapabilities = ["read", "action", "file-io", "csharp-code"];
 
     internal void Validate()
     {
@@ -67,8 +71,20 @@ internal sealed record PackManifest
             if (AiInstruction.Replace("\r\n", "\n").Count(character => character is '\r' or '\n') >= 8)
                 throw new ArgumentException("Pack AI instructions can contain at most eight lines.");
         }
+        ValidateCapabilities(Capabilities);
+        Source?.Validate();
         if (Icon is not null) throw new ArgumentException("Pack v2 accepts only icon16 and icon32.");
     }
+
+    internal static void ValidateCapabilities(string[]? capabilities)
+    {
+        if (capabilities is null) return;
+        if (capabilities.Length is < 1 or > 4 || capabilities.Any(item => item is null || Array.IndexOf(AllowedCapabilities, item) < 0) ||
+            capabilities.Distinct(StringComparer.Ordinal).Count() != capabilities.Length)
+            throw new ArgumentException("Pack capabilities must be a distinct, non-empty list of read, action, file-io or csharp-code.");
+    }
+
+    internal static void ValidateHttpsUrl(string? url) => ValidateUrl(url);
 
     internal static int CompareVersions(string left, string right)
     {
@@ -133,6 +149,26 @@ internal sealed record PackManifest
         if (text is null || string.IsNullOrWhiteSpace(text) || text.Length > limit ||
             text.Any(character => char.IsControl(character) && !(multiline && character is '\r' or '\n' or '\t')))
             throw new ArgumentException($"Pack metadata must contain 1 to {limit} printable characters.");
+    }
+}
+
+[DataContract]
+internal sealed record PackManifestSource
+{
+    private static readonly Regex CommitHash = new(@"\A[0-9a-f]{40}\z", RegexOptions.CultureInvariant);
+
+    [DataMember(Name = "repository")] public string Repository { get; init; } = "";
+    [DataMember(Name = "path")] public string Path { get; init; } = "";
+    [DataMember(Name = "commit")] public string Commit { get; init; } = "";
+
+    internal void Validate()
+    {
+        PackManifest.ValidateHttpsUrl(Repository);
+        PackManifest.ValidateText(Path, 512);
+        if (Path.StartsWith("/", StringComparison.Ordinal) || Path.Split('/', '\\').Any(segment => segment == ".."))
+            throw new ArgumentException("Pack source path must be relative and must not contain '..' segments.");
+        if (Commit is null || !CommitHash.IsMatch(Commit))
+            throw new ArgumentException("Pack source commit must be 40 lowercase hexadecimal characters.");
     }
 }
 
