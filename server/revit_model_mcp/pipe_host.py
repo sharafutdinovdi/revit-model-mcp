@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 from collections.abc import Awaitable, Callable
 from ctypes import wintypes
 from datetime import datetime, timedelta, timezone
@@ -46,6 +47,7 @@ REQUEST_LIMIT_BYTES = 1024 * 1024
 RESPONSE_LIMIT_BYTES = 256 * 1024 * 1024
 REQUEST_TIMEOUT_SECONDS = 30.0
 HEARTBEAT_STALE_SECONDS = 60.0
+HEARTBEAT_CACHE_SECONDS = 0.5
 ERROR_PIPE_BUSY = 231
 SECURITY_SQOS_PRESENT = 0x00100000
 SECURITY_IDENTIFICATION = 0x00010000
@@ -361,15 +363,30 @@ class LocalPipeHost:
         self._directory = directory
         self._connections: dict[tuple[int, str], PipeConnection] = {}
         self._connect_lock = asyncio.Lock()
+        self._heartbeat_cache: tuple[float, Path, list[dict[str, Any]]] | None = None
 
     @property
     def root(self) -> Path | None:
         return self._directory if self._directory is not None else channel_root()
 
-    def heartbeats(self) -> list[dict[str, Any]]:
+    def heartbeats(self, force_refresh: bool = False) -> list[dict[str, Any]]:
         root = self.root
         if root is None or not root.is_dir():
+            self._heartbeat_cache = None
             return []
+        cached = self._heartbeat_cache
+        if (
+            not force_refresh
+            and cached is not None
+            and cached[1] == root
+            and time.monotonic() - cached[0] < HEARTBEAT_CACHE_SECONDS
+        ):
+            return [dict(item) for item in cached[2]]
+        instances = self._read_heartbeats(root)
+        self._heartbeat_cache = (time.monotonic(), root, instances)
+        return [dict(item) for item in instances]
+
+    def _read_heartbeats(self, root: Path) -> list[dict[str, Any]]:
         stale_before = datetime.now(timezone.utc) - timedelta(seconds=HEARTBEAT_STALE_SECONDS)
         instances: list[dict[str, Any]] = []
         for path in root.glob("instance_*.json"):
@@ -451,6 +468,7 @@ class LocalPipeHost:
                 try:
                     connection = await self.connection(instance)
                 except PipeDisconnectedError as error:
+                    self._heartbeat_cache = None
                     LOGGER.warning("Revit pipe unavailable; using the file channel: %s", error)
                 else:
                     return PipeJobHost(self, instance, connection), selected_job
@@ -471,7 +489,11 @@ class LocalPipeHost:
             if current is not None:
                 await current.aclose()
                 del self._connections[key]
-            reader, writer = await self._connector(process_id)
+            try:
+                reader, writer = await self._connector(process_id)
+            except BaseException:
+                self._heartbeat_cache = None
+                raise
             connection = PipeConnection(reader, writer)
             try:
                 hello = await connection.request(
@@ -497,6 +519,7 @@ class LocalPipeHost:
                         "The Revit pipe identity does not match its heartbeat. Retry discovery."
                     )
             except BaseException:
+                self._heartbeat_cache = None
                 await connection.aclose()
                 raise
             connection.hello = hello

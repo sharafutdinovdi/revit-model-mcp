@@ -18,7 +18,14 @@ from revit_model_mcp.toolsets import TOOLSETS, apply_toolsets
 
 @asynccontextmanager
 async def _connect(
-    monkeypatch, *, enabled=None, environment=None, modern=False, metadata=True, ping_error=None
+    monkeypatch,
+    *,
+    enabled=None,
+    environment=None,
+    modern=False,
+    metadata=True,
+    ping_error=None,
+    cache_ttl=0,
 ):
     app = revit_server.RevitMCPServer(
         "Toolset test",
@@ -26,6 +33,7 @@ async def _connect(
         tools=revit_server.mcp._tool_manager.list_tools(),
     )
     apply_toolsets(app, environment)
+    app._toolset_cache_ttl = cache_ttl  # 0: every call observes a switch at once
     revit = SimpleNamespace(
         enabled=enabled,
         reachable=True,
@@ -194,6 +202,36 @@ def test_calls_refresh_selection_and_refuse_before_reaching_revit(monkeypatch):
             assert not (await client.call_tool("revit_list_views", {})).is_error
             assert revit.commands.count("list-views") == 1
             assert revit.notifications == ["notifications/tools/list_changed"] * 2
+
+    asyncio.run(check())
+
+
+def test_calls_within_the_cache_ttl_skip_the_instance_lookup_until_listing(monkeypatch):
+    async def check():
+        async with _connect(monkeypatch, enabled=["views-sheets"], cache_ttl=60) as (
+            client,
+            revit,
+            _,
+        ):
+            lookups = []
+            real = revit_server.host.list_revit_instances
+
+            async def counted():
+                lookups.append(1)
+                return await real()
+
+            revit_server.host.list_revit_instances = counted
+            await client.list_tools()
+            assert len(lookups) == 1
+            for _ in range(3):
+                assert not (await client.call_tool("revit_list_views", {})).is_error
+            assert len(lookups) == 1
+
+            revit.enabled = ["read"]
+            await client.list_tools()
+            assert len(lookups) == 2
+            assert (await client.call_tool("revit_list_views", {})).is_error
+            assert len(lookups) == 2
 
     asyncio.run(check())
 

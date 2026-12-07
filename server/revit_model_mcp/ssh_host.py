@@ -899,7 +899,12 @@ class SshPowerShellHost:
                 option = argument[2:]
             else:
                 continue
-            overrides.add(re.split(r"[=\s]", option.strip(), maxsplit=1)[0].lower())
+            key = re.split(r"[=\s]", option.strip(), maxsplit=1)[0].lower()
+            if key in {"proxycommand", "localcommand", "knownhostscommand"}:
+                raise RevitChannelError(
+                    f"REVIT_MCP_SSH_OPTIONS must not set {option.split('=')[0].split()[0]}."
+                )
+            overrides.add(key)
         for name, value in (("ServerAliveInterval", 15), ("ServerAliveCountMax", 3)):
             if name.lower() not in overrides:
                 command.extend(["-o", f"{name}={value}"])
@@ -917,7 +922,7 @@ class SshPowerShellHost:
                     ]
                 )
         command.extend(extra_options)
-        return command + [self.host] + powershell
+        return command + ["--", self.host] + powershell
 
     async def _run(
         self, script: str, timeout_seconds: float = 60, *, input: bytes | None = None
