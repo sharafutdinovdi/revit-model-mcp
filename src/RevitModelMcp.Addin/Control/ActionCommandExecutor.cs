@@ -1095,7 +1095,7 @@ internal static class ActionCommandExecutor
                     using var reader = new StreamReader(path, Encoding.Default, true);
                     var contents = reader.ReadToEnd();
                     reader.Close();
-                    File.WriteAllText(path, contents, new UTF8Encoding(true));
+                    File.WriteAllText(path, CsvSanitizer.Neutralize(contents, csvOptions.FieldDelimiter[0]), new UTF8Encoding(true));
                 }
             }
             foreach (var file in result.Files!)
