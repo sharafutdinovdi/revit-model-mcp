@@ -21,7 +21,7 @@ from mcp.client.stdio import stdio_client
 from mcp.server.mcpserver.exceptions import ToolError
 from test_revit_channel import FakeRemoteHost, instance_status
 
-from revit_model_mcp import package_version
+from revit_model_mcp import package_version, updates
 from revit_model_mcp import server as revit_server
 from revit_model_mcp.pipe_host import LocalPipeHost
 from revit_model_mcp.revit_channel import Job, RevitChannel, parse_response
@@ -408,7 +408,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(revit_server, "channel", channel),
             patch.object(
-                revit_server,
+                updates,
                 "update_status",
                 return_value={"latestKnownVersion": "0.7.0", "updateCheck": "disabled"},
             ),
@@ -1543,7 +1543,7 @@ def test_cli_handles_run_failure(failure, monkeypatch, capsys):
     with (
         patch.object(revit_server, "host"),
         patch.object(revit_server, "channel"),
-        patch.object(revit_server, "check_for_updates"),
+        patch.object(updates, "check_for_updates"),
         patch.object(revit_server.mcp, "run", side_effect=failure) as run,
     ):
         if isinstance(failure, KeyboardInterrupt):

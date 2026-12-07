@@ -265,8 +265,8 @@ Close Revit, then remove the add-in from **Apps > Installed apps** (or delete th
 
 Model MCP keeps activity logs, settings and the HTTP access key, saved tools and packs, and audit history in `%LOCALAPPDATA%\RevitModelMcp` and `%LOCALAPPDATA%\revit-model-mcp`. Remove them in either way:
 
-- Open **About** in the Model MCP ribbon tab, choose **Delete local data...** and confirm. Close Revit afterwards so no new log entries are written.
-- Close Revit and run `revit-model-mcp clear-data --yes`. Add `--dry-run` to preview or `--json` for machine-readable output. If some files are still in use, close Revit and run the command again.
+- Open **About** in the Model MCP ribbon tab, choose **Delete local data...** and confirm. While Revit stays open, Model MCP recreates a few active lock, key and instance files until Revit closes, so this does not leave the folders empty.
+- Close Revit and run `revit-model-mcp clear-data --yes`. This removes both folders completely. Add `--dry-run` to preview or `--json` for machine-readable output. If some files are still in use, close Revit and run the command again.
 
 If read-only mode is on, turn it off first: cleanup refuses to delete anything while the workstation lock is active.
 

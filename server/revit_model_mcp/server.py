@@ -5,6 +5,7 @@ import asyncio
 import base64
 import contextvars
 import functools
+import importlib
 import inspect
 import json
 import os
@@ -54,8 +55,12 @@ from revit_model_mcp.toolsets import (
     parse_toolsets,
 )
 
-if CHANNEL != "store":
-    from revit_model_mcp.updates import check_for_updates, update_status
+
+def _release_hook(name: str, *args: str) -> Any:
+    """Call an optional hook from the update module, which the store bundle does not ship."""
+    if CHANNEL == "store":
+        return None
+    return getattr(importlib.import_module("revit_model_mcp.updates"), name)(*args)
 
 
 def create_host(
@@ -832,8 +837,7 @@ async def _execute(
             validator(result)
         if job.command == "ping":
             result["serverVersion"] = package_version()
-            if CHANNEL != "store":
-                result.update(update_status(package_version()))
+            result.update(_release_hook("ping_fields", package_version()) or {})
         _merge_read_diagnostics(result)
         from revit_model_mcp.artifact_download import complete_code_result
 
@@ -2135,8 +2139,7 @@ def main() -> None:
     if args.redact_paths:
         os.environ["REVIT_MCP_REDACT_PATHS"] = "1"
     apply_toolsets(mcp, args.toolsets)
-    if CHANNEL != "store":
-        check_for_updates()
+    _release_hook("startup")
     exit_code = 1
     try:
         mcp.run(transport="stdio")

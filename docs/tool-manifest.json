@@ -974,7 +974,7 @@
     },
     {
       "name": "revit_run_tool",
-      "description": "Run saved C#; review via revit_get_tool. First run and commits need consent; read/dry_run rolls back. Managed forms use input_files (even {}), output_dir and preview_id. Store needs ExecuteCode=confirm. Timeouts may follow commit; use revit_jobs for jobId. Uses a two-step AI app token handshake.",
+      "description": "Run saved C#; review via revit_get_tool. First run and commits need consent; read/dry_run rolls back. Managed forms use input_files (even {}), output_dir and preview_id. Store needs Code switch enabled. Timeouts may follow commit; use revit_jobs for jobId. Uses a two-step AI app token handshake.",
       "toolset": "code",
       "access": "modifying",
       "annotations": {

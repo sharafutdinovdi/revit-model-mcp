@@ -1461,8 +1461,8 @@ internal static class ActionCommandExecutor
         var count = command switch
         {
             "move" => data.Count ?? 0,
-            "rotate" or "change-type" or "select" or "isolate" or "override-graphics" => ids?.Count ?? 0,
-            "copy" or "mirror" or "update-parameters" => data.Count ?? 0,
+            "rotate" or "change-type" or "select" or "isolate" => ids?.Count ?? 0,
+            "override-graphics" or "copy" or "mirror" or "update-parameters" => data.Count ?? 0,
             "show" => data.Count ?? ids?.Count ?? 0,
             "delete" => data.Verification?.Changed?.Count ?? ids?.Count ?? 0,
             "load-family" or "place-families" or "create-mep-run" => data.Count ?? 0,

@@ -129,3 +129,13 @@ def check_for_updates(path: Path | None = None, now: datetime | None = None) -> 
         threading.Thread(target=_fetch_latest, args=(path,), daemon=True).start()
     except Exception:
         LOGGER.debug("Update check could not start.", exc_info=True)
+
+
+def ping_fields(current: str) -> dict[str, str | None]:
+    """Version fields added to a ping result."""
+    return update_status(current)
+
+
+def startup() -> None:
+    """Start the background version check when the server starts."""
+    check_for_updates()

@@ -162,4 +162,53 @@ public sealed class NwcSettingsXmlTests
         await Assert.That(result.Invalid.Single().Id).IsEqualTo("nwexportrevit_element_ids");
         await Assert.That(result.Invalid.Single().Value).IsEqualTo("not-a-number");
     }
+
+    [Test]
+    [Arguments(@"C:\x\CON.xml")]
+    [Arguments(@"C:\x\settings.xml:stream")]
+    [Arguments(@"C:\x\sett*ings.xml")]
+    [Arguments(@"C:\x\settings.xml.")]
+    [Arguments(@"C:\x\..\settings.xml")]
+    [Arguments(@"C:\x\settings.txt")]
+    public async Task ValidateSettingsXml_RejectsUnsafePaths(string path)
+    {
+        await Assert.That(() => NwcPathValidator.ValidateSettingsXml(path)).Throws<ArgumentException>();
+    }
+
+    [Test]
+    public async Task ValidateSettingsXml_AcceptsPlainDrivePath()
+    {
+        await Assert.That(NwcPathValidator.ValidateSettingsXml("C:/x/settings.XML")).IsEqualTo(@"C:\x\settings.XML");
+    }
+
+    [Test]
+    public async Task EnsureNoReparsePoint_RejectsSymlinkedFileAndFolder()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "nwc-link-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var real = Path.Combine(root, "real");
+            Directory.CreateDirectory(real);
+            var file = Path.Combine(real, "settings.xml");
+            File.WriteAllText(file, "<optionset/>");
+            var fileLink = Path.Combine(root, "file-link.xml");
+            var folderLink = Path.Combine(root, "folder-link");
+            try
+            {
+                File.CreateSymbolicLink(fileLink, file);
+                Directory.CreateSymbolicLink(folderLink, real);
+            }
+            catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+            {
+                return;
+            }
+            await Assert.That(() => NwcPathValidator.EnsureNoReparsePoint(fileLink)).Throws<ArgumentException>();
+            await Assert.That(() => NwcPathValidator.EnsureNoReparsePoint(Path.Combine(folderLink, "settings.xml"))).Throws<ArgumentException>();
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
 }

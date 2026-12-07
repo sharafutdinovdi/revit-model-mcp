@@ -183,7 +183,7 @@ Import requires source review and local approval, without pre-confirming either 
 The shared file fingerprint checks integrity, not authorship.
 `ExecuteCode=off` disables both paths, and `ToolDeny` for `run-tool` disables both paths.
 There is no separate policy switch for local runs only.
-In the store channel the same machine-policy `ExecuteCode=confirm` rule applies to both paths.
+In the store channel the same rule applies to both paths: the **Code** switch on in Revit with local approval, or machine policy `ExecuteCode=confirm`.
 Display labels and last used arguments are stored unencrypted in the Windows user's profile.
 Secrets do not belong in tool arguments or display labels.
 
