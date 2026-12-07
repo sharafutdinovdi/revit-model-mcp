@@ -6,6 +6,38 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0](https://github.com/sharafutdinovdi/revit-model-mcp/compare/v3.0.0...v3.1.0) (2026-12-07)
+
+
+### Features
+
+* **connect:** auto-install built-in agent skill via CLI and Connect AI app ([#507](https://github.com/sharafutdinovdi/revit-model-mcp/issues/507)) ([a220a3d](https://github.com/sharafutdinovdi/revit-model-mcp/commit/a220a3ddd1093e4aad24e88d651fbea5154bae59))
+* **packs:** support pack catalog discovery, download, and one-click install ([#506](https://github.com/sharafutdinovdi/revit-model-mcp/issues/506)) ([5a5d2f3](https://github.com/sharafutdinovdi/revit-model-mcp/commit/5a5d2f369e573c12fe5c8b556be257cb90495316))
+
+
+### Bug Fixes
+
+* **security:** enforce output path confinement and path redaction in artifact downloads ([#504](https://github.com/sharafutdinovdi/revit-model-mcp/issues/504)) ([62ed094](https://github.com/sharafutdinovdi/revit-model-mcp/commit/62ed0945dfbc7070d16daaa7fe48256362e0ae13))
+* **security:** harden CSV schedule export and HTML audit report escaping ([#503](https://github.com/sharafutdinovdi/revit-model-mcp/issues/503)) ([58833a6](https://github.com/sharafutdinovdi/revit-model-mcp/commit/58833a6bc183ed28d2b94ad1b6adbfa4e746d545))
+* **security:** harden named pipe, HTTP/SSH transports, and update check ([#505](https://github.com/sharafutdinovdi/revit-model-mcp/issues/505)) ([ce92a2b](https://github.com/sharafutdinovdi/revit-model-mcp/commit/ce92a2be72c2dabb2aaf841cf6ba539c75d51e7c))
+* **store:** address Autodesk Marketplace QA follow-up items ([#509](https://github.com/sharafutdinovdi/revit-model-mcp/issues/509)) ([456961a](https://github.com/sharafutdinovdi/revit-model-mcp/commit/456961a916ec888b911e31c2e8c8af9e0e5f6dbd))
+* **store:** place Code toggle next to Read-only as a large 32px ribbon button ([#489](https://github.com/sharafutdinovdi/revit-model-mcp/issues/489)) ([8bf661d](https://github.com/sharafutdinovdi/revit-model-mcp/commit/8bf661d71563c1c5c98682e8c48bbc0c42e720e3))
+* **store:** respect session code consent in My tools and add Code ribbon icon ([#486](https://github.com/sharafutdinovdi/revit-model-mcp/issues/486)) ([26a970b](https://github.com/sharafutdinovdi/revit-model-mcp/commit/26a970b743e3938d107f9fc9f3e664a8f7740a8e))
+* **store:** reword revit_export_pack and add local data cleanup ([#496](https://github.com/sharafutdinovdi/revit-model-mcp/issues/496)) ([d57f253](https://github.com/sharafutdinovdi/revit-model-mcp/commit/d57f2534cedddeadbb381a0c276d2604db11057b))
+
+
+### Performance
+
+* **server:** cache toolsets and heartbeats, add inline ImageContent to export_view, stabilize CI tests ([#508](https://github.com/sharafutdinovdi/revit-model-mcp/issues/508)) ([768efa8](https://github.com/sharafutdinovdi/revit-model-mcp/commit/768efa8616e164d6672b7ecf2d89188925a72efd))
+
+
+### Documentation
+
+* **readme:** render header badges inside centered paragraph ([#485](https://github.com/sharafutdinovdi/revit-model-mcp/issues/485)) ([989d655](https://github.com/sharafutdinovdi/revit-model-mcp/commit/989d655d7f10ee4596e6037c92397ca670bdb50f))
+* **site:** refresh all GitHub Pages screenshots, install guides, and 3.0.0 UI references ([#490](https://github.com/sharafutdinovdi/revit-model-mcp/issues/490)) ([c3961d8](https://github.com/sharafutdinovdi/revit-model-mcp/commit/c3961d817e982c2ba5872674ebde00b5a7f6ca9f))
+* **site:** update GitHub Pages for Model MCP 3.0.0 with Design Kit screenshots ([#488](https://github.com/sharafutdinovdi/revit-model-mcp/issues/488)) ([ab79dc9](https://github.com/sharafutdinovdi/revit-model-mcp/commit/ab79dc9f770de2bc8af8e3914de36fbc0a69e49a))
+* **tools:** clarify read and audit tool boundaries and update PyPI metadata ([#491](https://github.com/sharafutdinovdi/revit-model-mcp/issues/491)) ([986a5ae](https://github.com/sharafutdinovdi/revit-model-mcp/commit/986a5aec98ea7e0c1d11f9ed28e6cb2740cf4a1c))
+
 ## [3.0.0](https://github.com/sharafutdinovdi/revit-model-mcp/compare/v2.1.0...v3.0.0) (2026-11-29)
 
 
