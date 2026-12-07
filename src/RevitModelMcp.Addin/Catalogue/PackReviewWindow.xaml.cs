@@ -228,8 +228,6 @@ public partial class PackReviewWindow : Window
         CodeTab.Visibility = Sources.Children.Count == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
         if (CodeTab.Visibility == WpfVisibility.Collapsed) OverviewTab.IsChecked = true;
         ChangePage(this, new RoutedEventArgs());
-        if (pack is not null && !remove && !update && !detail && review.Members.Length != 0)
-            ReviewExtras.Children.Add(RibbonSummary(pack, review.Members));
         var blocking = review.Status is not ("install" or "update" or "remove" or "details") || review.Partial || review.SkippedCount != 0
             || (_apply is not null && !_allowed);
         SetError(string.Join("\n", messages), blocking);
@@ -239,13 +237,6 @@ public partial class PackReviewWindow : Window
         {
             if (!string.IsNullOrEmpty(value)) Details.Children.Add(CatalogueChrome.Text(this, $"{label}: {value}", "Caption"));
         }
-    }
-
-    private FrameworkElement RibbonSummary(PackManifest pack, PackReviewMember[] members)
-    {
-        var text = CatalogueChrome.Text(this, $"Ribbon panel: {pack.Name} ({members.Length} {(members.Length == 1 ? "button" : "buttons")})", "Caption");
-        text.Margin = new Thickness(0, 8, 0, 0);
-        return text;
     }
 
     private static string Caption(string value) => value.Length == 0 ? value : char.ToUpperInvariant(value[0]) + value.Substring(1).Replace('_', ' ');

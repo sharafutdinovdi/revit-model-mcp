@@ -559,6 +559,16 @@ def test_catalog_tool_filters_by_text_and_year(network, exchange):
     assert [item["id"] for item in run(query="studio.sched")["packs"]] == ["studio.schedules"]
     assert [item["id"] for item in run(year=2025)["packs"]] == ["acme.checks"]
     assert run(query="nothing like this")["packs"] == []
+    assert "testedRevitYears" not in row
+
+
+def test_catalog_tool_reports_tested_revit_years(network, exchange):
+    routes, _ = network
+    routes[pack_catalog.DEFAULT_CATALOG_URL] = catalog(entry(testedRevitYears=[2026]))
+    service = Bridge(lambda *_: pytest.fail("Revit is not connected")).service
+    service.host_provider = lambda: Offline()
+    row = asyncio.run(service.catalog(None, None, None))["packs"][0]
+    assert row["testedRevitYears"] == [2026]
 
 
 class Offline:

@@ -388,7 +388,7 @@ def download_catalog_pack(entry: CatalogEntry, exchange_root_path: Path | None =
 
 
 def entry_json(entry: CatalogEntry) -> dict[str, Any]:
-    return {
+    row: dict[str, Any] = {
         "id": entry.id,
         "name": entry.name,
         "version": entry.version,
@@ -400,3 +400,6 @@ def entry_json(entry: CatalogEntry) -> dict[str, Any]:
         "minProductVersion": entry.min_product_version,
         "fingerprint": entry.fingerprint,
     }
+    if entry.tested_revit_years is not None:
+        row["testedRevitYears"] = list(entry.tested_revit_years)
+    return row
