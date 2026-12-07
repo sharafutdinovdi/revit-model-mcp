@@ -29,7 +29,7 @@ internal sealed class ConnectAiWindow : Window
     private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
     private readonly CheckBox _installSkill = new()
     {
-        Content = new TextBlock { Text = ConnectText.InstallSkill, TextWrapping = TextWrapping.Wrap },
+        Content = new TextBlock { Text = ConnectText.InstallSkill, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 },
         IsChecked = true,
         Margin = new Thickness(0, 10, 0, 0)
     };
