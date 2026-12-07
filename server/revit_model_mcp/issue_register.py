@@ -11,8 +11,9 @@ from openpyxl.chart import BarChart, Reference
 from openpyxl.styles import Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+from revit_model_mcp.artifact_download import confine_output
 from revit_model_mcp.atomic_write import write_new_file
-from revit_model_mcp.audit.result import redact_path
+from revit_model_mcp.audit.result import local_file_error, redact_path
 from revit_model_mcp.workbook_style import (
     ACCENT,
     BORDER,
@@ -70,7 +71,7 @@ def validate_register(output_path, project, issues, pixel_size=900):
     """Return a destination and normalized input before any Revit request."""
     if not isinstance(output_path, str) or Path(output_path).suffix.lower() != ".xlsx":
         raise ValueError("output_path must have a .xlsx extension.")
-    target = Path(output_path).expanduser().absolute()
+    target = confine_output(output_path)
     if target.exists() or target.is_symlink():
         raise ValueError(f"output_path already exists: {redact_path(target)}")
     if not isinstance(project, dict):
@@ -345,7 +346,7 @@ def write_register(
             try:
                 image = _snapshot(snapshots[index])
             except (OSError, ValueError) as error:
-                message = f"Snapshot unavailable: {error}"
+                message = f"Snapshot unavailable: {local_file_error(error, snapshots[index])}"
                 register.cell(row, 2, message)
                 warnings.append(f"{issue['id']}: {message}")
                 image = None

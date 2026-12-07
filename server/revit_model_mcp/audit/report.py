@@ -6,6 +6,7 @@ from pathlib import Path
 
 from openpyxl import Workbook
 
+from revit_model_mcp.artifact_download import confine_output
 from revit_model_mcp.atomic_write import write_new_file
 from revit_model_mcp.audit.bcf import write_bcf
 from revit_model_mcp.audit.evidence import image_bytes
@@ -125,7 +126,7 @@ def build_report(audit, output, format="both"):
         if is_batch
         else result["findings"]
     )
-    base = Path(output).expanduser().absolute()
+    base = confine_output(output)
     formats = (
         ["xlsx", "html", "bcf"]
         if format == "all"
