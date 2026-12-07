@@ -300,7 +300,6 @@ internal sealed class ConnectAiWindow : Window
     private static string StateToken(McpClientState state) => state switch
     {
         McpClientState.Configured => "Success",
-        McpClientState.ConfiguredDifferentCommand or McpClientState.NotConfigured => "Warning",
         McpClientState.Unreadable => "Error",
         _ => "Muted"
     };

@@ -33,7 +33,7 @@ internal static class ConnectText
     public const string NotInstalled = "Not installed";
     public const string NotConfigured = "Not configured";
     public const string Configured = "Configured";
-    public const string ConfiguredDifferentCommand = "Configured (different command)";
+    public const string ConfiguredDifferentCommand = "Configured (custom command)";
     public const string Unreadable = "Config unreadable";
 
     public static string State(McpClientState state) => state switch
