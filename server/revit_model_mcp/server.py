@@ -2038,6 +2038,10 @@ def main() -> None:
         args = parser.parse_args(sys.argv[2:])
         doctor_main(package_version(), json_output=args.json)
         return
+    if len(sys.argv) > 1 and sys.argv[1] == "install-skills":
+        from revit_model_mcp.install_skills import main as install_skills_main
+
+        raise SystemExit(install_skills_main(sys.argv[2:]))
     if len(sys.argv) > 1 and sys.argv[1] == "clear-data":
         from revit_model_mcp.data_cleanup import main as clear_data_main
 
