@@ -860,7 +860,7 @@ The **My tools** ribbon runs through the same execution gates with independent l
 Its parameter form offers Preview and Run; the **My tools** window also runs approved overflow or hidden tools.
 The **My tools** window exports shared tool files under `get-tool` policy and installs them after source review under `save-tool` policy and the workstation read-only lock.
 The token does not prove human approval, and rollback does not undo C# file, network, or process effects.
-In the store channel only machine policy `ExecuteCode=confirm` enables saved C#, including read mode and dry runs.
+In the store channel saved C#, including read mode and dry runs, needs the **Code** switch on in Revit and local approval of each request, or machine policy `ExecuteCode=confirm`.
 Committed changes use one undo entry named `Model MCP: <tool name>` and appear in Activity with a summary.
 The workstation read-only lock blocks all runs, saves, and deletions.
 ExecuteCode and execution tool restrictions apply to the entire saved tool catalog.

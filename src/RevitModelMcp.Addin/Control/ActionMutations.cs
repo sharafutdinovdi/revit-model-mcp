@@ -41,13 +41,13 @@ internal static class ActionMutations
             GraphicHistory[document] = history = new Dictionary<(long, long), OverrideGraphicSettings>();
         var saved = new Dictionary<(long, long), OverrideGraphicSettings>();
         var cleared = new List<(long, long)>();
-        var perView = new Dictionary<string, int>();
-        var touched = new List<string>();
+        var report = new OverrideGraphicsReport();
         foreach (var view in views)
         {
             using var visibleCollector = new FilteredElementCollector(document, view.Id).WhereElementIsNotElementType();
             var visible = visibleCollector.ToElementIds().ToHashSet();
             var targets = ids.Where(id => action.Reset || visible.Contains(id)).ToList();
+            report.AddNotVisible(ids.Except(targets).Select(RevitValueReader.GetId));
             if (targets.Count == 0) continue;
             var viewId = RevitValueReader.GetId(view.Id);
             foreach (var id in targets)
@@ -101,15 +101,22 @@ internal static class ActionMutations
                     SetHalftone(view, id, current);
                 }
             }
-            touched.Add(view.Name);
-            perView[view.Name] = targets.Count;
+            report.AddView(view.Name, viewId, targets.Count);
+            report.AddOverridden(targets.Select(RevitValueReader.GetId));
         }
+        if (report.EmptyMessage(ids.Count, action.Reset) is { } empty) throw new InvalidOperationException(empty);
         if (!action.DryRun)
         {
             foreach (var entry in saved) history[entry.Key] = entry.Value;
             foreach (var key in cleared) history.Remove(key);
         }
-        return new ActionResultData { Count = perView.Values.Sum(), ViewsTouched = touched, ElementsPerView = perView };
+        return new ActionResultData
+        {
+            Count = report.Count,
+            ViewsTouched = report.ViewsTouched.ToList(),
+            ElementsPerView = report.ElementsPerView.ToDictionary(entry => entry.Key, entry => entry.Value),
+            Warning = report.Warning(ids.Select(RevitValueReader.GetId))
+        };
     }
 
     internal static void SetHalftone(View view, ElementId id, OverrideGraphicSettings current)

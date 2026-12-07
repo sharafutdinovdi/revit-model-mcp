@@ -260,9 +260,7 @@ public sealed class ControlJobParseResult
         const string command = "nwc-settings-check";
         try
         {
-            NwcPathValidator.EnsureAbsoluteNoTraversal(path!, "settings_xml", trustedNetworkRoots);
-            if (!path!.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("settings_xml must have the .xml extension.");
+            NwcPathValidator.ValidateSettingsXml(path!, "settings_xml", trustedNetworkRoots);
             return Create(ControlJobKind.NwcSettingsCheck, command);
         }
         catch (ArgumentException exception)
