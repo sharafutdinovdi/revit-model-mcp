@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_type_hints
@@ -122,14 +123,14 @@ ParameterFilters = Annotated[
     list[dict[str, Any]] | None,
     Field(
         validation_alias=AliasChoices("parameter_filters", "parameterFilters"),
-        description="AND-combined filters: parameter (exact localized name), operator (equals, contains, greater, less, empty, not-empty, exists) and value. Numbers use mm, m2, m3 or display units.",
+        description="AND-combined: parameter (exact localized name), operator (equals, contains, greater, less, empty, not-empty, exists), value. Numbers: mm, m2, m3 or display units.",
     ),
 ]
 SortField = Annotated[
     str,
     Field(
         validation_alias=AliasChoices("sort_field", "sortField"),
-        description="System field (e.g. id, category, level) or exact localized parameter name to sort by; default id.",
+        description="System field (id, category, level) or exact localized parameter name.",
     ),
 ]
 SortDirection = Annotated[
@@ -206,7 +207,7 @@ IncludeGeometry = Annotated[
     bool,
     Field(
         validation_alias=AliasChoices("include_geometry", "includeGeometry"),
-        description="Include location, boundingBox and roomCenterMm in model mm. Default false; true enlarges the response.",
+        description="Add location, boundingBox and roomCenterMm (model mm); enlarges the response.",
     ),
 ]
 IncludeElements = Annotated[
@@ -327,6 +328,17 @@ def _without_generated_titles(schema: Any) -> Any:
     }
 
 
+INLINE_IMAGE_MAX_BYTES = 4 * 1024 * 1024
+
+
+def _toolset_cache_ttl() -> float:
+    """Seconds a tools/call may reuse the last toolset refresh; 0 disables the cache."""
+    try:
+        return max(0.0, float(os.environ.get("REVIT_MCP_TOOLSET_CACHE_TTL", "2.0")))
+    except ValueError:
+        return 2.0
+
+
 class RevitMCPServer(MCPServer):
     """Applies the Revit toolset selection and rejects undeclared tool arguments."""
 
@@ -336,6 +348,8 @@ class RevitMCPServer(MCPServer):
         self._deployment_toolsets = frozenset(TOOLSETS)
         self._toolsets_by_process: dict[tuple[int, str | None, str | None], frozenset[str]] = {}
         self._toolset_lock = asyncio.Lock()
+        self._toolset_cache_ttl = _toolset_cache_ttl()
+        self._toolsets_refreshed_at: float | None = None
         self.middleware.append(self._refresh_toolsets)
 
     async def _refresh_toolsets(self, context, call_next):
@@ -343,15 +357,20 @@ class RevitMCPServer(MCPServer):
         if method not in {"initialize", "server/discover", "ping", "tools/list", "tools/call"}:
             return await call_next(context)
 
+        if method == "tools/call" and self._toolsets_cache_fresh():
+            return await call_next(context)
+
         discovery = method in {"initialize", "server/discover"}
         if discovery:
             result = await call_next(context)
 
         async with self._toolset_lock:
+            channel_ok = True
             try:
                 instances = await asyncio.wait_for(self._toolset_instances(), 5)
             except (RevitChannelError, TimeoutError):
                 instances = []
+                channel_ok = False
 
             previous = self._enabled_toolsets
             enabled = previous if previous is not None else frozenset(TOOLSETS)
@@ -386,6 +405,7 @@ class RevitMCPServer(MCPServer):
                     else frozenset(TOOLSETS)
                 )
             self._enabled_toolsets = enabled
+            self._toolsets_refreshed_at = time.monotonic() if channel_ok else None
             if not discovery and previous is not None and enabled != previous:
                 await self._subscriptions.publish(ToolsListChanged())
                 if context.protocol_version not in MODERN_PROTOCOL_VERSIONS:
@@ -403,6 +423,14 @@ class RevitMCPServer(MCPServer):
                 result["capabilities"]["tools"]["listChanged"] = True
             return result
         return await call_next(context)
+
+    def _toolsets_cache_fresh(self) -> bool:
+        refreshed_at = self._toolsets_refreshed_at
+        return (
+            self._enabled_toolsets is not None
+            and refreshed_at is not None
+            and time.monotonic() - refreshed_at < self._toolset_cache_ttl
+        )
 
     @staticmethod
     async def _toolset_instances():
@@ -1363,7 +1391,7 @@ async def revit_query_elements(
         str | None, Field(validation_alias=AliasChoices("unique_id", "uniqueId"))
     ] = None,
 ) -> dict[str, Any]:
-    """Read matching rows with filters and paging. link: instance ID, exact name or * (top-level loaded links); omitted: host. view cannot combine with link. unique_id: UniqueId lookup. Linked rows name their instance; geometry in host mm. Lengths mm, areas m2, volumes m3. roomCenterMm is inside the room. hasMore=true: more pages. One view: revit_view_elements; counts: revit_aggregate_elements."""
+    """Read matching rows with filters and paging. link: instance ID, exact name or * (top-level loaded links); omitted: host; not with view. unique_id: UniqueId lookup. Linked rows name their instance; geometry in host mm. mm, m2, m3. roomCenterMm is inside the room. hasMore=true: more pages. One view: revit_view_elements; counts: revit_aggregate_elements."""
     return await _execute(
         Job.query_elements(
             categories,
@@ -1516,13 +1544,22 @@ async def revit_export_view(
     pixel_size: PixelSize = 1600,
     output_path: SaveTo = None,
     document: Document = None,
-) -> dict[str, Any]:
+) -> CallToolResult:
     """Write a PNG image of the selected Revit view to the new .png file the user names through output_path on the computer running the AI app. Omitting output_path uses a temporary folder. A destination already present is refused. The active view and model remain unchanged."""
-    return await _execute(
+    result = await _execute(
         Job.export_view(view, pixel_size, output_path),
         DEFAULT_TIMEOUT_SECONDS,
         document,
     )
+    content: list[TextContent | ImageContent] = [TextContent(type="text", text=json.dumps(result))]
+    try:
+        image = Path(result["data"]["localPath"])
+        if image.stat().st_size <= INLINE_IMAGE_MAX_BYTES:
+            encoded = base64.b64encode(image.read_bytes()).decode("ascii")
+            content.append(ImageContent(type="image", data=encoded, mimeType="image/png"))
+    except (KeyError, TypeError, OSError):
+        pass  # The path fields in the result still locate the file.
+    return CallToolResult(content=content, structuredContent=result)
 
 
 @addressed_tool

@@ -285,3 +285,38 @@ def test_capture_without_saving_is_refused_before_model_access(monkeypatch):
         asyncio.run(server.revit_model_audit(capture_evidence=True, save=False))
     channel.execute.assert_not_awaited()
     execute.assert_not_awaited()
+
+
+def test_html_report_escapes_untrusted_text(tmp_path, monkeypatch):
+    from revit_model_mcp.audit import report
+
+    payloads = [
+        "<script>alert(1)</script>",
+        "<img src=x onerror=alert(1)>",
+        '" onclick="alert(1)',
+    ]
+    item = finding(
+        id=payloads[0],
+        title=payloads[1],
+        severity=payloads[2],
+        recommendation=payloads[1],
+    )
+    audit = tmp_path / "audit.json"
+    audit.write_text(json.dumps(result([item])))
+    original = report.tables
+
+    def hostile(value):
+        content = original(value)
+        content[payloads[0]] = [["Field"], [payloads[2]]]
+        content[payloads[1]] = [["Field"], [payloads[1]]]
+        return content
+
+    monkeypatch.setattr(report, "tables", hostile)
+    build_report(audit, tmp_path / "review", "html")
+    document = (tmp_path / "review.html").read_text()
+    assert "<script>" not in document
+    assert "<img src=x" not in document
+    assert '" onclick="' not in document
+    assert "<h2>&lt;script&gt;alert(1)&lt;/script&gt;</h2>" in document
+    assert "<h2>&lt;img src=x onerror=alert(1)&gt;</h2>" in document
+    assert "<td>&quot; onclick=&quot;alert(1)</td>" in document

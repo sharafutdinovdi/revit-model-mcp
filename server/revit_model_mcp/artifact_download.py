@@ -8,6 +8,24 @@ from pathlib import Path
 
 from revit_model_mcp.actions import redact_model_paths
 from revit_model_mcp.atomic_write import write_new_file
+from revit_model_mcp.audit.result import local_file_error, redact_path
+from revit_model_mcp.pack_transfer import safe_name
+
+
+def confine_output(path: str | Path) -> Path:
+    """Return an absolute destination, confined to REVIT_MCP_OUTPUT_ROOT when it is set."""
+    target = Path(path).expanduser().absolute()
+    configured = os.environ.get("REVIT_MCP_OUTPUT_ROOT")
+    if not configured:
+        return target
+    if not Path(configured).is_absolute():
+        raise ValueError("REVIT_MCP_OUTPUT_ROOT must be an absolute path.")
+    root = Path(configured).resolve()
+    # Resolve through symlinks (including a symlinked final component) before comparing.
+    resolved = Path(os.path.realpath(target))
+    if resolved != root and root not in resolved.parents:
+        raise ValueError("The output destination is outside REVIT_MCP_OUTPUT_ROOT.")
+    return target
 
 
 def preflight_artifact_target(output_path: str | None) -> None:
@@ -15,9 +33,9 @@ def preflight_artifact_target(output_path: str | None) -> None:
         return
     if Path(output_path).suffix.lower() != ".png":
         raise ValueError("The image destination must have a .png extension.")
-    target = Path(output_path).expanduser().absolute()
+    target = confine_output(output_path)
     if target.exists() or target.is_symlink():
-        raise ValueError(f"Local file already exists: {target}")
+        raise ValueError(f"Local file already exists: {redact_path(target)}")
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)
@@ -26,7 +44,7 @@ def preflight_artifact_target(output_path: str | None) -> None:
         finally:
             os.unlink(temporary)
     except OSError as error:
-        raise ValueError(f"Cannot save image: {error}") from error
+        raise ValueError(f"Cannot save image: {local_file_error(error, output_path)}") from error
 
 
 def save_artifact(result: dict[str, object], output_path: str | None) -> str:
@@ -41,7 +59,7 @@ def save_artifact(result: dict[str, object], output_path: str | None) -> str:
         raise ValueError("The Revit endpoint did not return a PNG image.")
     try:
         target = (
-            Path(output_path).expanduser().absolute()
+            confine_output(output_path)
             if output_path
             else Path(tempfile.mkdtemp(prefix="revit-view-")) / name
         )
@@ -49,7 +67,7 @@ def save_artifact(result: dict[str, object], output_path: str | None) -> str:
         target = target.parent.resolve() / target.name
         write_new_file(target, lambda output: output.write(image))
     except OSError as error:
-        raise ValueError(f"Cannot save image: {error}") from error
+        raise ValueError(f"Cannot save image: {local_file_error(error, output_path)}") from error
     return str(target)
 
 
@@ -60,7 +78,7 @@ def save_batch_artifact(result: dict[str, object], output_dir: str) -> str:
         not isinstance(name, str)
         or not name.startswith("snapshot_")
         or not name.endswith(".json")
-        or Path(name).name != name
+        or not safe_name(name)
         or not isinstance(encoded, str)
     ):
         raise ValueError("Remote response does not contain a safe batch artifact.")
@@ -74,12 +92,14 @@ def save_batch_artifact(result: dict[str, object], output_dir: str) -> str:
     snapshot = redact_model_paths(snapshot)
     content = json.dumps(snapshot, ensure_ascii=False).encode("utf-8")
     try:
-        directory = Path(output_dir).expanduser().absolute()
+        directory = confine_output(output_dir)
         directory.mkdir(parents=True, exist_ok=True)
         target = directory.resolve() / name
         write_new_file(target, lambda output: output.write(content))
     except OSError as error:
-        raise ValueError(f"Cannot save batch artifact: {error}") from error
+        raise ValueError(
+            f"Cannot save batch artifact: {local_file_error(error, output_dir)}"
+        ) from error
     return str(target)
 
 
@@ -108,6 +128,7 @@ def complete_code_result(result: dict[str, object]) -> None:
         write_new_file(target, lambda output: output.write(content))
         data["resultArtifact"] = {"path": str(target), "format": "json", "complete": True}
     except (ValueError, OSError) as error:
-        data["resultArtifact"] = {"complete": False, "error": str(error)}
-        skipped.append({"what": "resultArtifact", "reason": str(error)})
+        message = local_file_error(error)
+        data["resultArtifact"] = {"complete": False, "error": message}
+        skipped.append({"what": "resultArtifact", "reason": message})
         result["skippedCount"] += 1

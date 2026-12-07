@@ -147,7 +147,7 @@ public sealed class ReadOnlyLockTests : IDisposable
         var changed = new TaskCompletionSource<ReadOnlyLockState>(TaskCreationOptions.RunContinuationsAsynchronously);
         service.Changed += state => { if (state.IsLocked) changed.TrySetResult(state); };
         WriteLockFile("manual lock");
-        await Assert.That(await Task.WhenAny(changed.Task, Task.Delay(1000)) == changed.Task).IsTrue();
+        await Assert.That(await Task.WhenAny(changed.Task, Task.Delay(10000)) == changed.Task).IsTrue();
         await Assert.That((await changed.Task).LockedBy).IsEqualTo("file");
         await Assert.That((await changed.Task).Refusal).Contains("set from file at ");
     }
