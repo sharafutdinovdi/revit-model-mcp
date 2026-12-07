@@ -1870,7 +1870,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         dry_run: bool = False,
         document: Document = None,
     ) -> dict[str, Any]:
-        """Create a schedule for one category with the named fields in the given order, using Revit UI names such as Mark, Level or Count. filters keep rows by field, operator and value; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back."""
+        """Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order. filters keep rows; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back."""
         return await send(
             "create-schedule",
             category=category,
@@ -1992,7 +1992,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         confirm_token: str | None = None,
         timeout_seconds: Annotated[int, Field(ge=30, le=3600)] = 1800,
     ) -> dict[str, Any]:
-        """Save an NWC file to a folder the user names through path on the Revit workstation; needs the Navisworks exporter. settings_xml sets exporter XML values; explicit arguments win. Replacing an existing file (overwrite=true) uses a two-step confirm_token handshake with the AI app."""
+        """Save an NWC file to the folder the user names in path on the Revit workstation; needs the Navisworks exporter. settings_xml sets exporter values; explicit arguments win. overwrite=true needs the two-step confirm_token handshake."""
         if scope == "view" and not view:
             raise ToolError("view is required for scope=view.")
         if scope == "selection" and not element_ids:
@@ -2056,7 +2056,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         timeout_seconds: Annotated[int, Field(ge=30, le=14400)] = 14400,
         process_id: ProcessId = None,
     ) -> dict[str, Any]:
-        """Open each model in the interactive session, run steps and C# code, export, save as requested, and close. In-place saves and code need a confirm_token from the preview response. dry_run replaces only code.transaction="none" with "auto" and reports the override in warnings."""
+        """Open each model interactively, run steps and C# code, export, save as requested, and close. In-place saves and code need a confirm_token from the preview response. dry_run changes only code.transaction "none" to "auto", reported in warnings."""
         if (paths is None) == (folder is None):
             raise ToolError("Provide paths or folder, but not both.")
         warnings = []

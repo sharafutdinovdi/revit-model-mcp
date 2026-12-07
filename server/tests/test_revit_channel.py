@@ -2537,13 +2537,17 @@ class SimulatedHost:
         root.joinpath("job_" + self.job_id + ".json").write_text(content)
         return set()
     async def wait_until_trigger_is_gone(self, timeout_seconds):
-        while root.joinpath("job_" + self.job_id + ".json").exists():
+        for _ in range(1000):
+            if not root.joinpath("job_" + self.job_id + ".json").exists(): break
             await asyncio.sleep(.01)
+        else: raise TimeoutError("trigger file was never removed")
         return JobPickupStatus(True, 0, False, 0)
     async def wait_for_new_response(self, command, known_names, timeout_seconds, correlation_id=None):
         name = "response_" + self.job_id + ".json"
-        while not root.joinpath(name).exists(): await asyncio.sleep(.01)
-        return name
+        for _ in range(1000):
+            if root.joinpath(name).exists(): return name
+            await asyncio.sleep(.01)
+        raise TimeoutError("response file never appeared")
     async def finish_job(self, response_name, cleanup_names, download_artifact, output_path):
         return root.joinpath(response_name).read_text(), None
     async def delete_files(self, names): pass

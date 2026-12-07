@@ -173,6 +173,7 @@ def test_documented_schema_sizes(selection):
 def test_stale_call_refused_and_discoverable_from_always_listed_tool():
     async def scenario():
         server = revit_server.RevitMCPServer("live-toolsets-test")
+        server._toolset_cache_ttl = 0  # each call must observe the switch at once
         calls = []
         enabled = ["actions", "read"]
 
