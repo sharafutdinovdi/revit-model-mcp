@@ -97,6 +97,8 @@ internal sealed class PipeChannel : IDisposable
         [MarshalAs(UnmanagedType.Bool)] public bool InheritHandle;
     }
 
+    private const int PipeRejectRemoteClients = 0x00000008;
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafePipeHandle CreateNamedPipe(string name, int openMode, int pipeMode,
         int maxInstances, int outBufferSize, int inBufferSize, int defaultTimeout, ref SecurityAttributes attributes);
@@ -115,7 +117,7 @@ internal sealed class PipeChannel : IDisposable
             };
             var handle = CreateNamedPipe($@"\\.\pipe\{_pipeName}",
                 PipeAccessDuplex | FileFlagOverlapped | FileFlagFirstPipeInstance,
-                0, byte.MaxValue, 65536, 65536, 0, ref attributes);
+                PipeRejectRemoteClients, byte.MaxValue, 65536, 65536, 0, ref attributes);
             if (handle.IsInvalid)
             {
                 var error = Marshal.GetLastWin32Error();

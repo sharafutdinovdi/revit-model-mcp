@@ -55,7 +55,7 @@ Running accepts `document` and `process_id` for its model and session.
 | `irreversible` | `true` when `revit_undo_last` does not cover the effect (save, synchronize, close, link removal, file export, C# execution) |
 | `confirmation` | `required` is `never`, `conditional` or `always`; the mechanism is the single-use `confirm_token`, and `condition` says when it applies |
 | `fileSystem` | `access` is `none`, `read`, `write` or `read_write`, with a `scope` text |
-| `networkAccess` | `none`, or `unrestricted_by_confirmed_code` for tools that run enabled C# through the client token handshake |
+| `networkAccess` | `none`; `pack_catalog_https` for tools that fetch the pack catalog or a cataloged pack file over HTTPS on request; or `unrestricted_by_confirmed_code` for tools that run enabled C# through the client token handshake |
 
 The policy tables behind `irreversible`, `confirmation` and `fileSystem` live in `build/tool_manifest.py`.
 A test fails when a tool that takes `confirm_token` is missing from the confirmation table or a table names an unknown tool.

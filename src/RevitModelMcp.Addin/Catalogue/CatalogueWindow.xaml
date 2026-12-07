@@ -18,6 +18,7 @@
             <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
                 <StackPanel Orientation="Horizontal">
                     <RadioButton x:Name="PacksTab" GroupName="CataloguePage" IsChecked="True" Content="Packs" Click="PageClick" Style="{DynamicResource KitTab}"/>
+                    <RadioButton x:Name="CatalogTab" GroupName="CataloguePage" Content="Catalog" Click="PageClick" Style="{DynamicResource KitTab}" AutomationProperties.AutomationId="MyTools.CatalogTab"/>
                     <RadioButton x:Name="SavedTab" GroupName="CataloguePage" Content="Saved" Click="PageClick" Style="{DynamicResource KitTab}"/>
                     <Button Content="AI sets" Click="SettingsClick" Style="{DynamicResource TextLinkButton}"/>
                 </StackPanel>
@@ -36,6 +37,7 @@
                     <TextBlock x:Name="EmptyState" Text="No packs installed" Foreground="{DynamicResource Muted}" Visibility="Collapsed"/>
                     <StackPanel x:Name="PackCards"/>
                 </StackPanel>
+                <StackPanel x:Name="CatalogList" Visibility="Collapsed" AutomationProperties.AutomationId="MyTools.Catalog" AutomationProperties.Name="Pack catalog"/>
                 <StackPanel x:Name="Rows" AutomationProperties.AutomationId="MyTools.List" AutomationProperties.Name="Saved tools"/>
                 <StackPanel x:Name="NoMatches" Orientation="Horizontal" Visibility="Collapsed">
                     <TextBlock Text="No matching tools" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>

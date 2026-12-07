@@ -296,7 +296,7 @@
     },
     {
       "name": "revit_query_elements",
-      "description": "Read matching rows with filters and paging. link: instance ID, exact name or * (top-level loaded links); omitted: host. view cannot combine with link. unique_id: UniqueId lookup. Linked rows name their instance; geometry in host mm. Lengths mm, areas m2, volumes m3. roomCenterMm is inside the room. hasMore=true: more pages. One view: revit_view_elements; counts: revit_aggregate_elements. skippedCount counts omissions.",
+      "description": "Read matching rows with filters and paging. link: instance ID, exact name or * (top-level loaded links); omitted: host; not with view. unique_id: UniqueId lookup. Linked rows name their instance; geometry in host mm. mm, m2, m3. roomCenterMm is inside the room. hasMore=true: more pages. One view: revit_view_elements; counts: revit_aggregate_elements. skippedCount counts omissions.",
       "toolset": "read",
       "access": "read_only",
       "annotations": {
@@ -605,7 +605,7 @@
     },
     {
       "name": "revit_install_pack",
-      "description": "Review pack install. Copy its .mcptools.json into ~/Documents/Model MCP/Packs (or REVIT_MCP_EXCHANGE_ROOT); pass name and sha256. confirm_token: shown full review and explicit yes. revit_jobs recovers jobId.",
+      "description": "Review pack install from a pack file in ~/Documents/Model MCP/Packs (or REVIT_MCP_EXCHANGE_ROOT) by name and sha256, or from the catalog by catalog_pack_id. confirm_token: shown full review and explicit yes. revit_jobs recovers jobId.",
       "toolset": "core",
       "access": "modifying",
       "annotations": {
@@ -621,9 +621,28 @@
       },
       "fileSystem": {
         "access": "read_write",
-        "scope": "Explicit client exchange file and the Revit user pack store."
+        "scope": "Explicit client exchange file or a verified catalog download into the exchange folder, and the Revit user pack store."
       },
-      "networkAccess": "none"
+      "networkAccess": "pack_catalog_https"
+    },
+    {
+      "name": "revit_catalog_packs",
+      "description": "List packs in the online pack catalog, not Revit categories. Installed state comes from Revit for the first 25 matches.",
+      "toolset": "core",
+      "access": "read_only",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "irreversible": false,
+      "confirmation": {
+        "required": "never"
+      },
+      "fileSystem": {
+        "access": "none"
+      },
+      "networkAccess": "pack_catalog_https"
     },
     {
       "name": "revit_diff_packs",
@@ -1517,7 +1536,7 @@
     },
     {
       "name": "revit_create_schedule",
-      "description": "Create a schedule for one category with the named fields in the given order, using Revit UI names such as Mark, Level or Count. filters keep rows by field, operator and value; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back.",
+      "description": "Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order. filters keep rows; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back.",
       "toolset": "views-sheets",
       "access": "modifying",
       "annotations": {
@@ -1598,7 +1617,7 @@
     },
     {
       "name": "revit_export_nwc",
-      "description": "Save an NWC file to a folder the user names through path on the Revit workstation; needs the Navisworks exporter. settings_xml sets exporter XML values; explicit arguments win. Replacing an existing file (overwrite=true) uses a two-step confirm_token handshake with the AI app. May commit; revit_jobs polls; retry repeats.",
+      "description": "Save an NWC file to the folder the user names in path on the Revit workstation; needs the Navisworks exporter. settings_xml sets exporter values; explicit arguments win. overwrite=true needs the two-step confirm_token handshake. May commit; revit_jobs polls; retry repeats.",
       "toolset": "export",
       "access": "modifying",
       "annotations": {
@@ -1639,7 +1658,7 @@
     },
     {
       "name": "revit_process_models",
-      "description": "Open each model in the interactive session, run steps and C# code, export, save as requested, and close. In-place saves and code need a confirm_token from the preview response. dry_run replaces only code.transaction=\"none\" with \"auto\" and reports the override in warnings. May commit; revit_jobs polls; retry repeats.",
+      "description": "Open each model interactively, run steps and C# code, export, save as requested, and close. In-place saves and code need a confirm_token from the preview response. dry_run changes only code.transaction \"none\" to \"auto\", reported in warnings. May commit; revit_jobs polls; retry repeats.",
       "toolset": "batch",
       "access": "modifying",
       "annotations": {

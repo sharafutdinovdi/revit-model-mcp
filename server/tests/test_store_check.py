@@ -281,13 +281,14 @@ def test_every_tool_has_reviewed_access_annotations():
         "revit_close_views",
         "revit_list_tools",
         "revit_diff_packs",
+        "revit_catalog_packs",
         "revit_get_tool",
         "revit_select",
         "revit_show",
         "revit_isolate",
     }
     tools, live = registry()
-    assert len(tools) == 93
+    assert len(tools) == 94
     assert {tool["name"] for tool in live if tool["annotations"]["readOnlyHint"]} == read_only
     assert all(
         isinstance(tool["annotations"][hint], bool)

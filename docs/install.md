@@ -187,7 +187,7 @@ Each app shows one state:
 - **Not installed**: the app's folder does not exist. Nothing can be changed.
 - **Not configured**: the app is there and has no `revit-model-mcp` entry. **Connect** creates it.
 - **Configured**: the entry exists and starts the server the dialog would write (same command and arguments; the environment is not compared). **Remove** deletes it. **Connect** never overwrites an existing entry.
-- **Configured (different command)**: the entry exists but starts another command, for example `uvx revit-model-mcp==0.6.0` while the bundled executable is installed. **Update** replaces only that entry with the one the dialog would write, after a backup; **Remove** deletes it. Nothing is changed until you press a button.
+- **Configured (custom command)**: the entry exists but starts another command, for example `uvx revit-model-mcp==0.6.0` while the bundled executable is installed. **Update** replaces only that entry with the one the dialog would write, after a backup; **Remove** deletes it. Nothing is changed until you press a button.
 - **Config unreadable**: the file cannot be read or is not valid JSON or TOML, or the entry uses a layout the add-in does not edit (for example an inline TOML table). The file is left untouched; fix it by hand.
 
 Connect, Update and Remove change only the `revit-model-mcp` entry. Other servers, comments, unknown keys and indentation stay as they were. Before every change the add-in copies the old file next to it as `<file>.<yyyyMMdd-HHmmss>.bak`, then replaces the file in one step. Restart the app to load the change.

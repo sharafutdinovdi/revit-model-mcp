@@ -251,10 +251,12 @@ def revit_client_identity(session):
     params = getattr(session, "client_params", None)
     name = getattr(getattr(params, "client_info", None), "name", None)
     token = _client_name.set(name or "unknown")
-    identifier = getattr(session, "_rmm_client_id", None)
-    if session is not None and not isinstance(identifier, str):
+    # mcp builds a new ServerSession per request; its Connection lives for the whole client connection.
+    holder = getattr(session, "_connection", session)
+    identifier = getattr(holder, "_rmm_client_id", None)
+    if holder is not None and not isinstance(identifier, str):
         identifier = uuid.uuid4().hex
-        session._rmm_client_id = identifier
+        holder._rmm_client_id = identifier
     scope = _client_id.set(identifier if isinstance(identifier, str) else CLIENT_ID)
     try:
         yield

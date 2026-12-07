@@ -6,7 +6,6 @@ import json
 import logging
 import os
 import re
-import subprocess
 import sys
 import threading
 import urllib.request
@@ -127,29 +126,6 @@ def check_for_updates(path: Path | None = None, now: datetime | None = None) -> 
             return
         state["lastChecked"] = now.isoformat()
         _write_state(path, state)
-        flags = 0
-        if os.name == "nt":
-            flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
-        subprocess.Popen(
-            [
-                "uvx",
-                "--prerelease=disallow",
-                "--refresh-package",
-                PACKAGE,
-                "--from",
-                PACKAGE,
-                "python",
-                "-c",
-                "import importlib.metadata as m; print(m.version('revit-model-mcp'))",
-            ],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env={**os.environ, "UV_HTTP_TIMEOUT": "10"},
-            close_fds=True,
-            creationflags=flags,
-            start_new_session=os.name != "nt",
-        )
         threading.Thread(target=_fetch_latest, args=(path,), daemon=True).start()
     except Exception:
         LOGGER.debug("Update check could not start.", exc_info=True)

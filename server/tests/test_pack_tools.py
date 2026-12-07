@@ -438,3 +438,13 @@ def test_http_job_poll_and_cancel_send_the_same_authenticated_caller():
     assert [request.selector for request in requests] == [f"/jobs/{JOB}", f"/jobs/{JOB}/cancel"]
     assert [request.get_header("X-model-mcp-client-id") for request in requests] == [identifier] * 2
     assert [request.get_header("Authorization") for request in requests] == ["Bearer token"] * 2
+
+
+def test_client_identity_is_stable_across_per_request_sessions_of_one_connection():
+    connection, other = SimpleNamespace(), SimpleNamespace()
+    ids = []
+    for holder in (connection, connection, other):
+        with revit_client_identity(SimpleNamespace(_connection=holder)):
+            ids.append(current_client_id())
+    assert ids[0] == ids[1]
+    assert ids[2] != ids[0]

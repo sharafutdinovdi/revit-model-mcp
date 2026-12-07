@@ -14,11 +14,12 @@ public static class ViewImageFiles
         var pattern = $"{Path.GetFileNameWithoutExtension(targetPath)}*.png";
         var existingFiles = Directory.GetFiles(directory, pattern).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var completed = false;
+        string? exportedPath = null;
         try
         {
             exportImage();
             // Revit appends the view name to the export prefix.
-            var exportedPath = Directory.GetFiles(directory, pattern)
+            exportedPath = Directory.GetFiles(directory, pattern)
                 .Where(path => !existingFiles.Contains(path))
                 .OrderByDescending(File.GetLastWriteTimeUtc)
                 .FirstOrDefault()
@@ -33,8 +34,17 @@ public static class ViewImageFiles
         {
             if (!completed)
             {
-                foreach (var path in Directory.GetFiles(directory, pattern).Where(path => !existingFiles.Contains(path)))
-                    File.Delete(path);
+                if (exportedPath is null)
+                {
+                    // Export failed before the generated file was identified: remove only files it created.
+                    foreach (var path in Directory.GetFiles(directory, pattern).Where(path => !existingFiles.Contains(path)))
+                        File.Delete(path);
+                }
+                else
+                {
+                    File.Delete(exportedPath);
+                    File.Delete(targetPath);
+                }
             }
         }
     }
