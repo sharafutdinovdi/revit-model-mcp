@@ -343,6 +343,20 @@ namespace RevitModelMcp.Core.Tests.Control
             await Assert.That(current.Members.Single().Gotchas!.Single().RuleId).IsEqualTo("element-id-integer-value");
         }
 
+        [Test]
+        public async Task BuiltInFailuresRankLastUnlessAskedFor()
+        {
+            Type[] types = typeof(Autodesk.Revit.FailureBench.Wall).Assembly.GetTypes()
+                .Where(type => type.Namespace == "Autodesk.Revit.FailureBench").ToArray();
+            ApiLookupResult Run(string query) => ApiLookup.Lookup([new FakeAssembly(types)], new ApiLookupRequest(query, "search", 5), _ => null);
+
+            var plain = TopNames(Run("new wall"));
+            await Assert.That(plain.First()).IsEqualTo("Wall.Create");
+            var failures = TopNames(Run("wall failure"));
+            await Assert.That(failures.Any(name => name.StartsWith("BuiltInFailures+WallFailures", StringComparison.Ordinal))).IsTrue();
+            await Assert.That(failures.First().StartsWith("BuiltInFailures+WallFailures", StringComparison.Ordinal)).IsTrue();
+        }
+
         private static readonly Type[] BenchTypes = typeof(Autodesk.Revit.Bench.Element).Assembly.GetTypes()
             .Where(type => type.Namespace == "Autodesk.Revit.Bench").ToArray();
 
@@ -382,6 +396,23 @@ namespace Autodesk.Revit.Lookup
     }
 
     [Obsolete("Use Sample.")] public class OldSample;
+}
+
+namespace Autodesk.Revit.FailureBench
+{
+    public class Wall
+    {
+        public static Wall Create(object document, object curve) => new();
+    }
+
+    public static class BuiltInFailures
+    {
+        public static class WallFailures
+        {
+            public static object UnableToCreateWallForPanel => new();
+            public static object CreateWallFailed => new();
+        }
+    }
 }
 
 namespace Autodesk.Revit.Bench

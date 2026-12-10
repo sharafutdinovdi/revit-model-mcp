@@ -105,6 +105,7 @@ public static class ApiLookup
         }
 
         var terms = ParseTerms(query);
+        var asksForFailures = new[] { "failure", "warning", "error" }.Any(word => query.Contains(word, StringComparison.OrdinalIgnoreCase));
         var names = new Dictionary<string, NameIndex>(StringComparer.Ordinal);
         var hits = new List<Hit>();
         List<Ranked>? rated = null;
@@ -223,6 +224,7 @@ public static class ApiLookup
                 }
                 if (missing == terms.Count) return;
                 if (missing == 0 && primary.Tokens.Count == terms.Count && terms.All(term => primary.Tokens.Contains(term.Word))) total += 5;
+                if (!asksForFailures && (hit.Type.FullName ?? string.Empty).Contains("BuiltInFailures", StringComparison.Ordinal)) total -= 20;
                 ranked.Add(new Ranked(hit, missing, total, name));
             }
         }
