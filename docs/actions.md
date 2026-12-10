@@ -263,6 +263,12 @@ Documents untouched by a refused call or excluded from protection have outcome `
 An unknown or mixed outcome never reports aggregate commit or rollback success and never claims that nothing changed.
 Empty sibling groups do not invalidate a confirmed commit in a changed document.
 
+`blastRadius` totals the added, modified and deleted elements across those notifications, with the 20 most touched categories and `categoriesOmitted` for the rest.
+Deleted elements have no readable category and count under `(no category)`.
+In `auto` mode a dry run or read-mode tool commits its transaction inside the owned group, so commit-time failures and the real counts are reported, then rolls the group back; the undo stack is left as it was.
+`scriptWarnings` lists known silent Revit API pitfalls found in the submitted source after comments and string literals are removed.
+The warnings are advisory and never block a run.
+
 Documents opened or created during execution have `openedByCall: true`.
 Dry runs, read-mode tools and failures close those documents without saving; a failed close has outcome `unknown`.
 Successful calls leave their lifecycle under script ownership and report `leftOpen` or `closed`.

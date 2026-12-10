@@ -239,6 +239,7 @@ EXPECTED_PARAMETERS = {
         "query",
         "kind",
         "limit",
+        "offset",
         "include_inherited",
         "include_obsolete",
         "timeout_seconds",
@@ -471,6 +472,63 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("before writing C# for an unfamiliar type", lookup.description)
         self.assertIn("running Revit's API version only", lookup.description)
         self.assertIn("revit_api_lookup", tools["revit_execute_code"].description)
+
+    async def test_api_lookup_sends_offset_only_when_paging(self) -> None:
+        channel = RecordingChannel()
+        with patch.object(revit_server, "channel", channel):
+            await revit_server.mcp.call_tool(
+                "revit_api_lookup", {"query": "create wall", "offset": 0}
+            )
+            await revit_server.mcp.call_tool(
+                "revit_api_lookup", {"query": "create wall", "limit": 10, "offset": 20}
+            )
+        self.assertNotIn("offset", channel.calls[0][0].payload)
+        self.assertEqual(channel.calls[1][0].payload["offset"], 20)
+        self.assertEqual(channel.calls[1][0].payload["limit"], 10)
+        for offset in (-1, True, 1.5, "3"):
+            with self.assertRaises(ToolError):
+                await revit_server.mcp.call_tool(
+                    "revit_api_lookup", {"query": "Element", "offset": offset}
+                )
+
+    async def test_api_lookup_returns_paging_near_matches_and_gotchas_unchanged(self) -> None:
+        data = {
+            "types": [],
+            "members": [
+                {
+                    "name": "ReInsert",
+                    "gotchas": [
+                        {"ruleId": "binding-reinsert", "message": "Check VariesAcrossGroups."}
+                    ],
+                }
+            ],
+            "total": 30,
+            "offset": 5,
+            "limit": 5,
+            "nextOffset": 10,
+            "nearMatches": [
+                {
+                    "name": "Wall.Create",
+                    "kind": "method",
+                    "signature": "public static Wall Create()",
+                }
+            ],
+        }
+        channel = RecordingChannel()
+
+        async def execute(job, timeout_seconds, pickup_timeout_seconds=300):
+            channel.calls.append((job, timeout_seconds, pickup_timeout_seconds))
+            return {"success": True, "command": job.command, "data": data}
+
+        channel.execute = execute
+        with patch.object(revit_server, "channel", channel):
+            result = await revit_server.mcp.call_tool(
+                "revit_api_lookup", {"query": "reinsert binding", "limit": 5, "offset": 5}
+            )
+        returned = result.structured_content["data"]
+        self.assertEqual(returned["nextOffset"], 10)
+        self.assertEqual(returned["members"][0]["gotchas"][0]["ruleId"], "binding-reinsert")
+        self.assertEqual(returned["nearMatches"][0]["name"], "Wall.Create")
 
     async def test_api_lookup_rejects_invalid_arguments_before_transport(self) -> None:
         channel = RecordingChannel()

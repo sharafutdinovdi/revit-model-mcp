@@ -58,7 +58,8 @@ internal static class ReadCommandExecutor
                 }
 
                 var lookup = ApiLookup.Lookup([typeof(Document).Assembly, typeof(UIApplication).Assembly],
-                    job.ApiLookup!, assembly =>
+                    job.ApiLookup! with { RevitYear = int.TryParse(application.Application.VersionNumber, out var revitYear) ? revitYear : null },
+                    assembly =>
                     {
                         var path = System.IO.Path.ChangeExtension(assembly.Location, ".xml");
                         return System.IO.File.Exists(path) ? path : null;

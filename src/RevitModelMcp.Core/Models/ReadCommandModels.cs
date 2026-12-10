@@ -780,6 +780,27 @@ public sealed record ApiLookupResult
     [DataMember(Name = "assemblyVersions")] public List<ApiAssemblyVersion> AssemblyVersions { get; init; } = [];
     [DataMember(Name = "skipped")] public List<SkippedRead> Skipped { get; init; } = [];
     [DataMember(Name = "skippedCount")] public int SkippedCount { get; set; }
+    [DataMember(Name = "total")] public int Total { get; set; }
+    [DataMember(Name = "offset")] public int Offset { get; set; }
+    [DataMember(Name = "limit")] public int Limit { get; set; }
+    [DataMember(Name = "nextOffset", EmitDefaultValue = false)] public int? NextOffset { get; set; }
+    [DataMember(Name = "nearMatches", EmitDefaultValue = false)] public List<ApiNearMatch>? NearMatches { get; set; }
+}
+
+/// <summary>Compact suggestion returned when a lookup has no matches.</summary>
+[DataContract]
+public sealed record ApiNearMatch
+{
+    [DataMember(Name = "name")] public string Name { get; init; } = string.Empty;
+    [DataMember(Name = "kind")] public string Kind { get; init; } = string.Empty;
+    [DataMember(Name = "signature", EmitDefaultValue = false)] public string? Signature { get; init; }
+}
+
+[DataContract]
+public sealed record ApiGotchaInfo
+{
+    [DataMember(Name = "ruleId")] public string RuleId { get; init; } = string.Empty;
+    [DataMember(Name = "message")] public string Message { get; init; } = string.Empty;
 }
 
 [DataContract]
@@ -806,6 +827,7 @@ public sealed record ApiMemberInfo
     [DataMember(Name = "isObsolete")] public bool IsObsolete { get; init; }
     [DataMember(Name = "obsoleteMessage")] public string? ObsoleteMessage { get; init; }
     [DataMember(Name = "summary")] public string? Summary { get; init; }
+    [DataMember(Name = "gotchas", EmitDefaultValue = false)] public List<ApiGotchaInfo>? Gotchas { get; init; }
 }
 
 [DataContract]

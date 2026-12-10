@@ -228,6 +228,12 @@ internal static class CodeExecution
         }
 
         if (compileOnly) return result;
+        if (!ribbonSource)
+        {
+            var scriptWarnings = ApiGotchas.ScanScript(code, action.TransactionMode,
+                int.TryParse(application.Application.VersionNumber, out var revitYear) ? revitYear : null);
+            if (scriptWarnings.Count > 0) result.ScriptWarnings = scriptWarnings;
+        }
         var context = new ScriptContext(application, uiDocument, document)
         {
             Args = action.Args,
@@ -247,6 +253,7 @@ internal static class CodeExecution
         var rollbackRequested = action.DryRun || action.ToolMode == "read" && action.ToolName is not null;
         var failed = false;
         var counting = action.TransactionMode is "auto" or "group";
+        var blastRadius = new BlastRadiusCounter();
         var undoName = action.ToolName is null
             ? ActionSummaryBuilder.BuildGroupName(clientName, "Execute code") : "Model MCP: " + action.ToolName;
         CodeDocumentReceipt Receipt(Document touched)
@@ -280,6 +287,10 @@ internal static class CodeExecution
             receipt.Modified += arguments.GetModifiedElementIds().Count;
             receipt.Deleted += arguments.GetDeletedElementIds().Count;
             receipt.Outcome = "unknown";
+            var changed = arguments.GetDocument();
+            foreach (var id in arguments.GetAddedElementIds()) blastRadius.Add(changed.GetElement(id)?.Category?.Name, added: 1);
+            foreach (var id in arguments.GetModifiedElementIds()) blastRadius.Add(changed.GetElement(id)?.Category?.Name, modified: 1);
+            blastRadius.Add(null, deleted: arguments.GetDeletedElementIds().Count);
         }
         void RollBackGroup(Document touched, TransactionGroup ownedGroup)
         {
@@ -411,8 +422,11 @@ internal static class CodeExecution
             SetReturnValue(returned);
             if (transaction is not null)
             {
-                var status = rollbackRequested ? transaction.RollBack() : transaction.Commit();
-                if (status != (rollbackRequested ? TransactionStatus.RolledBack : TransactionStatus.Committed))
+                // A preview inside the owned group commits first so DocumentChanged and commit-time failures
+                // report the real blast radius; the group rollback below then discards the change.
+                var rollBackTransaction = rollbackRequested && !groups.ContainsKey(document!);
+                var status = rollBackTransaction ? transaction.RollBack() : transaction.Commit();
+                if (status != (rollBackTransaction ? TransactionStatus.RolledBack : TransactionStatus.Committed))
                     throw new InvalidOperationException(failures.Message ?? "Could not complete the action transaction.");
             }
             foreach (var owned in groups.Reverse())
@@ -497,6 +511,7 @@ internal static class CodeExecution
                     }
                 }
                 application.Application.DocumentChanged -= CountChanges;
+                result.BlastRadius = blastRadius.ToSummary();
                 application.Application.DocumentOpened -= Opened;
                 application.Application.DocumentCreated -= Created;
             }

@@ -241,8 +241,11 @@ public sealed class ControlJobParseResult
         var limit = job.Limit ?? 25;
         if (limit is < 1 or > 100)
             return Invalid(command, "limit must be between 1 and 100.");
+        var offset = job.Offset ?? 0;
+        if (offset < 0)
+            return Invalid(command, "offset must be zero or greater.");
         var result = Create(ControlJobKind.ApiLookup, command);
-        result.ApiLookup = new ApiLookupRequest(query, kind, limit, job.IncludeInherited ?? false, job.IncludeObsolete ?? true);
+        result.ApiLookup = new ApiLookupRequest(query, kind, limit, job.IncludeInherited ?? false, job.IncludeObsolete ?? true, offset);
         return result;
     }
 
