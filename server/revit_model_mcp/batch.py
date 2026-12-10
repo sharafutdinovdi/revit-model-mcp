@@ -81,8 +81,10 @@ def _paths(paths: list[str]) -> list[str]:
             raise ToolError("Batch paths must contain nonblank model paths.")
         if not path.upper().startswith("RSN://") and not PureWindowsPath(path).is_absolute():
             raise ToolError("Batch paths must be absolute local, UNC, or RSN paths.")
-        if ntpath.splitext(path.replace("/", "\\"))[1].lower() not in {".rvt", ".rfa"}:
-            raise ToolError("Batch paths must end in .rvt or .rfa.")
+        if ntpath.splitext(path.replace("/", "\\"))[1].lower() != ".rvt":
+            raise ToolError(
+                "Batch paths must end in .rvt; project snapshots cannot read .rfa families."
+            )
         normalized = ntpath.normcase(ntpath.normpath(path.replace("/", "\\")))
         if normalized in seen:
             raise ToolError("Batch paths contain a duplicate normalized path.")
@@ -227,9 +229,14 @@ def register_batch(mcp, host_provider, channel_provider) -> None:
         file_host = _file_host(host)
         try:
             await file_host.batch_assert_writable()
-            discovered = (
-                await file_host.batch_discover(folder, recursive) if folder is not None else paths
-            )
+            if folder is not None:
+                discovered = [
+                    path
+                    for path in await file_host.batch_discover(folder, recursive)
+                    if ntpath.splitext(path.replace("/", "\\"))[1].lower() == ".rvt"
+                ]
+            else:
+                discovered = paths
             selected_paths = _paths(discovered)
             instances = await _launcher_instances(host)
             if (

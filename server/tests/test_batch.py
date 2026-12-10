@@ -61,7 +61,7 @@ class Host(SshPowerShellHost):
 
     async def batch_discover(self, folder, recursive):
         self.discovery.append((folder, recursive))
-        return [r"C:\models\One.rvt", r"C:\models\Nested\Two.rfa"]
+        return [r"C:\models\One.rvt", r"C:\models\Nested\Two.rfa", r"C:\models\Nested\Three.RVT"]
 
     async def batch_create(self, run_id, content):
         self.runs[run_id] = json.loads(content)
@@ -122,7 +122,7 @@ async def test_start_persists_inputs_and_chooses_process(boundary):
     assert host.discovery == [(r"C:\models", True)]
     assert [model["path"] for model in state["models"]] == [
         r"C:\models\One.rvt",
-        r"C:\models\Nested\Two.rfa",
+        r"C:\models\Nested\Three.RVT",
     ]
     assert state["years"] == [2026, 2027]
     assert state["parameterRules"] == [{"category": "Walls", "parameter": "Mark"}]
@@ -130,6 +130,14 @@ async def test_start_persists_inputs_and_chooses_process(boundary):
     assert all(model["phaseTimingsMs"] == {} for model in state["models"])
     assert channel.jobs[0].payload["targetProcessId"] == 41
     assert channel.jobs[0].payload["runId"] == result["runId"]
+
+
+@pytest.mark.anyio
+async def test_explicit_family_path_is_refused(boundary):
+    tools, host, _ = boundary
+    with pytest.raises(ToolError, match=r"\.rvt"):
+        await tools["revit_batch_start"](paths=[r"C:\models\Chair.rfa"])
+    assert not host.runs
 
 
 @pytest.mark.anyio
