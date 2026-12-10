@@ -18,6 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from revit_model_mcp.artifact_download import confine_output
 from revit_model_mcp.policy import POLICY_REFUSAL_PREFIX
 from revit_model_mcp.revit_channel import (
     Job,
@@ -316,7 +317,7 @@ class HttpHost:
             if not isinstance(name, str) or not name or Path(name).name != name or "\\" in name:
                 raise ResponseParseError("The image response contains an unsafe file name.")
             target = (
-                Path(output_path).expanduser().resolve()
+                confine_output(output_path)
                 if output_path
                 else Path(tempfile.mkdtemp(prefix="revit-view-")) / name
             )

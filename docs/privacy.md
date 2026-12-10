@@ -59,6 +59,7 @@ The MCP client you choose (for example Claude Desktop or Claude Code) starts the
 What that client does next is outside this project: it may pass the responses to a language model service in the cloud or to a local model, depending on its configuration.
 Review the client's privacy policy and your project's confidentiality rules before you connect a client to a confidential model.
 Use read-only mode and `REVIT_MCP_REDACT_PATHS=1` to reduce what a client can change or see.
+Set `REVIT_MCP_OUTPUT_ROOT` to limit where the server writes files; see [Security](security.md).
 No AI service is contacted by this project itself, and it ships no API key for one.
 
 ## Usage and storage

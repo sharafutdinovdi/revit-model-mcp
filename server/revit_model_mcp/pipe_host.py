@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from revit_model_mcp.artifact_download import confine_output
 from revit_model_mcp.policy import POLICY_REFUSAL_PREFIX
 from revit_model_mcp.revit_channel import (
     ACTION_COMMANDS,
@@ -703,7 +704,7 @@ class PipeJobHost:
         source = root / "instances" / str(self._instance["processId"]) / name
         try:
             target = (
-                Path(output_path).expanduser().resolve()
+                confine_output(output_path)
                 if output_path
                 else Path(tempfile.mkdtemp(prefix="revit-view-")) / name
             )
