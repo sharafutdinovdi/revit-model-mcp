@@ -329,6 +329,14 @@ namespace RevitModelMcp.Core.Tests.Control
         }
 
         [Test]
+        public async Task Pagination_OffsetNearIntMaxDoesNotOverflow()
+        {
+            var result = Bench(new ApiLookupRequest("element", Limit: 5, Offset: int.MaxValue - 1));
+            await Assert.That(result.Truncated).IsFalse();
+            await Assert.That(result.NextOffset).IsNull();
+        }
+
+        [Test]
         public async Task Gotchas_AttachToMatchingMembersOnlyAndRespectRevitYear()
         {
             var reinsert = Bench(new ApiLookupRequest(typeof(Autodesk.Revit.Bench.BindingMap).FullName!, "member"));

@@ -147,8 +147,9 @@ public static class ApiLookup
             if (hit.Member is null) result.Types.Add(TypeInfo(hit.Type));
             else result.Members.Add(MemberEntry(hit.Type, hit.Member));
         }
-        result.Truncated = hits.Count > request.Offset + request.Limit;
-        if (result.Truncated) result.NextOffset = request.Offset + request.Limit;
+        var end = (long)request.Offset + request.Limit;
+        result.Truncated = hits.Count > end;
+        if (result.Truncated) result.NextOffset = (int)end;
         if (hits.Count == 0)
         {
             rated ??= Rate(_ => true);
@@ -211,13 +212,19 @@ public static class ApiLookup
                 var total = 0;
                 var missing = 0;
                 HashSet<string>? summaryWords = null;
+                var summaryChecked = false;
                 foreach (var term in terms)
                 {
                     var score = nameScore(term);
                     if (score == 0)
                     {
-                        summaryWords ??= Words(Summary(hit.Member ?? hit.Type));
-                        if (summaryWords.Contains(term.Word) || term.Synonyms.Any(summaryWords.Contains)) score = 1;
+                        if (!summaryChecked)
+                        {
+                            summaryChecked = true;
+                            var raw = Summary(hit.Member ?? hit.Type);
+                            if (raw is not null && terms.Any(item => MayMention(raw, item))) summaryWords = Words(raw);
+                        }
+                        if (summaryWords is not null && (summaryWords.Contains(term.Word) || term.Synonyms.Any(summaryWords.Contains))) score = 1;
                     }
                     if (score == 0) missing++;
                     total += score;
@@ -313,6 +320,11 @@ public static class ApiLookup
         if (word.EndsWith("ss", StringComparison.Ordinal) || word.EndsWith("us", StringComparison.Ordinal) || word.EndsWith("is", StringComparison.Ordinal)) return word;
         return word.EndsWith("s", StringComparison.Ordinal) ? word[..^1] : word;
     }
+
+    private static bool MayMention(string text, Term term) => text.IndexOf(Stem(term.Word), StringComparison.OrdinalIgnoreCase) >= 0
+        || term.Synonyms.Any(word => text.IndexOf(Stem(word), StringComparison.OrdinalIgnoreCase) >= 0);
+
+    private static string Stem(string word) => word.Length >= 4 && word[^1] == 'y' ? word[..^1] : word;
 
     private static NameIndex Index(string name, Dictionary<string, NameIndex> cache)
     {
