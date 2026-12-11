@@ -249,7 +249,7 @@ class SshPowerShellHost:
         recurse = "-Recurse" if recursive else ""
         script = (
             f"$files = @(Get-ChildItem -LiteralPath '{_ps_quote(folder)}' -File {recurse} "
-            "-ErrorAction Stop | Where-Object { $_.Extension -in '.rvt', '.rfa' } | "
+            "-ErrorAction Stop | Where-Object { $_.Extension -eq '.rvt' } | "
             "ForEach-Object { $_.FullName }); "
             "$json = ConvertTo-Json -InputObject $files -Compress; "
             "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))"
