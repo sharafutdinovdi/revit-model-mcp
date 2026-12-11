@@ -50,6 +50,12 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
             var exists = File.Exists(target.ConfigPath);
             if (!exists && mode != Mode.Add) return new McpConfigChange(false, null);
             var (text, hadBom) = exists ? Read(target.ConfigPath) : (string.Empty, false);
+            if (target.Format == McpConfigFormat.OpenCode && JsonConfigEditor.HasComments(text) && WouldEdit(target, text, mode))
+                throw new McpConfigException(
+                    $"{Path.GetFileName(target.ConfigPath)} contains comments, so it is left untouched. " +
+                    (mode == Mode.Remove
+                        ? $"Delete the \"{McpServerSpec.Name}\" entry from \"{target.RootKey}\" by hand."
+                        : $"Merge this into it by hand:\n{JsonConfigEditor.Snippet(target, _spec)}"));
             var updated = mode == Mode.Update ? Replace(target, text) : Edit(target, text, mode == Mode.Add);
             if (updated is null) return new McpConfigChange(false, null);
             var expected = mode == Mode.Remove ? McpClientState.NotConfigured : McpClientState.Configured;
@@ -63,6 +69,17 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
         {
             throw new McpConfigException(exception.Message);
         }
+    }
+
+    private bool WouldEdit(McpClientTarget target, string text, Mode mode)
+    {
+        var state = InspectText(target, text, _spec).State;
+        return mode switch
+        {
+            Mode.Add => state == McpClientState.NotConfigured,
+            Mode.Update => state == McpClientState.ConfiguredDifferentCommand,
+            _ => state is McpClientState.Configured or McpClientState.ConfiguredDifferentCommand
+        };
     }
 
     private static McpClientStatus InspectText(McpClientTarget target, string text, McpServerSpec spec) =>

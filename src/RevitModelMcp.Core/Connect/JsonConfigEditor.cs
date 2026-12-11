@@ -24,7 +24,7 @@ public static class JsonConfigEditor
         var entry = Find(servers.Value, McpServerSpec.Name);
         if (entry is null) return new McpClientStatus(target, McpClientState.NotConfigured);
         return new McpClientStatus(target,
-            spec is null || StartsSpec(text, entry.Value, spec) ? McpClientState.Configured : McpClientState.ConfiguredDifferentCommand);
+            spec is null || StartsSpec(target, text, entry.Value, spec) ? McpClientState.Configured : McpClientState.ConfiguredDifferentCommand);
     }
 
     internal static McpClientStatus CheckSettings(McpClientTarget target, string text, McpServerSpec spec)
@@ -33,6 +33,7 @@ public static class JsonConfigEditor
         if (status.State != McpClientState.Configured) return status;
         TryParse(text, out var root, out _);
         var entry = Find(Find(root, target.RootKey)!.Value, McpServerSpec.Name)!.Value;
+        if (target.Format == McpConfigFormat.OpenCode) return CheckOpenCode(target, text, entry, status);
         var environment = Find(entry, "env");
         var matches = environment is { Kind: NodeKind.Object } &&
             environment.Value.Members!.Count == McpServerSpec.Env.Count &&
@@ -44,10 +45,50 @@ public static class JsonConfigEditor
         return matches ? status : status with { State = McpClientState.ConfiguredDifferentCommand };
     }
 
-    private static bool StartsSpec(string text, Node entry, McpServerSpec spec)
+    private static McpClientStatus CheckOpenCode(McpClientTarget target, string text, Node entry, McpClientStatus status)
+    {
+        var environment = Find(entry, "environment");
+        var matches = environment is { Kind: NodeKind.Object } &&
+            environment.Value.Members!.Count == McpServerSpec.Env.Count &&
+            McpServerSpec.Env.All(pair => Find(environment.Value, pair.Key) is Node value && ReadString(text, value) == pair.Value);
+        matches &= Find(entry, "type") is Node type && ReadString(text, type) == "local";
+        matches &= Find(entry, "enabled") is Node enabled && text.Substring(enabled.Start, enabled.End - enabled.Start) == "true";
+        matches &= Find(entry, "url") is null;
+        return matches ? status : status with { State = McpClientState.ConfiguredDifferentCommand };
+    }
+
+    /// <summary>
+    ///     Whether the text contains a <c>//</c> or <c>/* */</c> comment outside strings. Such files are never rewritten
+    ///     for OpenCode; the user gets <see cref="Snippet" /> to merge by hand.
+    /// </summary>
+    public static bool HasComments(string text)
+    {
+        for (var index = 0; index < text.Length; index++)
+        {
+            var character = text[index];
+            if (character == '"')
+            {
+                for (index++; index < text.Length && text[index] != '"' && text[index] != '\n'; index++)
+                    if (text[index] == '\\') index++;
+            }
+            else if (character == '/' && index + 1 < text.Length && text[index + 1] is '/' or '*') return true;
+        }
+        return false;
+    }
+
+    /// <summary>The entry inside its root object, ready to copy into a configuration by hand.</summary>
+    public static string Snippet(McpClientTarget target, McpServerSpec spec) =>
+        "{\n  " + RootMember(target, spec, "  ", "  ", "\n") + "\n}";
+
+    private static bool StartsSpec(McpClientTarget target, string text, Node entry, McpServerSpec spec)
     {
         if (entry.Kind != NodeKind.Object) return false;
         var command = Find(entry, "command");
+        if (target.Format == McpConfigFormat.OpenCode)
+        {
+            var parts = command is null ? null : ReadStrings(text, command.Value);
+            return parts is { Count: > 0 } && McpServerSpec.SameLaunch(parts[0], parts.Skip(1).ToList(), spec);
+        }
         var args = Find(entry, "args");
         if (command is null || args is null) return false;
         var commandText = ReadString(text, command.Value);
@@ -236,6 +277,22 @@ public static class JsonConfigEditor
         var inner = indent + unit;
         var envInner = inner + unit;
         var properties = new List<string>();
+        if (target.Format == McpConfigFormat.OpenCode)
+        {
+            var parts = new[] { spec.Command }.Concat(spec.Args);
+            var environment = "{" + newline +
+                string.Join("," + newline, McpServerSpec.Env.Select(pair => envInner + Member(pair.Key, Quote(pair.Value)))) +
+                newline + inner + "}";
+            string[] members =
+            [
+                Member("type", Quote("local")),
+                Member("command", "[" + string.Join(", ", parts.Select(Quote)) + "]"),
+                Member("environment", environment),
+                Member("enabled", "true")
+            ];
+            return Quote(McpServerSpec.Name) + ": {" + newline +
+                   string.Join("," + newline, members.Select(property => inner + property)) + newline + indent + "}";
+        }
         if (target.IncludeType) properties.Add(Member("type", Quote("stdio")));
         properties.Add(Member("command", Quote(spec.Command)));
         properties.Add(Member("args", "[" + string.Join(", ", spec.Args.Select(Quote)) + "]"));

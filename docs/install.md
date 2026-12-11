@@ -21,7 +21,7 @@ Use this path on Windows 10 or 11 with Revit 2022-2027 and an installed local MC
    A successful ping confirms access to Revit; the model response confirms access to the open project.
    **Configured** alone is not evidence of a live connection.
 
-Connect writes local configuration for Claude Desktop, Cursor, VS Code and Codex.
+Connect writes local configuration for Claude Desktop, Cursor, VS Code, Codex and OpenCode.
 It does not provide a separate ChatGPT Desktop integration.
 Configuration support is not a recorded live test; see [tested clients](tested-clients.md).
 If an app shows **Not installed**, start it once to create its profile, then reopen Connect.
@@ -181,6 +181,7 @@ Restart connected apps, open a model in Revit, and ask the app to call `revit_pi
 | Cursor | `%USERPROFILE%\.cursor\mcp.json` |
 | Visual Studio Code | `%APPDATA%\Code\User\mcp.json` |
 | Codex | `%USERPROFILE%\.codex\config.toml` |
+| OpenCode | `%USERPROFILE%\.config\opencode\opencode.json` (or `opencode.jsonc` when only that file exists) |
 
 Each app shows one state:
 

@@ -10,7 +10,7 @@ public sealed class McpClientLocatorTests
         using var temp = new TempDirectory();
         var targets = McpClientLocator.Discover(temp.Combine("Roaming"), temp.Combine("Local"), temp.Combine("home"));
         await Assert.That(targets.Select(target => target.Id).ToArray())
-            .IsEquivalentTo(new[] { "claude-desktop", "cursor", "vscode", "codex" });
+            .IsEquivalentTo(new[] { "claude-desktop", "cursor", "vscode", "codex", "opencode" });
         await Assert.That(targets[0].ConfigPath).IsEqualTo(temp.Combine("Roaming", "Claude", "claude_desktop_config.json"));
         await Assert.That(targets[1].ConfigPath).IsEqualTo(temp.Combine("home", ".cursor", "mcp.json"));
         await Assert.That(targets[2].ConfigPath).IsEqualTo(temp.Combine("Roaming", "Code", "User", "mcp.json"));
@@ -18,6 +18,8 @@ public sealed class McpClientLocatorTests
         await Assert.That(targets[2].IncludeType).IsTrue();
         await Assert.That(targets[3].ConfigPath).IsEqualTo(temp.Combine("home", ".codex", "config.toml"));
         await Assert.That(targets[3].Format).IsEqualTo(McpConfigFormat.Toml);
+        await Assert.That(targets[4].ConfigPath).IsEqualTo(temp.Combine("home", ".config", "opencode", "opencode.json"));
+        await Assert.That(targets[4].RootKey).IsEqualTo("mcp");
     }
 
     [Test]
