@@ -33,6 +33,15 @@ Use these rules whenever you call the `revit_*` tools.
   Look it up with `revit_jobs` before you resubmit.
 - Verify the result with a read call after the edit.
 
+## API lookup and scripts
+
+- Before you write C# that calls an unfamiliar or mutating Revit API member, look it up with `revit_api_lookup`
+  and read any `gotchas` on the returned members.
+- Run `revit_execute_code` with `dry_run: true` first. The preview rolls back and reports `blastRadius`:
+  added, modified and deleted element counts with the most touched categories.
+- Address every `scriptWarnings` entry and any unexpected `blastRadius` count before you run the commit.
+- Page long lookup results with `offset` and `nextOffset`; a miss returns a few `nearMatches` to retry with.
+
 ## Packs and saved tools
 
 - List what is available with `revit_list_tools`. Read the source with `revit_get_tool` before running a saved tool.

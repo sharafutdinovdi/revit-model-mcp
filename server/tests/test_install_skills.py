@@ -108,3 +108,13 @@ def test_wheel_contains_skill(tmp_path):
     wheel = next(tmp_path.glob("*.whl"))
     with zipfile.ZipFile(wheel) as archive:
         assert "revit_model_mcp/skills/revit-model-mcp/SKILL.md" in archive.namelist()
+
+
+def test_skill_guides_api_lookup_and_dry_run_scripts():
+    text = SKILL_SOURCE.read_text(encoding="utf-8")
+    section = text.split("## API lookup and scripts", 1)[1].split("\n## ", 1)[0]
+    for term in ("`revit_api_lookup`", "`gotchas`", "`revit_execute_code`", "`dry_run: true`"):
+        assert term in section
+    for term in ("`scriptWarnings`", "`blastRadius`"):
+        assert term in section
+    assert "\u2014" not in text and "\u2013" not in text

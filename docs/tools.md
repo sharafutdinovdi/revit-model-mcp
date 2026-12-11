@@ -86,16 +86,16 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 94 | 111,497 | 27,874 | 111,659 |
+| `all` | 94 | 111,567 | 27,891 | 111,729 |
 | `core,read` | 32 | 35,323 | 8,830 | 35,423 |
 | `preset:audit` | 38 | 40,202 | 10,050 | 40,308 |
 | `preset:edit` | 69 | 75,595 | 18,898 | 75,732 |
-| `preset:families` | 45 | 51,371 | 12,842 | 51,484 |
+| `preset:families` | 45 | 51,441 | 12,860 | 51,554 |
 | `preset:sheets` | 64 | 71,868 | 17,967 | 72,000 |
-| `preset:batch` | 51 | 58,028 | 14,507 | 58,147 |
+| `preset:batch` | 51 | 58,098 | 14,524 | 58,217 |
 | `coordinator` | 52 | 59,323 | 14,830 | 59,443 |
 | `sheets` | 64 | 71,868 | 17,967 | 72,000 |
-| `code-first` | 27 | 24,340 | 6,085 | 24,435 |
+| `code-first` | 27 | 24,410 | 6,102 | 24,505 |
 
 The preset measurements include always-listed controls in both distributions.
 Store adds native consent without changing the discovery schemas.
@@ -179,7 +179,7 @@ Neither section opens worksets, checks out elements, synchronizes, nor starts a 
 | `revit_shared_coordinates` | None | Read base/survey points, sites and link transforms in mm and degrees. Refused for family documents. |
 | `revit_family_audit` | `families=null`, `detail="summary"`, `timeout_seconds=600` | Summary returns parameter counts and up to 20 unused parameter names, shared status, and purge candidates. `detail="full"` returns all parameter metadata with group IDs and `groupName` labels. `["*"]` audits the first 200 editable families sorted by name; `data.skipped` lists each remaining name and reason, with `skippedCount`. |
 | `revit_parameter_fill_check` | `categories`, `parameters`, `level=null`, `workset=null`, `view=null`, `sample_limit=20`, `include_types=true` | Count filled, empty and missing values; sample unitless element IDs. |
-| `revit_api_lookup` | `query`, `kind="search"`, `limit=25`, `include_inherited=false`, `include_obsolete=true`, `document=null`, `process_id=null` | Look up public types and members in the running Revit API, and describe `ScriptContext`, the `ctx` object passed to scripts. |
+| `revit_api_lookup` | `query`, `kind="search"`, `limit=25`, `offset=0`, `include_inherited=false`, `include_obsolete=true`, `document=null`, `process_id=null` | Look up public types and members in the running Revit API, and describe `ScriptContext`, the `ctx` object passed to scripts. Natural-language queries are ranked; results report `total`, `offset`, `limit` and `nextOffset`, a miss returns up to five `nearMatches`, and members with known silent pitfalls carry `gotchas`. |
 | `revit_model_snapshot` | `parameter_rules=null`, `document=null`, `process_id=null` | Read a schema version 1 project snapshot for batch audits. |
 | `revit_batch_start` | `paths=null`, `folder=null`, `recursive=false`, `parameter_rules=null`, `years=null`, `open_timeout_minutes=null` | Start persistent read-only collection; see [batch collection](batch.md). |
 | `revit_batch_status` | `run_id` | Read persisted run and model status. |

@@ -8,11 +8,42 @@ using RevitModelMcp.Core.Models;
 namespace RevitModelMcp.Core.Control;
 
 public sealed record ApiLookupRequest(string Query, string Kind = "search", int Limit = 25,
-    bool IncludeInherited = false, bool IncludeObsolete = true);
+    bool IncludeInherited = false, bool IncludeObsolete = true, int Offset = 0, int? RevitYear = null);
 
 public static class ApiLookup
 {
+    private const int RelatedLimit = 5;
+    private const int NearMatchLimit = 5;
     private static readonly ConcurrentDictionary<Assembly, Lazy<Dictionary<string, string>?>> Documentation = new();
+
+    private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
+    {
+        "all", "the", "a", "an", "of", "in", "on", "to", "for", "get", "find", "list", "show",
+        "current", "active", "revit", "api", "model", "project"
+    };
+
+    private static readonly HashSet<string> InvariantWords = new(StringComparer.Ordinal)
+    {
+        "class", "status", "units", "analysis", "axis", "basis", "radius", "series", "species", "always", "process", "access"
+    };
+
+    private static readonly string[][] SynonymGroups =
+    [
+        ["create", "new", "add", "place"], ["parameter", "param", "prop"], ["element", "elem"], ["category", "cat"],
+        ["document", "doc"], ["level", "lvl"], ["boundingbox", "bbox", "bb"], ["transaction", "tx", "txn"],
+        ["family", "fam"], ["instance", "inst"], ["view", "views"]
+    ];
+
+    private static readonly Dictionary<string, string[]> Synonyms = SynonymGroups
+        .Select(group => group.Select(Normalize).Distinct().ToArray())
+        .SelectMany(group => group.Select(word => (Word: word, Group: group)))
+        .GroupBy(item => item.Word, StringComparer.Ordinal)
+        .ToDictionary(item => item.Key, item => item.SelectMany(pair => pair.Group).Where(word => word != item.Key).Distinct().ToArray(), StringComparer.Ordinal);
+
+    private readonly record struct Hit(Type Type, MemberInfo? Member);
+    private sealed record Term(string Word, string[] Synonyms);
+    private sealed record NameIndex(HashSet<string> Tokens, string Lower);
+    private sealed record Ranked(Hit Hit, int Missing, int Score, string Name);
 
     public static ApiLookupResult Lookup(IReadOnlyList<Assembly> assemblies, ApiLookupRequest request,
         Func<Assembly, string?> xmlDocPathResolver, IReadOnlyList<Type>? extraTypes = null)
@@ -25,7 +56,8 @@ public static class ApiLookup
         if (request.Kind is not ("type" or "member" or "search"))
             throw new ArgumentException("kind must be type, member, or search.", nameof(request));
         if (request.Limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(request));
-        var result = new ApiLookupResult();
+        if (request.Offset < 0) throw new ArgumentOutOfRangeException(nameof(request));
+        var result = new ApiLookupResult { Offset = request.Offset, Limit = request.Limit };
         var types = new List<Type>();
         var summaries = new Dictionary<Assembly, Dictionary<string, string>?>();
         foreach (var assembly in assemblies.Distinct())
@@ -54,6 +86,9 @@ public static class ApiLookup
         if (extraTypes is not null) types.AddRange(extraTypes.Where(type => type.IsVisible));
         types = types.Distinct().OrderBy(type => type.FullName, StringComparer.Ordinal).ToList();
         var query = request.Query.Trim();
+        var qualified = query.IndexOf('.') >= 0;
+        var flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
+        flags |= request.IncludeInherited ? BindingFlags.FlattenHierarchy : BindingFlags.DeclaredOnly;
         var matched = Resolve(types, query, extraTypes);
         string? memberName = null;
         if (matched.Count == 0 && request.Kind != "type" && query.LastIndexOf('.') is var separator && separator > 0)
@@ -65,72 +100,255 @@ public static class ApiLookup
         {
             result.Candidates.AddRange(matched.Take(20).Select(type => type.FullName!));
             result.Truncated = matched.Count > 20;
+            result.SkippedCount = result.Skipped.Count;
+            return result;
+        }
+
+        var terms = ParseTerms(query);
+        var asksForFailures = new[] { "failure", "warning", "error" }.Any(word => query.Contains(word, StringComparison.OrdinalIgnoreCase));
+        var names = new Dictionary<string, NameIndex>(StringComparer.Ordinal);
+        var hits = new List<Hit>();
+        List<Ranked>? rated = null;
+        if (matched.Count == 1)
+        {
+            var type = matched[0];
+            if (request.IncludeObsolete || !Obsolete(type).Present)
+            {
+                if (request.Kind != "member") hits.Add(new Hit(type, null));
+                if (!qualified && memberName is null)
+                {
+                    rated = Rate(candidate => candidate != type);
+                    hits.AddRange(Select(rated).Take(RelatedLimit));
+                }
+                if (request.Kind != "type")
+                    hits.AddRange(Members(type).Where(member => memberName is null || Contains(member.Name, memberName)).Select(member => new Hit(type, member)));
+            }
+        }
+        else if (qualified)
+        {
+            foreach (var type in types)
+            {
+                if (!request.IncludeObsolete && Obsolete(type).Present) continue;
+                var typeMatches = Contains(type.FullName!, query);
+                if (request.Kind != "member" && typeMatches) hits.Add(new Hit(type, null));
+                if (request.Kind != "type")
+                    hits.AddRange(Members(type).Where(member => typeMatches || Contains(member.Name, query)).Select(member => new Hit(type, member)));
+            }
         }
         else
         {
-            var flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
-            flags |= request.IncludeInherited ? BindingFlags.FlattenHierarchy : BindingFlags.DeclaredOnly;
-            var count = 0;
-            foreach (var type in matched.Count == 1 ? matched : types)
-            {
-                if (!request.IncludeObsolete && Obsolete(type).Present) continue;
-                var typeMatches = matched.Count == 1 || Contains(type.FullName!, query);
-                if (request.Kind != "member" && typeMatches)
+            rated = Rate(_ => true);
+            hits.AddRange(Select(rated));
+        }
+
+        result.Total = hits.Count;
+        foreach (var hit in hits.Skip(request.Offset).Take(request.Limit))
+        {
+            if (hit.Member is null) result.Types.Add(TypeInfo(hit.Type));
+            else result.Members.Add(MemberEntry(hit.Type, hit.Member));
+        }
+        var end = (long)request.Offset + request.Limit;
+        result.Truncated = hits.Count > end;
+        if (result.Truncated) result.NextOffset = (int)end;
+        if (hits.Count == 0)
+        {
+            rated ??= Rate(_ => true);
+            var near = rated.Take(NearMatchLimit).Select(item => item.Hit.Member is null
+                ? new ApiNearMatch { Name = item.Hit.Type.FullName!, Kind = TypeKind(item.Hit.Type) }
+                : new ApiNearMatch
                 {
-                    if (count++ < request.Limit)
-                    {
-                        var obsolete = Obsolete(type);
-                        result.Types.Add(new ApiTypeInfo
-                        {
-                            FullName = type.FullName!,
-                            Kind = type.IsEnum ? "enum" : type.IsInterface ? "interface" : type.IsValueType ? "struct" : "class",
-                            BaseType = type.BaseType?.FullName,
-                            IsObsolete = obsolete.Present,
-                            ObsoleteMessage = obsolete.Message,
-                            Summary = Summary(type)
-                        });
-                    }
-                }
-                if (request.Kind == "type") continue;
-                foreach (var member in type.GetMembers(flags).Where(IsSupported).OrderBy(member => member.Name, StringComparer.Ordinal).ThenBy(member => member.ToString(), StringComparer.Ordinal))
-                {
-                    if (memberName is not null ? !Contains(member.Name, memberName) : !typeMatches && !Contains(member.Name, query)) continue;
-                    var obsolete = Obsolete(member);
-                    if (!request.IncludeObsolete && obsolete.Present) continue;
-                    if (count++ >= request.Limit) continue;
-                    var parameters = member is MethodBase method ? method.GetParameters() : member is PropertyInfo property ? property.GetIndexParameters() : [];
-                    var returnType = member switch { MethodInfo methodInfo => FormatType(methodInfo.ReturnType), PropertyInfo propertyInfo => FormatType(propertyInfo.PropertyType), FieldInfo field => FormatType(field.FieldType), EventInfo eventInfo => FormatType(eventInfo.EventHandlerType!), _ => null };
-                    var isStatic = member switch { MethodBase methodBase => methodBase.IsStatic, PropertyInfo propertyInfo => (propertyInfo.GetMethod ?? propertyInfo.SetMethod)!.IsStatic, FieldInfo field => field.IsStatic, EventInfo eventInfo => eventInfo.AddMethod!.IsStatic, _ => false };
-                    var name = member is ConstructorInfo ? FormatType(type) : member.Name;
-                    if (member is MethodInfo { IsGenericMethod: true } generic) name += "<" + string.Join(", ", generic.GetGenericArguments().Select(FormatType)) + ">";
-                    var signature = "public " + (isStatic ? "static " : "") + (returnType is null ? "" : returnType + " ") + name;
-                    if (member is MethodBase) signature += "(" + string.Join(", ", parameters.Select(parameter => FormatParameter(parameter))) + ")";
-                    if (member is PropertyInfo propertyMember)
-                        signature += (parameters.Length > 0 ? "[" + string.Join(", ", parameters.Select(FormatParameter)) + "]" : "") + " { " + (propertyMember.GetMethod?.IsPublic == true ? "get; " : "") + (propertyMember.SetMethod?.IsPublic == true ? "set; " : "") + "}";
-                    result.Members.Add(new ApiMemberInfo
-                    {
-                        DeclaringType = member.DeclaringType!.FullName!,
-                        Name = member.Name,
-                        MemberKind = member switch { ConstructorInfo => "constructor", MethodInfo => "method", PropertyInfo => "property", EventInfo => "event", FieldInfo when type.IsEnum => "enumValue", _ => "field" },
-                        Signature = signature,
-                        Parameters = parameters.Select(parameter => new ApiParameterInfo { Name = parameter.Name ?? "", Type = FormatType(parameter.ParameterType), IsOptional = parameter.IsOptional }).ToList(),
-                        ReturnType = returnType,
-                        IsStatic = isStatic,
-                        IsObsolete = obsolete.Present,
-                        ObsoleteMessage = obsolete.Message,
-                        Summary = Summary(member)
-                    });
-                }
-            }
-            result.Truncated = count > request.Limit;
+                    Name = item.Name,
+                    Kind = MemberKind(item.Hit.Type, item.Hit.Member),
+                    Signature = Signature(item.Hit.Type, item.Hit.Member, out _, out _, out _)
+                }).ToList();
+            if (near.Count > 0) result.NearMatches = near;
         }
         result.SkippedCount = result.Skipped.Count;
         return result;
+
+        IEnumerable<MemberInfo> Members(Type type) => type.GetMembers(flags).Where(IsSupported)
+            .Where(member => request.IncludeObsolete || !Obsolete(member).Present)
+            .OrderBy(member => member.Name, StringComparer.Ordinal).ThenBy(member => member.ToString(), StringComparer.Ordinal);
+
+        IEnumerable<Hit> Select(List<Ranked> ranked)
+        {
+            var full = ranked.Where(item => item.Missing == 0).ToList();
+            if (full.Count > 0) return full.Select(item => item.Hit);
+            return terms.Count >= 2 ? ranked.Where(item => item.Missing == 1).Select(item => item.Hit) : [];
+        }
+
+        List<Ranked> Rate(Func<Type, bool> include)
+        {
+            var ranked = new List<Ranked>();
+            if (terms.Count == 0) return ranked;
+            foreach (var type in types)
+            {
+                if (!include(type) || !request.IncludeObsolete && Obsolete(type).Present) continue;
+                var typeName = Index(type.Name, names);
+                if (request.Kind != "member")
+                {
+                    var namespaceText = (type.Namespace ?? string.Empty).ToLowerInvariant();
+                    Add(new Hit(type, null), type.FullName!, term =>
+                        Score(term, typeName, 10, 8, 6) is var score && score > 0 ? score
+                        : term.Word.Length >= 4 && namespaceText.IndexOf(term.Word, StringComparison.Ordinal) >= 0 ? 2 : 0, typeName);
+                }
+                if (request.Kind == "type") continue;
+                foreach (var member in Members(type))
+                {
+                    var memberIndex = Index(member is ConstructorInfo ? type.Name : member.Name, names);
+                    NameIndex? parameterIndex = null;
+                    Add(new Hit(type, member), type.Name + "." + member.Name, term =>
+                        Score(term, memberIndex, 10, 8, 6) is var score && score > 0 ? score
+                        : Score(term, typeName, 6, 5, 4) is var typeScore && typeScore > 0 ? typeScore
+                        : Score(term, parameterIndex ??= Index(ParameterText(member), names), 3, 2, 1), memberIndex);
+                }
+            }
+            return ranked.OrderBy(item => item.Missing).ThenByDescending(item => item.Score)
+                .ThenBy(item => item.Hit.Member is null ? 0 : 1).ThenBy(item => item.Name.Length)
+                .ThenBy(item => item.Name, StringComparer.Ordinal).ToList();
+
+            void Add(Hit hit, string name, Func<Term, int> nameScore, NameIndex primary)
+            {
+                var total = 0;
+                var missing = 0;
+                HashSet<string>? summaryWords = null;
+                var summaryChecked = false;
+                foreach (var term in terms)
+                {
+                    var score = nameScore(term);
+                    if (score == 0)
+                    {
+                        if (!summaryChecked)
+                        {
+                            summaryChecked = true;
+                            var raw = Summary(hit.Member ?? hit.Type);
+                            if (raw is not null && terms.Any(item => MayMention(raw, item))) summaryWords = Words(raw);
+                        }
+                        if (summaryWords is not null && (summaryWords.Contains(term.Word) || term.Synonyms.Any(summaryWords.Contains))) score = 1;
+                    }
+                    if (score == 0) missing++;
+                    total += score;
+                }
+                if (missing == terms.Count) return;
+                if (missing == 0 && primary.Tokens.Count == terms.Count && terms.All(term => primary.Tokens.Contains(term.Word))) total += 5;
+                if (!asksForFailures && (hit.Type.FullName ?? string.Empty).Contains("BuiltInFailures", StringComparison.Ordinal)) total -= 20;
+                ranked.Add(new Ranked(hit, missing, total, name));
+            }
+        }
+
+        ApiTypeInfo TypeInfo(Type type)
+        {
+            var obsolete = Obsolete(type);
+            return new ApiTypeInfo
+            {
+                FullName = type.FullName!,
+                Kind = TypeKind(type),
+                BaseType = type.BaseType?.FullName,
+                IsObsolete = obsolete.Present,
+                ObsoleteMessage = obsolete.Message,
+                Summary = Summary(type)
+            };
+        }
+
+        ApiMemberInfo MemberEntry(Type type, MemberInfo member)
+        {
+            var obsolete = Obsolete(member);
+            var signature = Signature(type, member, out var parameters, out var returnType, out var isStatic);
+            return new ApiMemberInfo
+            {
+                DeclaringType = member.DeclaringType!.FullName!,
+                Name = member.Name,
+                MemberKind = MemberKind(type, member),
+                Signature = signature,
+                Parameters = parameters.Select(parameter => new ApiParameterInfo { Name = parameter.Name ?? "", Type = FormatType(parameter.ParameterType), IsOptional = parameter.IsOptional }).ToList(),
+                ReturnType = returnType,
+                IsStatic = isStatic,
+                IsObsolete = obsolete.Present,
+                ObsoleteMessage = obsolete.Message,
+                Summary = Summary(member),
+                Gotchas = ApiGotchas.ForMember(type.Name, member.Name, request.RevitYear)
+                    ?? (member.DeclaringType != type ? ApiGotchas.ForMember(member.DeclaringType!.Name, member.Name, request.RevitYear) : null)
+            };
+        }
 
         string? Summary(MemberInfo member)
         {
             return summaries.TryGetValue(member.Module.Assembly, out var map) && map is not null && map.TryGetValue(DocumentationId(member), out var summary) ? summary : null;
         }
+    }
+
+    private static string TypeKind(Type type) => type.IsEnum ? "enum" : type.IsInterface ? "interface" : type.IsValueType ? "struct" : "class";
+
+    private static string MemberKind(Type type, MemberInfo member) => member switch
+    {
+        ConstructorInfo => "constructor",
+        MethodInfo => "method",
+        PropertyInfo => "property",
+        EventInfo => "event",
+        FieldInfo when type.IsEnum => "enumValue",
+        _ => "field"
+    };
+
+    private static string Signature(Type type, MemberInfo member, out ParameterInfo[] parameters, out string? returnType, out bool isStatic)
+    {
+        parameters = member is MethodBase method ? method.GetParameters() : member is PropertyInfo property ? property.GetIndexParameters() : [];
+        returnType = member switch { MethodInfo methodInfo => FormatType(methodInfo.ReturnType), PropertyInfo propertyInfo => FormatType(propertyInfo.PropertyType), FieldInfo field => FormatType(field.FieldType), EventInfo eventInfo => FormatType(eventInfo.EventHandlerType!), _ => null };
+        isStatic = member switch { MethodBase methodBase => methodBase.IsStatic, PropertyInfo propertyInfo => (propertyInfo.GetMethod ?? propertyInfo.SetMethod)!.IsStatic, FieldInfo field => field.IsStatic, EventInfo eventInfo => eventInfo.AddMethod!.IsStatic, _ => false };
+        var name = member is ConstructorInfo ? FormatType(type) : member.Name;
+        if (member is MethodInfo { IsGenericMethod: true } generic) name += "<" + string.Join(", ", generic.GetGenericArguments().Select(FormatType)) + ">";
+        var signature = "public " + (isStatic ? "static " : "") + (returnType is null ? "" : returnType + " ") + name;
+        if (member is MethodBase) signature += "(" + string.Join(", ", parameters.Select(FormatParameter)) + ")";
+        if (member is PropertyInfo propertyMember)
+            signature += (parameters.Length > 0 ? "[" + string.Join(", ", parameters.Select(FormatParameter)) + "]" : "") + " { " + (propertyMember.GetMethod?.IsPublic == true ? "get; " : "") + (propertyMember.SetMethod?.IsPublic == true ? "set; " : "") + "}";
+        return signature;
+    }
+
+    private static List<Term> ParseTerms(string query)
+    {
+        var words = Regex.Split(query.ToLowerInvariant(), "[^a-z0-9]+").Where(word => word.Length > 0).ToList();
+        var meaningful = words.Where(word => !StopWords.Contains(word)).ToList();
+        if (meaningful.Count > 0) words = meaningful;
+        return words.Select(Normalize).Distinct().Select(word => new Term(word, Synonyms.TryGetValue(word, out var synonyms) ? synonyms : [])).ToList();
+    }
+
+    private static string Normalize(string word)
+    {
+        if (word.Length < 4 || InvariantWords.Contains(word)) return word;
+        if (word.EndsWith("ies", StringComparison.Ordinal)) return word[..^3] + "y";
+        if (word.EndsWith("sses", StringComparison.Ordinal) || word.EndsWith("xes", StringComparison.Ordinal) ||
+            word.EndsWith("ches", StringComparison.Ordinal) || word.EndsWith("shes", StringComparison.Ordinal)) return word[..^2];
+        if (word.EndsWith("ss", StringComparison.Ordinal) || word.EndsWith("us", StringComparison.Ordinal) || word.EndsWith("is", StringComparison.Ordinal)) return word;
+        return word.EndsWith("s", StringComparison.Ordinal) ? word[..^1] : word;
+    }
+
+    private static bool MayMention(string text, Term term) => text.IndexOf(Stem(term.Word), StringComparison.OrdinalIgnoreCase) >= 0
+        || term.Synonyms.Any(word => text.IndexOf(Stem(word), StringComparison.OrdinalIgnoreCase) >= 0);
+
+    private static string Stem(string word) => word.Length >= 4 && word[^1] == 'y' ? word[..^1] : word;
+
+    private static NameIndex Index(string name, Dictionary<string, NameIndex> cache)
+    {
+        if (cache.TryGetValue(name, out var index)) return index;
+        var tokens = new HashSet<string>(Regex.Matches(name, "[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+").Cast<Match>()
+            .Select(match => Normalize(match.Value.ToLowerInvariant())), StringComparer.Ordinal);
+        cache[name] = index = new NameIndex(tokens, name.ToLowerInvariant());
+        return index;
+    }
+
+    private static string ParameterText(MemberInfo member) => member is MethodBase method
+        ? string.Join(" ", method.GetParameters().Select(parameter => FormatType(parameter.ParameterType) + " " + parameter.Name))
+        : string.Empty;
+
+    private static HashSet<string> Words(string? text) => text is null
+        ? []
+        : new HashSet<string>(Regex.Split(text.ToLowerInvariant(), "[^a-z0-9]+").Where(word => word.Length > 0).Select(Normalize), StringComparer.Ordinal);
+
+    private static int Score(Term term, NameIndex name, int exact, int synonym, int partial)
+    {
+        if (name.Tokens.Contains(term.Word)) return exact;
+        if (term.Synonyms.Any(name.Tokens.Contains)) return synonym;
+        if (term.Word.Length >= 4 && name.Lower.IndexOf(term.Word, StringComparison.Ordinal) >= 0) return partial;
+        return term.Synonyms.Any(word => word.Length >= 4 && name.Lower.IndexOf(word, StringComparison.Ordinal) >= 0) ? partial - 1 : 0;
     }
 
     private static List<Type> Resolve(List<Type> types, string query, IReadOnlyList<Type>? extraTypes)

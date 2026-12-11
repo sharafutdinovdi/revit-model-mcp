@@ -1933,6 +1933,67 @@ public sealed class SkippedByReason
     [DataMember(Name = "constrained", Order = 6, EmitDefaultValue = false)] public List<long>? Constrained { get; set; }
 }
 
+/// <summary>Advisory note about a known Revit API pitfall found in script source.</summary>
+[DataContract]
+public sealed record ScriptWarning
+{
+    [DataMember(Name = "ruleId")] public string RuleId { get; init; } = string.Empty;
+    [DataMember(Name = "member")] public string Member { get; init; } = string.Empty;
+    [DataMember(Name = "message")] public string Message { get; init; } = string.Empty;
+}
+
+[DataContract]
+public sealed record BlastRadiusCategory
+{
+    [DataMember(Name = "name")] public string Name { get; init; } = string.Empty;
+    [DataMember(Name = "added")] public int Added { get; set; }
+    [DataMember(Name = "modified")] public int Modified { get; set; }
+    [DataMember(Name = "deleted")] public int Deleted { get; set; }
+    [IgnoreDataMember] public int Total => Added + Modified + Deleted;
+}
+
+/// <summary>Element counts a script touched, in total and for the most touched categories.</summary>
+[DataContract]
+public sealed record BlastRadiusSummary
+{
+    public const int MaxCategories = 20;
+    [DataMember(Name = "added")] public int Added { get; init; }
+    [DataMember(Name = "modified")] public int Modified { get; init; }
+    [DataMember(Name = "deleted")] public int Deleted { get; init; }
+    [DataMember(Name = "categories")] public List<BlastRadiusCategory> Categories { get; init; } = [];
+    [DataMember(Name = "categoriesOmitted", EmitDefaultValue = false)] public int CategoriesOmitted { get; init; }
+}
+
+/// <summary>Aggregates per-category change counts and caps them to the most touched categories.</summary>
+public sealed class BlastRadiusCounter
+{
+    public const string UnknownCategory = "(no category)";
+    private readonly Dictionary<string, BlastRadiusCategory> _categories = new(StringComparer.Ordinal);
+
+    public void Add(string? category, int added = 0, int modified = 0, int deleted = 0)
+    {
+        if (added == 0 && modified == 0 && deleted == 0) return;
+        var name = string.IsNullOrWhiteSpace(category) ? UnknownCategory : category!;
+        if (!_categories.TryGetValue(name, out var counts)) _categories.Add(name, counts = new BlastRadiusCategory { Name = name });
+        counts.Added += added;
+        counts.Modified += modified;
+        counts.Deleted += deleted;
+    }
+
+    public BlastRadiusSummary ToSummary(int maxCategories = BlastRadiusSummary.MaxCategories)
+    {
+        var ranked = _categories.Values.OrderByDescending(item => item.Total).ThenBy(item => item.Name, StringComparer.Ordinal).ToList();
+        return new BlastRadiusSummary
+        {
+            Added = ranked.Sum(item => item.Added),
+            Modified = ranked.Sum(item => item.Modified),
+            Deleted = ranked.Sum(item => item.Deleted),
+            Categories = ranked.Take(maxCategories).Select(item => item with { }).ToList(),
+            CategoriesOmitted = Math.Max(0, ranked.Count - maxCategories)
+        };
+    }
+}
+
 [DataContract]
 [KnownType(typeof(List<string>))]
 [KnownType(typeof(List<PlacementFailure>))]
@@ -2068,6 +2129,8 @@ public sealed class ActionResultData
     [DataMember(Name = "unjoinedReasons", EmitDefaultValue = false)] public Dictionary<string, int>? UnjoinedReasons { get; set; }
     [DataMember(Name = "unpairedLines", EmitDefaultValue = false)] public int? UnpairedLines { get; set; }
     [DataMember(Name = "skippedShortSegments", EmitDefaultValue = false)] public int? SkippedShortSegments { get; set; }
+    [DataMember(Name = "scriptWarnings", EmitDefaultValue = false)] public List<ScriptWarning>? ScriptWarnings { get; set; }
+    [DataMember(Name = "blastRadius", EmitDefaultValue = false)] public BlastRadiusSummary? BlastRadius { get; set; }
     public void PublishBatchProgress(int total, string current, Action<string>? delivery)
     {
         Progress = new BatchProgress
