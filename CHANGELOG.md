@@ -6,6 +6,20 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0](https://github.com/sharafutdinovdi/revit-model-mcp/compare/v3.1.0...v3.2.0) (2026-12-11)
+
+
+### Features
+
+* **connect:** add OpenCode to Connect AI app ([#519](https://github.com/sharafutdinovdi/revit-model-mcp/issues/519)) ([dc87da4](https://github.com/sharafutdinovdi/revit-model-mcp/commit/dc87da464944785e5466077783c13983641c8cfd))
+* **lookup:** improve api_lookup ranking, gotchas, and dry-run blast radius ([#516](https://github.com/sharafutdinovdi/revit-model-mcp/issues/516)) ([3f6b30c](https://github.com/sharafutdinovdi/revit-model-mcp/commit/3f6b30c181ef40485460566310f4cb3d1cb28f17))
+
+
+### Bug Fixes
+
+* **batch:** skip .rfa files during folder discovery for project snapshot batches ([#517](https://github.com/sharafutdinovdi/revit-model-mcp/issues/517)) ([6f21efa](https://github.com/sharafutdinovdi/revit-model-mcp/commit/6f21efa58e13a8d9fc6bf33e92f75b0cb502b814))
+* **security:** enforce REVIT_MCP_OUTPUT_ROOT across pipe, HTTP, and report writers ([#518](https://github.com/sharafutdinovdi/revit-model-mcp/issues/518)) ([8727f06](https://github.com/sharafutdinovdi/revit-model-mcp/commit/8727f062fc02106c307c8166fd8a56967e4b1c47))
+
 ## [3.1.0](https://github.com/sharafutdinovdi/revit-model-mcp/compare/v3.0.0...v3.1.0) (2026-12-07)
 
 
