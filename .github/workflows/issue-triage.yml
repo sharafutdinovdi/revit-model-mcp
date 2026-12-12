@@ -1,0 +1,71 @@
+name: Issue triage
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  triage:
+    if: github.event.issue.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const existing = new Set(issue.labels.map(label => label.name));
+            const wanted = new Set();
+
+            const skip = ['P0', 'P1', 'P2', 'P3', 'case-study', 'epic', 'roadmap'];
+            if (context.payload.action === 'opened' && !skip.some(name => existing.has(name))) {
+              wanted.add('needs-triage');
+            }
+
+            // Issue forms render each field as "### <label>" followed by the answer.
+            const section = heading => {
+              const body = (issue.body || '').replace(/\r\n/g, '\n');
+              const match = body.match(new RegExp(`^### ${heading}\\s*\\n([\\s\\S]*?)(?=^### |(?![\\s\\S]))`, 'm'));
+              return match ? match[1].trim() : '';
+            };
+
+            const year = section('Revit year');
+            const yearMatch = year.match(/\b(202[2-7])\b/);
+            if (yearMatch) wanted.add(`revit-${yearMatch[1]}`);
+            const isServerOnly = /server only/i.test(year);
+            if (isServerOnly) wanted.add('server');
+
+            const transport = section('Transport mode');
+            if (/http/i.test(transport)) {
+              wanted.add('transport:http');
+            } else if (/ssh/i.test(transport)) {
+              wanted.add('transport:ssh');
+            } else if (/local/i.test(transport)) {
+              wanted.add('transport:local');
+            }
+            if (/ssh|http|local/i.test(transport)) wanted.add('server');
+
+            const installed = section('How installed');
+            if (isServerOnly) {
+              // A server-only install has no add-in or MSI build.
+            } else if (/msi|winget/i.test(installed)) {
+              wanted.add('build');
+              wanted.add('addin');
+            } else if (/zip|source|manual|artifact/i.test(installed)) {
+              wanted.add('addin');
+            }
+
+            const toAdd = [...wanted].filter(name => !existing.has(name));
+            if (toAdd.length > 0) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                labels: toAdd,
+              });
+            }
