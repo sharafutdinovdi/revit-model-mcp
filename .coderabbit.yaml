@@ -1,13 +1,22 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 language: en-US
+early_access: false
 reviews:
   profile: chill
   request_changes_workflow: false
   high_level_summary: true
+  poem: false
+  review_status: true
   collapse_walkthrough: false
+  changed_files_summary: true
+  sequence_diagrams: true
   auto_review:
     enabled: true
     drafts: false
+    base_branches:
+      - main
+    ignore_usernames:
+      - 'dependabot[bot]'
     ignore_title_keywords:
       - WIP
       - DO NOT MERGE
@@ -23,6 +32,7 @@ reviews:
         Revit API calls must run on the Revit thread through ExternalEvent.
         Transactional edits must use one named undo entry.
         The workstation read-only lock must be enforced for every action.
+        WPF UI must follow docs/design/ui-kit.md (KitTheme.Apply, TextFormattingMode.Ideal).
         Do not package Autodesk assemblies.
         Do not log secrets or unredacted model paths.
     - path: 'server/**/*.py'
@@ -41,3 +51,23 @@ reviews:
         Use sentence-case headings.
         Keep internal links valid.
         Do not use em-dash or en-dash characters.
+  tools:
+    gitleaks:
+      enabled: true
+    shellcheck:
+      enabled: true
+    actionlint:
+      enabled: true
+    ruff:
+      enabled: true
+    yamllint:
+      enabled: true
+    markdownlint:
+      enabled: false
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - AGENTS.md
+      - docs/actions.md
+      - docs/design/ui-kit.md
