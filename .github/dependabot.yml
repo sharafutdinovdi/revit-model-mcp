@@ -7,6 +7,12 @@ updates:
       - /tests/RevitModelMcp.Core.Tests
       - /build
       - /build/install
+      - /build/PackCompiler
+      - /build/RevitApiReferencePin
+      - /src/RevitModelMcp.BatchSupervisor
+      - /src/RevitModelMcp.ConnectSetup
+      - /src/RevitModelMcp.Updater
+      - /tests/RevitModelMcp.Addin.Tests
     schedule:
       interval: monthly
     open-pull-requests-limit: 3
@@ -49,6 +55,17 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 3
+    labels: [dependencies, build]
+    commit-message:
+      prefix: chore(deps)
+  - package-ecosystem: npm
+    directory: /build/mcpb
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
     labels: [dependencies, build]
     commit-message:
       prefix: chore(deps)
