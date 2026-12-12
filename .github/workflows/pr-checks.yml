@@ -15,6 +15,7 @@ jobs:
   ci:
     name: CI
     permissions:
+      checks: write
       contents: read
       id-token: write
     uses: ./.github/workflows/ci.yml
@@ -27,6 +28,8 @@ jobs:
       pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Check Conventional Commit title
         uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6.1.1
         env:
@@ -53,16 +56,18 @@ jobs:
         run: pip install --require-hashes -r .github/requirements/ruff.txt
       - name: Check Python
         working-directory: server
-        run: ruff check .
+        run: ruff check --output-format=github .
       - name: Verify Python formatting
         working-directory: server
-        run: ruff format --check .
+        run: ruff format --check --diff .
 
   dotnet-format:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json

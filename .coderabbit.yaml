@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+    ignore_title_keywords:
+      - WIP
+      - DO NOT MERGE
+      - chore(deps)
+      - 'chore(main): release'
+  path_filters:
+    - '!**/packages*.lock.json'
+    - '!**/uv.lock'
+    - '!**/package-lock.json'
+  path_instructions:
+    - path: 'src/**/*.cs'
+      instructions: |
+        Revit API calls must run on the Revit thread through ExternalEvent.
+        Transactional edits must use one named undo entry.
+        The workstation read-only lock must be enforced for every action.
+        Do not package Autodesk assemblies.
+        Do not log secrets or unredacted model paths.
+    - path: 'server/**/*.py'
+      instructions: |
+        Transports must stay loopback-first.
+        Confirmation must bind to the exact execution intent, including dry_run.
+        Preserve timeout and verification warnings, and skipped and skippedCount diagnostics.
+        Python tests must not read C# source text.
+    - path: '.github/workflows/**'
+      instructions: |
+        Pin every action to a full commit SHA with a version comment.
+        Use least-privilege permissions.
+        pull_request_target must never check out untrusted PR head code.
+    - path: 'docs/**/*.md'
+      instructions: |
+        Use sentence-case headings.
+        Keep internal links valid.
+        Do not use em-dash or en-dash characters.

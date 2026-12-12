@@ -6,6 +6,9 @@ on:
       - 'server/uv.lock'
       - 'server/pyproject.toml'
       - 'src/**/packages*.lock.json'
+      - 'tests/**/packages*.lock.json'
+      - 'build/**/packages*.lock.json'
+      - 'build/mcpb/package-lock.json'
       - '.github/workflows/dependency-audit.yml'
   push:
     branches: [main]
@@ -66,3 +69,17 @@ jobs:
         run: uv export --frozen --no-dev --no-emit-project --format requirements-txt --output-file "$RUNNER_TEMP/runtime-requirements.txt"
       - name: Scan the locked Python dependencies for known vulnerabilities
         run: uvx pip-audit==2.10.1 --requirement "$RUNNER_TEMP/runtime-requirements.txt" --no-deps --disable-pip --strict
+
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: Audit locked npm packages for known vulnerabilities
+        working-directory: build/mcpb
+        run: npm audit --omit=dev --audit-level=moderate
