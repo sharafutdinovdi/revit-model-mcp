@@ -53,7 +53,9 @@ jobs:
           $failed = $false
           foreach ($project in $projects) {
             $label = "$($project.Path) ($($project.Configuration))"
-            dotnet restore $project.Path --locked-mode "-p:Configuration=$($project.Configuration)" -p:DeployAddin=false
+            $env:Configuration = $project.Configuration
+            $env:DeployAddin = 'false'
+            dotnet restore $project.Path --locked-mode
             if ($LASTEXITCODE -ne 0) { throw "Locked restore failed for $label" }
             $report = dotnet list $project.Path package --vulnerable --include-transitive --no-restore 2>&1 | Out-String
             if ($LASTEXITCODE -ne 0) { Write-Host $report; throw "Vulnerability scan failed for $label" }
