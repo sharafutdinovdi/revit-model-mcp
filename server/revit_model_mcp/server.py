@@ -56,6 +56,10 @@ from revit_model_mcp.toolsets import (
 )
 
 
+def _redact_error_text(text: str) -> str:
+    return redact_model_paths({"error": text})["error"]
+
+
 def _release_hook(name: str, *args: str) -> Any:
     """Call an optional hook from the update module, which the store bundle does not ship."""
     if CHANNEL == "store":
@@ -1152,7 +1156,7 @@ async def revit_model_health(
             document,
         )
     except ToolError as error:
-        warning_result = {"success": False, "error": str(error)}
+        warning_result = {"success": False, "error": _redact_error_text(str(error))}
     if warning_result.get("success") is False:
         skipped = [
             *health.get("skipped", []),
@@ -1221,7 +1225,7 @@ async def revit_model_health(
                     # The timer can fire early; only the budget expiring ends the loop.
                     exhausted = exhausted or budget.expired()
                     notes[index] = (
-                        f"Snapshot unavailable: {str(error) or 'capture time budget exhausted'}"
+                        f"Snapshot unavailable: {_redact_error_text(str(error)) or 'capture time budget exhausted'}"
                     )
                     warnings.append(f"Warning group {index + 1}: {notes[index]}")
             workbook = write_health_workbook(
@@ -1541,7 +1545,7 @@ async def revit_capture_elements(
             structuredContent=result,
         )
     except (ValueError, OSError) as error:
-        raise ToolError(str(error)) from error
+        raise ToolError(_redact_error_text(str(error))) from error
 
 
 @addressed_tool
@@ -1993,7 +1997,7 @@ async def revit_issue_register(
                     # The timer can fire early; only the budget expiring ends the loop.
                     exhausted = exhausted or budget.expired()
                     notes[index] = (
-                        f"Snapshot unavailable: {str(error) or 'capture time budget exhausted'}"
+                        f"Snapshot unavailable: {_redact_error_text(str(error)) or 'capture time budget exhausted'}"
                     )
                     warnings.append(f"{issue['id']}: {notes[index]}")
             result = write_register(str(target), project, issues, snapshots, notes, warnings)
