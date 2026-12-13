@@ -286,7 +286,7 @@ def build_result(
         directory.mkdir(parents=True, exist_ok=True)
         target = directory / (now.replace(":", "").replace("+0000", "Z") + ".json")
         result["savedTo"] = redact_path(target)
-        payload = json.dumps(result, ensure_ascii=False, indent=2).encode()
+        payload = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False).encode()
         write_new_file(target, lambda stream: stream.write(payload))
     else:
         result["savedTo"] = None

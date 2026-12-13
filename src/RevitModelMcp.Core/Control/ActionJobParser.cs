@@ -2371,7 +2371,7 @@ public static class MepRunConnection
         if (connectorCount == 0) return $"connect_to {targetId} has no MEP connectors.";
         if (compatibleCount == 0) return $"connect_to {targetId} has no connector in the run's domain.";
         if (freeCompatibleCount == 0) return $"connect_to {targetId} has no free connector in the run's domain.";
-        if (nearestDistanceMm > MaximumDistanceMm)
+        if (double.IsNaN(nearestDistanceMm) || double.IsInfinity(nearestDistanceMm) || nearestDistanceMm > MaximumDistanceMm)
             return $"connect_to {targetId} has no free connector within {MaximumDistanceMm} mm of the run start.";
         return null;
     }
