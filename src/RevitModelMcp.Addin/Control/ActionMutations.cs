@@ -638,7 +638,7 @@ internal static class ActionMutations
                     target = connector;
                 }
             var reason = MepRunConnection.UnavailableReason(action.ConnectTo.Value, connectorCount,
-                compatibleCount, freeCompatibleCount, freeCompatibleCount == 0 ? double.PositiveInfinity : nearestDistance.ToMillimeters());
+                compatibleCount, freeCompatibleCount, freeCompatibleCount == 0 ? 0d : nearestDistance.ToMillimeters());
             if (reason is null && target is not null)
             {
                 using var connectionTransaction = new SubTransaction(document);

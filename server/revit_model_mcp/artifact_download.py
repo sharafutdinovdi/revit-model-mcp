@@ -90,7 +90,7 @@ def save_batch_artifact(result: dict[str, object], output_dir: str) -> str:
     if identity.get("centralPath") or identity.get("path"):
         snapshot["historyKey"] = model_key(identity)
     snapshot = redact_model_paths(snapshot)
-    content = json.dumps(snapshot, ensure_ascii=False).encode("utf-8")
+    content = json.dumps(snapshot, ensure_ascii=False, allow_nan=False).encode("utf-8")
     try:
         directory = confine_output(output_dir)
         directory.mkdir(parents=True, exist_ok=True)
@@ -123,7 +123,9 @@ def complete_code_result(result: dict[str, object]) -> None:
         if not isinstance(encoded, str):
             raise ValueError("Full result artifact is missing.")
         content = json.loads(base64.b64decode(encoded, validate=True))
-        content = json.dumps(redact_model_paths(content), ensure_ascii=False).encode("utf-8")
+        content = json.dumps(
+            redact_model_paths(content), ensure_ascii=False, allow_nan=False
+        ).encode("utf-8")
         target = Path(tempfile.mkdtemp(prefix="revit-code-result-")) / "result.json"
         write_new_file(target, lambda output: output.write(content))
         data["resultArtifact"] = {"path": str(target), "format": "json", "complete": True}
