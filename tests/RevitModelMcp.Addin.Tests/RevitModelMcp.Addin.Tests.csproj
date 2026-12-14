@@ -34,4 +34,10 @@
                       AdditionalProperties="DeployAddin=false;PublishAddin=false;IsRepackable=false;LaunchRevit=false" />
   </ItemGroup>
 
+  <Target Name="PublishScriptCompiler" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(TargetFramework)' != 'net48'">
+    <MSBuild Projects="..\..\src\RevitModelMcp.ScriptCompiler\RevitModelMcp.ScriptCompiler.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);TargetFramework=net8.0;PublishDir=$(TargetDir)roslyn/"/>
+  </Target>
+
 </Project>

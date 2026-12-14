@@ -308,7 +308,7 @@ jobs:
         if: ${{ steps.signpath.outputs.enabled == 'true' }}
         shell: pwsh
         run: |
-          $names = 'RevitModelMcp.dll', 'RevitModelMcp.Core.dll', 'RevitModelMcp.Updater.exe', 'RevitModelMcp.BatchSupervisor.exe'
+          $names = 'RevitModelMcp.dll', 'RevitModelMcp.Core.dll', 'RevitModelMcp.ScriptCompiler.dll', 'RevitModelMcp.Updater.exe', 'RevitModelMcp.BatchSupervisor.exe'
           function Assert-Signed($file) {
             $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
             if ($signature.Status -ne 'Valid') { throw "$($file.Name) signature status is $($signature.Status)" }

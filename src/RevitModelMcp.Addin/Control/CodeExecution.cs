@@ -7,8 +7,6 @@ using System.Text.RegularExpressions;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Events;
 using Autodesk.Revit.UI;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Emit;
 using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Batch;
@@ -136,7 +134,8 @@ internal static class CodeExecution
     {
         protected override Assembly? Load(AssemblyName assemblyName) =>
             GetBoundAssemblies().Concat(AppDomain.CurrentDomain.GetAssemblies())
-                .FirstOrDefault(assembly => assembly.GetName().Name == assemblyName.Name);
+                .FirstOrDefault(assembly => assembly.GetName().Name == assemblyName.Name
+                    && !ScriptCompilerHost.IsCompilerAssembly(assembly));
     }
 #endif
 
@@ -180,12 +179,9 @@ internal static class CodeExecution
         var key = CodeSource.CacheKey(code, action.TransactionMode);
         if (!Cache.TryGet(key, out var compiled) || compileOnly)
         {
-            var compilation = ScriptCompilation.Create(code, action.TransactionMode, GetReferences(), key);
-            using var assemblyStream = new MemoryStream();
-            using var symbolsStream = new MemoryStream();
-            var emitted = compilation.Emit(assemblyStream, symbolsStream,
-                options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
-            if (!emitted.Success)
+            if (!ScriptCompilerHost.Compile(CodeSource.BuildSource(code), "McpScript_" + key.Substring(0, 16),
+                    action.TransactionMode, GetReferences(), compileOnly ? typeof(ScriptContext).FullName : null,
+                    out var assemblyBytes, out var symbols, out var diagnostics, out var entryValid))
             {
                 result.CodeError = "compilation failed";
                 result.Summary = ActionSummaryBuilder.BuildSummary(new ActionSummaryContext
@@ -194,36 +190,23 @@ internal static class CodeExecution
                     DocumentTitle = documentTitle,
                     CodeFailure = CodeFailureKind.Compilation
                 });
-                result.Diagnostics = emitted.Diagnostics.Where(item => item.Severity == DiagnosticSeverity.Error)
-                    .Select(item =>
-                    {
-                        var position = item.Location.GetMappedLineSpan().StartLinePosition;
-                        return new CodeDiagnostic
-                        {
-                            Line = Math.Max(1, position.Line + 1),
-                            Column = Math.Max(1, position.Character + 1),
-                            Id = item.Id,
-                            Message = item.GetMessage()
-                        };
-                    }).ToList();
+                result.Diagnostics = diagnostics.Select(item => new CodeDiagnostic
+                {
+                    Line = Math.Max(1, item.Line),
+                    Column = Math.Max(1, item.Column),
+                    Id = item.Id,
+                    Message = item.Message
+                }).ToList();
                 result.ElapsedMs = stopwatch.ElapsedMilliseconds;
                 return result;
             }
-            if (compileOnly)
+            if (compileOnly && !entryValid)
             {
-                var scripts = compilation.GetSymbolsWithName("Script", SymbolFilter.Type).OfType<INamedTypeSymbol>()
-                    .Where(type => type.DeclaredAccessibility == Microsoft.CodeAnalysis.Accessibility.Public).ToList();
-                var methods = scripts.SelectMany(type => type.GetMembers("Execute").OfType<IMethodSymbol>()).ToList();
-                if (scripts.Count != 1 || methods.Count != 1 || methods[0].DeclaredAccessibility != Microsoft.CodeAnalysis.Accessibility.Public ||
-                    !methods[0].IsStatic || methods[0].ReturnType.SpecialType != Microsoft.CodeAnalysis.SpecialType.System_Object ||
-                    methods[0].Parameters.Length != 1 || methods[0].Parameters[0].Type.ToDisplayString() != typeof(ScriptContext).FullName)
-                {
-                    result.CodeError = "Script must declare public static object Execute(ScriptContext ctx).";
-                    result.Summary = "Tool was not saved: invalid Script.Execute signature.";
-                    return result;
-                }
+                result.CodeError = "Script must declare public static object Execute(ScriptContext ctx).";
+                result.Summary = "Tool was not saved: invalid Script.Execute signature.";
+                return result;
             }
-            compiled = new CompiledCode(assemblyStream.ToArray(), symbolsStream.ToArray());
+            compiled = new CompiledCode(assemblyBytes, symbols);
             Cache.Set(key, compiled);
         }
 
@@ -566,14 +549,15 @@ internal static class CodeExecution
         new[] { typeof(ScriptContext).Assembly, typeof(Document).Assembly, typeof(UIApplication).Assembly,
             typeof(Enumerable).Assembly, typeof(Nice3point.Revit.Extensions.FilteredElementCollectorExtensions).Assembly }.Distinct();
 
-    private static IEnumerable<MetadataReference> GetReferences()
+    private static string[] GetReferences()
     {
         var extensionType = typeof(Nice3point.Revit.Extensions.FilteredElementCollectorExtensions);
         var bound = GetBoundAssemblies().ToList();
         CodeSource.AssemblyReference Describe(Assembly assembly) => new(assembly.FullName!, assembly.Location,
             assembly.GetType(extensionType.FullName!) is not null);
         var references = AppDomain.CurrentDomain.GetAssemblies()
-            .Where(assembly => !assembly.IsDynamic && !string.IsNullOrEmpty(assembly.Location))
+            .Where(assembly => !assembly.IsDynamic && !string.IsNullOrEmpty(assembly.Location)
+                && !ScriptCompilerHost.IsCompilerAssembly(assembly))
             .Select(Describe).ToList();
 #if !NETFRAMEWORK
         references.AddRange(((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty)
@@ -581,7 +565,7 @@ internal static class CodeExecution
             .Select(path => new CodeSource.AssemblyReference(AssemblyName.GetAssemblyName(path).FullName!, path)));
 #endif
         return CodeSource.SelectReferences(references, bound.Select(Describe).ToList())
-            .Select(reference => MetadataReference.CreateFromFile(reference.Location));
+            .Select(reference => reference.Location).ToArray();
     }
 
     private static object? ConvertSpecial(object value) => value switch

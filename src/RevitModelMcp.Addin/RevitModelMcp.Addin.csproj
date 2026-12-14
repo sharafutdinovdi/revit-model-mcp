@@ -60,7 +60,7 @@
     <PackageReference Include="Polyfill" Version="11.4.5" PrivateAssets="all">
       <ExcludeAssets Condition="'$(TargetFramework)' == 'net48'">contentFiles</ExcludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0"/>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" Condition="'$(TargetFramework)' == 'net48'"/>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" Condition="'$(TargetFramework)' == 'net48'"/>
   </ItemGroup>
 
@@ -68,6 +68,7 @@
     <!-- Core exposes its internal .NET Framework polyfills through the friend assembly. -->
     <Using Include="Polyfills"/>
     <Reference Include="System.Net.Http"/>
+    <Compile Include="..\RevitModelMcp.ScriptCompiler\ScriptCompilation.cs" Link="Control\ScriptCompilation.cs"/>
   </ItemGroup>
 
   <ItemGroup>
@@ -85,6 +86,11 @@
                       ReferenceOutputAssembly="false"
                       SkipGetTargetFrameworkProperties="true"
                       SetTargetFramework="TargetFramework=net48"/>
+    <ProjectReference Include="..\RevitModelMcp.ScriptCompiler\RevitModelMcp.ScriptCompiler.csproj"
+                      ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      SetTargetFramework="TargetFramework=net8.0"
+                      Condition="'$(TargetFramework)' != 'net48'"/>
   </ItemGroup>
 
   <Target Name="CopyUpdater" BeforeTargets="PublishAddin" AfterTargets="Build"
@@ -104,6 +110,16 @@
     <Copy SourceFiles="$(MSBuildProjectDirectory)/../RevitModelMcp.BatchSupervisor/bin/$(Configuration)/net48/RevitModelMcp.Core.dll"
           DestinationFolder="$(TargetDir)"
           Condition="'$(IsRepackable)' != 'true'"/>
+  </Target>
+
+  <!-- Roslyn ships in roslyn/ and loads into its own AssemblyLoadContext on .NET 8+. -->
+  <Target Name="PublishScriptCompiler"
+          AfterTargets="CopyFilesToOutputDirectory"
+          BeforeTargets="PublishAddin"
+          Condition="'$(TargetFramework)' != 'net48'">
+    <MSBuild Projects="..\RevitModelMcp.ScriptCompiler\RevitModelMcp.ScriptCompiler.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);TargetFramework=net8.0;PublishDir=$(TargetDir)roslyn/"/>
   </Target>
 
   <Target Name="RemoveNetRuntimeDependencies"

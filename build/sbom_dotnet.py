@@ -15,6 +15,7 @@ SHIPPED_LOCKS = (
     "src/RevitModelMcp.Core/packages.lock.json",
     "src/RevitModelMcp.Updater/packages.lock.json",
     "src/RevitModelMcp.BatchSupervisor/packages.lock.json",
+    "src/RevitModelMcp.ScriptCompiler/packages.lock.json",
 )
 YEAR_PATTERN = re.compile(r"packages\.Release\.R(\d+)\.lock\.json$")
 

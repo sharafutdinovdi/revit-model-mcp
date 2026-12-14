@@ -1,17 +1,54 @@
+using System.IO;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using RevitModelMcp.Core.Control;
+using Microsoft.CodeAnalysis.Emit;
 
 namespace RevitModelMcp.Control;
 
 internal static class ScriptCompilation
 {
-    internal static CSharpCompilation Create(string code, string transaction, IEnumerable<MetadataReference> references, string? cacheKey = null)
+    internal static bool Compile(string source, string assemblyName, string transaction, string[] references,
+        string? entryContextType, out byte[] assembly, out byte[] symbols,
+        out (int Line, int Column, string Id, string Message)[] diagnostics, out bool entryValid)
     {
-        var source = CodeSource.BuildSource(code);
+        var compilation = Create(source, assemblyName, transaction,
+            references.Select(path => MetadataReference.CreateFromFile(path)));
+        using var assemblyStream = new MemoryStream();
+        using var symbolsStream = new MemoryStream();
+        var emitted = compilation.Emit(assemblyStream, symbolsStream,
+            options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
+        if (!emitted.Success)
+        {
+            assembly = [];
+            symbols = [];
+            entryValid = false;
+            diagnostics = emitted.Diagnostics.Where(item => item.Severity == DiagnosticSeverity.Error)
+                .Select(item =>
+                {
+                    var position = item.Location.GetMappedLineSpan().StartLinePosition;
+                    return (position.Line + 1, position.Character + 1, item.Id, item.GetMessage());
+                }).ToArray();
+            return false;
+        }
+        diagnostics = [];
+        assembly = assemblyStream.ToArray();
+        symbols = symbolsStream.ToArray();
+        entryValid = true;
+        if (entryContextType is null) return true;
+        var scripts = compilation.GetSymbolsWithName("Script", SymbolFilter.Type).OfType<INamedTypeSymbol>()
+            .Where(type => type.DeclaredAccessibility == Accessibility.Public).ToList();
+        var methods = scripts.SelectMany(type => type.GetMembers("Execute").OfType<IMethodSymbol>()).ToList();
+        entryValid = scripts.Count == 1 && methods.Count == 1 && methods[0].DeclaredAccessibility == Accessibility.Public &&
+            methods[0].IsStatic && methods[0].ReturnType.SpecialType == Microsoft.CodeAnalysis.SpecialType.System_Object &&
+            methods[0].Parameters.Length == 1 && methods[0].Parameters[0].Type.ToDisplayString() == entryContextType;
+        return true;
+    }
+
+    internal static CSharpCompilation Create(string source, string assemblyName, string transaction, IEnumerable<MetadataReference> references)
+    {
         var tree = CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest));
-        var compilation = CSharpCompilation.Create("McpScript_" + (cacheKey ?? CodeSource.CacheKey(code, transaction))[..16],
+        var compilation = CSharpCompilation.Create(assemblyName,
             [tree], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
                 optimizationLevel: OptimizationLevel.Release));
         if (transaction is not ("auto" or "group")) return compilation;
