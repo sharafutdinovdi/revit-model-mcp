@@ -6,6 +6,24 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0](https://github.com/sharafutdinovdi/revit-model-mcp/compare/v3.1.0...v3.2.0) (2026-12-14)
+
+
+### Features
+
+* **addin:** isolate Roslyn in a dedicated AssemblyLoadContext on Revit 2025-2027 ([#531](https://github.com/sharafutdinovdi/revit-model-mcp/issues/531)) ([e0a7ccc](https://github.com/sharafutdinovdi/revit-model-mcp/commit/e0a7ccc5c971546de9cf0f7781e806339d175fb6))
+* **connect:** add OpenCode to Connect AI app ([#519](https://github.com/sharafutdinovdi/revit-model-mcp/issues/519)) ([dc87da4](https://github.com/sharafutdinovdi/revit-model-mcp/commit/dc87da464944785e5466077783c13983641c8cfd))
+* **lookup:** improve api_lookup ranking, gotchas, and dry-run blast radius ([#516](https://github.com/sharafutdinovdi/revit-model-mcp/issues/516)) ([3f6b30c](https://github.com/sharafutdinovdi/revit-model-mcp/commit/3f6b30c181ef40485460566310f4cb3d1cb28f17))
+
+
+### Bug Fixes
+
+* **actions:** relinquish or warn on workshared rollback borrowing ([#530](https://github.com/sharafutdinovdi/revit-model-mcp/issues/530)) ([279fa9b](https://github.com/sharafutdinovdi/revit-model-mcp/commit/279fa9bcde9daae22b8b0790999cd061b1660f2c))
+* **batch:** skip .rfa files during folder discovery for project snapshot batches ([#517](https://github.com/sharafutdinovdi/revit-model-mcp/issues/517)) ([6f21efa](https://github.com/sharafutdinovdi/revit-model-mcp/commit/6f21efa58e13a8d9fc6bf33e92f75b0cb502b814))
+* **security:** enforce REVIT_MCP_OUTPUT_ROOT across pipe, HTTP, and report writers ([#518](https://github.com/sharafutdinovdi/revit-model-mcp/issues/518)) ([8727f06](https://github.com/sharafutdinovdi/revit-model-mcp/commit/8727f062fc02106c307c8166fd8a56967e4b1c47))
+* **serialization:** guard JSON output against NaN and Infinity ([#529](https://github.com/sharafutdinovdi/revit-model-mcp/issues/529)) ([2395ad5](https://github.com/sharafutdinovdi/revit-model-mcp/commit/2395ad52220378b1a687f338cbaf0c954dbdc518))
+* **server:** avoid echoing raw values in validation errors ([#528](https://github.com/sharafutdinovdi/revit-model-mcp/issues/528)) ([d8c0f3b](https://github.com/sharafutdinovdi/revit-model-mcp/commit/d8c0f3bc0c0bf4cd176d19c121070f0d6a34845e))
+
 ## [3.1.0](https://github.com/sharafutdinovdi/revit-model-mcp/compare/v3.0.0...v3.1.0) (2026-12-07)
 
 
