@@ -27,7 +27,8 @@ internal static class WorksharingRollbackHelper
         {
             if (arguments.Operation is not (UndoOperation.TransactionRolledBack or UndoOperation.TransactionGroupRolledBack)) return;
             var changed = arguments.GetDocument();
-            if (priorChanges.Exists(pair => pair.Key.Equals(changed)) && !rolledBack.Contains(changed)) rolledBack.Add(changed);
+            // Documents opened during execution are not in priorChanges; Finish treats their prior state as unknown.
+            if (changed.IsValidObject && changed.IsWorkshared && !changed.IsLinked && !rolledBack.Contains(changed)) rolledBack.Add(changed);
         }
         string? Finish(bool committed)
         {
@@ -35,7 +36,8 @@ internal static class WorksharingRollbackHelper
             foreach (var rolled in rolledBack)
             {
                 if (!rolled.IsValidObject) continue;
-                var prior = priorChanges.Find(pair => pair.Key.Equals(rolled)).Value;
+                var known = priorChanges.FindIndex(pair => pair.Key.Equals(rolled));
+                var prior = known < 0 || priorChanges[known].Value;
                 warnings.Add(TryRelinquishAfterRollback(rolled, prior, committed));
             }
             return WorksharingRollbackGuard.CombineWarnings(warnings);
