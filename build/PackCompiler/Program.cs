@@ -32,7 +32,8 @@ try
         if (!pinned.Add(pack.Pack.Id)) throw new InvalidDataException($"Duplicate shipped pack: {pack.Pack.Id}.");
         foreach (var tool in pack.Tools)
         {
-            var compilation = ScriptCompilation.Create(tool.Code, tool.Transaction, references);
+            var compilation = ScriptCompilation.Create(CodeSource.BuildSource(tool.Code),
+                "McpScript_" + CodeSource.CacheKey(tool.Code, tool.Transaction).Substring(0, 16), tool.Transaction, references);
             var emitted = compilation.Emit(Stream.Null);
             if (emitted.Success) continue;
             failed = true;

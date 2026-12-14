@@ -43,6 +43,25 @@ def test_components_are_deduplicated_with_revit_years(tmp_path):
     assert polyfill["properties"][0]["value"] == "2025,2026"
 
 
+def test_script_compiler_lock_contributes_revit_2025_to_2027(tmp_path):
+    addin = tmp_path / "src/RevitModelMcp.Addin"
+    for year in ("22", "23", "24"):
+        write_lock(
+            addin / f"packages.Release.R{year}.lock.json",
+            {"Roslyn": ("Direct", "4.11.0")},
+        )
+    write_lock(
+        tmp_path / "src/RevitModelMcp.ScriptCompiler/packages.lock.json",
+        {"Roslyn": ("Direct", "4.11.0"), "OnlyCompiler": ("Direct", "2.0.0")},
+    )
+
+    bom = sbom["build"](tmp_path, "1")
+
+    years = {c["name"]: c["properties"][0]["value"] for c in bom["components"]}
+    assert years["Roslyn"] == "2022,2023,2024,2025,2026,2027"
+    assert years["OnlyCompiler"] == "2025,2026,2027"
+
+
 def test_main_fails_without_locks(tmp_path, capsys):
     code = sbom["main"](
         ["--root", str(tmp_path), "--version", "1", "--output", str(tmp_path / "o.json")]
