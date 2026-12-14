@@ -1545,6 +1545,10 @@ async def revit_capture_elements(
             structuredContent=result,
         )
     except (ValueError, OSError) as error:
+        if isinstance(error, OSError):
+            from revit_model_mcp.audit.result import local_file_error
+
+            raise ToolError(local_file_error(error, output_path)) from error
         raise ToolError(_redact_error_text(str(error))) from error
 
 

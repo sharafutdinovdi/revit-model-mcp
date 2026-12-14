@@ -117,6 +117,16 @@ def test_redact_error_text(monkeypatch):
     assert server._redact_error_text(f"failed {PATH}") == "failed model.rvt"
 
 
+def test_capture_oserror_redacted(monkeypatch):
+    monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
+    error = PermissionError(13, "Permission denied", r"C:\Clients\SecretProject\out\view.png")
+    with patch("revit_model_mcp.issue_register.validate_capture", side_effect=error):
+        with pytest.raises(ToolError) as caught:
+            asyncio.run(server.revit_capture_elements([1]))
+    text = str(caught.value)
+    assert "Clients" not in text and "SecretProject" not in text
+
+
 def test_capture_error_redacted(monkeypatch):
     monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
     with patch(
