@@ -1654,4 +1654,84 @@ public sealed class CommandResponseJsonSerializerTests
         await Assert.That(root.TryGetProperty("data", out _)).IsTrue();
         await Assert.That(root.TryGetProperty("elapsedMs", out _)).IsTrue();
     }
+
+    [System.Runtime.Serialization.DataContract]
+    public sealed class NumericPayload
+    {
+        [System.Runtime.Serialization.DataMember(Name = "nan")] public double Nan { get; set; }
+        [System.Runtime.Serialization.DataMember(Name = "posInf")] public double PosInf { get; set; }
+        [System.Runtime.Serialization.DataMember(Name = "negInf")] public double NegInf { get; set; }
+        [System.Runtime.Serialization.DataMember(Name = "single")] public float Single { get; set; }
+        [System.Runtime.Serialization.DataMember(Name = "nullableNan")] public double? NullableNan { get; set; }
+        [System.Runtime.Serialization.DataMember(Name = "nullableFinite")] public double? NullableFinite { get; set; }
+        [System.Runtime.Serialization.DataMember(Name = "finite")] public double Finite { get; set; }
+        [System.Runtime.Serialization.DataMember(Name = "list")] public List<double> List { get; set; } = [];
+        [System.Runtime.Serialization.DataMember(Name = "map")] public Dictionary<string, double> Map { get; set; } = [];
+        [System.Runtime.Serialization.DataMember(Name = "text")] public string Text { get; set; } = "";
+    }
+
+    [Test]
+    public async Task NonFiniteNumbers_SerializeAsNullAndFiniteValuesSurvive()
+    {
+        var payload = new NumericPayload
+        {
+            Nan = double.NaN,
+            PosInf = double.PositiveInfinity,
+            NegInf = double.NegativeInfinity,
+            Single = float.NaN,
+            NullableNan = double.PositiveInfinity,
+            NullableFinite = 2.5,
+            Finite = 1.25,
+            List = [1, double.NaN, double.NegativeInfinity, 3.5],
+            Map = new Dictionary<string, double> { ["a"] = double.PositiveInfinity, ["b"] = 4 },
+            Text = "ok"
+        };
+        var text = CommandResponseJsonSerializer.Serialize(CommandResponse<NumericPayload>.Ok("probe", payload, 1));
+        using var json = JsonDocument.Parse(text);
+        var data = json.RootElement.GetProperty("data");
+        foreach (var name in new[] { "nan", "posInf", "negInf", "single" })
+            await Assert.That(data.GetProperty(name).ValueKind).IsEqualTo(JsonValueKind.Null);
+        await Assert.That(data.GetProperty("nullableNan").ValueKind).IsEqualTo(JsonValueKind.Null);
+        await Assert.That(data.GetProperty("nullableFinite").GetDouble()).IsEqualTo(2.5);
+        await Assert.That(data.GetProperty("finite").GetDouble()).IsEqualTo(1.25);
+        var list = data.GetProperty("list").EnumerateArray().ToArray();
+        await Assert.That(list[0].GetDouble()).IsEqualTo(1d);
+        await Assert.That(list[1].ValueKind).IsEqualTo(JsonValueKind.Null);
+        await Assert.That(list[2].ValueKind).IsEqualTo(JsonValueKind.Null);
+        await Assert.That(list[3].GetDouble()).IsEqualTo(3.5);
+        await Assert.That(data.GetProperty("map").GetProperty("a").ValueKind).IsEqualTo(JsonValueKind.Null);
+        await Assert.That(data.GetProperty("map").GetProperty("b").GetDouble()).IsEqualTo(4d);
+        await Assert.That(data.GetProperty("text").GetString()).IsEqualTo("ok");
+    }
+
+    [Test]
+    [Arguments("NaN")]
+    [Arguments("INF")]
+    [Arguments("-INF")]
+    [Arguments("Infinity")]
+    public async Task StringsResemblingNonFiniteNumbers_StayStrings(string value)
+    {
+        var payload = new NumericPayload { Text = value, Nan = double.NaN, List = [double.NaN] };
+        var text = CommandResponseJsonSerializer.Serialize(CommandResponse<NumericPayload>.Ok("probe", payload, 1));
+        using var json = JsonDocument.Parse(text);
+        var data = json.RootElement.GetProperty("data");
+        await Assert.That(data.GetProperty("text").ValueKind).IsEqualTo(JsonValueKind.String);
+        await Assert.That(data.GetProperty("text").GetString()).IsEqualTo(value);
+        await Assert.That(data.GetProperty("nan").ValueKind).IsEqualTo(JsonValueKind.Null);
+    }
+
+    [Test]
+    public async Task ExecuteCodeReturnValue_NonFiniteNumbersBecomeNull()
+    {
+        var response = CommandResponse<ActionResultData>.Ok("execute-code", new ActionResultData
+        {
+            ReturnValue = new object?[] { double.NaN, double.PositiveInfinity, 1.5, "NaN" }
+        }, 1);
+        using var json = JsonDocument.Parse(CommandResponseJsonSerializer.Serialize(response));
+        var items = json.RootElement.GetProperty("data").GetProperty("returnValue").EnumerateArray().ToArray();
+        await Assert.That(items[0].ValueKind).IsEqualTo(JsonValueKind.Null);
+        await Assert.That(items[1].ValueKind).IsEqualTo(JsonValueKind.Null);
+        await Assert.That(items[2].GetDouble()).IsEqualTo(1.5);
+        await Assert.That(items[3].GetString()).IsEqualTo("NaN");
+    }
 }

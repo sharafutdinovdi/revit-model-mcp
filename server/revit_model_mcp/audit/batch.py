@@ -145,7 +145,7 @@ async def audit_snapshots(directory, rules, compare_with="previous", save=True, 
         directory.mkdir(parents=True, exist_ok=True)
         target = directory / (result["evaluatedAtUtc"].replace(":", "") + ".json")
         result["savedTo"] = redact_path(target)
-        payload = json.dumps(result, ensure_ascii=False, indent=2).encode()
+        payload = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False).encode()
         write_new_file(target, lambda stream: stream.write(payload))
     return result
 
