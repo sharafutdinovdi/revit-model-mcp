@@ -771,6 +771,19 @@ The token guards against mistakes and against instructions injected into model d
 
 These operations require no open transaction and cannot be included in `revit_run_actions`. Read-only mode applies. A committed open, close, save or sync carries a `summary` and appears in the MCP activity pane, but opens no undo entry: use Revit's own history for these document-level changes.
 
+### Workshared rollbacks and borrowed elements
+
+On central-linked workshared models, rolling back a `dry_run` preview or a failed transaction can leave the touched elements borrowed in Revit.
+When the document had no unsaved local changes before the call, Model MCP relinquishes the unchanged checked-out elements after the transaction and group roll back.
+When local changes existed before the call, or when the automatic relinquish fails (for example, central is unreachable), Model MCP leaves your changes untouched.
+The response then carries a `warning` that touched elements may remain borrowed until you relinquish or synchronize with central.
+Detached models have no central link, so nothing stays borrowed and no warning is added.
+Revit's `RelinquishOwnership(CheckedOutElements = true)` releases all unchanged checked-out elements for the current user; the API cannot relinquish per element.
+The relinquish does not wait for the central lock: a busy central model yields the warning at once instead of blocking Revit.
+Only calls whose transaction or transaction group actually rolled back in the document trigger this. Refusals before a transaction, read-only scripts that touch no element and `revit_remove_links` previews leave ownership alone.
+Failed actions that roll back by exception carry the same `warning` on the error response data.
+`revit_process_models` and `revit_edit_families` manage their own documents and groups and are not covered by this handling.
+
 ### Undo the last action
 
 `revit_undo_last` undoes the most recent MCP action through Revit's own Undo command
