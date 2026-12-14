@@ -17,6 +17,24 @@ public sealed class WorksharingRollbackGuardTests
         => await Assert.That(WorksharingRollbackGuard.Decide(workshared, detached, prior)).IsEqualTo(expected);
 
     [Test]
+    [Arguments(false, false, WorksharingRollbackAction.RelinquishCheckedOut)]
+    [Arguments(true, false, WorksharingRollbackAction.WarnBorrowed)]
+    [Arguments(false, true, WorksharingRollbackAction.WarnBorrowed)]
+    [Arguments(true, true, WorksharingRollbackAction.WarnBorrowed)]
+    public async Task CommittedEditsAreNeverRelinquished(bool committed, bool prior, WorksharingRollbackAction expected)
+        => await Assert.That(WorksharingRollbackGuard.DecideAfterRollback(true, false, prior, committed)).IsEqualTo(expected);
+
+    [Test]
+    public async Task CombineWarningsKeepsSingleAndJoinsDistinct()
+    {
+        var one = WorksharingRollbackGuard.BorrowedElementsWarning(true);
+        var two = WorksharingRollbackGuard.BorrowedElementsWarning(false, "X");
+        await Assert.That(WorksharingRollbackGuard.CombineWarnings(new string?[] { null, one, "", one })).IsEqualTo(one);
+        await Assert.That(WorksharingRollbackGuard.CombineWarnings(new string?[] { one, two })).IsEqualTo(one + " " + two);
+        await Assert.That(WorksharingRollbackGuard.CombineWarnings(new string?[] { null })).IsNull();
+    }
+
+    [Test]
     public async Task WarningsExplainBothCausesWithoutDashesOrDetails()
     {
         var prior = WorksharingRollbackGuard.BorrowedElementsWarning(true);

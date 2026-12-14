@@ -19,6 +19,19 @@ public static class WorksharingRollbackGuard
         return hadPriorLocalChanges ? WorksharingRollbackAction.WarnBorrowed : WorksharingRollbackAction.RelinquishCheckedOut;
     }
 
+    /// <summary>Committed edits in the same call count as local changes, so they are never relinquished.</summary>
+    public static WorksharingRollbackAction DecideAfterRollback(bool isWorkshared, bool isDetached, bool hadPriorLocalChanges, bool committed)
+        => Decide(isWorkshared, isDetached, hadPriorLocalChanges || committed);
+
+    /// <summary>Joins distinct non-empty warnings; a single warning is returned unchanged.</summary>
+    public static string? CombineWarnings(IEnumerable<string?> warnings)
+    {
+        var distinct = new List<string>();
+        foreach (var warning in warnings)
+            if (!string.IsNullOrEmpty(warning) && !distinct.Contains(warning!)) distinct.Add(warning!);
+        return distinct.Count == 0 ? null : string.Join(" ", distinct);
+    }
+
     public static string BorrowedElementsWarning(bool hadPriorLocalChanges, string? relinquishError = null)
     {
         if (hadPriorLocalChanges)

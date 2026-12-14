@@ -16,14 +16,29 @@ internal static class WorksharingRollbackHelper
     internal static ActionResultData Run(Document? document, Func<ActionResultData> execute)
     {
         if (document is null) return execute();
-        var hadPriorLocalChanges = document.IsModified;
-        var rolledBack = false;
         var application = document.Application;
+        var priorChanges = new List<KeyValuePair<Document, bool>>();
+        foreach (Document open in application.Documents)
+            if (open.IsValidObject && open.IsWorkshared && !open.IsLinked) priorChanges.Add(new KeyValuePair<Document, bool>(open, open.IsModified));
+        if (!priorChanges.Exists(pair => pair.Key.Equals(document)))
+            priorChanges.Add(new KeyValuePair<Document, bool>(document, document.IsModified));
+        var rolledBack = new List<Document>();
         void OnChanged(object? sender, DocumentChangedEventArgs arguments)
         {
-            if (arguments.Operation is UndoOperation.TransactionRolledBack or UndoOperation.TransactionGroupRolledBack
-                && arguments.GetDocument().Equals(document))
-                rolledBack = true;
+            if (arguments.Operation is not (UndoOperation.TransactionRolledBack or UndoOperation.TransactionGroupRolledBack)) return;
+            var changed = arguments.GetDocument();
+            if (priorChanges.Exists(pair => pair.Key.Equals(changed)) && !rolledBack.Contains(changed)) rolledBack.Add(changed);
+        }
+        string? Finish(bool committed)
+        {
+            var warnings = new List<string?>();
+            foreach (var rolled in rolledBack)
+            {
+                if (!rolled.IsValidObject) continue;
+                var prior = priorChanges.Find(pair => pair.Key.Equals(rolled)).Value;
+                warnings.Add(TryRelinquishAfterRollback(rolled, prior, committed));
+            }
+            return WorksharingRollbackGuard.CombineWarnings(warnings);
         }
         ActionResultData data;
         application.DocumentChanged += OnChanged;
@@ -32,21 +47,20 @@ internal static class WorksharingRollbackHelper
         {
             application.DocumentChanged -= OnChanged;
             // Transactions and groups are disposed by now; the original failure still wins.
-            if (rolledBack && TryRelinquishAfterRollback(document, hadPriorLocalChanges) is string failureWarning)
+            if (Finish(false) is string failureWarning)
                 exception.Data[WarningDataKey] = failureWarning;
             throw;
         }
         application.DocumentChanged -= OnChanged;
-        if (!rolledBack || data.Committed == true) return data;
-        var warning = TryRelinquishAfterRollback(document, hadPriorLocalChanges);
+        var warning = Finish(data.Committed == true);
         if (warning is not null) data.Warning = data.Warning is null ? warning : data.Warning + " " + warning;
         return data;
     }
 
     /// <summary>Call only after every Transaction and TransactionGroup is rolled back and disposed.</summary>
-    internal static string? TryRelinquishAfterRollback(Document doc, bool hadPriorLocalChanges)
+    internal static string? TryRelinquishAfterRollback(Document doc, bool hadPriorLocalChanges, bool committed)
     {
-        switch (WorksharingRollbackGuard.Decide(doc.IsWorkshared, doc.IsDetached, hadPriorLocalChanges))
+        switch (WorksharingRollbackGuard.DecideAfterRollback(doc.IsWorkshared, doc.IsDetached, hadPriorLocalChanges, committed))
         {
             case WorksharingRollbackAction.WarnBorrowed:
                 return WorksharingRollbackGuard.BorrowedElementsWarning(hadPriorLocalChanges: true);
