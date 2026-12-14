@@ -205,9 +205,9 @@ internal static class ActionCommandExecutor
                     ConsentSession.CurrentRibbonBinding = ribbonApproval?.InputBinding;
                     try
                     {
-                        data = CodeExecution.Execute(application, document, uiDocument, action, failures, job.ClientName, job.JobId,
+                        data = WorksharingRollbackHelper.Run(document, () => CodeExecution.Execute(application, document, uiDocument, action, failures, job.ClientName, job.JobId,
                             ribbonSource: ribbonApproval is not null, cooperativeCancellation: true,
-                            remainsVisibleAndBound: ribbonApproval?.RemainsVisibleAndBound);
+                            remainsVisibleAndBound: ribbonApproval?.RemainsVisibleAndBound));
                     }
                     finally { ConsentSession.CurrentRibbonBinding = previousRibbonBinding; }
                     dialogs.Finish();
@@ -215,9 +215,14 @@ internal static class ActionCommandExecutor
                 }
             }
             else if (job.Command == "batch")
-                data = BatchActionExecutor.Execute(document!, uiDocument, action, failures, job.ClientName);
+                data = WorksharingRollbackHelper.Run(document, () => BatchActionExecutor.Execute(document!, uiDocument, action, failures, job.ClientName));
             else
-                data = ExecuteStep(document!, uiDocument, job.Command, action, failures, job.ClientName, out viewOpened);
+            {
+                var opened = false;
+                data = WorksharingRollbackHelper.Run(document, () =>
+                    ExecuteStep(document!, uiDocument, job.Command, action, failures, job.ClientName, out opened));
+                viewOpened = opened;
+            }
             response = data.CodeError is not null
                 ? CommandResponse<ActionResultData>.Fail(job.Command, data.CodeError, stopwatch.ElapsedMilliseconds)
                 : data.Committed == false && data.FailedStep.HasValue
@@ -249,6 +254,11 @@ internal static class ActionCommandExecutor
                 response.Data = new ActionResultData { ClosestFamilies = missing.ClosestFamilies };
             if (exception is ActionMutations.MatchLimitException limit)
                 response.Data = new ActionResultData { MatchedCount = limit.Count, Count = limit.Count };
+            if (exception.Data[WorksharingRollbackHelper.WarningDataKey] is string rollbackWarning)
+            {
+                response.Data ??= new ActionResultData();
+                response.Data.Warning = response.Data.Warning is null ? rollbackWarning : response.Data.Warning + " " + rollbackWarning;
+            }
             if (job.Command == "tag-elements" && exception is OperationCanceledException)
                 response.Data = new ActionResultData
                 {
@@ -256,7 +266,8 @@ internal static class ActionCommandExecutor
                     Cancelled = true,
                     RolledBack = true,
                     Committed = false,
-                    ElapsedMs = stopwatch.ElapsedMilliseconds
+                    ElapsedMs = stopwatch.ElapsedMilliseconds,
+                    Warning = exception.Data[WorksharingRollbackHelper.WarningDataKey] as string
                 };
             if (job.Command is "export-nwc" or "load-family" or "place-families" or "export" or "link-cad" or "open-document" or "close-document" or "save-document" or "sync-document" or "activate-document" or "activate-view" or "close-views" or "new-document")
                 PluginLog.Warn($"Action failed. Command='{job.Command}'; path and exception details omitted from log.");

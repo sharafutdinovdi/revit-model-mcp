@@ -741,7 +741,7 @@ internal static class DocumentActions
         return null;
     }
 
-    private sealed class NoWaitForCentralLock : ICentralLockedCallback
+    internal sealed class NoWaitForCentralLock : ICentralLockedCallback
     {
         public bool ShouldWaitForLockAvailability() => false;
     }
