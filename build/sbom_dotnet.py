@@ -18,6 +18,8 @@ SHIPPED_LOCKS = (
     "src/RevitModelMcp.ScriptCompiler/packages.lock.json",
 )
 YEAR_PATTERN = re.compile(r"packages\.Release\.R(\d+)\.lock\.json$")
+SCRIPT_COMPILER_LOCK = "RevitModelMcp.ScriptCompiler"
+SCRIPT_COMPILER_YEARS = frozenset({"2025", "2026", "2027"})
 
 
 def collect(root: Path) -> dict[tuple[str, str], set[str]]:
@@ -27,6 +29,8 @@ def collect(root: Path) -> dict[tuple[str, str], set[str]]:
         for lock in sorted(root.glob(pattern)):
             match = YEAR_PATTERN.search(lock.name)
             year = {f"20{match.group(1)}"} if match else set()
+            if lock.parent.name == SCRIPT_COMPILER_LOCK:
+                year = set(SCRIPT_COMPILER_YEARS)
             data = json.loads(lock.read_text(encoding="utf-8-sig"))
             for framework in data.get("dependencies", {}).values():
                 for name, entry in framework.items():
