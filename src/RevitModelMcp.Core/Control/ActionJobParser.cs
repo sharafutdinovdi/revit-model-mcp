@@ -1940,6 +1940,11 @@ public sealed record ScriptWarning
     [DataMember(Name = "ruleId")] public string RuleId { get; init; } = string.Empty;
     [DataMember(Name = "member")] public string Member { get; init; } = string.Empty;
     [DataMember(Name = "message")] public string Message { get; init; } = string.Empty;
+    [DataMember(Name = "line", EmitDefaultValue = false)] public int? Line { get; init; }
+    [DataMember(Name = "severity", EmitDefaultValue = false)] public string? Severity { get; init; }
+    [DataMember(Name = "category", EmitDefaultValue = false)] public string? Category { get; init; }
+    [DataMember(Name = "confidence", EmitDefaultValue = false)] public string? Confidence { get; init; }
+    [DataMember(Name = "suggestedFix", EmitDefaultValue = false)] public string? SuggestedFix { get; init; }
 }
 
 [DataContract]

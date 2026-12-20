@@ -69,6 +69,8 @@
     <Using Include="Polyfills"/>
     <Reference Include="System.Net.Http"/>
     <Compile Include="..\RevitModelMcp.ScriptCompiler\ScriptCompilation.cs" Link="Control\ScriptCompilation.cs"/>
+    <Compile Include="..\RevitModelMcp.ScriptCompiler\GotchaAnalyzer.cs" Link="Control\GotchaAnalyzer.cs"/>
+    <EmbeddedResource Include="..\RevitModelMcp.Core\Control\gotchas.json" LogicalName="RevitModelMcp.Control.gotchas.json"/>
   </ItemGroup>
 
   <ItemGroup>

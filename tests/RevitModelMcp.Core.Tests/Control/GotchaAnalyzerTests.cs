@@ -1,0 +1,125 @@
+using RevitModelMcp.Control;
+
+namespace RevitModelMcp.Core.Tests.Control;
+
+public sealed class GotchaAnalyzerTests
+{
+    private const string Stubs = """
+        namespace Autodesk.Revit.DB
+        {
+            public class ElementId { public int IntegerValue => 1; }
+            public class Element { public Parameter LookupParameter(string name) => null; }
+            public class Parameter { public bool Set(double v) => true; public bool Set(string v) => true; }
+            public class Document
+            {
+                public void Regenerate() { }
+                public void Delete(ElementId id) { }
+                public bool LoadFamily(string path) => true;
+                public object NewFamilyInstance(int x) => null;
+                public void Activate() { }
+            }
+            public class DefinitionBindingMap { public bool ReInsert(int a) => true; }
+            public class FilteredElementCollector { public FilteredElementCollector(Document d) { } }
+        }
+        namespace My { public class CustomMap { public bool Set(double v) => true; } }
+        """;
+
+    private static string[] References() =>
+        ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Where(File.Exists).ToArray();
+
+    private static (int Line, string RuleId)[] Analyze(string body, int year = 2025, string transaction = "none")
+    {
+        var source = "using Autodesk.Revit.DB;\n" + Stubs + "\npublic static class Script { public static void Run(Document doc, Parameter p, Element e, My.CustomMap map, DefinitionBindingMap bindings, ElementId id)\n{\n" + body + "\n}\n}";
+        return ScriptCompilerHost.AnalyzeGotchas(source, transaction, year, References())
+            .Select(item => (item.Line, item.RuleId)).ToArray();
+    }
+
+    private static int BodyLine(int offset) => 4 + offset + Stubs.Split('\n').Length - 0;
+
+    private static string[] Ids(string body, int year = 2025, string transaction = "none") =>
+        Analyze(body, year, transaction).Select(item => item.RuleId).ToArray();
+
+    [Test]
+    public async Task ParameterSetDoubleFiresWithLine()
+    {
+        var found = Analyze("var x = 1;\np.Set(1.5);").Where(item => item.RuleId == "parameter-internal-units").ToArray();
+        await Assert.That(found.Length).IsEqualTo(1);
+        await Assert.That(found[0].Line).IsEqualTo(BodyLine(1));
+    }
+
+    [Test]
+    [Arguments("map.Set(1.5);")]
+    [Arguments("p.Set(\"text\");")]
+    public async Task ParameterUnitsDoesNotFireOnOtherOverloads(string body) =>
+        await Assert.That(Ids(body).Contains("parameter-internal-units")).IsFalse();
+
+    [Test]
+    [Arguments("for (var i = 0; i < 3; i++) { var c = new FilteredElementCollector(doc); }")]
+    [Arguments("foreach (var n in new[] { 1, 2 }) { var c = new FilteredElementCollector(doc); }")]
+    [Arguments("var k = 0; while (k++ < 3) { var c = new FilteredElementCollector(doc); }")]
+    public async Task CollectorInLoopFires(string body) =>
+        await Assert.That(Ids(body).Contains("collector-in-loop")).IsTrue();
+
+    [Test]
+    [Arguments("var c = new FilteredElementCollector(doc);")]
+    [Arguments("var c = new FilteredElementCollector(doc); for (var i = 0; i < 3; i++) { }")]
+    [Arguments("System.Action a = () => { var c = new FilteredElementCollector(doc); }; for (var i = 0; i < 3; i++) { }")]
+    public async Task CollectorOutsideLoopDoesNotFire(string body) =>
+        await Assert.That(Ids(body).Contains("collector-in-loop")).IsFalse();
+
+    [Test]
+    [Arguments("for (var i = 0; i < 3; i++) { doc.Regenerate(); }")]
+    [Arguments("foreach (var n in new[] { 1 }) { doc.Regenerate(); }")]
+    [Arguments("var k = 0; do { doc.Regenerate(); } while (k++ < 2);")]
+    public async Task RegenerateInLoopFires(string body) =>
+        await Assert.That(Ids(body).Contains("regenerate-in-loop")).IsTrue();
+
+    [Test]
+    public async Task RegenerateOutsideLoopDoesNotFire() =>
+        await Assert.That(Ids("for (var i = 0; i < 3; i++) { }\ndoc.Regenerate();").Contains("regenerate-in-loop")).IsFalse();
+
+    [Test]
+    [Arguments(2024, true)]
+    [Arguments(2026, true)]
+    [Arguments(2023, false)]
+    public async Task ElementIdIntegerValueDependsOnYear(int year, bool expected) =>
+        await Assert.That(Ids("var v = id.IntegerValue;", year).Contains("element-id-integer-value")).IsEqualTo(expected);
+
+    [Test]
+    public async Task DeleteAndReInsertAndLookupParameterFire()
+    {
+        var ids = Ids("doc.Delete(id);\nbindings.ReInsert(1);\ne.LookupParameter(\"x\");");
+        await Assert.That(ids.Contains("delete-cascade")).IsTrue();
+        await Assert.That(ids.Contains("binding-reinsert")).IsTrue();
+        await Assert.That(ids.Contains("lookup-parameter-name")).IsTrue();
+    }
+
+    [Test]
+    public async Task UnrelatedMembersDoNotFire()
+    {
+        var ids = Ids("var s = System.IO.Path.GetTempPath(); System.IO.File.Delete(s); var l = new System.Collections.Generic.List<int>(); l.Remove(1);");
+        await Assert.That(ids.Length).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task DocumentIoFiresOnlyInAutoTransactionMode()
+    {
+        await Assert.That(Ids("doc.LoadFamily(\"a.rfa\");", 2025, "auto").Contains("document-io-in-transaction")).IsTrue();
+        await Assert.That(Ids("doc.LoadFamily(\"a.rfa\");", 2025, "none").Contains("document-io-in-transaction")).IsFalse();
+    }
+
+    [Test]
+    public async Task SymbolActivateRuleHonorsUnlessCondition()
+    {
+        await Assert.That(Ids("doc.NewFamilyInstance(1);").Contains("symbol-activate")).IsTrue();
+        await Assert.That(Ids("doc.Activate(); doc.NewFamilyInstance(1);").Contains("symbol-activate")).IsFalse();
+    }
+
+    [Test]
+    public async Task FindingsAreDeduplicatedPerRuleAndLine()
+    {
+        var found = Analyze("for (var i = 0; i < 3; i++) { doc.Regenerate(); doc.Regenerate(); }")
+            .Where(item => item.RuleId == "regenerate-in-loop").ToArray();
+        await Assert.That(found.Length).IsEqualTo(1);
+    }
+}

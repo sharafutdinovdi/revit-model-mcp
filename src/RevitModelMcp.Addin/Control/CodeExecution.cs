@@ -127,6 +127,7 @@ internal static class CodeExecution
         public byte[] Assembly { get; } = assembly;
         public byte[] Symbols { get; } = symbols;
         public System.Reflection.Assembly? Loaded { get; set; }
+        public List<ScriptWarning>? Warnings { get; set; }
     }
 
 #if !NETFRAMEWORK
@@ -177,9 +178,10 @@ internal static class CodeExecution
         if (!compileOnly && action.ToolName is not null)
             PluginLog.Info(ToolSession.AuditText(action.ToolName, action.ToolRevision!, action.Args.Keys) + (ribbonSource ? "; source=ribbon" : "; source=mcp"));
         var key = CodeSource.CacheKey(code, action.TransactionMode);
+        var source = CodeSource.BuildSource(code);
         if (!Cache.TryGet(key, out var compiled) || compileOnly)
         {
-            if (!ScriptCompilerHost.Compile(CodeSource.BuildSource(code), "McpScript_" + key.Substring(0, 16),
+            if (!ScriptCompilerHost.Compile(source, "McpScript_" + key.Substring(0, 16),
                     action.TransactionMode, GetReferences(), compileOnly ? typeof(ScriptContext).FullName : null,
                     out var assemblyBytes, out var symbols, out var diagnostics, out var entryValid))
             {
@@ -210,13 +212,13 @@ internal static class CodeExecution
             Cache.Set(key, compiled);
         }
 
-        if (compileOnly) return result;
         if (!ribbonSource)
         {
-            var scriptWarnings = ApiGotchas.ScanScript(code, action.TransactionMode,
+            compiled.Warnings ??= AnalyzeWarnings(source, code, action.TransactionMode,
                 int.TryParse(application.Application.VersionNumber, out var revitYear) ? revitYear : null);
-            if (scriptWarnings.Count > 0) result.ScriptWarnings = scriptWarnings;
+            if (compiled.Warnings.Count > 0) result.ScriptWarnings = compiled.Warnings;
         }
+        if (compileOnly) return result;
         var context = new ScriptContext(application, uiDocument, document)
         {
             Args = action.Args,
@@ -548,6 +550,32 @@ internal static class CodeExecution
     private static IEnumerable<Assembly> GetBoundAssemblies() =>
         new[] { typeof(ScriptContext).Assembly, typeof(Document).Assembly, typeof(UIApplication).Assembly,
             typeof(Enumerable).Assembly, typeof(Nice3point.Revit.Extensions.FilteredElementCollectorExtensions).Assembly }.Distinct();
+
+    /// <summary>Semantic gotcha warnings plus text-scan context rules. Advisory only: a failed analysis falls back to the text scan.</summary>
+    private static List<ScriptWarning> AnalyzeWarnings(string source, string code, string transactionMode, int? revitYear)
+    {
+        try
+        {
+            var semantic = ScriptCompilerHost.AnalyzeGotchas(source, transactionMode, revitYear ?? 0, GetReferences())
+                .Select(item => new ScriptWarning
+                {
+                    RuleId = item.RuleId,
+                    Member = item.Member,
+                    Message = item.Message,
+                    Line = item.Line,
+                    Severity = item.Severity,
+                    Category = item.Category,
+                    Confidence = item.Confidence,
+                    SuggestedFix = item.SuggestedFix
+                });
+            return ApiGotchas.MergeWarnings(semantic, code, transactionMode, revitYear);
+        }
+        catch (Exception exception)
+        {
+            PluginLog.Warn("Semantic gotcha analysis failed; using the text scan. " + exception.Message);
+            return ApiGotchas.ScanScript(code, transactionMode, revitYear);
+        }
+    }
 
     private static string[] GetReferences()
     {
