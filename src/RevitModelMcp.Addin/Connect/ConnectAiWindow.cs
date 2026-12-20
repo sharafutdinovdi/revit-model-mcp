@@ -34,6 +34,8 @@ internal sealed class ConnectAiWindow : Window
         Margin = new Thickness(0, 10, 0, 0)
     };
     private readonly StackPanel _checkResults = new();
+    private TextBox? _command;
+    private Button? _showCommand;
     private readonly CancellationTokenSource _checkLifetime = new();
     private readonly Button _check = new() { Content = "Check connection", Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left };
 
@@ -50,7 +52,7 @@ internal sealed class ConnectAiWindow : Window
         KitTheme.Apply(this);
 
         var root = new StackPanel { Margin = new Thickness(20) };
-        root.Children.Add(new TextBlock { Text = _spec is null ? ConnectText.BundledServerMissing : ConnectText.Intro(_spec), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
+        root.Children.Add(Header());
         root.Children.Add(_rows);
         root.Children.Add(_installSkill);
         root.Children.Add(_message);
@@ -84,8 +86,14 @@ internal sealed class ConnectAiWindow : Window
             });
             foreach (var result in results) ShowCheck(result);
             ShowCheck(await ConnectionServerProbe.CheckAsync(_spec, RevitModelMcp.Application.AddinVersion, _checkLifetime.Token));
-            ShowCheck(new("Revit access", ConnectionCheckLevel.Warning,
-                "This modal command cannot serve Revit requests; close this window and ask your AI app to call revit_ping."));
+            var note = new TextBlock
+            {
+                Text = "Revit access: this modal command cannot serve Revit requests; close this window and ask your AI app to call revit_ping.",
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 0)
+            };
+            note.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            _checkResults.Children.Add(note);
         }
         finally
         {
@@ -98,7 +106,7 @@ internal sealed class ConnectAiWindow : Window
     {
         var message = new TextBlock
         {
-            Text = result.ToString(),
+            Text = $"{result.Step}: {result.Advice}",
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 0)
         };
@@ -115,45 +123,106 @@ internal sealed class ConnectAiWindow : Window
     {
         _rows.Children.Clear();
         if (_spec is null || _configurator is null) return;
-        foreach (var target in _targets) _rows.Children.Add(Row(_configurator.Inspect(target)));
+        var statuses = _targets.Select(_configurator.Inspect).ToList();
+        foreach (var status in statuses.Where(status => status.State != McpClientState.NotInstalled)) _rows.Children.Add(Row(status));
         _rows.Children.Add(ClaudeCodeRow());
+        foreach (var status in statuses.Where(status => status.State == McpClientState.NotInstalled)) _rows.Children.Add(Row(status));
     }
+
+    private UIElement Header()
+    {
+        var grid = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var intro = new TextBlock { Text = _spec is null ? ConnectText.BundledServerMissing : ConnectText.Intro(_spec), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        grid.Children.Add(intro);
+        if (_spec is null) return grid;
+        var details = new TextBlock { Text = ConnectText.Details(_spec), TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+        details.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        Grid.SetRow(details, 1);
+        Grid.SetColumnSpan(details, 2);
+        var toggle = new Button { Content = ConnectText.DetailsShow, Margin = new Thickness(12, 0, 0, 0) };
+        toggle.SetResourceReference(StyleProperty, "TextLinkButton");
+        toggle.Click += (_, _) =>
+        {
+            var show = details.Visibility != Visibility.Visible;
+            details.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            toggle.Content = show ? ConnectText.DetailsHide : ConnectText.DetailsShow;
+        };
+        Grid.SetColumn(toggle, 1);
+        grid.Children.Add(toggle);
+        grid.Children.Add(details);
+        return grid;
+    }
+
+    private static UIElement Heading(string iconKey, BimAccent accent, string name, string? badge, string? badgeStyle, bool muted)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var icon = BimIconKit.CreateWpfIcon(iconKey, accent, 20);
+        icon.Margin = new Thickness(0, 0, 10, 0);
+        panel.Children.Add(icon);
+        var title = new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        title.SetResourceReference(TextBlock.ForegroundProperty, muted ? "Muted" : "TextHeading");
+        panel.Children.Add(title);
+        if (badge is not null)
+        {
+            var text = new TextBlock { Text = badge, VerticalAlignment = VerticalAlignment.Center };
+            var border = new Border { Child = text, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            border.SetResourceReference(StyleProperty, badgeStyle!);
+            panel.Children.Add(border);
+        }
+        return panel;
+    }
+
+    private static string ClientIconKey(string id) => id switch
+    {
+        "claude-desktop" or "claude" => "client-claude",
+        "cursor" => "client-cursor",
+        "vscode" => "client-vscode",
+        "codex" => "client-codex",
+        "opencode" => "client-opencode",
+        _ => "client-claude"
+    };
+
+    private static BimAccent ClientIconAccent(McpClientState state) => state switch
+    {
+        McpClientState.Configured => BimAccent.Emerald,
+        McpClientState.NotConfigured or McpClientState.ConfiguredDifferentCommand => BimAccent.Blue,
+        McpClientState.NotInstalled => BimAccent.Slate,
+        _ => BimAccent.Amber
+    };
+
+    private static string BadgeStyle(McpClientState state) => state switch
+    {
+        McpClientState.Configured => "BadgeSuccess",
+        McpClientState.ConfiguredDifferentCommand => "BadgeWarning",
+        McpClientState.Unreadable => "BadgeError",
+        _ => "BadgeNeutral"
+    };
 
     private UIElement Row(McpClientStatus status)
     {
         var target = status.Target;
-        var details = new StackPanel();
-        var heading = new TextBlock { Text = target.DisplayName, FontWeight = FontWeights.SemiBold };
-        heading.SetResourceReference(TextBlock.ForegroundProperty, "TextHeading");
-        details.Children.Add(heading);
-        var state = new TextBlock { Text = ConnectText.State(status.State) };
-        state.SetResourceReference(TextBlock.ForegroundProperty, StateToken(status.State));
-        details.Children.Add(state);
-        var path = new TextBlock
-        {
-            Text = status.State == McpClientState.Unreadable && status.Detail is not null ? status.Detail : target.ConfigPath,
-            FontSize = 11.5,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            ToolTip = target.ConfigPath
-        };
-        path.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-        details.Children.Add(path);
+        var details = Heading(ClientIconKey(target.Id), ClientIconAccent(status.State), target.DisplayName,
+            ConnectText.State(status.State), BadgeStyle(status.State), status.State == McpClientState.NotInstalled);
         var configured = status.State is McpClientState.Configured or McpClientState.ConfiguredDifferentCommand;
         var button = new Button
         {
             Content = configured ? ConnectText.Remove : ConnectText.Add,
-            MinWidth = 92,
-            Padding = new Thickness(10, 4, 10, 4),
+            MinWidth = 80,
+            Padding = new Thickness(10, 3, 10, 3),
             VerticalAlignment = VerticalAlignment.Center,
             IsEnabled = status.State is McpClientState.NotConfigured or McpClientState.Configured or McpClientState.ConfiguredDifferentCommand
         };
         button.Click += (_, _) => Apply(target, configured ? Change.Remove : Change.Add);
-        if (status.State != McpClientState.ConfiguredDifferentCommand) return Line(details, button);
+        if (status.State != McpClientState.ConfiguredDifferentCommand) return WithTip(Line(details, button), status, target);
         var update = new Button
         {
             Content = ConnectText.Update,
-            MinWidth = 92,
-            Padding = new Thickness(10, 4, 10, 4),
+            MinWidth = 80,
+            Padding = new Thickness(10, 3, 10, 3),
             Margin = new Thickness(0, 0, 8, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -161,37 +230,55 @@ internal sealed class ConnectAiWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         buttons.Children.Add(update);
         buttons.Children.Add(button);
-        return Line(details, buttons);
+        return WithTip(Line(details, buttons), status, target);
+    }
+
+    private static UIElement WithTip(UIElement line, McpClientStatus status, McpClientTarget target)
+    {
+        ((FrameworkElement)line).ToolTip = status.State == McpClientState.Unreadable && status.Detail is not null
+            ? $"{target.ConfigPath}\n{status.Detail}"
+            : target.ConfigPath;
+        return line;
     }
 
     private UIElement ClaudeCodeRow()
     {
-        var details = new StackPanel();
-        var heading = new TextBlock { Text = ConnectText.ClaudeCode, FontWeight = FontWeights.SemiBold };
-        heading.SetResourceReference(TextBlock.ForegroundProperty, "TextHeading");
-        details.Children.Add(heading);
-        var hint = new TextBlock { Text = ConnectText.ClaudeCodeHint, TextWrapping = TextWrapping.Wrap };
-        hint.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-        details.Children.Add(hint);
-        var command = new TextBox
+        var details = Heading("client-claude-code", BimAccent.Blue, ConnectText.ClaudeCode, null, null, false);
+        _command = new TextBox
         {
             Text = _spec!.ClaudeCodeCommand,
             IsReadOnly = true,
             FontSize = 11.5,
-            Margin = new Thickness(0, 4, 0, 0),
-            TextWrapping = TextWrapping.Wrap
+            Margin = new Thickness(30, 0, 0, 10),
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed
         };
-        command.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont");
-        details.Children.Add(command);
-        var connect = new Button { Content = ConnectText.Add, MinWidth = 92, Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center };
+        _command.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont");
+        var command = _command;
+        var connect = new Button { Content = ConnectText.Add, MinWidth = 80, Padding = new Thickness(10, 3, 10, 3), VerticalAlignment = VerticalAlignment.Center };
         connect.Click += async (_, _) => await ConnectClaudeCodeAsync(connect);
         var copy = new Button { Content = ConnectText.CopyCommand, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
         copy.SetResourceReference(StyleProperty, "TextLinkButton");
         copy.Click += (_, _) => Copy();
+        var show = new Button { Content = ConnectText.ShowCommand, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        show.SetResourceReference(StyleProperty, "TextLinkButton");
+        show.Click += (_, _) =>
+        {
+            var visible = command.Visibility != Visibility.Visible;
+            command.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            show.Content = visible ? ConnectText.HideCommand : ConnectText.ShowCommand;
+        };
+        _showCommand = show;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        buttons.Children.Add(show);
         buttons.Children.Add(copy);
         buttons.Children.Add(connect);
-        return Line(details, buttons);
+        var line = Line(details, buttons);
+        ((FrameworkElement)line).Margin = new Thickness(0, 0, 0, 4);
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 6), ToolTip = ConnectText.ClaudeCodeHint };
+        panel.Children.Add(line);
+        panel.Children.Add(command);
+        return panel;
     }
 
     private async Task ConnectClaudeCodeAsync(Button button)
@@ -238,7 +325,7 @@ internal sealed class ConnectAiWindow : Window
 
     private static UIElement Line(UIElement details, UIElement button)
     {
-        var grid = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        var grid = new Grid { Margin = new Thickness(0, 0, 0, 6) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(button, 1);
@@ -284,23 +371,20 @@ internal sealed class ConnectAiWindow : Window
 
     private void Copy()
     {
-        try
+        if (ClipboardRetry.TrySet(Clipboard.SetText, _spec!.ClaudeCodeCommand))
         {
-            Clipboard.SetText(_spec!.ClaudeCodeCommand);
             _message.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
             _message.Text = ConnectText.Copied;
+            return;
         }
-        catch (System.Runtime.InteropServices.ExternalException)
+        if (_command is not null)
         {
-            _message.SetResourceReference(TextBlock.ForegroundProperty, "Error");
-            _message.Text = ConnectText.CopyFailed;
+            _command.Visibility = Visibility.Visible;
+            if (_showCommand is not null) _showCommand.Content = ConnectText.HideCommand;
+            _command.Focus();
+            _command.SelectAll();
         }
+        _message.SetResourceReference(TextBlock.ForegroundProperty, "Error");
+        _message.Text = ConnectText.CopyFailed;
     }
-
-    private static string StateToken(McpClientState state) => state switch
-    {
-        McpClientState.Configured => "Success",
-        McpClientState.Unreadable => "Error",
-        _ => "Muted"
-    };
 }

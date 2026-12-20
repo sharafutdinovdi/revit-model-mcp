@@ -20,7 +20,7 @@ public sealed class ConnectionCheckTests
         await Assert.That(File.ReadAllText(target.ConfigPath)).IsEqualTo(text);
         await Assert.That(Directory.GetFiles(temporary.Path).Length).IsEqualTo(1);
         File.Delete(target.ConfigPath);
-        await Assert.That(ConnectionCheck.Clients([target], McpServerSpec.Uvx)[0].Level).IsEqualTo(ConnectionCheckLevel.Warning);
+        await Assert.That(ConnectionCheck.Clients([target], McpServerSpec.Uvx)[0].Level).IsEqualTo(ConnectionCheckLevel.Ok);
         await Assert.That(File.Exists(target.ConfigPath)).IsFalse();
     }
 
@@ -72,7 +72,9 @@ public sealed class ConnectionCheckTests
     {
         foreach (var target in new[] { ConnectTestSupport.Desktop, ConnectTestSupport.Codex })
         {
-            await Assert.That(ConnectionCheck.Client(target, string.Empty, McpServerSpec.Uvx).Level).IsEqualTo(ConnectionCheckLevel.Warning);
+            var missing = ConnectionCheck.Client(target, string.Empty, McpServerSpec.Uvx);
+            await Assert.That(missing.Level).IsEqualTo(ConnectionCheckLevel.Ok);
+            await Assert.That(missing.Advice).Contains("Choose Connect");
             await Assert.That(ConnectionCheck.Client(target, "broken", McpServerSpec.Uvx).Level).IsEqualTo(ConnectionCheckLevel.Problem);
         }
         const string foreign = "{\"mcpServers\":{\"revit-model-mcp\":{\"url\":\"https://example.com\"}}}";

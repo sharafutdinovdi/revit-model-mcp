@@ -54,7 +54,7 @@ public static class ConnectionCheck
         return status.State switch
         {
             McpClientState.Configured => new(target.DisplayName, ConnectionCheckLevel.Ok, "The configuration parses and its server, local host and redaction settings match."),
-            McpClientState.NotConfigured => new(target.DisplayName, ConnectionCheckLevel.Warning, "The Model MCP entry is missing; choose Add if you want to connect this app."),
+            McpClientState.NotConfigured => new(target.DisplayName, ConnectionCheckLevel.Ok, "Not connected. Choose Connect if you want to use this app."),
             McpClientState.Unreadable => new(target.DisplayName, ConnectionCheckLevel.Problem, "The configuration cannot be parsed safely; fix it manually before connecting."),
             _ => new(target.DisplayName, ConnectionCheckLevel.Warning, "The entry has stale or different settings; review it before choosing Update.")
         };
