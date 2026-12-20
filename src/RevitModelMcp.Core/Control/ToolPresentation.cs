@@ -340,6 +340,49 @@ public sealed class ToolPresentationStore(string directory)
 public static class ToolRibbonSlots
 {
     public const int Capacity = 24;
+    public const int PanelCapacity = 8;
+    public const int MoreCapacity = 16;
+
+    public const string FullBannerText = "Ribbon is full (24/24). New tools stay in List only until you unpin one.";
+    public const string LimitMessage = "All 24 ribbon slots are full (8 on the panel, 16 in More). Take one off the ribbon first.";
+
+    public static ToolRibbonSummary Summarize(IReadOnlyList<string> assignedSlots)
+    {
+        if (assignedSlots is null) throw new ArgumentNullException(nameof(assignedSlots));
+        var total = Math.Min(assignedSlots.Count, Capacity);
+        var panel = Math.Min(total, PanelCapacity);
+        return new ToolRibbonSummary(panel, Math.Max(0, total - PanelCapacity), total, Capacity, PanelCapacity, MoreCapacity, total >= Capacity);
+    }
+
+    public static ToolRibbonPlacement PlacementFor(string name, IReadOnlyList<string> assignedSlots)
+    {
+        if (assignedSlots is null) throw new ArgumentNullException(nameof(assignedSlots));
+        for (var index = 0; index < assignedSlots.Count && index < Capacity; index++)
+        {
+            if (!string.Equals(assignedSlots[index], name, StringComparison.OrdinalIgnoreCase)) continue;
+            return index < PanelCapacity ? ToolRibbonPlacement.Panel : ToolRibbonPlacement.MoreMenu;
+        }
+        return ToolRibbonPlacement.ListOnly;
+    }
+
+    public static string PlacementLabel(ToolRibbonPlacement placement) => placement switch
+    {
+        ToolRibbonPlacement.Panel => "Panel",
+        ToolRibbonPlacement.MoreMenu => "More menu",
+        _ => "List only"
+    };
+
+    public static string HeaderText(ToolRibbonSummary summary)
+    {
+        if (summary is null) throw new ArgumentNullException(nameof(summary));
+        return $"{summary.TotalCount} of {summary.Capacity} on ribbon ({summary.PanelCount}/{summary.PanelCapacity} panel, {summary.MoreCount}/{summary.MoreCapacity} in More)";
+    }
+
+    public static string MoreButtonText(int moreCount) => moreCount > 0 ? $"More (+{moreCount})" : "More";
+
+    public static string ImportOverflowNotice(int listOnlyCount) => listOnlyCount == 1
+        ? "1 imported tool was saved as List only because all 24 ribbon slots are full."
+        : $"{listOnlyCount} imported tools were saved as List only because all 24 ribbon slots are full.";
 
     public static IReadOnlyList<string> Assign(IEnumerable<string> names, Func<string, ToolPresentation> presentation)
     {
@@ -351,6 +394,10 @@ public static class ToolRibbonSlots
             .Take(Capacity).Select(tool => tool.Name).ToArray();
     }
 }
+
+public enum ToolRibbonPlacement { Panel, MoreMenu, ListOnly }
+
+public sealed record ToolRibbonSummary(int PanelCount, int MoreCount, int TotalCount, int Capacity, int PanelCapacity, int MoreCapacity, bool IsFull);
 
 public sealed record ToolParameterField(string Name, string Label, string Type, string Description, bool Required,
     IReadOnlyList<object> Choices, string? Minimum, string? Maximum, int? MaxLength);

@@ -11,6 +11,7 @@
         <TextBlock x:Name="VersionText" Margin="0,0,0,8" />
         <TextBlock x:Name="RevitText" Margin="0,0,0,8" />
         <TextBlock x:Name="ChannelText" Margin="0,0,0,16" />
+        <TextBlock x:Name="ManifestWarningText" Margin="0,0,0,16" TextWrapping="Wrap" MaxWidth="420" Visibility="Collapsed" Foreground="{DynamicResource Warning}" />
         <TextBlock Margin="0,0,0,8"><Hyperlink x:Name="DocumentationLink" RequestNavigate="OnRequestNavigate">Documentation</Hyperlink></TextBlock>
         <TextBlock Margin="0,0,0,8"><Hyperlink x:Name="SourceLink" RequestNavigate="OnRequestNavigate">Source</Hyperlink></TextBlock>
         <TextBlock Margin="0,0,0,8"><Hyperlink x:Name="PrivacyLink" RequestNavigate="OnRequestNavigate">Privacy</Hyperlink></TextBlock>

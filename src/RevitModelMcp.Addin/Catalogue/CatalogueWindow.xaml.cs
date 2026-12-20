@@ -202,6 +202,11 @@ public partial class CatalogueWindow : Window
         Rows.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         LooseImportButton.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         EmptyState.Text = _packs.Count == 0 ? "No packs installed" : "No matching packs";
+        var summary = ToolRibbonSlots.Summarize(_slots);
+        SlotHeader.Text = ToolRibbonSlots.HeaderText(summary);
+        SlotHeader.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        SlotFullText.Text = ToolRibbonSlots.FullBannerText;
+        SlotFullBanner.Visibility = saved && summary.IsFull ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         if (saved)
         {
             foreach (var row in filtered.Where(row => row.Pack is null))
@@ -271,7 +276,13 @@ public partial class CatalogueWindow : Window
         label.VerticalAlignment = VerticalAlignment.Center;
         label.FontWeight = onRibbon ? FontWeights.SemiBold : FontWeights.Normal;
         label.SetResourceReference(TextBlock.ForegroundProperty, onRibbon ? "TextHeading" : "TextBody");
-        Grid.SetColumn(label, 1); rowContent.Children.Add(label);
+        var placement = ToolRibbonSlots.PlacementFor(row.Name, _slots);
+        var badgeText = new TextBlock { Text = ToolRibbonSlots.PlacementLabel(placement) };
+        var badge = new Border { Child = badgeText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        badge.SetResourceReference(FrameworkElement.StyleProperty, placement == ToolRibbonPlacement.Panel ? "BadgeInfo" : "BadgeNeutral");
+        var labelStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        labelStack.Children.Add(label); labelStack.Children.Add(badge);
+        Grid.SetColumn(labelStack, 1); rowContent.Children.Add(labelStack);
         var description = CatalogueChrome.Name(this, row.Description);
         description.VerticalAlignment = VerticalAlignment.Center;
         description.Margin = new Thickness(8, 0, 6, 0);

@@ -71,6 +71,8 @@ public sealed class Application : ExternalApplication
     internal static bool LocalChannelListening => _instance is not null &&
         (_instance._pipeChannel?.PipeName is not null || _instance._controlChannel.FileChannelEnabled);
 
+    internal static string? DuplicateManifestWarning { get; private set; }
+
     public override void OnStartup()
     {
 #if NETFRAMEWORK
@@ -83,6 +85,11 @@ public sealed class Application : ExternalApplication
         System.Windows.Threading.Dispatcher.CurrentDispatcher.UnhandledException += OnDispatcherUnhandledException;
         _instance = this;
         PluginLog.Info($"RevitModelMcp started. LogPath='{PluginLog.FilePath}'.");
+        var revitYear = Application.ControlledApplication.VersionNumber;
+        var manifestReport = AddinManifestDiagnostic.Check(revitYear, AddinManifestDiagnostic.DefaultSearchRoots(revitYear,
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)));
+        DuplicateManifestWarning = manifestReport.Warning;
+        if (manifestReport.HasDuplicates) PluginLog.Warn(manifestReport.Warning!);
         var (fileChannelEnabled, fileChannelWarning) = Output.ChannelDirectory.InitializeChannel();
         _fileChannelWarning = fileChannelWarning;
         if (fileChannelWarning is not null)

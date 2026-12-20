@@ -23,6 +23,11 @@ public partial class AboutWindow : Window
         VersionText.Text = $"Version: {Core.Help.VersionText.Format(version)}";
         RevitText.Text = $"Revit: {revitYear}";
         ChannelText.Text = $"Update channel: {PolicyProvider.Channel.ToString().ToLowerInvariant()}";
+        if (RevitModelMcp.Application.DuplicateManifestWarning is string manifestWarning)
+        {
+            ManifestWarningText.Text = manifestWarning;
+            ManifestWarningText.Visibility = Visibility.Visible;
+        }
         DocumentationLink.NavigateUri = new Uri(HelpLinks.Documentation);
         SourceLink.NavigateUri = new Uri(HelpLinks.Source);
         PrivacyLink.NavigateUri = new Uri(HelpLinks.Privacy);
