@@ -156,14 +156,20 @@ public sealed class SavedToolAvailability : IExternalCommandAvailability
 
 internal static class ToolIcons
 {
+    private static readonly BoundedCache<(string Key, int Size, bool IsDark), ImageSource> Cache = new(256);
+
     internal static ImageSource Load(ToolPresentation presentation, int size, bool? isDark = null, string? toolName = null)
     {
         var png = size == 16 ? presentation.SmallPng : presentation.LargePng;
         if (!string.IsNullOrEmpty(png))
         {
+            var pngKey = (png, size, false);
+            if (Cache.TryGet(pngKey, out var cachedPng)) return cachedPng;
             try
             {
-                return Decode(png, size);
+                var decoded = Decode(png, size);
+                Cache.Set(pngKey, decoded);
+                return decoded;
             }
             catch (Exception exception) when (exception is IOException or ArgumentException or NotSupportedException or FormatException)
             {
@@ -171,7 +177,13 @@ internal static class ToolIcons
             }
         }
         var (glyph, accent) = DefaultGlyph(toolName);
-        return BimIconKit.RenderRibbonBitmap(glyph, accent, size, isDark ?? KitTheme.IsDark);
+        var dark = isDark ?? KitTheme.IsDark;
+        var glyphKey = ($"glyph:{glyph}:{accent}", size, dark);
+        if (Cache.TryGet(glyphKey, out var cachedGlyph)) return cachedGlyph;
+        var rendered = BimIconKit.RenderRibbonBitmap(glyph, accent, size, dark);
+        if (rendered.CanFreeze) rendered.Freeze();
+        Cache.Set(glyphKey, rendered);
+        return rendered;
     }
 
     private static (string Glyph, BimAccent Accent) DefaultGlyph(string? name)

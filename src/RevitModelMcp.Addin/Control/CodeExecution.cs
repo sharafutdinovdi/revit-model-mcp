@@ -139,7 +139,7 @@ internal static class CodeExecution
     }
 #endif
 
-    private static readonly BoundedLruCache<string, CompiledCode> Cache = new(32);
+    private static readonly BoundedCache<string, CompiledCode> Cache = new(32);
     [ThreadStatic] private static ActionCommandExecutor.ActionFailures? _currentFailures;
 
     public static ActionResultData Execute(UIApplication application, Document? document, UIDocument? uiDocument,
@@ -151,7 +151,8 @@ internal static class CodeExecution
         var code = action.Code ?? throw new ArgumentException("code is required.");
         CodeSource.ValidateDisplayText(code);
         var command = processModels ? "process-models" : action.ToolName is null ? "execute-code" : "run-tool";
-        var consentMode = ConsentSession.Mode;
+        // compileOnly runs off the UI thread and must not read Revit or session state.
+        var consentMode = compileOnly ? default : ConsentSession.Mode;
         if (!compileOnly)
         {
             if (consentMode == CodeConsentMode.Ask && application.Application.IsJournalPlaying())

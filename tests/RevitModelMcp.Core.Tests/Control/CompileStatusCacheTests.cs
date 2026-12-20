@@ -1,0 +1,108 @@
+using RevitModelMcp.Core.Control;
+
+namespace RevitModelMcp.Core.Tests.Control;
+
+public sealed class CompileStatusCacheTests
+{
+    [Test]
+    public async Task TryGet_Miss_ReturnsFalse()
+    {
+        var cache = new CompileStatusCache(4);
+
+        await Assert.That(cache.TryGet(("r1", "auto", 2026), out _)).IsFalse();
+    }
+
+    [Test]
+    public async Task Set_Error_IsReturned()
+    {
+        var cache = new CompileStatusCache(4);
+        cache.Set(("r1", "auto", 2026), "Line 1: CS1002: ; expected");
+
+        await Assert.That(cache.TryGet(("r1", "auto", 2026), out var error)).IsTrue();
+        await Assert.That(error).IsEqualTo("Line 1: CS1002: ; expected");
+    }
+
+    [Test]
+    public async Task Set_Success_IsHitWithNullError()
+    {
+        var cache = new CompileStatusCache(4);
+        cache.Set(("r1", "auto", 2026), null);
+
+        await Assert.That(cache.TryGet(("r1", "auto", 2026), out var error)).IsTrue();
+        await Assert.That(error).IsNull();
+    }
+
+    [Test]
+    public async Task Keys_AreDistinctByRevisionTransactionModeAndYear()
+    {
+        var cache = new CompileStatusCache(8);
+        cache.Set(("r1", "auto", 2026), "e1");
+
+        await Assert.That(cache.TryGet(("r2", "auto", 2026), out _)).IsFalse();
+        await Assert.That(cache.TryGet(("r1", "none", 2026), out _)).IsFalse();
+        await Assert.That(cache.TryGet(("r1", "auto", 2025), out _)).IsFalse();
+        await Assert.That(cache.TryGet(("R1", "auto", 2026), out _)).IsFalse();
+    }
+
+    [Test]
+    public async Task Set_OverCapacity_EvictsLeastRecentlyUsed()
+    {
+        var cache = new CompileStatusCache(2);
+        cache.Set(("a", "auto", 1), null);
+        cache.Set(("b", "auto", 1), null);
+        cache.TryGet(("a", "auto", 1), out _);
+        cache.Set(("c", "auto", 1), null);
+
+        await Assert.That(cache.TryGet(("a", "auto", 1), out _)).IsTrue();
+        await Assert.That(cache.TryGet(("b", "auto", 1), out _)).IsFalse();
+        await Assert.That(cache.TryGet(("c", "auto", 1), out _)).IsTrue();
+    }
+
+    [Test]
+    public async Task ParallelReadsAndWrites_StayConsistentAndBounded()
+    {
+        var cache = new BoundedCache<int, int>(64);
+        var failures = 0;
+        Parallel.For(0, 8, worker =>
+        {
+            for (var index = 0; index < 5000; index++)
+            {
+                var key = (worker * 31 + index) % 200;
+                cache.Set(key, key * 2);
+                if (cache.TryGet(key, out var value) && value != key * 2) Interlocked.Increment(ref failures);
+            }
+        });
+
+        await Assert.That(failures).IsEqualTo(0);
+        await Assert.That(cache.Count).IsLessThanOrEqualTo(64);
+    }
+
+    [Test]
+    public async Task IconStyleKeys_AreIsolatedByKeySizeAndTheme()
+    {
+        var cache = new BoundedCache<(string Key, int Size, bool IsDark), string>(8);
+        cache.Set(("door", 16, false), "light16");
+        cache.Set(("door", 32, false), "light32");
+        cache.Set(("door", 16, true), "dark16");
+
+        await Assert.That(cache.TryGet(("door", 16, false), out var a)).IsTrue();
+        await Assert.That(a).IsEqualTo("light16");
+        await Assert.That(cache.TryGet(("door", 32, false), out var b)).IsTrue();
+        await Assert.That(b).IsEqualTo("light32");
+        await Assert.That(cache.TryGet(("door", 16, true), out var c)).IsTrue();
+        await Assert.That(c).IsEqualTo("dark16");
+        await Assert.That(cache.TryGet(("wall", 16, false), out _)).IsFalse();
+    }
+
+    [Test]
+    public async Task IconStyleKeys_EvictOldestOverCapacity()
+    {
+        var cache = new BoundedCache<(string Key, int Size, bool IsDark), int>(2);
+        cache.Set(("a", 16, false), 1);
+        cache.Set(("b", 16, false), 2);
+        cache.Set(("c", 16, false), 3);
+
+        await Assert.That(cache.TryGet(("a", 16, false), out _)).IsFalse();
+        await Assert.That(cache.Count).IsEqualTo(2);
+    }
+}

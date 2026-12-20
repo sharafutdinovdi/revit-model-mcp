@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -38,8 +39,12 @@ public partial class CatalogueWindow : Window
     private List<string> _slots = [];
     private string? _expanded;
     private readonly List<TextBlock> _descriptions = [];
-    private readonly Dictionary<(string Revision, string Transaction), string?> _compileResults = new();
-    private bool _checkingPackTools;
+    private readonly List<TextBlock> _savedDescriptions = [];
+    private readonly Dictionary<string, Border> _savedRows = new(StringComparer.Ordinal);
+    private static readonly CompileStatusCache CompileCache = new(256);
+    private CancellationTokenSource? _compileCts;
+    private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    private readonly int _revitYear;
     private bool _closed;
     private const string BuildRefusal = "Does not build on this Revit version";
     private sealed record ToolRow(string Name, ToolDefinition? Tool, ToolPresentation Presentation, string? Reason = null, PackManifest? Pack = null)
@@ -55,6 +60,8 @@ public partial class CatalogueWindow : Window
     {
         _application = application;
         _hasActiveDocument = application.ActiveUIDocument is not null;
+        _revitYear = int.TryParse(application.Application.VersionNumber, out var year) ? year : 0;
+        _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); Render(rebuild: false); };
         InitializeComponent();
         Icon = AppDialog.LoadAppIcon();
         Title = "My tools";
@@ -62,7 +69,12 @@ public partial class CatalogueWindow : Window
         FontSize = 13;
         InitializeCatalogue();
         Loaded += (_, _) => Refresh();
-        Closed += (_, _) => _closed = true;
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _searchTimer.Stop();
+            CancelCompile();
+        };
         SizeChanged += (_, _) => UpdateDescriptionVisibility();
         PreviewKeyDown += WindowKeyDown;
     }
@@ -100,10 +112,18 @@ public partial class CatalogueWindow : Window
         if (EditRefusal(policy) is string refusal) throw new InvalidOperationException(refusal);
     }
 
-    private void Refresh()
+    private void CancelCompile()
+    {
+        _compileCts?.Cancel();
+        _compileCts?.Dispose();
+        _compileCts = null;
+    }
+
+    private void Refresh(string? focus = null)
     {
         try
         {
+            CancelCompile();
             if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Idle) _ = LoadCatalogAsync();
             if (ConsentSession.Refusal("list-tools", true) is string refusal) throw new InvalidOperationException(refusal);
             var tools = MyTools.Store.List(out var invalid);
@@ -124,47 +144,57 @@ public partial class CatalogueWindow : Window
             LooseImportButton.IsEnabled = EditRefusal("save-tool") is null;
             ExportButton.IsEnabled = (tools.Count != 0 || _packs.Count != 0) && ConsentSession.Refusal("get-tool", true) is null;
             ExportButton.ToolTip = ConsentSession.Refusal("get-tool", true);
-            Render();
-            _ = CheckPackToolsAsync();
+            Render(focus);
+            _compileCts = new CancellationTokenSource();
+            _ = CheckPackToolsAsync(_compileCts.Token);
         }
         catch (Exception exception) { SetNotice("Tools could not be loaded. " + exception.Message, true); }
     }
 
-    private static (string Revision, string Transaction) BuildKey(ToolRow row) =>
-        (row.Tool!.Revision, row.Presentation.TransactionMode);
+    private (string Revision, string TransactionMode, int RevitYear) BuildKey(ToolRow row) =>
+        (row.Tool!.Revision, row.Presentation.TransactionMode, _revitYear);
 
     private string? BuildError(ToolRow row) =>
-        row.Pack is not null && _compileResults.TryGetValue(BuildKey(row), out var error) ? error : null;
+        row.Pack is not null && CompileCache.TryGet(BuildKey(row), out var error) ? error : null;
 
-    private async Task CheckPackToolsAsync()
+    private async Task CheckPackToolsAsync(CancellationToken ct)
     {
-        if (_checkingPackTools) return;
-        _checkingPackTools = true;
         try
         {
-            while (!_closed)
+            while (!_closed && !ct.IsCancellationRequested)
             {
                 await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
-                if (_closed) break;
-                var row = _rows.FirstOrDefault(candidate => candidate.Pack is not null && !_compileResults.ContainsKey(BuildKey(candidate)));
+                if (_closed || ct.IsCancellationRequested) break;
+                var row = _rows.FirstOrDefault(candidate => candidate.Pack is not null && !CompileCache.TryGet(BuildKey(candidate), out _));
                 if (row is null) break;
                 var tool = row.Tool!;
+                var key = BuildKey(row);
                 var action = new ActionJobContract
                 {
                     Code = tool.Code,
                     ToolRevision = tool.Revision,
                     TransactionMode = row.Presentation.TransactionMode
                 };
-                var compilation = CodeExecution.Execute(_application, null, null, action, new ActionCommandExecutor.ActionFailures(),
-                    "catalogue", null, compileOnly: true);
-                var firstError = compilation.Diagnostics?.FirstOrDefault();
-                _compileResults[BuildKey(row)] = firstError is null ? compilation.CodeError :
-                    $"Line {firstError.Line}: {firstError.Id}: {firstError.Message}";
-                if (compilation.CodeError is not null) Render();
+                // Compile-only execution reads no Revit state, so Roslyn runs off the UI thread.
+                var application = _application;
+                var error = await Task.Run(() =>
+                {
+                    var compilation = CodeExecution.Execute(application, null, null, action, new ActionCommandExecutor.ActionFailures(),
+                        "catalogue", null, compileOnly: true);
+                    var firstError = compilation.Diagnostics?.FirstOrDefault();
+                    return firstError is null ? compilation.CodeError :
+                        $"Line {firstError.Line}: {firstError.Id}: {firstError.Message}";
+                }, ct);
+                CompileCache.Set(key, error);
+                if (_closed || ct.IsCancellationRequested) break;
+                if (error is not null) Render(rebuild: false);
             }
         }
-        catch (Exception exception) { SetNotice("Tool compatibility could not be checked. " + exception.Message, true); }
-        finally { _checkingPackTools = false; }
+        catch (OperationCanceledException) { }
+        catch (Exception exception) when (!_closed && !ct.IsCancellationRequested)
+        {
+            SetNotice("Tool compatibility could not be checked. " + exception.Message, true);
+        }
     }
 
     private TextBlock Text(string text, bool muted = false)
@@ -184,10 +214,9 @@ public partial class CatalogueWindow : Window
         return button;
     }
 
-    private void Render(string? focus = null)
+    private void Render(string? focus = null, bool rebuild = true)
     {
         if (Rows is null) return;
-        Rows.Children.Clear();
         _descriptions.Clear();
         var query = Search.Text.Trim();
         var filtered = _rows.Where(row => Matches(row, query)).ToList();
@@ -202,11 +231,36 @@ public partial class CatalogueWindow : Window
         Rows.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         LooseImportButton.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         EmptyState.Text = _packs.Count == 0 ? "No packs installed" : "No matching packs";
+        if (rebuild && !saved)
+        {
+            _savedRows.Clear();
+            _savedDescriptions.Clear();
+        }
         if (saved)
         {
-            foreach (var row in filtered.Where(row => row.Pack is null))
-                Rows.Children.Add(BuildRow(row, focus == row.Name, showIcons: true));
-            NoMatches.Visibility = Rows.Children.Count == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+            var standaloneRows = _rows.Where(row => row.Pack is null).ToList();
+            if (rebuild || _savedRows.Count != standaloneRows.Count)
+            {
+                Rows.Children.Clear();
+                _savedRows.Clear();
+                foreach (var row in standaloneRows)
+                {
+                    var border = BuildRow(row, focus == row.Name, showIcons: true);
+                    _savedRows[row.Name] = border;
+                    Rows.Children.Add(border);
+                }
+                _savedDescriptions.Clear();
+                _savedDescriptions.AddRange(_descriptions);
+            }
+            else _descriptions.AddRange(_savedDescriptions);
+            var visible = 0;
+            foreach (var row in standaloneRows)
+            {
+                var matches = Matches(row, query);
+                _savedRows[row.Name].Visibility = matches ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+                if (matches) visible++;
+            }
+            NoMatches.Visibility = visible == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         }
         else if (catalog)
         {
@@ -223,7 +277,9 @@ public partial class CatalogueWindow : Window
 
     private void UpdateDescriptionVisibility()
     {
-        foreach (var description in _descriptions) description.Visibility = ActualWidth < 620 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+        var visibility = ActualWidth < 620 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+        foreach (var description in _descriptions) description.Visibility = visibility;
+        foreach (var description in _savedDescriptions) description.Visibility = visibility;
     }
 
     private Border BuildRow(ToolRow row, bool focus, bool showIcons)
@@ -364,7 +420,7 @@ public partial class CatalogueWindow : Window
     {
         var ordered = _slots.ToList();
         if (!ordered.Remove(row.Name) || destination < 0 || destination > ordered.Count) return;
-        ordered.Insert(destination, row.Name); SaveOrder(ordered); Refresh(); Render(row.Name);
+        ordered.Insert(destination, row.Name); SaveOrder(ordered); Refresh(row.Name);
     }
 
     private void Edit(ToolRow row)
@@ -391,7 +447,7 @@ public partial class CatalogueWindow : Window
                 error = exception.Message;
                 continue;
             }
-            MyToolsRibbon.Refresh(); Refresh(); Render(row.Name);
+            MyToolsRibbon.Refresh(); Refresh(row.Name);
             return;
         }
     }
@@ -512,12 +568,16 @@ public partial class CatalogueWindow : Window
         Close();
     }
 
-    private void SearchChanged(object sender, TextChangedEventArgs args) => Render();
+    private void SearchChanged(object sender, TextChangedEventArgs args)
+    {
+        _searchTimer.Stop();
+        _searchTimer.Start();
+    }
 
     private void PageClick(object sender, RoutedEventArgs args) => Execute(() =>
     {
         if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Idle) _catalogState = CatalogState.Loading;
-        Render();
+        Render(rebuild: false);
         if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Loading && _catalog is null && _catalogError is null) _ = LoadCatalogAsync();
     });
     private void ClearSearchClick(object sender, RoutedEventArgs args) { Search.Clear(); Search.Focus(); }
