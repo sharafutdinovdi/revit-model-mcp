@@ -72,29 +72,29 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 | `read` | 13 | 18,469 | 4,617 |
 | `actions` | 9 | 10,810 | 2,702 |
 | `documents` | 6 | 4,879 | 1,219 |
-| `views-sheets` | 22 | 24,702 | 6,175 |
+| `views-sheets` | 22 | 24,955 | 6,238 |
 | `family` | 5 | 8,562 | 2,140 |
 | `links` | 3 | 3,902 | 975 |
 | `cad-mep` | 4 | 5,612 | 1,403 |
 | `export` | 4 | 7,132 | 1,783 |
 | `batch` | 7 | 8,167 | 2,041 |
 | `code` | 6 | 6,567 | 1,641 |
-| `all` (default) | 94 | 111,497 | 27,874 |
+| `all` (default) | 94 | 111,820 | 27,955 |
 | `core,read` | 32 | 35,323 | 8,830 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 94 | 111,567 | 27,891 | 111,729 |
+| `all` | 94 | 111,820 | 27,955 | 111,982 |
 | `core,read` | 32 | 35,323 | 8,830 | 35,423 |
 | `preset:audit` | 38 | 40,202 | 10,050 | 40,308 |
-| `preset:edit` | 69 | 75,595 | 18,898 | 75,732 |
+| `preset:edit` | 69 | 75,848 | 18,962 | 75,985 |
 | `preset:families` | 45 | 51,441 | 12,860 | 51,554 |
-| `preset:sheets` | 64 | 71,868 | 17,967 | 72,000 |
+| `preset:sheets` | 64 | 72,121 | 18,030 | 72,253 |
 | `preset:batch` | 51 | 58,098 | 14,524 | 58,217 |
 | `coordinator` | 52 | 59,323 | 14,830 | 59,443 |
-| `sheets` | 64 | 71,868 | 17,967 | 72,000 |
+| `sheets` | 64 | 72,121 | 18,030 | 72,253 |
 | `code-first` | 27 | 24,410 | 6,102 | 24,505 |
 
 The preset measurements include always-listed controls in both distributions.

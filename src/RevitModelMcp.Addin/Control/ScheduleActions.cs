@@ -14,7 +14,16 @@ internal static class ScheduleActions
         var categories = document.Settings.Categories.Cast<Category>().ToList();
         var category = ViewVisibility.ResolveCategory(action.Category!, categories)
             ?? throw new ArgumentException($"Category '{action.Category}' was not found.");
-        var schedule = ViewSchedule.CreateSchedule(document, category.Id);
+        ViewSchedule schedule;
+        if (action.AreaSchemeId is { } areaSchemeId)
+        {
+            if (category.Id != new ElementId(BuiltInCategory.OST_Areas))
+                throw new ArgumentException($"area_scheme_id applies only to the Areas category, not '{category.Name}'.");
+            var areaScheme = document.GetElement(CreateId(areaSchemeId)) as AreaScheme
+                ?? throw new ArgumentException($"Element {areaSchemeId} is not an area scheme. Available: {AvailableAreaSchemes(document)}.");
+            schedule = ViewSchedule.CreateSchedule(document, category.Id, areaScheme.Id);
+        }
+        else schedule = ViewSchedule.CreateSchedule(document, category.Id);
         var definition = schedule.Definition;
         var schedulable = definition.GetSchedulableFields();
         var added = new List<ScheduleField>();
@@ -236,6 +245,13 @@ internal static class ScheduleActions
 
     private static bool SameName(string left, string right) =>
         string.Equals(left.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static string AvailableAreaSchemes(Document document)
+    {
+        var schemes = new FilteredElementCollector(document).OfClass(typeof(AreaScheme)).Cast<AreaScheme>()
+            .Select(scheme => $"{scheme.Name} ({RevitValueReader.GetId(scheme.Id)})").ToList();
+        return schemes.Count == 0 ? "none" : string.Join(", ", schemes);
+    }
 
     private static string AvailableNames(Document document, IList<SchedulableField> fields) =>
         string.Join(", ", fields.Select(field => field.GetName(document)).Distinct().OrderBy(name => name, StringComparer.OrdinalIgnoreCase).Take(40));
