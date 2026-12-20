@@ -75,21 +75,8 @@ public static class ParameterResolution
         return matches[0];
     }
 
-    public static object ValidateValue(string parameter, string storageType, object value)
-    {
-        ValidateJsonValue(parameter, value);
-        if (storageType == "String" && value is string text) return text;
-        if (storageType == "Integer" && value is int integer) return integer;
-        if (storageType == "Integer" && value is long wide && wide is >= int.MinValue and <= int.MaxValue) return (int)wide;
-        if (storageType == "Double" && value is int or long or double or float or decimal)
-        {
-            var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
-            if (!double.IsNaN(number) && !double.IsInfinity(number)) return number;
-        }
-        if (storageType is not ("String" or "Integer" or "Double"))
-            throw new ArgumentException($"Parameter '{parameter}' has unsupported storage type {storageType}; ElementId parameters cannot be set.");
-        throw new ArgumentException($"Parameter '{parameter}' expects {storageType} storage type value.");
-    }
+    public static object ValidateValue(string parameter, string storageType, object value) =>
+        Parameters.ParameterValueCodec.ValidateAndCoerce(parameter, storageType, value, allowNumericStrings: false);
 
     private static bool SameIdentifier(string left, string right)
     {

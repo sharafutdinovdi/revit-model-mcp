@@ -31,10 +31,8 @@ public static class ScheduleFilterValuePlan
     /// <summary>Ordered value kinds to try for a field with the given parameter storage type (null when unknown).</summary>
     public static IReadOnlyList<ScheduleFilterValueKind> Plan(string? storageType, string text)
     {
-        var isNumber = double.TryParse(text, System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture, out _);
-        var isWhole = int.TryParse(text, System.Globalization.NumberStyles.Integer,
-            System.Globalization.CultureInfo.InvariantCulture, out _);
+        var isNumber = Parameters.ParameterValueCodec.TryParseDouble(text, out _, out _);
+        var isWhole = Parameters.ParameterValueCodec.TryParseInt(text, out _, out _);
         var kinds = new List<ScheduleFilterValueKind>();
         switch (storageType)
         {
