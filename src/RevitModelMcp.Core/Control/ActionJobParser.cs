@@ -2032,6 +2032,7 @@ public sealed class ActionResultData
     [DataMember(Name = "stackTrace", EmitDefaultValue = false)] public List<string>? StackTrace { get; set; }
     [DataMember(Name = "title", EmitDefaultValue = false)] public string? Title { get; set; }
     [DataMember(Name = "isWorkshared", EmitDefaultValue = false)] public bool? IsWorkshared { get; set; }
+    [DataMember(Name = "deleteImpact", EmitDefaultValue = false)] public DeleteImpactPreview? DeleteImpact { get; set; }
     [DataMember(Name = "isDetached", EmitDefaultValue = false)] public bool? IsDetached { get; set; }
     [DataMember(Name = "isCentral", EmitDefaultValue = false)] public bool? IsCentral { get; set; }
     [DataMember(Name = "openedAs", EmitDefaultValue = false)] public string? OpenedAs { get; set; }
