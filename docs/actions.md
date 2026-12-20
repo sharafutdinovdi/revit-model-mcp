@@ -131,7 +131,7 @@ Cancellation is refused while the workstation read-only lock is on.
 | `revit_align_link_datums` | All `revit_compare_link_datums` arguments, `create_missing=true`, `level_type=null`, `grid_type=null`, `include_pinned=false`, `create_plan_views=false`, `plan_view_type=null`, `dry_run=false`, `timeout_seconds=600` | Move same-name grids and levels to a linked model; optionally create missing datums and floor plans. Cannot be used in a batch. |
 | `revit_set_view_visibility` | `view`, `hide_categories=null`, `show_categories=null`, `category_classes=null`, `hide_categories_by_type=null`, `worksets=null`, `filters=null`, `template_mode=null`, `dry_run=false` | Change view category, class, workset and filter visibility. Cannot be used in a batch. |
 | `revit_remove_links` | `links` (names, IDs or `"*"`), `kinds=null` (`revit`, `cad` and `point_cloud`; `image` only when listed), `include_imported_cad=false`, `dry_run=false`, `confirm_token=null` | Remove selected link types and their instances. `dry_run` lists the links and dependent elements without deleting anything and leaves links loaded. A real removal needs a confirmation token. Cannot be used in a batch. |
-| `revit_execute_code` | `code`, `transaction="auto"`, `dry_run=false`, `confirm_token=null`, `timeout_seconds=600`, `max_seconds=null` | Compile and run C# on the Revit API thread. Every call except `dry_run` needs a confirmation token. Cannot be used in a batch. |
+| `revit_execute_code` | `code`, `transaction="auto"`, `dry_run=false`, `confirm_token=null`, `timeout_seconds=600`, `max_seconds=null`, `profile=false` | Compile and run C# on the Revit API thread. Every call except `dry_run` needs a confirmation token. Cannot be used in a batch. |
 | `revit_undo_last` | `document` | Undo the last MCP action through Revit's own undo command; refused unless it is still Revit's last undo entry. |
 
 `revit_tag_elements` refuses a resolved selection above `max_elements` before creating any tags, for previews and committed runs.
@@ -218,6 +218,9 @@ There is no default execution limit.
 `timeout_seconds` only limits the client's wait; it does not stop Revit execution.
 Loops over many elements must call `ctx.ThrowIfCancellationRequested()` between elements, especially when calling `Document.Regenerate()` inside the loop.
 Cancellation never aborts the Revit thread and cannot interrupt a single blocking API call.
+Every `for`, `foreach`, `while` and `do` loop in a script is compiled with a loop guard that checks cancellation and `max_seconds` on the first iteration and then every 1024 iterations, so a runaway loop stops without a manual `ctx.ThrowIfCancellationRequested()`.
+Loop guards keep source line numbers unchanged. They cannot interrupt native Revit API calls, blocking external I/O, recursion without a loop, or loops built with `goto`.
+With `profile=true`, `data.profile` reports `compileMs` (0 on a cache hit), `executeMs`, `finalizeMs`, `loops` (iteration count per loop source line) and `stages`; wrap a section in `using (ctx.Stage("name")) { ... }` to time it.
 The runner also checks before invocation and after the script returns.
 Running scripts and tagging jobs accept cancellation through `revit_cancel_job(job_id=...)` from the AI app.
 The activity pane's Cancel link applies to queued jobs; the Revit UI thread cannot handle its click while a script or tagging job is running.

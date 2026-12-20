@@ -2480,6 +2480,10 @@
         ],
         "default": null
       },
+      "profile": {
+        "default": false,
+        "type": "boolean"
+      },
       "timeout_seconds": {
         "default": 600,
         "maximum": 3600,

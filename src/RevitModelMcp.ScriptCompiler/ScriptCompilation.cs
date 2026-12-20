@@ -48,12 +48,16 @@ internal static class ScriptCompilation
     internal static CSharpCompilation Create(string source, string assemblyName, string transaction, IEnumerable<MetadataReference> references)
     {
         var tree = CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest));
-        var compilation = CSharpCompilation.Create(assemblyName,
-            [tree], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
-                optimizationLevel: OptimizationLevel.Release));
-        if (transaction is not ("auto" or "group")) return compilation;
-        var rewritten = new ScopeTrackingRewriter(compilation.GetSemanticModel(tree)).Visit(tree.GetRoot())!;
-        return compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options));
+        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
+            optimizationLevel: OptimizationLevel.Release);
+        var root = tree.GetRoot();
+        if (transaction is "auto" or "group")
+        {
+            var probe = CSharpCompilation.Create(assemblyName, [tree], references, options);
+            root = new ScopeTrackingRewriter(probe.GetSemanticModel(tree)).Visit(root)!;
+        }
+        root = new LoopGuardRewriter().Visit(root)!;
+        return CSharpCompilation.Create(assemblyName, [tree.WithRootAndOptions(root, tree.Options)], references, options);
     }
 
     private sealed class ScopeTrackingRewriter(SemanticModel model) : CSharpSyntaxRewriter

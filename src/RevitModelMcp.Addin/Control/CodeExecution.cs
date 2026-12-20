@@ -106,6 +106,10 @@ public sealed class ScriptContext
         CodeSource.ThrowIfCancellationRequested(
             ResponseDelivery.CancellationRequested?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
     }
+    /// <summary>Times a named stage reported under profile: true; returns a no-op when profiling is off.</summary>
+    /// <param name="name">The stage name.</param>
+    /// <returns>A disposable that ends the stage.</returns>
+    public IDisposable Stage(string name) => ScriptExecutionGuard.Stage(name);
     /// <summary>Records nonempty message lines up to the execution limit of 2000 lines.</summary>
     /// <param name="message">The message to record.</param>
     public void Log(string message) => _log.Add(message);
@@ -177,8 +181,11 @@ internal static class CodeExecution
         if (!compileOnly && action.ToolName is not null)
             PluginLog.Info(ToolSession.AuditText(action.ToolName, action.ToolRevision!, action.Args.Keys) + (ribbonSource ? "; source=ribbon" : "; source=mcp"));
         var key = CodeSource.CacheKey(code, action.TransactionMode);
+        long compileMs = 0, executeMs = 0, finalizeMs = 0;
+        ScriptExecutionGuard.Scope? guard = null;
         if (!Cache.TryGet(key, out var compiled) || compileOnly)
         {
+            var compileWatch = Stopwatch.StartNew();
             if (!ScriptCompilerHost.Compile(CodeSource.BuildSource(code), "McpScript_" + key.Substring(0, 16),
                     action.TransactionMode, GetReferences(), compileOnly ? typeof(ScriptContext).FullName : null,
                     out var assemblyBytes, out var symbols, out var diagnostics, out var entryValid))
@@ -208,6 +215,7 @@ internal static class CodeExecution
             }
             compiled = new CompiledCode(assemblyBytes, symbols);
             Cache.Set(key, compiled);
+            compileMs = compileWatch.ElapsedMilliseconds;
         }
 
         if (compileOnly) return result;
@@ -391,7 +399,17 @@ internal static class CodeExecution
                 if (remainsVisibleAndBound?.Invoke() == false || action.ToolName is string name &&
                     ConsentSession.ExecutionBinding(MyTools.Store.Get(name), action.TransactionMode) != ConsentSession.ExecutionBinding(action))
                     throw new InvalidOperationException("The saved tool changed. Review it again before running.");
-                returned = method.Invoke(null, [context]);
+                guard = ScriptExecutionGuard.Enter(context.ThrowIfCancellationRequested, action.Profile);
+                var executeWatch = Stopwatch.StartNew();
+                try
+                {
+                    returned = method.Invoke(null, [context]);
+                }
+                finally
+                {
+                    executeMs = executeWatch.ElapsedMilliseconds;
+                    guard.Dispose();
+                }
             }
             catch (TargetInvocationException exception) when (exception.InnerException is not null)
             {
@@ -403,6 +421,7 @@ internal static class CodeExecution
             if (context.CloseOpenScopes() || action.TransactionMode == "group" && document!.IsModifiable)
                 throw new InvalidOperationException("The script left a transaction or edit scope open. Inspect documentReceipts for rollback outcomes.");
             SetReturnValue(returned);
+            var finalizeWatch = Stopwatch.StartNew();
             if (transaction is not null)
             {
                 // A preview inside the owned group commits first so DocumentChanged and commit-time failures
@@ -428,6 +447,7 @@ internal static class CodeExecution
                     if (owned.Key.Equals(document)) result.UndoName = undoName;
                 }
             }
+            finalizeMs = finalizeWatch.ElapsedMilliseconds;
         }
         catch (Exception exception)
         {
@@ -464,6 +484,9 @@ internal static class CodeExecution
         finally
         {
             context.ApplyLogTo(result);
+            if (action.Profile)
+                result.Profile = guard?.BuildProfile(compileMs, executeMs, finalizeMs)
+                    ?? new ScriptProfileData { CompileMs = compileMs, ExecuteMs = executeMs, FinalizeMs = finalizeMs };
             if (result.ResultCompleteness is null && SkippedReadDiagnostics.Current is { Count: > 0 })
                 SetReturnValue(null);
             SkippedReadDiagnostics.Current = previousDiagnostics;
@@ -546,7 +569,7 @@ internal static class CodeExecution
     }
 
     private static IEnumerable<Assembly> GetBoundAssemblies() =>
-        new[] { typeof(ScriptContext).Assembly, typeof(Document).Assembly, typeof(UIApplication).Assembly,
+        new[] { typeof(ScriptContext).Assembly, typeof(ScriptExecutionGuard).Assembly, typeof(Document).Assembly, typeof(UIApplication).Assembly,
             typeof(Enumerable).Assembly, typeof(Nice3point.Revit.Extensions.FilteredElementCollectorExtensions).Assembly }.Distinct();
 
     private static string[] GetReferences()

@@ -69,6 +69,7 @@
     <Using Include="Polyfills"/>
     <Reference Include="System.Net.Http"/>
     <Compile Include="..\RevitModelMcp.ScriptCompiler\ScriptCompilation.cs" Link="Control\ScriptCompilation.cs"/>
+    <Compile Include="..\RevitModelMcp.ScriptCompiler\LoopGuardRewriter.cs" Link="Control\LoopGuardRewriter.cs"/>
   </ItemGroup>
 
   <ItemGroup>
