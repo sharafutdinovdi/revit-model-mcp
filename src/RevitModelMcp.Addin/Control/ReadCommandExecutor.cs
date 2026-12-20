@@ -68,6 +68,12 @@ internal static class ReadCommandExecutor
                 return;
             }
 
+            if (job.Kind == ControlJobKind.CompileCode)
+            {
+                WriteSuccess(output, job.Command, CodeExecution.Check(application, job), stopwatch);
+                return;
+            }
+
             if (job.Command == "family-audit")
             {
                 var reference = job.CoordinatorJob.TargetDocument;

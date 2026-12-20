@@ -10,11 +10,18 @@ internal delegate bool CompileScript(string source, string assemblyName, string 
     string? entryContextType, out byte[] assembly, out byte[] symbols,
     out (int Line, int Column, string Id, string Message)[] diagnostics, out bool entryValid);
 
+internal delegate bool CheckScript(string source, string assemblyName, string transaction, string[] references,
+    string entryContextType,
+    out (int Line, int Column, string Id, string Message, string? Symbol)[] errors,
+    out (int Line, int Column, string Id, string Message, string? Symbol)[] warnings, out bool entryValid);
+
 /// <summary>Reaches the Roslyn-based script compiler; on .NET 8+ it lives in its own load context.</summary>
 internal static class ScriptCompilerHost
 {
 #if NETFRAMEWORK
     internal static CompileScript Compile { get; } = ScriptCompilation.Compile;
+
+    internal static CheckScript Check { get; } = ScriptCompilation.Check;
 
     internal static bool IsCompilerAssembly(Assembly assembly) => false;
 #else
@@ -27,7 +34,18 @@ internal static class ScriptCompilerHost
         return method.CreateDelegate<CompileScript>();
     });
 
+    private static readonly Lazy<CheckScript> LoadedCheck = new(() =>
+    {
+        var assembly = RoslynLoadContext.Instance.LoadFromAssemblyName(new AssemblyName("RevitModelMcp.ScriptCompiler"));
+        var type = assembly.GetType("RevitModelMcp.Control.ScriptCompilation", throwOnError: true)!;
+        var method = type.GetMethod("Check", BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new MissingMethodException(type.FullName, "Check");
+        return method.CreateDelegate<CheckScript>();
+    });
+
     internal static CompileScript Compile => Loaded.Value;
+
+    internal static CheckScript Check => LoadedCheck.Value;
 
     internal static bool IsCompilerAssembly(Assembly assembly) =>
         AssemblyLoadContext.GetLoadContext(assembly) is RoslynLoadContext;

@@ -65,6 +65,39 @@ public static class CodeSource
             .Replace("-", "").ToLowerInvariant();
     }
 
+    /// <summary>Deterministic hash of the inputs that decide a compile check result.</summary>
+    public static string CompilationHash(string code, string transaction, int revitYear)
+    {
+        using var sha = SHA256.Create();
+        var text = transaction + "\0" + revitYear.ToString(CultureInfo.InvariantCulture) + "\0" + code;
+        return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", "").ToLowerInvariant();
+    }
+
+    /// <summary>True for diagnostics whose unresolved name can be looked up in the Revit API.</summary>
+    public static bool HasNearMatches(string id) => id is "CS1061" or "CS0117" or "CS0246";
+
+    /// <summary>Extracts the unresolved type or member name for an API lookup, or null when none can be found.</summary>
+    public static string? UnresolvedSymbol(string id, string? spanText, string message)
+    {
+        if (!HasNearMatches(id)) return null;
+        var name = LastIdentifier(spanText);
+        if (name is not null) return name;
+        var quoted = Regex.Matches(message ?? string.Empty, "'([^']+)'");
+        if (quoted.Count == 0) return null;
+        // CS0246 names the type first; CS1061 and CS0117 name the member last.
+        return LastIdentifier(quoted[id == "CS0246" ? 0 : quoted.Count - 1].Groups[1].Value);
+    }
+
+    private static string? LastIdentifier(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var generic = text!.IndexOf('<');
+        var plain = generic >= 0 ? text.Substring(0, generic) : text;
+        var name = plain.Substring(plain.LastIndexOf('.') + 1).Trim();
+        return name.Length > 0 && name.Length <= 200 && name.All(character => char.IsLetterOrDigit(character) || character == '_')
+            ? name : null;
+    }
+
     public static string CodeHash(string code)
     {
         using var sha = SHA256.Create();
@@ -97,6 +130,7 @@ public sealed class CodeDiagnostic
     [DataMember(Name = "column")] public int Column { get; init; }
     [DataMember(Name = "id")] public string Id { get; init; } = string.Empty;
     [DataMember(Name = "message")] public string Message { get; init; } = string.Empty;
+    [DataMember(Name = "nearMatches", EmitDefaultValue = false)] public List<Models.ApiNearMatch>? NearMatches { get; init; }
 }
 
 public static class CodeResultLimiter

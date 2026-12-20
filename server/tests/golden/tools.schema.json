@@ -1150,6 +1150,61 @@
     ],
     "type": "object"
   },
+  "revit_compile_code": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": null,
+      "readOnlyHint": true
+    },
+    "properties": {
+      "code": {
+        "maxLength": 200000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "document": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "process_id": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "timeout_seconds": {
+        "default": 120,
+        "type": "integer"
+      },
+      "transaction": {
+        "default": "auto",
+        "enum": [
+          "auto",
+          "group",
+          "read",
+          "none"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "code"
+    ],
+    "type": "object"
+  },
   "revit_copy": {
     "annotations": {
       "destructiveHint": true,

@@ -36,13 +36,41 @@ internal static class ScriptCompilation
         symbols = symbolsStream.ToArray();
         entryValid = true;
         if (entryContextType is null) return true;
+        entryValid = HasValidEntry(compilation, entryContextType);
+        return true;
+    }
+
+    /// <summary>Compiles in memory and reports diagnostics without emitting or loading an assembly.</summary>
+    internal static bool Check(string source, string assemblyName, string transaction, string[] references,
+        string entryContextType,
+        out (int Line, int Column, string Id, string Message, string? Symbol)[] errors,
+        out (int Line, int Column, string Id, string Message, string? Symbol)[] warnings, out bool entryValid)
+    {
+        var compilation = Create(source, assemblyName, transaction,
+            references.Select(path => MetadataReference.CreateFromFile(path)));
+        var all = compilation.GetDiagnostics();
+        (int Line, int Column, string Id, string Message, string? Symbol)[] Map(DiagnosticSeverity severity) =>
+            all.Where(item => item.Severity == severity).Select(item =>
+            {
+                var position = item.Location.GetMappedLineSpan().StartLinePosition;
+                var span = item.Location.SourceTree is { } tree && item.Location.IsInSource
+                    ? tree.GetText().ToString(item.Location.SourceSpan) : null;
+                return (position.Line + 1, position.Character + 1, item.Id, item.GetMessage(), span);
+            }).ToArray();
+        errors = Map(DiagnosticSeverity.Error);
+        warnings = Map(DiagnosticSeverity.Warning);
+        entryValid = HasValidEntry(compilation, entryContextType);
+        return errors.Length == 0;
+    }
+
+    private static bool HasValidEntry(CSharpCompilation compilation, string entryContextType)
+    {
         var scripts = compilation.GetSymbolsWithName("Script", SymbolFilter.Type).OfType<INamedTypeSymbol>()
             .Where(type => type.DeclaredAccessibility == Accessibility.Public).ToList();
         var methods = scripts.SelectMany(type => type.GetMembers("Execute").OfType<IMethodSymbol>()).ToList();
-        entryValid = scripts.Count == 1 && methods.Count == 1 && methods[0].DeclaredAccessibility == Accessibility.Public &&
+        return scripts.Count == 1 && methods.Count == 1 && methods[0].DeclaredAccessibility == Accessibility.Public &&
             methods[0].IsStatic && methods[0].ReturnType.SpecialType == Microsoft.CodeAnalysis.SpecialType.System_Object &&
             methods[0].Parameters.Length == 1 && methods[0].Parameters[0].Type.ToDisplayString() == entryContextType;
-        return true;
     }
 
     internal static CSharpCompilation Create(string source, string assemblyName, string transaction, IEnumerable<MetadataReference> references)

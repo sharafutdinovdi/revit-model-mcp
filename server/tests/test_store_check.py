@@ -185,7 +185,7 @@ print(ListToolsResult(tools=tools).model_dump_json(by_alias=True, exclude_none=T
     regular = ListToolsResult(tools=registry()[0]).model_dump_json(by_alias=True, exclude_none=True)
     actual = result.stdout.rstrip("\n")
     assert actual == regular
-    assert len(actual.encode("utf-8")) <= 112_000
+    assert len(actual.encode("utf-8")) <= 113_000
 
 
 def test_store_audit_tools_and_imports_without_update_module(staged_store):
@@ -257,6 +257,7 @@ def test_every_tool_has_reviewed_access_annotations():
         "revit_documents",
         "revit_ui_state",
         "revit_api_lookup",
+        "revit_compile_code",
         "revit_model_snapshot",
         "revit_links_status",
         "revit_shared_coordinates",
@@ -288,7 +289,7 @@ def test_every_tool_has_reviewed_access_annotations():
         "revit_isolate",
     }
     tools, live = registry()
-    assert len(tools) == 94
+    assert len(tools) == 95
     assert {tool["name"] for tool in live if tool["annotations"]["readOnlyHint"]} == read_only
     assert all(
         isinstance(tool["annotations"][hint], bool)

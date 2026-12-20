@@ -4,7 +4,7 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 94 tools, about 27,953 tokens.
+The default tool list contains 95 tools, about 28,154 tokens.
 The `core,read` selection contains 32 tools, about 8,860 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 
@@ -53,7 +53,7 @@ For example, creating model geometry requires `cad-mep`; editing elements is not
 | `cad-mep` | `revit_link_cad`, `revit_walls_from_cad`, `revit_create_wall`, `revit_create_mep_run` |
 | `export` | `revit_export`, `revit_export_nwc`, `revit_nwc_settings_check`, `revit_issue_register` |
 | `batch` | `revit_batch_start`, `revit_batch_status`, `revit_batch_cancel`, `revit_batch_fetch`, `revit_build_report`, `revit_audit_report`, `revit_process_models` |
-| `code` | `revit_execute_code`, `revit_api_lookup`, `revit_save_tool`, `revit_get_tool`, `revit_run_tool`, `revit_delete_tool` |
+| `code` | `revit_execute_code`, `revit_api_lookup`, `revit_compile_code`, `revit_save_tool`, `revit_get_tool`, `revit_run_tool`, `revit_delete_tool` |
 
 ### Tool list size
 
@@ -78,24 +78,24 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 | `cad-mep` | 4 | 5,612 | 1,403 |
 | `export` | 4 | 7,132 | 1,783 |
 | `batch` | 7 | 8,167 | 2,041 |
-| `code` | 6 | 6,567 | 1,641 |
-| `all` (default) | 94 | 111,497 | 27,874 |
+| `code` | 7 | 7,687 | 1,921 |
+| `all` (default) | 95 | 112,617 | 28,154 |
 | `core,read` | 32 | 35,323 | 8,830 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 94 | 111,567 | 27,891 | 111,729 |
+| `all` | 95 | 112,617 | 28,154 | 112,780 |
 | `core,read` | 32 | 35,323 | 8,830 | 35,423 |
 | `preset:audit` | 38 | 40,202 | 10,050 | 40,308 |
 | `preset:edit` | 69 | 75,595 | 18,898 | 75,732 |
-| `preset:families` | 45 | 51,441 | 12,860 | 51,554 |
+| `preset:families` | 46 | 52,491 | 13,122 | 52,605 |
 | `preset:sheets` | 64 | 71,868 | 17,967 | 72,000 |
-| `preset:batch` | 51 | 58,098 | 14,524 | 58,217 |
+| `preset:batch` | 52 | 59,148 | 14,787 | 59,268 |
 | `coordinator` | 52 | 59,323 | 14,830 | 59,443 |
 | `sheets` | 64 | 71,868 | 17,967 | 72,000 |
-| `code-first` | 27 | 24,410 | 6,102 | 24,505 |
+| `code-first` | 28 | 25,460 | 6,365 | 25,556 |
 
 The preset measurements include always-listed controls in both distributions.
 Store adds native consent without changing the discovery schemas.
@@ -180,6 +180,7 @@ Neither section opens worksets, checks out elements, synchronizes, nor starts a 
 | `revit_family_audit` | `families=null`, `detail="summary"`, `timeout_seconds=600` | Summary returns parameter counts and up to 20 unused parameter names, shared status, and purge candidates. `detail="full"` returns all parameter metadata with group IDs and `groupName` labels. `["*"]` audits the first 200 editable families sorted by name; `data.skipped` lists each remaining name and reason, with `skippedCount`. |
 | `revit_parameter_fill_check` | `categories`, `parameters`, `level=null`, `workset=null`, `view=null`, `sample_limit=20`, `include_types=true` | Count filled, empty and missing values; sample unitless element IDs. |
 | `revit_api_lookup` | `query`, `kind="search"`, `limit=25`, `offset=0`, `include_inherited=false`, `include_obsolete=true`, `document=null`, `process_id=null` | Look up public types and members in the running Revit API, and describe `ScriptContext`, the `ctx` object passed to scripts. Natural-language queries are ranked; results report `total`, `offset`, `limit` and `nextOffset`, a miss returns up to five `nearMatches`, and members with known silent pitfalls carry `gotchas`. |
+| `revit_compile_code` | `code`, `transaction="auto"`, `document=null`, `process_id=null` | Compile-check a script against the running Revit without running or loading it. Works while the read-only lock is on. Returns `compiled`, `entryValid`, `revitYear`, `compilationHash`, `errors` and `warnings` (line, column, id, message; unresolved `CS1061`, `CS0117` and `CS0246` errors carry `nearMatches`) and `scriptWarnings`. |
 | `revit_model_snapshot` | `parameter_rules=null`, `document=null`, `process_id=null` | Read a schema version 1 project snapshot for batch audits. |
 | `revit_batch_start` | `paths=null`, `folder=null`, `recursive=false`, `parameter_rules=null`, `years=null`, `open_timeout_minutes=null` | Start persistent read-only collection; see [batch collection](batch.md). |
 | `revit_batch_status` | `run_id` | Read persisted run and model status. |

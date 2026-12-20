@@ -787,6 +787,19 @@ public sealed record ApiLookupResult
     [DataMember(Name = "nearMatches", EmitDefaultValue = false)] public List<ApiNearMatch>? NearMatches { get; set; }
 }
 
+/// <summary>Outcome of compiling a script without loading or running it.</summary>
+[DataContract]
+public sealed record CompileCodeResult
+{
+    [DataMember(Name = "compiled")] public bool Compiled { get; init; }
+    [DataMember(Name = "entryValid")] public bool EntryValid { get; init; }
+    [DataMember(Name = "revitYear")] public int RevitYear { get; init; }
+    [DataMember(Name = "compilationHash")] public string CompilationHash { get; init; } = string.Empty;
+    [DataMember(Name = "errors")] public List<Control.CodeDiagnostic> Errors { get; init; } = [];
+    [DataMember(Name = "warnings")] public List<Control.CodeDiagnostic> Warnings { get; init; } = [];
+    [DataMember(Name = "scriptWarnings")] public List<Control.ScriptWarning> ScriptWarnings { get; init; } = [];
+}
+
 /// <summary>Compact suggestion returned when a lookup has no matches.</summary>
 [DataContract]
 public sealed record ApiNearMatch

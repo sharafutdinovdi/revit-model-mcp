@@ -31,6 +31,7 @@ MCP_DIRECTORY = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = MCP_DIRECTORY.parent
 EXPECTED_TOOLS = {
     "revit_api_lookup",
+    "revit_compile_code",
     "revit_model_audit",
     "revit_issue_register",
     "revit_capture_elements",
@@ -235,6 +236,7 @@ def test_smithery_bundle_keeps_desktop_contents_and_adds_schemas(tmp_path):
 
 
 EXPECTED_PARAMETERS = {
+    "revit_compile_code": ["code", "transaction", "timeout_seconds", "document"],
     "revit_api_lookup": [
         "query",
         "kind",
@@ -472,6 +474,46 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("before writing C# for an unfamiliar type", lookup.description)
         self.assertIn("running Revit's API version only", lookup.description)
         self.assertIn("revit_api_lookup", tools["revit_execute_code"].description)
+
+    async def test_compile_code_maps_arguments_and_is_a_read_tool(self) -> None:
+        channel = RecordingChannel()
+        with patch.object(revit_server, "channel", channel):
+            await revit_server.mcp.call_tool("revit_compile_code", {"code": "return 1;"})
+            await revit_server.mcp.call_tool(
+                "revit_compile_code",
+                {
+                    "code": "return 2;",
+                    "transaction": "group",
+                    "document": "Background",
+                    "process_id": 42,
+                },
+            )
+            for arguments in (
+                {"code": ""},
+                {"code": "x" * 200001},
+                {"code": "return 1;", "transaction": "bogus"},
+            ):
+                with self.assertRaises(ToolError):
+                    await revit_server.mcp.call_tool("revit_compile_code", arguments)
+        self.assertEqual(
+            channel.calls[0][0].payload,
+            {"command": "compile-code", "code": "return 1;", "transaction": "auto"},
+        )
+        self.assertEqual(
+            channel.calls[1][0].payload,
+            {
+                "command": "compile-code",
+                "code": "return 2;",
+                "transaction": "group",
+                "targetDocument": "Background",
+                "targetProcessId": 42,
+            },
+        )
+        self.assertEqual(len(channel.calls), 2)
+        tool = {tool.name: tool for tool in await revit_server.mcp.list_tools()}[
+            "revit_compile_code"
+        ]
+        self.assertTrue(tool.annotations.read_only_hint)
 
     async def test_api_lookup_sends_offset_only_when_paging(self) -> None:
         channel = RecordingChannel()

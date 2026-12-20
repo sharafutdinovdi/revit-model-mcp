@@ -142,6 +142,74 @@ internal static class CodeExecution
     private static readonly BoundedLruCache<string, CompiledCode> Cache = new(32);
     [ThreadStatic] private static ActionCommandExecutor.ActionFailures? _currentFailures;
 
+    /// <summary>Compile-checks a script in memory: no emit, no assembly load, no cache, audit or consent state.</summary>
+    public static CompileCodeResult Check(UIApplication application, ControlJobParseResult job)
+    {
+        var code = job.Code ?? throw new ArgumentException("code is required.");
+        var transaction = job.CodeTransaction;
+        var revitYear = int.TryParse(application.Application.VersionNumber, out var year) ? year : 0;
+        var hash = CodeSource.CompilationHash(code, transaction, revitYear);
+        ScriptCompilerHost.Check(CodeSource.BuildSource(code), "McpCheck_" + hash.Substring(0, 16), transaction,
+            GetReferences(), typeof(ScriptContext).FullName!, out var errors, out var warnings, out var entryValid);
+        var suggestions = new Dictionary<string, List<ApiNearMatch>?>(StringComparer.Ordinal);
+        List<ApiNearMatch>? NearMatches(string id, string? span, string message)
+        {
+            var symbol = CodeSource.UnresolvedSymbol(id, span, message);
+            if (symbol is null) return null;
+            if (suggestions.TryGetValue(symbol, out var cached)) return cached;
+            // Each lookup scans the Revit API, so only the first few distinct symbols are resolved.
+            if (suggestions.Count >= 5) return null;
+            List<ApiNearMatch>? found = null;
+            try
+            {
+                var lookup = ApiLookup.Lookup([typeof(Document).Assembly, typeof(UIApplication).Assembly],
+                    new ApiLookupRequest(symbol, "search", 5, false, true, 0, revitYear > 0 ? revitYear : null),
+                    assembly =>
+                    {
+                        var path = Path.ChangeExtension(assembly.Location, ".xml");
+                        return File.Exists(path) ? path : null;
+                    }, [typeof(ScriptContext)]);
+                found = lookup.NearMatches ?? lookup.Types.Select(type => new ApiNearMatch { Name = type.FullName, Kind = type.Kind })
+                    .Concat(lookup.Members.Select(member => new ApiNearMatch
+                    {
+                        Name = member.DeclaringType + "." + member.Name,
+                        Kind = member.MemberKind,
+                        Signature = member.Signature
+                    })).Take(5).ToList();
+                if (found.Count == 0) found = null;
+            }
+            catch (Exception exception)
+            {
+                PluginLog.Warn("Near-match lookup failed: " + exception.Message);
+            }
+            suggestions[symbol] = found;
+            return found;
+        }
+        return new CompileCodeResult
+        {
+            Compiled = errors.Length == 0,
+            EntryValid = entryValid,
+            RevitYear = revitYear,
+            CompilationHash = hash,
+            Errors = errors.Select(item => new CodeDiagnostic
+            {
+                Line = Math.Max(1, item.Line),
+                Column = Math.Max(1, item.Column),
+                Id = item.Id,
+                Message = item.Message,
+                NearMatches = NearMatches(item.Id, item.Symbol, item.Message)
+            }).ToList(),
+            Warnings = warnings.Select(item => new CodeDiagnostic
+            {
+                Line = Math.Max(1, item.Line),
+                Column = Math.Max(1, item.Column),
+                Id = item.Id,
+                Message = item.Message
+            }).ToList(),
+            ScriptWarnings = ApiGotchas.ScanScript(code, transaction, revitYear > 0 ? revitYear : null)
+        };
+    }
+
     public static ActionResultData Execute(UIApplication application, Document? document, UIDocument? uiDocument,
         ActionJobContract action, ActionCommandExecutor.ActionFailures failures, string clientName, string? jobId,
         bool compileOnly = false, bool ribbonSource = false, bool cooperativeCancellation = false, bool processModels = false,
