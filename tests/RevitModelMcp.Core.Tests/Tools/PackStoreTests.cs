@@ -401,6 +401,47 @@ public sealed class PackStoreTests
         await Assert.That(() => pinned.ReviewInstall(Pack("1.0.1", [Share("demo_tool")], pack.Pack.Id))).Throws<ArgumentException>();
     }
 
+    [Test]
+    public async Task SnapshotMatchesSeparateReadsOfToolsPacksAndPresentations()
+    {
+        using var fixture = new StoreFixture();
+        fixture.Tools.Save(Definition("loose_tool"));
+        fixture.Lifecycle.Apply(fixture.Lifecycle.ReviewInstall(Pack("1.0.0", [Share("demo_tool"), Share("other_tool")])), _ => { });
+        var presentations = new ToolPresentationStore(fixture.Tools.PresentationDirectory);
+        presentations.Save("loose_tool", ToolPresentationStore.Defaults("loose_tool", "Renamed") with { Order = 7 });
+        presentations.Save("other_tool", presentations.Get("other_tool", null) with { Label = "Changed" });
+        Directory.CreateDirectory(Path.Combine(fixture.Tools.DirectoryPath, "broken_tool"));
+        Directory.CreateDirectory(Path.Combine(fixture.Tools.DirectoryPath, "Not a tool name"));
+
+        var snapshot = ToolStoreSnapshot.Read(fixture.Tools);
+        var tools = fixture.Tools.List(out var invalid);
+
+        await Assert.That(snapshot.Tools.Select(tool => tool.ApprovalBinding())).IsEquivalentTo(tools.Select(tool => tool.ApprovalBinding()));
+        foreach (var tool in tools)
+            await Assert.That(snapshot[tool.Name].Presentation).IsEqualTo(presentations.Get(tool.Name, null));
+        await Assert.That(snapshot.Invalid.Select(entry => entry.Tool)).IsEquivalentTo(invalid);
+        await Assert.That(snapshot.Packs.Single().Members.Select(member => member.Disposition)).IsEquivalentTo(["managed", "modified"]);
+
+        var packsOnly = ToolStoreSnapshot.ReadPacks(fixture.Tools);
+        await Assert.That(packsOnly["demo_tool"].Definition.ApprovalBinding()).IsEqualTo(snapshot["demo_tool"].Definition.ApprovalBinding());
+        await Assert.That(packsOnly.TryGet("loose_tool", out _)).IsFalse();
+    }
+
+    [Test]
+    public async Task SnapshotKeepsSavedToolsWhenAPackSnapshotIsDamaged()
+    {
+        using var fixture = new StoreFixture();
+        var pack = Pack("1.0.0", [Share("demo_tool")]);
+        fixture.Tools.Save(Definition("loose_tool"));
+        fixture.Lifecycle.Apply(fixture.Lifecycle.ReviewInstall(pack), _ => { });
+        File.AppendAllText(Path.Combine(fixture.Tools.DirectoryPath, PackStore.SnapshotFile(pack.Pack.Id)), " ");
+
+        var snapshot = ToolStoreSnapshot.Read(fixture.Tools);
+
+        await Assert.That(snapshot.Tools.Select(tool => tool.Name)).IsEquivalentTo(["demo_tool", "loose_tool"]);
+        await Assert.That(() => snapshot.Packs).Throws<InvalidOperationException>();
+    }
+
     private static string ReadRegistry(StoreFixture fixture) => File.ReadAllText(Path.Combine(fixture.Tools.DirectoryPath, PackStore.RegistryFile));
 
     private static void StageRemoval(StoreFixture fixture, string packId, bool afterRegistryWrite)

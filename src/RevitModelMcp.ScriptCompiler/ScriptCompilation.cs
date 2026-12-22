@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.IO;
+using System.Reflection.PortableExecutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -8,12 +10,15 @@ namespace RevitModelMcp.Control;
 
 internal static class ScriptCompilation
 {
+    private static readonly ConcurrentDictionary<string, (DateTime Modified, long Length, MetadataReference Reference)> References =
+        new(StringComparer.Ordinal);
+
     internal static bool Compile(string source, string assemblyName, string transaction, string[] references,
         string? entryContextType, out byte[] assembly, out byte[] symbols,
         out (int Line, int Column, string Id, string Message)[] diagnostics, out bool entryValid)
     {
         var compilation = Create(source, assemblyName, transaction,
-            references.Select(path => MetadataReference.CreateFromFile(path)));
+            references.Select(GetReference));
         using var assemblyStream = new MemoryStream();
         using var symbolsStream = new MemoryStream();
         var emitted = compilation.Emit(assemblyStream, symbolsStream,
@@ -43,6 +48,33 @@ internal static class ScriptCompilation
             methods[0].IsStatic && methods[0].ReturnType.SpecialType == Microsoft.CodeAnalysis.SpecialType.System_Object &&
             methods[0].Parameters.Length == 1 && methods[0].Parameters[0].Type.ToDisplayString() == entryContextType;
         return true;
+    }
+
+    private static MetadataReference GetReference(string path)
+    {
+        var file = new FileInfo(path);
+        if (!file.Exists) return MetadataReference.CreateFromFile(path);
+        if (References.TryGetValue(path, out var cached) && cached.Modified == file.LastWriteTimeUtc && cached.Length == file.Length)
+            return cached.Reference;
+        var reference = LoadReference(path);
+        // A replaced reference is not disposed because another compilation may still use it.
+        References[path] = (file.LastWriteTimeUtc, file.Length, reference);
+        return reference;
+    }
+
+    /// <summary>Keeps only the metadata in memory. The file is closed on return, so it can be updated.</summary>
+    private static MetadataReference LoadReference(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var module = ModuleMetadata.CreateFromStream(stream, PEStreamOptions.PrefetchMetadata);
+            if (module.GetModuleNames().IsEmpty) return AssemblyMetadata.Create(module).GetReference(filePath: path);
+            module.Dispose();
+        }
+        catch (BadImageFormatException) { }
+        // Roslyn resolves the other files of a multi-file assembly and reports damaged images as diagnostics.
+        return MetadataReference.CreateFromFile(path);
     }
 
     internal static CSharpCompilation Create(string source, string assemblyName, string transaction, IEnumerable<MetadataReference> references)

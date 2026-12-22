@@ -26,32 +26,38 @@ internal static class PackRibbon
     private static readonly Dictionary<int, PackRibbonBinding> Bindings = new();
     private static readonly Dictionary<int, Appearance> Appearances = new();
     private static PackRibbonPlan _plan = new();
+    private static readonly StoreRefreshGate Gate = new();
     private static FileSystemWatcher? _watcher;
-    private static DateTime _nextFallbackRefresh;
-    private static int _dirty = 1;
     private static bool _needsRestart;
     private static bool _themeHooked;
 
-    internal static void RequestRefresh() => Interlocked.Exchange(ref _dirty, 1);
+    internal static void RequestRefresh() => Gate.Request();
 
     internal static HashSet<string> ManagedNames(IEnumerable<PackCatalogEntry> catalogue) =>
         new(catalogue.SelectMany(pack => pack.Members).Where(member => member.Disposition == "managed").Select(member => member.FinalName), StringComparer.Ordinal);
 
     private static void WatchStore()
     {
-        if (_watcher is not null || !Directory.Exists(ToolStore.DefaultDirectory)) return;
+        if (Gate.Watching || !Directory.Exists(ToolStore.DefaultDirectory)) return;
+        _watcher?.Dispose();
+        _watcher = null;
         var watcher = new FileSystemWatcher(ToolStore.DefaultDirectory)
         {
             IncludeSubdirectories = true,
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite
         };
-        watcher.Changed += (_, _) => RequestRefresh();
-        watcher.Created += (_, _) => RequestRefresh();
-        watcher.Deleted += (_, _) => RequestRefresh();
-        watcher.Renamed += (_, _) => RequestRefresh();
-        watcher.Error += (_, _) => RequestRefresh();
+        watcher.Changed += (_, change) => Gate.PathChanged(change.Name);
+        watcher.Created += (_, change) => Gate.PathChanged(change.Name);
+        watcher.Deleted += (_, change) => Gate.PathChanged(change.Name);
+        watcher.Renamed += (_, change) => Gate.PathRenamed(change.OldName, change.Name);
+        watcher.Error += (_, _) => Gate.WatcherLost();
+        Gate.WatcherStarted();
         try { watcher.EnableRaisingEvents = true; _watcher = watcher; }
-        catch (IOException) { watcher.Dispose(); }
+        catch (IOException)
+        {
+            watcher.Dispose();
+            Gate.WatcherLost();
+        }
     }
 
     internal static void Dispose()
@@ -60,6 +66,7 @@ internal static class PackRibbon
         _themeHooked = false;
         _watcher?.Dispose();
         _watcher = null;
+        Gate.WatcherLost();
         Bindings.Clear();
         Appearances.Clear();
         Panels.Clear();
@@ -72,18 +79,32 @@ internal static class PackRibbon
     internal static bool LayoutPending(string packId, bool compact) =>
         Panels.TryGetValue(packId, out var state) && state.Buttons.Count > 0 && state.IsCompact != compact;
 
-    internal static string? Reconcile(UIApplication application)
+    /// <summary>Updates the pack panels and the My tools panel from one store read.</summary>
+    internal static void RefreshAll(UIApplication application)
     {
-        var now = DateTime.UtcNow;
-        if (Interlocked.Exchange(ref _dirty, 0) == 0 && now < _nextFallbackRefresh)
-            return _needsRestart ? RestartMessage : null;
-        _nextFallbackRefresh = now.AddSeconds(45);
+        ToolStoreSnapshot? snapshot = null;
+        RequestRefresh();
+        Reconcile(application, () => snapshot = ToolStoreSnapshot.Read(MyTools.Store));
+        if (snapshot is null) MyToolsRibbon.Refresh();
+        else MyToolsRibbon.Apply(snapshot);
+    }
+
+    internal static string? Reconcile(UIApplication application, Func<ToolStoreSnapshot>? read = null)
+    {
+        if (!Gate.TryBegin(DateTime.UtcNow)) return _needsRestart ? RestartMessage : null;
         try
         {
-            var catalogue = new PackStore(MyTools.Store).Catalogue();
+            // Watch before reading so a change made during the read is not lost.
             WatchStore();
+            var snapshot = read is null ? ToolStoreSnapshot.ReadPacks(MyTools.Store) : read();
+            if (!Gate.Watching)
+            {
+                // The first read creates the store folder. Read again to cover the time before the watcher started.
+                WatchStore();
+                if (Gate.Watching) RequestRefresh();
+            }
+            var catalogue = snapshot.Packs;
             if (!_themeHooked) { PaneTheme.Changed += RequestRefresh; _themeHooked = true; }
-            var tools = catalogue.Length == 0 ? null : MyTools.Store.List().ToDictionary(tool => tool.Name, StringComparer.Ordinal);
             var visible = new HashSet<string>(StringComparer.Ordinal);
             var openSlots = new HashSet<int>();
             var restart = false;
@@ -94,8 +115,8 @@ internal static class PackRibbon
                 for (var index = 0; index < pack.Members.Length; index++)
                 {
                     var review = pack.Members[index];
-                    if (!PackRibbonPlan.IsManaged(review) || tools is null || !tools.TryGetValue(review.FinalName, out var definition)) continue;
-                    var presentation = MyTools.Presentation.Get(definition.Name, ToolArguments.Title(definition.Parameters));
+                    if (!PackRibbonPlan.IsManaged(review) || !snapshot.TryGet(review.FinalName, out var saved)) continue;
+                    var (definition, presentation) = saved!;
                     if (PackRibbonPlan.IsVisible(review, presentation.Hidden))
                         members.Add(new Member(new PackRibbonMember(manifest.Id, review.OriginalName), review, presentation, definition, index));
                 }
@@ -169,6 +190,7 @@ internal static class PackRibbon
         }
         catch (Exception exception)
         {
+            Gate.ReadFailed();
             Bindings.Clear();
             foreach (var state in Panels.Values)
             {

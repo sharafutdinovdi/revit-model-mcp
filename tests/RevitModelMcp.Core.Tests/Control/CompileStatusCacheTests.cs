@@ -5,6 +5,41 @@ namespace RevitModelMcp.Core.Tests.Control;
 public sealed class CompileStatusCacheTests
 {
     [Test]
+    public async Task OverlappingChecksCompileOneToolOnce()
+    {
+        var cache = new CompileStatusCache(4);
+        var key = ("rev", "auto", 2026);
+        var compiles = 0;
+        using var release = new ManualResetEventSlim();
+        string? Compile()
+        {
+            Interlocked.Increment(ref compiles);
+            release.Wait(TimeSpan.FromSeconds(30));
+            return "error";
+        }
+
+        var first = cache.GetOrCompileAsync(key, Compile);
+        var second = cache.GetOrCompileAsync(key, Compile);
+        release.Set();
+
+        await Assert.That(await first).IsEqualTo("error");
+        await Assert.That(await second).IsEqualTo("error");
+        await Assert.That(await cache.GetOrCompileAsync(key, Compile)).IsEqualTo("error");
+        await Assert.That(compiles).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task FailedCheckIsNotCachedAndCanRunAgain()
+    {
+        var cache = new CompileStatusCache(4);
+        var key = ("rev", "auto", 2026);
+        await Assert.That(async () => await cache.GetOrCompileAsync(key, () => throw new InvalidOperationException())).Throws<InvalidOperationException>();
+        await Assert.That(cache.TryGet(key, out _)).IsFalse();
+        await Assert.That(await cache.GetOrCompileAsync(key, () => null)).IsNull();
+        await Assert.That(cache.TryGet(key, out _)).IsTrue();
+    }
+
+    [Test]
     public async Task TryGet_Miss_ReturnsFalse()
     {
         var cache = new CompileStatusCache(4);

@@ -401,7 +401,10 @@ internal sealed class ToolStore
 
     public IReadOnlyList<ToolDefinition> List() => List(out _);
 
-    public IReadOnlyList<ToolDefinition> List(out List<InvalidTool> invalid)
+    public IReadOnlyList<ToolDefinition> List(out List<InvalidTool> invalid) => List(out invalid, null);
+
+    /// <summary>Reuses definitions that the caller already read while holding the store lock.</summary>
+    internal IReadOnlyList<ToolDefinition> List(out List<InvalidTool> invalid, IReadOnlyDictionary<string, SavedTool>? known)
     {
         using var storeLock = AcquireStoreLock();
         invalid = [];
@@ -409,6 +412,11 @@ internal sealed class ToolStore
         foreach (var folder in ToolDirectories().OrderBy(Path.GetFileName, StringComparer.Ordinal))
         {
             var name = Path.GetFileName(folder);
+            if (known is not null && known.TryGetValue(name, out var saved))
+            {
+                tools.Add(saved.Definition);
+                continue;
+            }
             try { tools.Add(Get(name)); }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
             {

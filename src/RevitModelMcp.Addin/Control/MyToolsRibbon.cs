@@ -20,6 +20,10 @@ internal static class MyToolsRibbon
     private static readonly List<PushButton> Buttons = [];
     private static RibbonPanel? _panel;
     private static IReadOnlyList<string> _names = [];
+    private static bool _stale;
+
+    /// <summary>While My tools is open, Refresh waits for the window to share the snapshot it reads after each action.</summary>
+    internal static bool Held { get; set; }
 
     internal static void Initialize(UIControlledApplication application, string tabName, PulldownButton menu)
     {
@@ -72,20 +76,35 @@ internal static class MyToolsRibbon
     {
         PackRibbon.RequestRefresh();
         if (Buttons.Count == 0) return;
-        var names = new List<string>();
+        if (Held)
+        {
+            _stale = true;
+            return;
+        }
+        try { Apply(ToolStoreSnapshot.Read(MyTools.Store)); }
+        catch (Exception exception) { Hide(exception); }
+    }
+
+    internal static void ApplyHeld(ToolStoreSnapshot snapshot)
+    {
+        if (_stale) Apply(snapshot);
+    }
+
+    internal static void Apply(ToolStoreSnapshot snapshot)
+    {
+        _stale = false;
+        if (Buttons.Count == 0) return;
         try
         {
-            var tools = MyTools.Store.List();
-            var titles = tools.ToDictionary(tool => tool.Name, tool => SafeTitle(tool.Parameters));
             HashSet<string> managed;
-            try { managed = PackRibbon.ManagedNames(new PackStore(MyTools.Store).Catalogue()); }
+            try { managed = PackRibbon.ManagedNames(snapshot.Packs); }
             catch (Exception exception)
             {
                 managed = [];
                 PluginLog.Warn("Pack catalogue could not be read for the My tools ribbon: " + exception.Message);
             }
-            names.AddRange(ToolRibbonSlots.Assign(tools.Select(tool => tool.Name).Where(name => !managed.Contains(name)),
-                name => MyTools.Presentation.Get(name, titles[name])));
+            var names = ToolRibbonSlots.Assign(snapshot.Tools.Select(tool => tool.Name).Where(name => !managed.Contains(name)),
+                name => snapshot[name].Presentation);
             for (var index = 0; index < Buttons.Count; index++)
             {
                 var button = Buttons[index];
@@ -94,10 +113,9 @@ internal static class MyToolsRibbon
                     button.Visible = false;
                     continue;
                 }
-                var tool = tools.Single(candidate => candidate.Name == names[index]);
+                var (tool, presentation) = snapshot[names[index]];
                 try
                 {
-                    var presentation = MyTools.Presentation.Get(tool.Name, titles[tool.Name]);
                     button.ItemText = presentation.Label;
                     button.ToolTip = tool.Description;
                     button.LongDescription = $"{tool.Mode}; revision {tool.Revision[..12]}; tested Revit years: {string.Join(", ", tool.TestedRevitYears)}. Saved C# has full Revit API and user rights.";
@@ -115,19 +133,15 @@ internal static class MyToolsRibbon
             _names = names;
             if (_panel is not null) _panel.Visible = names.Count > 0;
         }
-        catch (Exception exception)
-        {
-            _names = [];
-            foreach (var button in Buttons) button.Visible = false;
-            if (_panel is not null) _panel.Visible = false;
-            PluginLog.Warn("My tools ribbon could not be refreshed. Open My tools to review the store. " + exception.Message);
-        }
+        catch (Exception exception) { Hide(exception); }
     }
 
-    private static string? SafeTitle(string parameters)
+    private static void Hide(Exception exception)
     {
-        try { return ToolArguments.Title(parameters); }
-        catch (ArgumentException) { return null; }
+        _names = [];
+        foreach (var button in Buttons) button.Visible = false;
+        if (_panel is not null) _panel.Visible = false;
+        PluginLog.Warn("My tools ribbon could not be refreshed. Open My tools to review the store. " + exception.Message);
     }
 
     internal static void Run(UIApplication application, int slot)

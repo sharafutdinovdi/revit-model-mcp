@@ -137,6 +137,8 @@ internal static class CodeExecution
                 .FirstOrDefault(assembly => assembly.GetName().Name == assemblyName.Name
                     && !ScriptCompilerHost.IsCompilerAssembly(assembly));
     }
+
+    private static readonly FileStampCache<string> PlatformIdentities = new(path => AssemblyName.GetAssemblyName(path).FullName!);
 #endif
 
     private static readonly BoundedCache<string, CompiledCode> Cache = new(32);
@@ -207,8 +209,12 @@ internal static class CodeExecution
                 result.Summary = "Tool was not saved: invalid Script.Execute signature.";
                 return result;
             }
-            compiled = new CompiledCode(assemblyBytes, symbols);
-            Cache.Set(key, compiled);
+            // A background check must not replace an entry that the Revit thread has already loaded.
+            if (compiled is null)
+            {
+                compiled = new CompiledCode(assemblyBytes, symbols);
+                Cache.Set(key, compiled);
+            }
         }
 
         if (compileOnly) return result;
@@ -561,9 +567,9 @@ internal static class CodeExecution
                 && !ScriptCompilerHost.IsCompilerAssembly(assembly))
             .Select(Describe).ToList();
 #if !NETFRAMEWORK
-        references.AddRange(((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty)
-            .Split(Path.PathSeparator).Where(File.Exists)
-            .Select(path => new CodeSource.AssemblyReference(AssemblyName.GetAssemblyName(path).FullName!, path)));
+        foreach (var path in ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty).Split(Path.PathSeparator))
+            if (PlatformIdentities.TryGet(path, out var identity))
+                references.Add(new CodeSource.AssemblyReference(identity, path));
 #endif
         return CodeSource.SelectReferences(references, bound.Select(Describe).ToList())
             .Select(reference => reference.Location).ToArray();
