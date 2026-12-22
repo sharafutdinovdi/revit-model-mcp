@@ -80,7 +80,7 @@ internal static class ScriptCompilation
                 var lines = tree.GetText().Lines;
                 var last = region.Span.End.Line;
                 while (last > region.Span.Start.Line && string.IsNullOrWhiteSpace(lines[last].ToString())) last--;
-                return (region.MappedSpan.Start.Line + last - region.Span.Start.Line + 1, 1);
+                return (region.MappedSpan.StartLinePosition.Line + last - region.Span.Start.Line + 1, 1);
             }
         }
         return (mapped.StartLinePosition.Line + 1, mapped.StartLinePosition.Character + 1);

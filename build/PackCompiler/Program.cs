@@ -32,12 +32,11 @@ try
         if (!pinned.Add(pack.Pack.Id)) throw new InvalidDataException($"Duplicate shipped pack: {pack.Pack.Id}.");
         foreach (var tool in pack.Tools)
         {
-            var compilation = ScriptCompilation.Create(CodeSource.BuildSource(tool.Code),
-                "McpScript_" + CodeSource.CacheKey(tool.Code, tool.Transaction).Substring(0, 16), tool.Transaction, references);
-            var emitted = compilation.Emit(Stream.Null);
+            var submitted = ScriptCompilation.Create(CodeSource.BuildSource(tool.Code), "McpScript_" + tool.Name, references);
+            var emitted = ScriptCompilation.Rewrite(submitted, tool.Transaction).Emit(Stream.Null);
             if (emitted.Success) continue;
             failed = true;
-            foreach (var diagnostic in emitted.Diagnostics.Where(item => item.Severity == DiagnosticSeverity.Error))
+            foreach (var diagnostic in ScriptCompilation.Errors(submitted, emitted))
                 Console.Error.WriteLine($"{configuration}: {pack.Pack.Id}/{tool.Name}: {diagnostic}");
         }
         Console.WriteLine($"{configuration}: verified pin {pack.Pack.Id} {pack.Fingerprint}; checked {pack.Tools.Length} scripts.");
