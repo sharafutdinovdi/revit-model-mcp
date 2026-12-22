@@ -34,6 +34,47 @@ public sealed class ScheduleFilterValuePlanTests
     }
 
     [Test]
+    [Arguments("Double", "1,500")]
+    [Arguments("Double", "-12,500")]
+    [Arguments("Double", " 100,000 ")]
+    [Arguments("Integer", "1,500")]
+    public async Task NumericFieldRejectsAmbiguousThousandsComma(string storage, string text)
+    {
+        await Assert.That(ScheduleFilterValuePlan.Plan(storage, text)).IsEmpty();
+        await Assert.That(ScheduleFilterValuePlan.AmbiguousNumberError(storage, text)!).Contains("ambiguous").And.Contains(text.Trim());
+    }
+
+    [Test]
+    [Arguments("12,5")]
+    [Arguments("0,125")]
+    [Arguments("-0,125")]
+    [Arguments("1,5000")]
+    [Arguments("1500,125")]
+    public async Task NumericFieldAcceptsUnambiguousDecimalComma(string text)
+    {
+        var plan = ScheduleFilterValuePlan.Plan("Double", text);
+        await Assert.That(plan.SequenceEqual([ScheduleFilterValueKind.Text, ScheduleFilterValueKind.Number])).IsTrue();
+        await Assert.That(ScheduleFilterValuePlan.AmbiguousNumberError("Double", text)).IsNull();
+    }
+
+    [Test]
+    public async Task AmbiguousNumberIsStillPlainTextForTextAndNameFields()
+    {
+        await Assert.That(ScheduleFilterValuePlan.Plan("String", "1,500").SequenceEqual([ScheduleFilterValueKind.Text])).IsTrue();
+        await Assert.That(ScheduleFilterValuePlan.Plan("ElementId", "1,500").SequenceEqual([ScheduleFilterValueKind.ElementName])).IsTrue();
+        await Assert.That(ScheduleFilterValuePlan.AmbiguousNumberError("String", "1,500")).IsNull();
+        await Assert.That(ScheduleFilterValuePlan.AmbiguousNumberError("ElementId", "1,500")).IsNull();
+    }
+
+    [Test]
+    public async Task UnknownStorageNeverReadsAmbiguousTextAsNumber()
+    {
+        var plan = ScheduleFilterValuePlan.Plan(null, "1,500");
+        await Assert.That(plan.SequenceEqual([ScheduleFilterValueKind.Text, ScheduleFilterValueKind.ElementName])).IsTrue();
+        await Assert.That(ScheduleFilterValuePlan.AmbiguousNumberError(null, "1,500")).IsNotNull();
+    }
+
+    [Test]
     public async Task UnknownStorageTriesNameLast()
     {
         var plan = ScheduleFilterValuePlan.Plan(null, "Level 1");

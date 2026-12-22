@@ -148,7 +148,7 @@ internal static class ScheduleActions
             lastFailure = TryAdd(definition, candidate!);
             if (lastFailure is null) return null;
         }
-        return lastFailure;
+        return ScheduleFilterValuePlan.AmbiguousNumberError(storage, text) ?? lastFailure;
     }
 
     private static ElementId CreateId(long value) => ActionCommandExecutor.CreateId(value);
@@ -212,7 +212,7 @@ internal static class ScheduleActions
         var spec = field.GetSpecTypeId();
         var kind = ParameterCodecAdapter.ToSpecKind(spec);
         return kind is ParameterSpecKind.Length or ParameterSpecKind.Area or ParameterSpecKind.Volume
-            ? ParameterCodecAdapter.ToInternal(null, spec, value, useScriptUnits: true)
+            ? ParameterCodecAdapter.ToInternal(null, spec, value, field.GetName(), useScriptUnits: true)
             : value;
     }
 

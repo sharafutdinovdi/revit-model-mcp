@@ -28,10 +28,28 @@ public sealed record ScheduleNameResolution(long? Id, string? Error);
 /// </summary>
 public static class ScheduleFilterValuePlan
 {
-    /// <summary>Ordered value kinds to try for a field with the given parameter storage type (null when unknown).</summary>
+    /// <summary>
+    /// Explains why a number such as <c>1,500</c> is not used: the comma may separate thousands or decimals.
+    /// Returns null when the text is unambiguous or the field stores text or an element reference.
+    /// </summary>
+    public static string? AmbiguousNumberError(string? storageType, string text)
+    {
+        if (storageType is "String" or "ElementId") return null;
+        var value = text.Trim();
+        return System.Text.RegularExpressions.Regex.IsMatch(value, "^[+-]?(?!0,)[0-9]{1,3},[0-9]{3}([eE][+-]?[0-9]+)?$")
+            ? $"the number '{value}' is ambiguous: the comma may separate thousands or decimals; omit thousands separators and use '.' as the decimal mark."
+            : null;
+    }
+
+    /// <summary>
+    /// Ordered value kinds to try for a field with the given parameter storage type (null when unknown).
+    /// Empty when a numeric field gets an ambiguous number.
+    /// </summary>
     public static IReadOnlyList<ScheduleFilterValueKind> Plan(string? storageType, string text)
     {
-        var isNumber = Parameters.ParameterValueCodec.TryParseDouble(text, out _, out _);
+        var isAmbiguous = AmbiguousNumberError(storageType, text) is not null;
+        if (isAmbiguous && storageType is not null) return [];
+        var isNumber = !isAmbiguous && Parameters.ParameterValueCodec.TryParseDouble(text, out _, out _);
         var isWhole = Parameters.ParameterValueCodec.TryParseInt(text, out _, out _);
         var kinds = new List<ScheduleFilterValueKind>();
         switch (storageType)

@@ -4,6 +4,17 @@ using RevitModelMcp.Core.Parameters;
 
 namespace RevitModelMcp.Control;
 
+/// <summary>Measurable kind of a parameter spec, as far as value conversion is concerned.</summary>
+internal enum ParameterSpecKind
+{
+    None,
+    Length,
+    Area,
+    Volume,
+    Angle,
+    Other
+}
+
 /// <summary>Thin Revit API adapter over <see cref="ParameterValueCodec"/>: unit conversion and parameter reads and writes.</summary>
 internal static class ParameterCodecAdapter
 {
@@ -19,11 +30,12 @@ internal static class ParameterCodecAdapter
 
     /// <summary>
     /// Length is millimetres, area m2; volume (m3) and angle (degrees) only when <paramref name="useScriptUnits"/> is set.
-    /// Other measurable specs use the project display unit when <paramref name="fallbackToProjectUnits"/> is set,
-    /// pass through when script units are off and fail otherwise.
+    /// Other measurable specs, plain numbers included, use the project display unit when
+    /// <paramref name="fallbackToProjectUnits"/> is set. Otherwise plain numbers pass through, and the rest
+    /// pass through when script units are off and fail when they are on.
     /// </summary>
-    internal static double ToInternal(Document? document, ForgeTypeId dataType, double value, bool useScriptUnits,
-        bool fallbackToProjectUnits = false)
+    internal static double ToInternal(Document? document, ForgeTypeId dataType, double value, string parameterName,
+        bool useScriptUnits, bool fallbackToProjectUnits = false)
     {
         var kind = ToSpecKind(dataType);
         switch (kind)
@@ -36,11 +48,12 @@ internal static class ParameterCodecAdapter
                 return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.CubicMeters);
             case ParameterSpecKind.Angle when useScriptUnits && !fallbackToProjectUnits:
                 return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.Degrees);
-            case ParameterSpecKind.Angle or ParameterSpecKind.Other when fallbackToProjectUnits && document is not null:
+            case ParameterSpecKind.Angle or ParameterSpecKind.Other or ParameterSpecKind.None
+                when fallbackToProjectUnits && document is not null && UnitUtils.IsMeasurableSpec(dataType):
                 return UnitUtils.ConvertToInternalUnits(value,
                     document.GetUnits().GetFormatOptions(dataType).GetUnitTypeId());
             case ParameterSpecKind.Other when useScriptUnits:
-                throw new ArgumentException("The parameter has no supported display unit.");
+                throw new ArgumentException($"Parameter '{parameterName}' has no supported display unit.");
             default:
                 return value;
         }
@@ -66,7 +79,7 @@ internal static class ParameterCodecAdapter
             StorageType.String => parameter.Set((string)value),
             StorageType.Integer => parameter.Set((int)value),
             StorageType.Double => parameter.Set(ToInternal(parameter.Element?.Document, parameter.Definition.GetDataType(),
-                (double)value, useScriptUnits)),
+                (double)value, parameter.Definition.Name, useScriptUnits)),
             _ => throw new ArgumentException("Only String, Integer and Double parameters are supported; ElementId parameters cannot be set.")
         };
 

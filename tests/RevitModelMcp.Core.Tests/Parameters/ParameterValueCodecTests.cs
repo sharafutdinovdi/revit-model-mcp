@@ -97,43 +97,15 @@ public sealed class ParameterValueCodecTests
     }
 
     [Test]
-    [Arguments(ParameterSpecKind.Length, true)]
-    [Arguments(ParameterSpecKind.Area, true)]
-    [Arguments(ParameterSpecKind.Volume, true)]
-    [Arguments(ParameterSpecKind.Volume, false)]
-    [Arguments(ParameterSpecKind.Angle, true)]
-    [Arguments(ParameterSpecKind.Angle, false)]
-    [Arguments(ParameterSpecKind.Other, true)]
-    [Arguments(ParameterSpecKind.None, true)]
-    public async Task ToInternal_FromInternal_RoundTrip(ParameterSpecKind spec, bool convert)
+    [Arguments("en-US")]
+    [Arguments("ru-RU")]
+    public async Task FormatRoundTrip_ParsesBackToTheSameValue(string culture)
     {
-        foreach (var value in new[] { 0.0, 1.0, -2500.5, 123456.789 })
+        foreach (var value in new[] { 0.0, 1.0, -2500.5, 123456.789, 1.0 / 3.0 })
         {
-            var internalValue = ParameterValueCodec.ToInternal(spec, value, convert);
-            var back = ParameterValueCodec.FromInternal(spec, internalValue, convert);
-            await Assert.That(Math.Abs(back - value)).IsLessThan(1e-9);
-            var text = ParameterValueCodec.FormatRoundTrip(back);
-            await Assert.That(double.Parse(text, CultureInfo.InvariantCulture)).IsEqualTo(back);
+            var text = InCulture(culture, () => ParameterValueCodec.FormatRoundTrip(value));
+            await Assert.That(double.Parse(text, CultureInfo.InvariantCulture)).IsEqualTo(value);
         }
-    }
-
-    [Test]
-    public async Task ToInternal_UsesRevitUnitFactors()
-    {
-        await Assert.That(ParameterValueCodec.ToInternal(ParameterSpecKind.Length, 304.8)).IsEqualTo(1.0);
-        await Assert.That(Math.Abs(ParameterValueCodec.ToInternal(ParameterSpecKind.Area, 0.09290304) - 1.0)).IsLessThan(1e-12);
-        await Assert.That(Math.Abs(ParameterValueCodec.ToInternal(ParameterSpecKind.Volume, 0.028316846592) - 1.0)).IsLessThan(1e-12);
-        await Assert.That(Math.Abs(ParameterValueCodec.ToInternal(ParameterSpecKind.Angle, 180) - Math.PI)).IsLessThan(1e-12);
-        await Assert.That(ParameterValueCodec.ToInternal(ParameterSpecKind.Volume, 5, convertVolumeAndAngle: false)).IsEqualTo(5.0);
-        await Assert.That(ParameterValueCodec.ToInternal(ParameterSpecKind.Angle, 90, convertVolumeAndAngle: false)).IsEqualTo(90.0);
-    }
-
-    [Test]
-    [Arguments(double.NaN)]
-    [Arguments(double.PositiveInfinity)]
-    public async Task ToInternal_RejectsNonFinite(double value)
-    {
-        await Assert.That(() => ParameterValueCodec.ToInternal(ParameterSpecKind.Length, value)).Throws<ArgumentException>();
     }
 
     [Test]
@@ -147,18 +119,5 @@ public sealed class ParameterValueCodecTests
         await Assert.That(() => ParameterValueCodec.ValidateAndCoerce("P", "String", 3)).Throws<ArgumentException>();
         await Assert.That(() => ParameterValueCodec.ValidateAndCoerce("P", "ElementId", 3)).Throws<ArgumentException>();
         await Assert.That(() => ParameterValueCodec.ValidateAndCoerce("P", "Integer", 3_000_000_000L)).Throws<ArgumentException>();
-    }
-
-    [Test]
-    public async Task ValidateAndCoerce_NumericStringsAcceptedWhenAllowed()
-    {
-        await Assert.That(ParameterValueCodec.ValidateAndCoerce("P", "Integer", " 7 ", true)).IsEqualTo(7);
-        await Assert.That(ParameterValueCodec.ValidateAndCoerce("P", "Double", "3,5", true)).IsEqualTo(3.5);
-        await Assert.That(ParameterValueCodec.ValidateAndCoerce("P", "Double", "3.5", true)).IsEqualTo(3.5);
-        await Assert.That(ParameterValueCodec.ValidateAndCoerce("P", "ElementId", "12345", true)).IsEqualTo(12345L);
-        await Assert.That(ParameterValueCodec.ValidateAndCoerce("P", "ElementId", 12, true)).IsEqualTo(12L);
-        await Assert.That(() => ParameterValueCodec.ValidateAndCoerce("P", "Integer", "1.5", true)).Throws<ArgumentException>();
-        await Assert.That(() => ParameterValueCodec.ValidateAndCoerce("P", "Double", "1,234.5", true)).Throws<ArgumentException>();
-        await Assert.That(() => ParameterValueCodec.ValidateAndCoerce("P", "String", 3, true)).Throws<ArgumentException>();
     }
 }

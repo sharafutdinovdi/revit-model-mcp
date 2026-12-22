@@ -76,7 +76,7 @@ public static class ParameterResolution
     }
 
     public static object ValidateValue(string parameter, string storageType, object value) =>
-        Parameters.ParameterValueCodec.ValidateAndCoerce(parameter, storageType, value, allowNumericStrings: false);
+        Parameters.ParameterValueCodec.ValidateAndCoerce(parameter, storageType, value);
 
     private static bool SameIdentifier(string left, string right)
     {

@@ -211,7 +211,7 @@ internal static class QueryFilterBuilder
         if (descriptor.DataType is not null && UnitUtils.IsMeasurableSpec(descriptor.DataType))
         {
             internalValue = Control.ParameterCodecAdapter.ToInternal(document, descriptor.DataType, displayValue,
-                useScriptUnits: true, fallbackToProjectUnits: true);
+                descriptor.Name, useScriptUnits: true, fallbackToProjectUnits: true);
         }
 
         const double epsilon = 1e-9;
