@@ -1293,13 +1293,12 @@ internal static class ActionCommandExecutor
                             throw new InvalidOperationException(failures.Message ?? "Could not roll back the deletion preview.");
                         group?.RollBack();
                         var impact = DeletionSummary.BuildImpactPreview(before.Requested!, data.Verification.Changed,
-                            CaptureDeleteCategories(document, data.Verification.Changed), document.IsWorkshared);
+                            CaptureDeleteCategories(document, data.Verification.Changed), document.IsWorkshared && !document.IsDetached);
                         var gated = ConfirmationStore.Gate("delete", identity, deleteArguments, ConfirmationStore.State(document), null,
                             DeletionSummary.PreviewText(impact, document.Title),
                             $"Needs confirmation to delete {deletedCount} elements from {document.Title}.", changedMessage)!;
                         gated.DeleteImpact = impact;
                         gated.Count = impact.TotalDeletedCount;
-                        ApplyWorksharedRollbackWarning(gated, impact);
                         return gated;
                     }
                     ConfirmationStore.Gate("delete", identity, deleteArguments, ConfirmationStore.State(document),
@@ -1320,12 +1319,8 @@ internal static class ActionCommandExecutor
                     if (group is not null && group.RollBack() != TransactionStatus.RolledBack)
                         throw new InvalidOperationException("Could not roll back the dry-run transaction group.");
                     if (command == "delete")
-                    {
-                        var impact = DeletionSummary.BuildImpactPreview(before!.Requested!, data.Verification.Changed!,
-                            CaptureDeleteCategories(document, data.Verification.Changed!), document.IsWorkshared);
-                        data.DeleteImpact = impact;
-                        ApplyWorksharedRollbackWarning(data, impact);
-                    }
+                        data.DeleteImpact = DeletionSummary.BuildImpactPreview(before!.Requested!, data.Verification.Changed!,
+                            CaptureDeleteCategories(document, data.Verification.Changed!));
                 }
                 else
                 {
@@ -1428,14 +1423,6 @@ internal static class ActionCommandExecutor
             if (!string.IsNullOrWhiteSpace(name)) categories[id] = name!;
         }
         return categories;
-    }
-
-    private static void ApplyWorksharedRollbackWarning(ActionResultData data, DeleteImpactPreview impact)
-    {
-        if (string.IsNullOrEmpty(impact.WorksharedRollbackWarning)) return;
-        data.IsWorkshared = true;
-        if (data.Warning is null) data.Warning = impact.WorksharedRollbackWarning;
-        else if (!data.Warning.Contains(impact.WorksharedRollbackWarning)) data.Warning += " " + impact.WorksharedRollbackWarning;
     }
 
     private static List<long> SnapshotElementIds(Document document)

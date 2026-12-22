@@ -6,32 +6,36 @@ namespace RevitModelMcp.Core.Control;
 public sealed class DeleteCategoryImpact
 {
     [DataMember(Name = "category", EmitDefaultValue = false)] public string Category { get; set; } = string.Empty;
-    [DataMember(Name = "count", EmitDefaultValue = false)] public int Count { get; set; }
-    [DataMember(Name = "requestedCount", EmitDefaultValue = false)] public int RequestedCount { get; set; }
-    [DataMember(Name = "cascadedCount", EmitDefaultValue = false)] public int CascadedCount { get; set; }
+    [DataMember(Name = "count")] public int Count { get; set; }
+    [DataMember(Name = "requestedCount")] public int RequestedCount { get; set; }
+    [DataMember(Name = "cascadedCount")] public int CascadedCount { get; set; }
     [DataMember(Name = "sampleIds", EmitDefaultValue = false)] public List<long> SampleIds { get; set; } = [];
-    [DataMember(Name = "truncated", EmitDefaultValue = false)] public bool Truncated { get; set; }
+    [DataMember(Name = "truncated")] public bool Truncated { get; set; }
 }
 
 [DataContract]
 [KnownType(typeof(List<DeleteCategoryImpact>))]
 public sealed class DeleteImpactPreview
 {
-    [DataMember(Name = "requestedCount", EmitDefaultValue = false)] public int RequestedCount { get; set; }
-    [DataMember(Name = "totalDeletedCount", EmitDefaultValue = false)] public int TotalDeletedCount { get; set; }
-    [DataMember(Name = "cascadedCount", EmitDefaultValue = false)] public int CascadedCount { get; set; }
+    [DataMember(Name = "requestedCount")] public int RequestedCount { get; set; }
+    [DataMember(Name = "totalDeletedCount")] public int TotalDeletedCount { get; set; }
+    [DataMember(Name = "cascadedCount")] public int CascadedCount { get; set; }
     [DataMember(Name = "categories", EmitDefaultValue = false)] public List<DeleteCategoryImpact> Categories { get; set; } = [];
     [DataMember(Name = "sampleCascadedIds", EmitDefaultValue = false)] public List<long> SampleCascadedIds { get; set; } = [];
-    [DataMember(Name = "truncated", EmitDefaultValue = false)] public bool Truncated { get; set; }
-    [DataMember(Name = "omittedCategoryCount", EmitDefaultValue = false)] public int OmittedCategoryCount { get; set; }
+    [DataMember(Name = "truncated")] public bool Truncated { get; set; }
+    [DataMember(Name = "omittedCategoryCount")] public int OmittedCategoryCount { get; set; }
     [DataMember(Name = "worksharedRollbackWarning", EmitDefaultValue = false)] public string? WorksharedRollbackWarning { get; set; }
+
+    /// <summary>Every category before the payload cap; not serialized.</summary>
+    internal IReadOnlyList<DeleteCategoryImpact> AllCategories { get; set; } = [];
 }
 
 /// <summary>Reports deletions honestly: Revit removes more elements at commit than Delete returns.</summary>
 public static class DeletionSummary
 {
+    /// <summary>Neutral caveat written before the outcome of the rollback is known.</summary>
     public const string WorksharedRollbackWarningText =
-        "Trial delete ran on a workshared model and was rolled back. Worksharing borrow or checkout state may still have changed; verify checkout status before syncing.";
+        "This is a workshared model; if the rolled-back trial delete leaves elements borrowed, the response warning says so.";
 
     private const string Uncategorized = "Uncategorized";
 
@@ -73,6 +77,7 @@ public static class DeletionSummary
             TotalDeletedCount = deleted.Count,
             CascadedCount = cascaded.Count,
             Categories = categories,
+            AllCategories = all,
             SampleCascadedIds = cascaded.Take(maxSampleIds).ToList(),
             OmittedCategoryCount = omitted,
             Truncated = omitted > 0 || cascaded.Count > maxSampleIds || categories.Any(c => c.Truncated),
@@ -85,7 +90,7 @@ public static class DeletionSummary
         var text = $"Delete at least {impact.TotalDeletedCount} elements ({impact.RequestedCount} requested, {impact.CascadedCount} cascaded) from {documentTitle}.";
         if (impact.CascadedCount > 0)
         {
-            var cascaded = impact.Categories.Where(c => c.CascadedCount > 0).OrderByDescending(c => c.CascadedCount).ToList();
+            var cascaded = impact.AllCategories.Where(c => c.CascadedCount > 0).OrderByDescending(c => c.CascadedCount).ToList();
             if (cascaded.Count > 0)
             {
                 text += " Cascaded by category: " + string.Join(", ", cascaded.Take(5).Select(c => $"{c.Category} ({c.CascadedCount})"));

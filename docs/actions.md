@@ -136,7 +136,10 @@ Cancellation is refused while the workstation read-only lock is on.
 
 `revit_delete` with `dry_run=true`, and the `needsConfirmation` response for a large deletion, include `deleteImpact`: `requestedCount`, `totalDeletedCount`, `cascadedCount`, per-category `categories` (count, requested and cascaded counts, sample IDs), `sampleCascadedIds`, `truncated` and `omittedCategoryCount`.
 The preview runs a trial delete inside a rolled-back transaction, so it can list hosted and dependent elements but not elements Revit removes later at commit.
-On a workshared model, `worksharedRollbackWarning` (also appended to `warning`) notes that borrow or checkout state may have changed; verify checkout status before syncing.
+Counts and `truncated` flags are always present, including zero and `false`.
+When the rolled-back trial delete may leave elements borrowed, `deleteImpact.worksharedRollbackWarning` repeats the borrowing text from `warning`.
+See [Workshared rollbacks and borrowed elements](#workshared-rollbacks-and-borrowed-elements).
+In a batch dry run, only the top-level `warning` reports borrowing.
 `revit_tag_elements` refuses a resolved selection above `max_elements` before creating any tags, for previews and committed runs.
 The refusal reports the matched count; a narrower selection or an explicit higher limit is required.
 The default limit is 500, reduced from 5000; the maximum is 20000.

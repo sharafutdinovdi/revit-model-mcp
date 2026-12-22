@@ -123,6 +123,46 @@ public sealed class DeletionSummaryTests
     }
 
     [Test]
+    public async Task DeleteImpact_WithoutCascade_SerializesZeroAndFalse()
+    {
+        var impact = DeletionSummary.BuildImpactPreview([1], [1], Cats((1, "Walls")));
+        var json = CommandResponseJsonSerializer.Serialize(
+            CommandResponse<ActionResultData>.Ok("delete", new ActionResultData { DeleteImpact = impact }, 1));
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var node = doc.RootElement.GetProperty("data").GetProperty("deleteImpact");
+        await Assert.That(node.GetProperty("cascadedCount").GetInt32()).IsEqualTo(0);
+        await Assert.That(node.GetProperty("omittedCategoryCount").GetInt32()).IsEqualTo(0);
+        await Assert.That(node.GetProperty("truncated").GetBoolean()).IsFalse();
+        await Assert.That(node.GetProperty("sampleCascadedIds").GetArrayLength()).IsEqualTo(0);
+        await Assert.That(node.TryGetProperty("worksharedRollbackWarning", out _)).IsFalse();
+        var category = node.GetProperty("categories")[0];
+        await Assert.That(category.GetProperty("cascadedCount").GetInt32()).IsEqualTo(0);
+        await Assert.That(category.GetProperty("truncated").GetBoolean()).IsFalse();
+    }
+
+    [Test]
+    public async Task DeleteImpact_CascadedOnlyCategory_SerializesZeroRequested()
+    {
+        var impact = DeletionSummary.BuildImpactPreview([1], [1, 2], Cats((1, "Walls"), (2, "Doors")));
+        var json = CommandResponseJsonSerializer.Serialize(
+            CommandResponse<ActionResultData>.Ok("delete", new ActionResultData { DeleteImpact = impact }, 1));
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var doors = doc.RootElement.GetProperty("data").GetProperty("deleteImpact").GetProperty("categories").EnumerateArray()
+            .Single(category => category.GetProperty("category").GetString() == "Doors");
+        await Assert.That(doors.GetProperty("requestedCount").GetInt32()).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task PreviewText_ThirtyCascadedCategories_CountsBeyondThePayloadCap()
+    {
+        var ids = Enumerable.Range(1, 31).Select(i => (long)i).ToList();
+        var cats = ids.ToDictionary(i => i, i => i == 1 ? "Walls" : $"Category {i:00}");
+        var impact = DeletionSummary.BuildImpactPreview([1], ids, cats);
+        await Assert.That(impact.Categories.Count).IsEqualTo(20);
+        await Assert.That(DeletionSummary.PreviewText(impact, "Model")).Contains("(+25 more categories)");
+    }
+
+    [Test]
     [Arguments(1, "1 element at commit")]
     [Arguments(66, "66 elements at commit")]
     public async Task ExtraWarning_UsesPlural(int extra, string expected) =>
