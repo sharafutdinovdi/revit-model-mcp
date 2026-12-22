@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.Serialization;
 
 namespace RevitModelMcp.Core.Control;
@@ -31,15 +32,17 @@ public sealed class ScriptProfileData
 /// <summary>Cooperative cancellation and profiling hooks injected into script loops at compile time.</summary>
 public static class ScriptExecutionGuard
 {
-    public const int CheckStride = 1024;
+    public const int CheckIntervalMs = 50;
 
     [ThreadStatic] private static Scope? _current;
 
     private static readonly IDisposable NoOp = new NoOpDisposable();
 
-    public static Scope Enter(Action? checkCancellation, bool profileEnabled)
+    public static Scope Enter(Action? checkCancellation, bool profileEnabled) => Enter(checkCancellation, profileEnabled, null);
+
+    internal static Scope Enter(Action? checkCancellation, bool profileEnabled, Func<int>? clock)
     {
-        var scope = new Scope(checkCancellation, profileEnabled, _current);
+        var scope = new Scope(checkCancellation, profileEnabled, clock, _current);
         _current = scope;
         return scope;
     }
@@ -50,7 +53,7 @@ public static class ScriptExecutionGuard
         var scope = _current;
         if (scope is null) return;
         if (scope.ProfileEnabled) scope.RecordLoop(line);
-        if ((scope.TickCount++ & (CheckStride - 1)) == 0) scope.CheckCancellation();
+        scope.CheckIfDue();
     }
 
     public static IDisposable Stage(string name)
@@ -77,21 +80,50 @@ public static class ScriptExecutionGuard
     public sealed class Scope : IDisposable
     {
         private readonly Action? _check;
+        private readonly Func<int>? _clock;
         private readonly Scope? _previous;
         private readonly Dictionary<int, long> _loops = [];
         private readonly List<ScriptStageProfile> _stages = [];
+        private ExceptionDispatchInfo? _cancellation;
+        private int _lastCheck;
+        // Set until the first check passes and again after a check throws, so the hot path tests one flag.
+        private bool _checkNow = true;
 
-        internal Scope(Action? check, bool profileEnabled, Scope? previous)
+        internal Scope(Action? check, bool profileEnabled, Func<int>? clock, Scope? previous)
         {
             _check = check;
+            _clock = clock;
             ProfileEnabled = profileEnabled;
             _previous = previous;
         }
 
         public bool ProfileEnabled { get; }
-        public int TickCount;
 
-        public void CheckCancellation() => _check?.Invoke();
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void CheckIfDue()
+        {
+            var now = _clock is null ? Environment.TickCount : _clock();
+            // Unsigned subtraction stays correct when TickCount wraps.
+            if (_checkNow || unchecked((uint)(now - _lastCheck)) >= CheckIntervalMs) CheckCancellation(now);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void CheckCancellation(int now)
+        {
+            _cancellation?.Throw();
+            try
+            {
+                _check?.Invoke();
+            }
+            catch (Exception exception)
+            {
+                _cancellation = ExceptionDispatchInfo.Capture(exception);
+                _checkNow = true;
+                throw;
+            }
+            _lastCheck = now;
+            _checkNow = false;
+        }
 
         public void RecordLoop(int line)
         {

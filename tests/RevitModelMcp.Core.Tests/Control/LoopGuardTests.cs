@@ -24,15 +24,16 @@ public sealed class LoopGuardTests
         return (loaded.GetType("Script")!.GetMethod("Execute", BindingFlags.Public | BindingFlags.Static)!, context);
     }
 
-    private static object? Run(string source, Action? check = null, bool profile = false, ScriptProfileData? profileOut = null)
+    private static object? Run(string source, Action? check = null, bool profile = false, ScriptProfileData? profileOut = null,
+        StringBuilder? script = null, Func<int>? clock = null)
     {
         var (execute, context) = Load(source);
         try
         {
-            using var guard = ScriptExecutionGuard.Enter(check, profile);
+            using var guard = ScriptExecutionGuard.Enter(check, profile, clock);
             try
             {
-                return execute.Invoke(null, [new StringBuilder()]);
+                return execute.Invoke(null, [script ?? new StringBuilder()]);
             }
             finally
             {
@@ -74,6 +75,126 @@ public sealed class LoopGuardTests
         await Assert.That(caught is OperationCanceledException).IsTrue();
         await Assert.That(stoppedAt).IsGreaterThan(50);
         await Assert.That(stoppedAt).IsLessThan(2000);
+    }
+
+    // Each body appends one character, so the script length counts finished iterations and drives the clock.
+    private const string SheetLoop = """
+public static class Script
+{
+    public static object Execute(System.Text.StringBuilder ctx)
+    {
+        for (var i = 0; i < 376; i++) ctx.Append('x');
+        return null;
+    }
+}
+""";
+
+    private static OperationCanceledException? Cancelled(string source, Action check, StringBuilder? script = null, Func<int>? clock = null)
+    {
+        try
+        {
+            Run(source, check, script: script, clock: clock);
+            return null;
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is OperationCanceledException cancelled)
+        {
+            return cancelled;
+        }
+    }
+
+    [Test]
+    public async Task SlowLoopStopsAfterTheIterationThatEndsPastTheLimit()
+    {
+        const int bodyMs = 5000;
+        var script = new StringBuilder();
+        var cancelled = Cancelled(SheetLoop,
+            () => CodeSource.ThrowIfCancellationRequested(false, TimeSpan.FromMilliseconds(script.Length * bodyMs), 12),
+            script, () => script.Length * bodyMs);
+        await Assert.That(cancelled?.Message).IsEqualTo("Script exceeded max_seconds=12 after 15.000 seconds.");
+        await Assert.That(script.Length).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task ExternalCancellationStopsTheNextSlowIteration()
+    {
+        const int bodyMs = 5000;
+        var script = new StringBuilder();
+        var cancelled = Cancelled(SheetLoop,
+            () => CodeSource.ThrowIfCancellationRequested(script.Length >= 100, TimeSpan.FromMilliseconds(script.Length * bodyMs), null),
+            script, () => script.Length * bodyMs);
+        await Assert.That(cancelled?.Message).IsEqualTo("Script cancelled after 500.000 seconds.");
+        await Assert.That(script.Length).IsEqualTo(100);
+    }
+
+    [Test]
+    public async Task SwallowedCancellationStillStopsTheOuterLoop()
+    {
+        const string source = """
+public static class Script
+{
+    public static object Execute(System.Text.StringBuilder ctx)
+    {
+        for (var i = 0; i < 376; i++)
+        {
+            try
+            {
+                for (var j = 0; j < 10; j++) ctx.Append('x');
+            }
+            catch (System.Exception) { }
+        }
+        return null;
+    }
+}
+""";
+        var script = new StringBuilder();
+        var thrown = 0;
+        var cancelled = Cancelled(source, () =>
+        {
+            // Only the first check past the limit throws, so the outer stop comes from the scope itself.
+            if (script.Length < 25 || thrown > 0) return;
+            thrown++;
+            throw new OperationCanceledException("stopped");
+        }, script, () => script.Length * 100);
+        await Assert.That(cancelled?.Message).IsEqualTo("stopped");
+        await Assert.That(thrown).IsEqualTo(1);
+        await Assert.That(script.Length).IsEqualTo(25);
+    }
+
+    [Test]
+    public async Task TightLoopStopsOnMaxSeconds()
+    {
+        const string source = """
+public static class Script
+{
+    public static object Execute(System.Text.StringBuilder ctx)
+    {
+        for (var i = 0; i < int.MaxValue; i++) { }
+        return null;
+    }
+}
+""";
+        // The first check starts 0.9 seconds in, so the real clock needs only 100 ms to reach the one-second limit.
+        Stopwatch? elapsed = null;
+        var checks = 0;
+        var cancelled = Cancelled(source, () =>
+        {
+            elapsed ??= Stopwatch.StartNew();
+            checks++;
+            CodeSource.ThrowIfCancellationRequested(false, elapsed.Elapsed + TimeSpan.FromMilliseconds(900), 1);
+        });
+        await Assert.That(cancelled is not null).IsTrue();
+        await Assert.That(checks).IsGreaterThan(1);
+        await Assert.That(cancelled!.Message).StartsWith("Script exceeded max_seconds=1 after ");
+    }
+
+    [Test]
+    public async Task FastLoopChecksOncePerIntervalAcrossClockWrap()
+    {
+        var script = new StringBuilder();
+        var checkedAt = new List<int>();
+        Run(SheetLoop, () => checkedAt.Add(script.Length), script: script, clock: () => unchecked(int.MaxValue - 75 + script.Length));
+        await Assert.That(checkedAt.SequenceEqual([0, 50, 100, 150, 200, 250, 300, 350])).IsTrue();
+        await Assert.That(script.Length).IsEqualTo(376);
     }
 
     [Test]

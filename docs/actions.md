@@ -218,8 +218,11 @@ There is no default execution limit.
 `timeout_seconds` only limits the client's wait; it does not stop Revit execution.
 Loops over many elements must call `ctx.ThrowIfCancellationRequested()` between elements, especially when calling `Document.Regenerate()` inside the loop.
 Cancellation never aborts the Revit thread and cannot interrupt a single blocking API call.
-Every `for`, `foreach`, `while` and `do` loop in a script is compiled with a loop guard that checks cancellation and `max_seconds` on the first iteration and then every 1024 iterations, so a runaway loop stops without a manual `ctx.ThrowIfCancellationRequested()`.
+Every `for`, `foreach`, `while` and `do` loop in a script is compiled with a loop guard, so a runaway loop stops without a manual `ctx.ThrowIfCancellationRequested()`.
+Every loop iteration can stop the script. The guard checks cancellation and `max_seconds` on the first iteration and then at most every 50 ms.
+After a check stops the script, every later loop iteration stops it again, even if the script catches the exception.
 Loop guards keep source line numbers unchanged. They cannot interrupt native Revit API calls, blocking external I/O, recursion without a loop, or loops built with `goto`.
+LINQ operators and `List.ForEach` lambdas are not loops and are not guarded.
 With `profile=true`, `data.profile` reports `compileMs` (0 on a cache hit), `executeMs`, `finalizeMs`, `loops` (iteration count per loop source line) and `stages`; wrap a section in `using (ctx.Stage("name")) { ... }` to time it.
 The runner also checks before invocation and after the script returns.
 Running scripts and tagging jobs accept cancellation through `revit_cancel_job(job_id=...)` from the AI app.
