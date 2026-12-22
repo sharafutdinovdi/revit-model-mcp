@@ -28,6 +28,13 @@ public sealed class ConnectTextTests
     }
 
     [Test]
+    [Arguments(McpClientState.NotInstalled, "Not installed")]
+    [Arguments(McpClientState.NotConfigured, "Installed")]
+    [Arguments(McpClientState.Configured, "Connected")]
+    public async Task ClaudeCodeStateNamesWhatIsKnown(McpClientState state, string expected) =>
+        await Assert.That(ConnectText.ClaudeCodeState(state)).IsEqualTo(expected);
+
+    [Test]
     public async Task EveryStateHasALabel()
     {
         foreach (var state in Enum.GetValues<McpClientState>())

@@ -7,6 +7,7 @@ using RevitModelMcp.Core.Connect;
 using RevitModelMcp.Core.Updates;
 using RevitModelMcp.Ui.Kit;
 using Grid = System.Windows.Controls.Grid;
+using WpfVisibility = System.Windows.Visibility;
 
 namespace RevitModelMcp.Connect;
 
@@ -36,6 +37,9 @@ internal sealed class ConnectAiWindow : Window
     private readonly StackPanel _checkResults = new();
     private TextBox? _command;
     private Button? _showCommand;
+    private UIElement? _claudeCodeRow;
+    private readonly Border _claudeCodeHeading = new();
+    private readonly Button _claudeCodeConnect = new() { Content = ConnectText.Add, MinWidth = 80, Padding = new Thickness(10, 3, 10, 3), VerticalAlignment = VerticalAlignment.Center };
     private readonly CancellationTokenSource _checkLifetime = new();
     private readonly Button _check = new() { Content = "Check connection", Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left };
 
@@ -65,6 +69,7 @@ internal sealed class ConnectAiWindow : Window
         root.Children.Add(close);
         Content = root;
         Refresh();
+        if (_spec is not null) Loaded += async (_, _) => await ProbeClaudeCodeAsync();
     }
 
     private async void CheckConnectionAsync(object sender, RoutedEventArgs eventArgs)
@@ -106,7 +111,7 @@ internal sealed class ConnectAiWindow : Window
     {
         var message = new TextBlock
         {
-            Text = $"{result.Step}: {result.Advice}",
+            Text = result.ToString(),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 0)
         };
@@ -114,6 +119,7 @@ internal sealed class ConnectAiWindow : Window
         {
             ConnectionCheckLevel.Ok => "Success",
             ConnectionCheckLevel.Warning => "Warning",
+            ConnectionCheckLevel.NotConnected => "Muted",
             _ => "Error"
         });
         _checkResults.Children.Add(message);
@@ -125,7 +131,7 @@ internal sealed class ConnectAiWindow : Window
         if (_spec is null || _configurator is null) return;
         var statuses = _targets.Select(_configurator.Inspect).ToList();
         foreach (var status in statuses.Where(status => status.State != McpClientState.NotInstalled)) _rows.Children.Add(Row(status));
-        _rows.Children.Add(ClaudeCodeRow());
+        _rows.Children.Add(_claudeCodeRow ??= ClaudeCodeRow());
         foreach (var status in statuses.Where(status => status.State == McpClientState.NotInstalled)) _rows.Children.Add(Row(status));
     }
 
@@ -139,7 +145,7 @@ internal sealed class ConnectAiWindow : Window
         var intro = new TextBlock { Text = _spec is null ? ConnectText.BundledServerMissing : ConnectText.Intro(_spec), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         grid.Children.Add(intro);
         if (_spec is null) return grid;
-        var details = new TextBlock { Text = ConnectText.Details(_spec), TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+        var details = new TextBlock { Text = ConnectText.Details(_spec), TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 6, 0, 0), Visibility = WpfVisibility.Collapsed };
         details.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         Grid.SetRow(details, 1);
         Grid.SetColumnSpan(details, 2);
@@ -147,8 +153,8 @@ internal sealed class ConnectAiWindow : Window
         toggle.SetResourceReference(StyleProperty, "TextLinkButton");
         toggle.Click += (_, _) =>
         {
-            var show = details.Visibility != Visibility.Visible;
-            details.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            var show = details.Visibility != WpfVisibility.Visible;
+            details.Visibility = show ? WpfVisibility.Visible : WpfVisibility.Collapsed;
             toggle.Content = show ? ConnectText.DetailsHide : ConnectText.DetailsShow;
         };
         Grid.SetColumn(toggle, 1);
@@ -162,6 +168,7 @@ internal sealed class ConnectAiWindow : Window
         var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var icon = BimIconKit.CreateWpfIcon(iconKey, accent, 20);
         icon.Margin = new Thickness(0, 0, 10, 0);
+        if (muted) icon.Opacity = 0.4;
         panel.Children.Add(icon);
         var title = new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         title.SetResourceReference(TextBlock.ForegroundProperty, muted ? "Muted" : "TextHeading");
@@ -197,6 +204,7 @@ internal sealed class ConnectAiWindow : Window
     private static string BadgeStyle(McpClientState state) => state switch
     {
         McpClientState.Configured => "BadgeSuccess",
+        McpClientState.NotConfigured => "BadgeInfo",
         McpClientState.ConfiguredDifferentCommand => "BadgeWarning",
         McpClientState.Unreadable => "BadgeError",
         _ => "BadgeNeutral"
@@ -243,7 +251,8 @@ internal sealed class ConnectAiWindow : Window
 
     private UIElement ClaudeCodeRow()
     {
-        var details = Heading("client-claude-code", BimAccent.Blue, ConnectText.ClaudeCode, null, null, false);
+        ShowClaudeCodeState(null);
+        _claudeCodeConnect.IsEnabled = false;
         _command = new TextBox
         {
             Text = _spec!.ClaudeCodeCommand,
@@ -251,29 +260,28 @@ internal sealed class ConnectAiWindow : Window
             FontSize = 11.5,
             Margin = new Thickness(30, 0, 0, 10),
             TextWrapping = TextWrapping.Wrap,
-            Visibility = Visibility.Collapsed
+            Visibility = WpfVisibility.Collapsed
         };
         _command.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont");
         var command = _command;
-        var connect = new Button { Content = ConnectText.Add, MinWidth = 80, Padding = new Thickness(10, 3, 10, 3), VerticalAlignment = VerticalAlignment.Center };
-        connect.Click += async (_, _) => await ConnectClaudeCodeAsync(connect);
+        _claudeCodeConnect.Click += async (_, _) => await ConnectClaudeCodeAsync();
         var copy = new Button { Content = ConnectText.CopyCommand, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
         copy.SetResourceReference(StyleProperty, "TextLinkButton");
-        copy.Click += (_, _) => Copy();
+        copy.Click += async (_, _) => await CopyAsync(copy);
         var show = new Button { Content = ConnectText.ShowCommand, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
         show.SetResourceReference(StyleProperty, "TextLinkButton");
         show.Click += (_, _) =>
         {
-            var visible = command.Visibility != Visibility.Visible;
-            command.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            var visible = command.Visibility != WpfVisibility.Visible;
+            command.Visibility = visible ? WpfVisibility.Visible : WpfVisibility.Collapsed;
             show.Content = visible ? ConnectText.HideCommand : ConnectText.ShowCommand;
         };
         _showCommand = show;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         buttons.Children.Add(show);
         buttons.Children.Add(copy);
-        buttons.Children.Add(connect);
-        var line = Line(details, buttons);
+        buttons.Children.Add(_claudeCodeConnect);
+        var line = Line(_claudeCodeHeading, buttons);
         ((FrameworkElement)line).Margin = new Thickness(0, 0, 0, 4);
         var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 6), ToolTip = ConnectText.ClaudeCodeHint };
         panel.Children.Add(line);
@@ -281,20 +289,49 @@ internal sealed class ConnectAiWindow : Window
         return panel;
     }
 
-    private async Task ConnectClaudeCodeAsync(Button button)
+    private void ShowClaudeCodeState(McpClientState? state) =>
+        _claudeCodeHeading.Child = state is { } known
+            ? Heading("client-claude-code", ClientIconAccent(known), ConnectText.ClaudeCode,
+                ConnectText.ClaudeCodeState(known), BadgeStyle(known), known == McpClientState.NotInstalled)
+            : Heading("client-claude-code", BimAccent.Slate, ConnectText.ClaudeCode, null, null, false);
+
+    private InstallerConnect ClaudeCodeInstaller() => new(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        _spec!, Environment.GetEnvironmentVariable("PATH"));
+
+    private async Task ProbeClaudeCodeAsync()
     {
-        button.IsEnabled = false;
+        try
+        {
+            // PATH can contain slow network folders.
+            var executable = await Task.Run(() => ClaudeCodeInstaller().ClaudeExecutable);
+            ShowClaudeCodeState(executable is null ? McpClientState.NotInstalled : McpClientState.NotConfigured);
+            _claudeCodeConnect.IsEnabled = executable is not null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // The state stays unknown; Connect repeats the lookup and shows the reason.
+            _claudeCodeConnect.IsEnabled = true;
+            PluginLog.Warn($"Connect AI app: Claude Code lookup failed. {exception.GetType().Name}.");
+        }
+    }
+
+    private async Task ConnectClaudeCodeAsync()
+    {
+        _claudeCodeConnect.IsEnabled = false;
         _message.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
         _message.Text = ConnectText.Connecting;
         string result;
         try
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var path = Environment.GetEnvironmentVariable("PATH");
-            result = await Task.Run(() => new InstallerConnect(appData, localAppData, home, _spec!, path).ConnectClaudeCode());
-            if (!result.StartsWith("Failed", StringComparison.Ordinal)) result += SkillNote("claude");
+            result = await Task.Run(() => ClaudeCodeInstaller().ConnectClaudeCode());
+            if (!result.StartsWith("Failed", StringComparison.Ordinal))
+            {
+                ShowClaudeCodeState(McpClientState.Configured);
+                result += SkillNote("claude");
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -304,7 +341,7 @@ internal sealed class ConnectAiWindow : Window
         _message.SetResourceReference(TextBlock.ForegroundProperty, failed ? "Error" : "TextBody");
         _message.Text = result;
         PluginLog.Info($"Connect AI app: Claude Code connect. Failed={failed}.");
-        button.IsEnabled = true;
+        _claudeCodeConnect.IsEnabled = failed;
     }
 
     private string SkillNote(string client)
@@ -369,9 +406,36 @@ internal sealed class ConnectAiWindow : Window
         Refresh();
     }
 
-    private void Copy()
+    /// <summary>Copies on its own STA thread because WPF blocks the calling thread for seconds while the clipboard is busy.</summary>
+    private static Task<bool> SetClipboardAsync(string text)
     {
-        if (ClipboardRetry.TrySet(Clipboard.SetText, _spec!.ClaudeCodeCommand))
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                Clipboard.SetText(text);
+                completion.SetResult(true);
+            }
+            catch (Exception exception)
+            {
+                // An exception that leaves this thread would end the Revit process.
+                PluginLog.Warn($"Connect AI app: copy failed. {exception.GetType().Name}.");
+                completion.SetResult(false);
+            }
+        })
+        { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return completion.Task;
+    }
+
+    private async Task CopyAsync(Button button)
+    {
+        button.IsEnabled = false;
+        var copied = await SetClipboardAsync(_spec!.ClaudeCodeCommand);
+        button.IsEnabled = true;
+        if (copied)
         {
             _message.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
             _message.Text = ConnectText.Copied;
@@ -379,7 +443,7 @@ internal sealed class ConnectAiWindow : Window
         }
         if (_command is not null)
         {
-            _command.Visibility = Visibility.Visible;
+            _command.Visibility = WpfVisibility.Visible;
             if (_showCommand is not null) _showCommand.Content = ConnectText.HideCommand;
             _command.Focus();
             _command.SelectAll();

@@ -5,11 +5,13 @@ using System.Xml.Linq;
 
 namespace RevitModelMcp.Core.Connect;
 
-public enum ConnectionCheckLevel { Ok, Warning, Problem }
+public enum ConnectionCheckLevel { Ok, NotConnected, Warning, Problem }
 
 public sealed record ConnectionCheckResult(string Step, ConnectionCheckLevel Level, string Advice)
 {
-    public override string ToString() => $"{Level.ToString().ToLowerInvariant()}: {Step}: {Advice}";
+    public string Status => Level == ConnectionCheckLevel.NotConnected ? "not connected" : Level.ToString().ToLowerInvariant();
+
+    public override string ToString() => $"{Status}: {Step}: {Advice}";
 }
 
 public static class ConnectionCheck
@@ -54,7 +56,7 @@ public static class ConnectionCheck
         return status.State switch
         {
             McpClientState.Configured => new(target.DisplayName, ConnectionCheckLevel.Ok, "The configuration parses and its server, local host and redaction settings match."),
-            McpClientState.NotConfigured => new(target.DisplayName, ConnectionCheckLevel.Ok, "Not connected. Choose Connect if you want to use this app."),
+            McpClientState.NotConfigured => new(target.DisplayName, ConnectionCheckLevel.NotConnected, "Choose Connect if you want to use this app."),
             McpClientState.Unreadable => new(target.DisplayName, ConnectionCheckLevel.Problem, "The configuration cannot be parsed safely; fix it manually before connecting."),
             _ => new(target.DisplayName, ConnectionCheckLevel.Warning, "The entry has stale or different settings; review it before choosing Update.")
         };

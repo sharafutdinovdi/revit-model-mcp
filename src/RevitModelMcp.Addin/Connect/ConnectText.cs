@@ -42,6 +42,8 @@ internal static class ConnectText
     public const string Configured = "Configured";
     public const string ConfiguredDifferentCommand = "Configured (custom command)";
     public const string Unreadable = "Config unreadable";
+    public const string Installed = "Installed";
+    public const string Connected = "Connected";
 
     public static string State(McpClientState state) => state switch
     {
@@ -50,6 +52,14 @@ internal static class ConnectText
         McpClientState.Configured => Configured,
         McpClientState.ConfiguredDifferentCommand => ConfiguredDifferentCommand,
         _ => Unreadable
+    };
+
+    /// <summary>Claude Code registers through its own CLI, so its config is not inspected: found on PATH, or connected from this window.</summary>
+    public static string ClaudeCodeState(McpClientState state) => state switch
+    {
+        McpClientState.NotConfigured => Installed,
+        McpClientState.Configured => Connected,
+        _ => State(state)
     };
 
     public static string Added(string app, string? backup) =>
