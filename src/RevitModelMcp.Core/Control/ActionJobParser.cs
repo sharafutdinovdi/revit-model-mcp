@@ -1659,6 +1659,7 @@ public sealed partial class ControlJobContract
     [DataMember(Name = "code")] public string? Code { get; set; }
     [DataMember(Name = "transaction")] public string? Transaction { get; set; }
     [DataMember(Name = "maxSeconds")] public int? MaxSeconds { get; set; }
+    [DataMember(Name = "includeWarnings")] public bool? IncludeWarnings { get; set; }
     [DataMember(Name = "document")] public string? Document { get; set; }
     [DataMember(Name = "mode")] public string? Mode { get; set; }
     [DataMember(Name = "worksets")] public string? Worksets { get; set; }
@@ -1940,6 +1941,11 @@ public sealed record ScriptWarning
     [DataMember(Name = "ruleId")] public string RuleId { get; init; } = string.Empty;
     [DataMember(Name = "member")] public string Member { get; init; } = string.Empty;
     [DataMember(Name = "message")] public string Message { get; init; } = string.Empty;
+    [DataMember(Name = "line", EmitDefaultValue = false)] public int? Line { get; init; }
+    [DataMember(Name = "severity", EmitDefaultValue = false)] public string? Severity { get; init; }
+    [DataMember(Name = "category", EmitDefaultValue = false)] public string? Category { get; init; }
+    [DataMember(Name = "confidence", EmitDefaultValue = false)] public string? Confidence { get; init; }
+    [DataMember(Name = "suggestedFix", EmitDefaultValue = false)] public string? SuggestedFix { get; init; }
 }
 
 [DataContract]
@@ -2129,6 +2135,7 @@ public sealed class ActionResultData
     [DataMember(Name = "unjoinedReasons", EmitDefaultValue = false)] public Dictionary<string, int>? UnjoinedReasons { get; set; }
     [DataMember(Name = "unpairedLines", EmitDefaultValue = false)] public int? UnpairedLines { get; set; }
     [DataMember(Name = "skippedShortSegments", EmitDefaultValue = false)] public int? SkippedShortSegments { get; set; }
+    [DataMember(Name = "compilationHash", EmitDefaultValue = false)] public string? CompilationHash { get; set; }
     [DataMember(Name = "scriptWarnings", EmitDefaultValue = false)] public List<ScriptWarning>? ScriptWarnings { get; set; }
     [DataMember(Name = "blastRadius", EmitDefaultValue = false)] public BlastRadiusSummary? BlastRadius { get; set; }
     public void PublishBatchProgress(int total, string current, Action<string>? delivery)

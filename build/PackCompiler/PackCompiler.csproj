@@ -9,5 +9,6 @@
     <ProjectReference Include="../../src/RevitModelMcp.Core/RevitModelMcp.Core.csproj"/>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0"/>
     <Compile Include="../../src/RevitModelMcp.ScriptCompiler/ScriptCompilation.cs" Link="ScriptCompilation.cs"/>
+    <Compile Include="../../src/RevitModelMcp.ScriptCompiler/GotchaAnalyzer.cs" Link="GotchaAnalyzer.cs"/>
   </ItemGroup>
 </Project>

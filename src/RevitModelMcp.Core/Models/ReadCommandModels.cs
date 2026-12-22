@@ -796,8 +796,8 @@ public sealed record CompileCodeResult
     [DataMember(Name = "revitYear")] public int RevitYear { get; init; }
     [DataMember(Name = "compilationHash")] public string CompilationHash { get; init; } = string.Empty;
     [DataMember(Name = "errors")] public List<Control.CodeDiagnostic> Errors { get; init; } = [];
-    [DataMember(Name = "warnings")] public List<Control.CodeDiagnostic> Warnings { get; init; } = [];
-    [DataMember(Name = "scriptWarnings")] public List<Control.ScriptWarning> ScriptWarnings { get; init; } = [];
+    [DataMember(Name = "warnings", EmitDefaultValue = false)] public List<Control.CodeDiagnostic>? Warnings { get; init; }
+    [DataMember(Name = "scriptWarnings", EmitDefaultValue = false)] public List<Control.ScriptWarning>? ScriptWarnings { get; init; }
 }
 
 /// <summary>Compact suggestion returned when a lookup has no matches.</summary>
@@ -814,6 +814,10 @@ public sealed record ApiGotchaInfo
 {
     [DataMember(Name = "ruleId")] public string RuleId { get; init; } = string.Empty;
     [DataMember(Name = "message")] public string Message { get; init; } = string.Empty;
+    [DataMember(Name = "severity", EmitDefaultValue = false)] public string? Severity { get; init; }
+    [DataMember(Name = "category", EmitDefaultValue = false)] public string? Category { get; init; }
+    [DataMember(Name = "confidence", EmitDefaultValue = false)] public string? Confidence { get; init; }
+    [DataMember(Name = "suggestedFix", EmitDefaultValue = false)] public string? SuggestedFix { get; init; }
 }
 
 [DataContract]

@@ -12,55 +12,78 @@ internal static class ScriptCompilation
         string? entryContextType, out byte[] assembly, out byte[] symbols,
         out (int Line, int Column, string Id, string Message)[] diagnostics, out bool entryValid)
     {
-        var compilation = Create(source, assemblyName, transaction,
-            references.Select(path => MetadataReference.CreateFromFile(path)));
+        var submitted = Create(source, assemblyName, references.Select(path => MetadataReference.CreateFromFile(path)));
         using var assemblyStream = new MemoryStream();
         using var symbolsStream = new MemoryStream();
-        var emitted = compilation.Emit(assemblyStream, symbolsStream,
+        var emitted = Rewrite(submitted, transaction).Emit(assemblyStream, symbolsStream,
             options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
         if (!emitted.Success)
         {
             assembly = [];
             symbols = [];
             entryValid = false;
-            diagnostics = emitted.Diagnostics.Where(item => item.Severity == DiagnosticSeverity.Error)
-                .Select(item =>
-                {
-                    var position = item.Location.GetMappedLineSpan().StartLinePosition;
-                    return (position.Line + 1, position.Character + 1, item.Id, item.GetMessage());
-                }).ToArray();
+            diagnostics = Errors(submitted, emitted).Select(item =>
+            {
+                var (line, column) = Position(item);
+                return (line, column, item.Id, item.GetMessage());
+            }).ToArray();
             return false;
         }
         diagnostics = [];
         assembly = assemblyStream.ToArray();
         symbols = symbolsStream.ToArray();
-        entryValid = true;
-        if (entryContextType is null) return true;
-        entryValid = HasValidEntry(compilation, entryContextType);
+        entryValid = entryContextType is null || HasValidEntry(submitted, entryContextType);
         return true;
     }
 
-    /// <summary>Compiles in memory and reports diagnostics without emitting or loading an assembly.</summary>
-    internal static bool Check(string source, string assemblyName, string transaction, string[] references,
-        string entryContextType,
-        out (int Line, int Column, string Id, string Message, string? Symbol)[] errors,
-        out (int Line, int Column, string Id, string Message, string? Symbol)[] warnings, out bool entryValid)
+    /// <summary>Compiles in memory without emitting or loading an assembly. True means no errors and a valid entry point.</summary>
+    internal static bool Check(string source, string assemblyName, string[] references, string entryContextType,
+        out (int Line, int Column, string Id, string Message, string? Symbol, string? Receiver, (string Name, string Kind, string? Signature)[] NearMatches)[] errors,
+        out (int Line, int Column, string Id, string Message)[] warnings, out bool entryValid)
     {
-        var compilation = Create(source, assemblyName, transaction,
-            references.Select(path => MetadataReference.CreateFromFile(path)));
+        var compilation = Create(source, assemblyName, references.Select(path => MetadataReference.CreateFromFile(path)));
         var all = compilation.GetDiagnostics();
-        (int Line, int Column, string Id, string Message, string? Symbol)[] Map(DiagnosticSeverity severity) =>
-            all.Where(item => item.Severity == severity).Select(item =>
-            {
-                var position = item.Location.GetMappedLineSpan().StartLinePosition;
-                var span = item.Location.SourceTree is { } tree && item.Location.IsInSource
-                    ? tree.GetText().ToString(item.Location.SourceSpan) : null;
-                return (position.Line + 1, position.Character + 1, item.Id, item.GetMessage(), span);
-            }).ToArray();
-        errors = Map(DiagnosticSeverity.Error);
-        warnings = Map(DiagnosticSeverity.Warning);
+        var finder = new NearMatchFinder(compilation);
+        errors = all.Where(item => item.Severity == DiagnosticSeverity.Error).Select(item =>
+        {
+            var (line, column) = Position(item);
+            var symbol = item.Location.SourceTree?.GetText().ToString(item.Location.SourceSpan);
+            var (receiver, matches) = finder.Find(item);
+            return (line, column, item.Id, item.GetMessage(), symbol, receiver, matches);
+        }).ToArray();
+        warnings = all.Where(item => item.Severity == DiagnosticSeverity.Warning).Select(item =>
+        {
+            var (line, column) = Position(item);
+            return (line, column, item.Id, item.GetMessage());
+        }).ToArray();
         entryValid = HasValidEntry(compilation, entryContextType);
-        return errors.Length == 0;
+        return errors.Length == 0 && entryValid;
+    }
+
+    /// <summary>Errors of a failed build, taken from the submitted source so that rewriting never shifts a position.</summary>
+    internal static IReadOnlyList<Diagnostic> Errors(CSharpCompilation submitted, EmitResult emitted)
+    {
+        var errors = submitted.GetDiagnostics().Where(item => item.Severity == DiagnosticSeverity.Error).ToList();
+        return errors.Count > 0 ? errors : emitted.Diagnostics.Where(item => item.Severity == DiagnosticSeverity.Error).ToList();
+    }
+
+    /// <summary>One-based position in the submitted text. Anything in the generated wrapper maps to the last submitted line.</summary>
+    private static (int Line, int Column) Position(Diagnostic diagnostic)
+    {
+        const string submittedPath = "submitted.cs";
+        var mapped = diagnostic.Location.GetMappedLineSpan();
+        if (mapped.Path != submittedPath && diagnostic.Location.SourceTree is { } tree)
+        {
+            var region = tree.GetLineMappings().LastOrDefault(item => item.MappedSpan.Path == submittedPath);
+            if (region.MappedSpan.Path == submittedPath)
+            {
+                var lines = tree.GetText().Lines;
+                var last = region.Span.End.Line;
+                while (last > region.Span.Start.Line && string.IsNullOrWhiteSpace(lines[last].ToString())) last--;
+                return (region.MappedSpan.Start.Line + last - region.Span.Start.Line + 1, 1);
+            }
+        }
+        return (mapped.StartLinePosition.Line + 1, mapped.StartLinePosition.Character + 1);
     }
 
     private static bool HasValidEntry(CSharpCompilation compilation, string entryContextType)
@@ -73,15 +96,30 @@ internal static class ScriptCompilation
             methods[0].Parameters.Length == 1 && methods[0].Parameters[0].Type.ToDisplayString() == entryContextType;
     }
 
-    internal static CSharpCompilation Create(string source, string assemblyName, string transaction, IEnumerable<MetadataReference> references)
+    /// <summary>Builds a semantic model for the source and reports API gotchas. Nothing is emitted or loaded.</summary>
+    internal static (int Line, string RuleId, string Member, string Severity, string Category, string Confidence, string Message, string SuggestedFix)[]
+        AnalyzeGotchas(string source, string transaction, int revitYear, string[] references)
     {
-        var tree = CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest));
-        var compilation = CSharpCompilation.Create(assemblyName,
-            [tree], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
-                optimizationLevel: OptimizationLevel.Release));
-        if (transaction is not ("auto" or "group")) return compilation;
-        var rewritten = new ScopeTrackingRewriter(compilation.GetSemanticModel(tree)).Visit(tree.GetRoot())!;
-        return compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options));
+        var compilation = Create(source, "McpScriptAnalysis", references.Select(path => MetadataReference.CreateFromFile(path)));
+        var tree = compilation.SyntaxTrees[0];
+        return GotchaAnalyzer.Analyze(tree, compilation.GetSemanticModel(tree), transaction, revitYear);
+    }
+
+    /// <summary>The submitted source as written. Every diagnostic comes from this compilation.</summary>
+    internal static CSharpCompilation Create(string source, string assemblyName, IEnumerable<MetadataReference> references) =>
+        CSharpCompilation.Create(assemblyName,
+            [CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest))],
+            references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release));
+
+    /// <summary>
+    /// The instrumented source, used only for emit. A change here that alters emitted code needs a new CodeSource.CompilerVersion.
+    /// </summary>
+    internal static CSharpCompilation Rewrite(CSharpCompilation submitted, string transaction)
+    {
+        if (transaction is not ("auto" or "group")) return submitted;
+        var tree = submitted.SyntaxTrees[0];
+        var rewritten = new ScopeTrackingRewriter(submitted.GetSemanticModel(tree)).Visit(tree.GetRoot())!;
+        return submitted.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options));
     }
 
     private sealed class ScopeTrackingRewriter(SemanticModel model) : CSharpSyntaxRewriter

@@ -69,6 +69,7 @@ public sealed class ControlJobParseResult
     public ApiLookupRequest? ApiLookup { get; internal set; }
     public string? Code { get; internal set; }
     public string CodeTransaction { get; internal set; } = "auto";
+    public bool IncludeWarnings { get; internal set; } = true;
     public string? View { get; internal set; }
     public string? ViewType { get; internal set; }
     public string? NameContains { get; internal set; }
@@ -272,6 +273,7 @@ public sealed class ControlJobParseResult
         var result = Create(ControlJobKind.CompileCode, command);
         result.Code = job.Code;
         result.CodeTransaction = transaction;
+        result.IncludeWarnings = job.IncludeWarnings ?? true;
         return result;
     }
 

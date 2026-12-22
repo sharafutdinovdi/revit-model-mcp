@@ -70,7 +70,7 @@ internal static class ReadCommandExecutor
 
             if (job.Kind == ControlJobKind.CompileCode)
             {
-                WriteSuccess(output, job.Command, CodeExecution.Check(application, job), stopwatch);
+                WriteSuccess(output, job.Command, CodeExecution.Check(job), stopwatch);
                 return;
             }
 
