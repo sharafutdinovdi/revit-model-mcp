@@ -10,24 +10,46 @@ internal delegate bool CompileScript(string source, string assemblyName, string 
     string? entryContextType, out byte[] assembly, out byte[] symbols,
     out (int Line, int Column, string Id, string Message)[] diagnostics, out bool entryValid);
 
+internal delegate bool CheckScript(string source, string assemblyName, string[] references, string entryContextType,
+    out (int Line, int Column, string Id, string Message, string? Symbol, string? Receiver, (string Name, string Kind, string? Signature)[] NearMatches)[] errors,
+    out (int Line, int Column, string Id, string Message)[] warnings, out bool entryValid);
+
+internal delegate (int Line, string RuleId, string Member, string Severity, string Category, string Confidence, string Message, string SuggestedFix)[]
+    AnalyzeGotchasScript(string source, string transaction, int revitYear, string[] references);
+
 /// <summary>Reaches the Roslyn-based script compiler; on .NET 8+ it lives in its own load context.</summary>
 internal static class ScriptCompilerHost
 {
 #if NETFRAMEWORK
     internal static CompileScript Compile { get; } = ScriptCompilation.Compile;
 
+    internal static CheckScript Check { get; } = ScriptCompilation.Check;
+
+    internal static AnalyzeGotchasScript AnalyzeGotchas { get; } = ScriptCompilation.AnalyzeGotchas;
+
     internal static bool IsCompilerAssembly(Assembly assembly) => false;
 #else
-    private static readonly Lazy<CompileScript> Loaded = new(() =>
-    {
-        var assembly = RoslynLoadContext.Instance.LoadFromAssemblyName(new AssemblyName("RevitModelMcp.ScriptCompiler"));
-        var type = assembly.GetType("RevitModelMcp.Control.ScriptCompilation", throwOnError: true)!;
-        var method = type.GetMethod("Compile", BindingFlags.Static | BindingFlags.NonPublic)
-            ?? throw new MissingMethodException(type.FullName, "Compile");
-        return method.CreateDelegate<CompileScript>();
-    });
+    private static readonly Lazy<Type> CompilationType = new(() =>
+        RoslynLoadContext.Instance.LoadFromAssemblyName(new AssemblyName("RevitModelMcp.ScriptCompiler"))
+            .GetType("RevitModelMcp.Control.ScriptCompilation", throwOnError: true)!);
 
-    internal static CompileScript Compile => Loaded.Value;
+    private static readonly Lazy<CompileScript> LoadedCompile = new(() => Bind<CompileScript>("Compile"));
+    private static readonly Lazy<AnalyzeGotchasScript> LoadedAnalyze = new(() => Bind<AnalyzeGotchasScript>("AnalyzeGotchas"));
+    private static readonly Lazy<CheckScript> LoadedCheck = new(() => Bind<CheckScript>("Check"));
+
+    private static T Bind<T>(string name) where T : Delegate
+    {
+        var type = CompilationType.Value;
+        var method = type.GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new MissingMethodException(type.FullName, name);
+        return method.CreateDelegate<T>();
+    }
+
+    internal static CompileScript Compile => LoadedCompile.Value;
+
+    internal static AnalyzeGotchasScript AnalyzeGotchas => LoadedAnalyze.Value;
+
+    internal static CheckScript Check => LoadedCheck.Value;
 
     internal static bool IsCompilerAssembly(Assembly assembly) =>
         AssemblyLoadContext.GetLoadContext(assembly) is RoslynLoadContext;

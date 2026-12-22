@@ -68,8 +68,8 @@
     <!-- Core exposes its internal .NET Framework polyfills through the friend assembly. -->
     <Using Include="Polyfills"/>
     <Reference Include="System.Net.Http"/>
-    <Compile Include="..\RevitModelMcp.ScriptCompiler\ScriptCompilation.cs" Link="Control\ScriptCompilation.cs"/>
-    <Compile Include="..\RevitModelMcp.ScriptCompiler\LoopGuardRewriter.cs" Link="Control\LoopGuardRewriter.cs"/>
+    <Compile Include="..\RevitModelMcp.ScriptCompiler\*.cs" LinkBase="Control"/>
+    <EmbeddedResource Include="..\RevitModelMcp.Core\Control\gotchas.json" LogicalName="RevitModelMcp.Control.gotchas.json"/>
   </ItemGroup>
 
   <ItemGroup>

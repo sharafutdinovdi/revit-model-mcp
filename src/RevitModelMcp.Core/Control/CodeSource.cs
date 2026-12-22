@@ -58,11 +58,42 @@ public static class CodeSource
             throw new OperationCanceledException($"Script exceeded max_seconds={maxSeconds.Value} after {elapsed.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture)} seconds.");
     }
 
-    public static string CacheKey(string code, string transaction)
+    /// <summary>Part of every cache key. Change it when the compiler options or the source rewriting change.</summary>
+    public const string CompilerVersion = "2";
+
+    /// <summary>Identifies one build of a script. It is the cache key and the compilationHash that responses report.</summary>
+    public static string CacheKey(string code, string transaction, int? revitYear) => CodeHash(string.Join("\0",
+        CompilerVersion, (revitYear ?? 0).ToString(CultureInfo.InvariantCulture), transaction, code));
+
+    /// <summary>True for diagnostics whose unresolved name can be looked up in the Revit API.</summary>
+    public static bool HasNearMatches(string id) => id is "CS1061" or "CS0117" or "CS0246";
+
+    /// <summary>Extracts the unresolved type or member name for an API lookup, or null when none can be found.</summary>
+    public static string? UnresolvedSymbol(string id, string? spanText, string message)
     {
-        using var sha = SHA256.Create();
-        return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(transaction + "\0" + code)))
-            .Replace("-", "").ToLowerInvariant();
+        if (!HasNearMatches(id)) return null;
+        var name = LastIdentifier(spanText);
+        if (name is not null) return name;
+        var quoted = Regex.Matches(message ?? string.Empty, "'([^']+)'");
+        if (quoted.Count == 0) return null;
+        // CS0246 names the type first; CS1061 and CS0117 name the member last.
+        return LastIdentifier(quoted[id == "CS0246" ? 0 : quoted.Count - 1].Groups[1].Value);
+    }
+
+    /// <summary>Names the revit_api_lookup call that lists what an unresolved name could have been.</summary>
+    public static string LookupHint(string symbol, string? receiver) =>
+        receiver is not null && (receiver.StartsWith("Autodesk.Revit.", StringComparison.Ordinal) || receiver == "RevitModelMcp.Control.ScriptContext")
+            ? $"Call revit_api_lookup with query=\"{receiver}\", kind=\"member\" and include_inherited=true."
+            : $"Call revit_api_lookup with query=\"{symbol}\".";
+
+    private static string? LastIdentifier(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var generic = text!.IndexOf('<');
+        var plain = generic >= 0 ? text.Substring(0, generic) : text;
+        var name = plain.Substring(plain.LastIndexOf('.') + 1).Trim();
+        return name.Length > 0 && name.Length <= 200 && name.All(character => char.IsLetterOrDigit(character) || character == '_')
+            ? name : null;
     }
 
     public static string CodeHash(string code)
@@ -97,6 +128,8 @@ public sealed class CodeDiagnostic
     [DataMember(Name = "column")] public int Column { get; init; }
     [DataMember(Name = "id")] public string Id { get; init; } = string.Empty;
     [DataMember(Name = "message")] public string Message { get; init; } = string.Empty;
+    [DataMember(Name = "nearMatches", EmitDefaultValue = false)] public List<Models.ApiNearMatch>? NearMatches { get; init; }
+    [DataMember(Name = "hint", EmitDefaultValue = false)] public string? Hint { get; init; }
 }
 
 public static class CodeResultLimiter

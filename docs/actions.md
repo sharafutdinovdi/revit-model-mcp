@@ -221,7 +221,7 @@ Cancellation never aborts the Revit thread and cannot interrupt a single blockin
 Every `for`, `foreach`, `while` and `do` loop in a script is compiled with a loop guard, so a runaway loop stops without a manual `ctx.ThrowIfCancellationRequested()`.
 Every loop iteration can stop the script. The guard checks cancellation and `max_seconds` on the first iteration and then at most every 50 ms.
 After a check stops the script, every later loop iteration stops it again, even if the script catches the exception.
-Loop guards keep source line numbers unchanged. They cannot interrupt native Revit API calls, blocking external I/O, recursion without a loop, or loops built with `goto`.
+Loop guards keep source line numbers unchanged, and compile errors report the line and column of the submitted source. Loop guards cannot interrupt native Revit API calls, blocking external I/O, recursion without a loop, or loops built with `goto`.
 LINQ operators and `List.ForEach` lambdas are not loops and are not guarded.
 With `profile=true`, `data.profile` reports `compileMs` (0 on a cache hit), `executeMs`, `finalizeMs`, `loops` (iteration count per loop source line) and `stages`; wrap a section in `using (ctx.Stage("name")) { ... }` to time it.
 The runner also checks before invocation and after the script returns.
@@ -274,6 +274,7 @@ Deleted elements have no readable category and count under `(no category)`.
 In `auto` mode a dry run or read-mode tool commits its transaction inside the owned group, so commit-time failures and the real counts are reported, then rolls the group back; the undo stack is left as it was.
 `scriptWarnings` lists known silent Revit API pitfalls found in the submitted source after comments and string literals are removed.
 The warnings are advisory and never block a run.
+`revit_save_tool` returns the same warnings with its confirmation request and its final response, and the native review window lists them.
 
 Documents opened or created during execution have `openedByCall: true`.
 Dry runs, read-mode tools and failures close those documents without saving; a failed close has outcome `unknown`.
@@ -288,7 +289,7 @@ The `none` mode is refused by default.
 Every call except `dry_run` first returns `needsConfirmation`, a `confirmationText` with the SHA-256 prefix, length, transaction mode and target document, and a `confirmToken`, and does not run the code.
 Retry with identical arguments plus `confirm_token` after the user agrees.
 The token is bound to the code hash, the transaction mode and the target document.
-The response includes `returnValue`, up to 2,000 `log` lines, elapsed time, summary and any undo name or warning.
+The response includes `returnValue`, `compilationHash`, up to 2,000 `log` lines, elapsed time, summary and any undo name or warning.
 Return values have a depth limit of 6 and at most 5,000 collection items.
 Revit elements, IDs and XYZ points get compact JSON forms.
 Plain classes and anonymous types return public readable properties as JSON objects.

@@ -1,0 +1,145 @@
+[
+  {
+    "ruleId": "binding-reinsert",
+    "members": ["BindingMap.ReInsert", "DefinitionBindingMap.ReInsert"],
+    "severity": "warning",
+    "category": "api-behavior",
+    "confidence": "high",
+    "message": "ReInsert silently resets VariesAcrossGroups and can clear or unify per-group-instance values. Check InternalDefinition.VariesAcrossGroups first, and back up and restore group values or toggle it on purpose.",
+    "suggestedFix": "Read InternalDefinition.VariesAcrossGroups before ReInsert, back up per-group values, and restore them or call SetAllowVaryBetweenGroups afterwards.",
+    "pattern": "\\.\\s*ReInsert\\s*\\("
+  },
+  {
+    "ruleId": "vary-between-groups",
+    "members": ["InternalDefinition.SetAllowVaryBetweenGroups"],
+    "severity": "warning",
+    "category": "api-behavior",
+    "confidence": "high",
+    "message": "Switching from true to false silently overwrites differing values across group instances, and some parameter types do not support it.",
+    "suggestedFix": "Compare values across group instances before switching to false, and check that the parameter type supports varying between groups.",
+    "pattern": "\\.\\s*SetAllowVaryBetweenGroups\\s*\\("
+  },
+  {
+    "ruleId": "delete-cascade",
+    "members": ["Document.Delete"],
+    "severity": "warning",
+    "category": "api-behavior",
+    "confidence": "high",
+    "message": "Delete cascades to dependent elements such as hosted elements, dimensions, tags and constraints. Run with dry_run and inspect the returned IDs and blastRadius.",
+    "suggestedFix": "Run the script with dry_run first and inspect the returned IDs and blastRadius before committing.",
+    "pattern": "(?<!\\b(?:File|Directory)\\s*)\\.\\s*Delete\\s*\\("
+  },
+  {
+    "ruleId": "document-io-in-transaction",
+    "members": ["Document.LoadFamily", "Document.Save", "Document.SaveAs", "Document.Close"],
+    "severity": "warning",
+    "category": "transaction",
+    "confidence": "high",
+    "message": "LoadFamily, Save, SaveAs and Close cannot run inside an open transaction. Use transaction=\"group\" or the dedicated document tools.",
+    "suggestedFix": "Run the script with transaction=\"group\" or use the dedicated document tools for loading, saving and closing.",
+    "pattern": "\\.\\s*LoadFamily\\s*\\(|\\b\\w*[Dd]oc\\w*\\s*\\.\\s*(?:SaveAs|Save|Close)\\s*\\(",
+    "transactionMode": "auto"
+  },
+  {
+    "ruleId": "family-manager-current-type",
+    "members": ["FamilyManager.Set", "FamilyManager.NewType"],
+    "severity": "warning",
+    "category": "api-behavior",
+    "confidence": "medium",
+    "message": "FamilyManager.Set needs an active CurrentType. Create or select a type before setting parameter values.",
+    "suggestedFix": "Assign FamilyManager.CurrentType, or create a type with NewType, before calling FamilyManager.Set.",
+    "pattern": "\\b(?i:\\w*familymanager|fm|mgr)\\s*\\.\\s*(?:Set|NewType)\\s*\\(",
+    "unless": "\\bCurrentType\\b"
+  },
+  {
+    "ruleId": "transform-pinned-or-grouped",
+    "members": ["ElementTransformUtils.MoveElement", "ElementTransformUtils.MoveElements", "ElementTransformUtils.RotateElement", "ElementTransformUtils.RotateElements"],
+    "severity": "warning",
+    "category": "api-behavior",
+    "confidence": "medium",
+    "message": "Pinned elements and group members fail to move or break group consistency. Check Pinned and GroupId first.",
+    "suggestedFix": "Skip or unpin elements where Element.Pinned is true, and handle elements whose GroupId is not InvalidElementId separately.",
+    "pattern": "\\bElementTransformUtils\\s*\\.\\s*(?:Move|Rotate)Elements?\\s*\\("
+  },
+  {
+    "ruleId": "nested-scopes",
+    "members": ["SubTransaction.Commit", "TransactionGroup.Assimilate"],
+    "severity": "info",
+    "category": "transaction",
+    "confidence": "medium",
+    "message": "Keep SubTransaction and TransactionGroup nesting balanced, and roll back instead of committing partial state on failure.",
+    "suggestedFix": "Wrap each SubTransaction or TransactionGroup in using blocks and call RollBack in the failure path.",
+    "pattern": "\\bnew\\s+(?:SubTransaction|TransactionGroup)\\b|\\.\\s*Assimilate\\s*\\("
+  },
+  {
+    "ruleId": "regenerate-before-geometry",
+    "members": ["Document.Regenerate"],
+    "severity": "warning",
+    "category": "api-behavior",
+    "confidence": "medium",
+    "message": "Call Document.Regenerate before reading geometry or bounding boxes changed earlier in the same transaction.",
+    "suggestedFix": "Call Document.Regenerate once after the edits and before reading geometry or bounding boxes.",
+    "pattern": "\\bget_(?:BoundingBox|Geometry)\\s*\\(|\\.\\s*BoundingBox\\s*\\[",
+    "unless": "\\.\\s*Regenerate\\s*\\("
+  },
+  {
+    "ruleId": "parameter-internal-units",
+    "members": ["Parameter.Set"],
+    "severity": "warning",
+    "category": "units",
+    "confidence": "medium",
+    "message": "Parameter.Set(double) expects internal units (feet, radians). Convert with UnitUtils.ConvertToInternalUnits.",
+    "suggestedFix": "Convert display values with UnitUtils.ConvertToInternalUnits before calling Parameter.Set(double).",
+    "pattern": "\\.\\s*Set\\s*\\(\\s*-?\\d+\\.\\d*\\s*[dD]?\\s*\\)"
+  },
+  {
+    "ruleId": "lookup-parameter-name",
+    "members": ["Element.LookupParameter"],
+    "severity": "info",
+    "category": "api-behavior",
+    "confidence": "high",
+    "message": "LookupParameter returns the first parameter with that name, depends on the UI language and returns null when missing. Prefer BuiltInParameter or a shared parameter GUID, and check for null.",
+    "suggestedFix": "Use Element.get_Parameter with a BuiltInParameter or a shared parameter GUID, and check the result for null.",
+    "pattern": "\\.\\s*LookupParameter\\s*\\("
+  },
+  {
+    "ruleId": "symbol-activate",
+    "members": ["ItemFactoryBase.NewFamilyInstance", "Document.NewFamilyInstance"],
+    "severity": "warning",
+    "category": "api-behavior",
+    "confidence": "medium",
+    "message": "An inactive FamilySymbol places with missing geometry. Call FamilySymbol.Activate before placing instances.",
+    "suggestedFix": "Call FamilySymbol.Activate when IsActive is false, before NewFamilyInstance.",
+    "pattern": "\\.\\s*NewFamilyInstance\\s*\\(",
+    "unless": "\\.\\s*Activate\\s*\\("
+  },
+  {
+    "ruleId": "element-id-integer-value",
+    "members": ["ElementId.IntegerValue"],
+    "severity": "warning",
+    "category": "version-compat",
+    "confidence": "high",
+    "message": "ElementId.IntegerValue is deprecated from Revit 2024 and can overflow. Use ElementId.Value.",
+    "suggestedFix": "Use ElementId.Value, which returns a long.",
+    "minRevitYear": 2024,
+    "pattern": "\\.\\s*IntegerValue\\b"
+  },
+  {
+    "ruleId": "collector-in-loop",
+    "members": ["FilteredElementCollector..ctor"],
+    "severity": "warning",
+    "category": "performance",
+    "confidence": "high",
+    "message": "A FilteredElementCollector created inside a loop scans the model on every iteration.",
+    "suggestedFix": "Create the FilteredElementCollector once before the loop, materialize the results, and look them up inside the loop."
+  },
+  {
+    "ruleId": "regenerate-in-loop",
+    "members": ["Document.Regenerate"],
+    "severity": "warning",
+    "category": "performance",
+    "confidence": "high",
+    "message": "Document.Regenerate inside a loop regenerates the model on every iteration and can be very slow.",
+    "suggestedFix": "Make all edits in the loop and call Document.Regenerate once after the loop."
+  }
+]
