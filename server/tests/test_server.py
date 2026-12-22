@@ -236,7 +236,13 @@ def test_smithery_bundle_keeps_desktop_contents_and_adds_schemas(tmp_path):
 
 
 EXPECTED_PARAMETERS = {
-    "revit_compile_code": ["code", "transaction", "timeout_seconds", "document"],
+    "revit_compile_code": [
+        "code",
+        "transaction",
+        "include_warnings",
+        "timeout_seconds",
+        "document",
+    ],
     "revit_api_lookup": [
         "query",
         "kind",
@@ -488,6 +494,9 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                     "process_id": 42,
                 },
             )
+            await revit_server.mcp.call_tool(
+                "revit_compile_code", {"code": "return 3;", "include_warnings": False}
+            )
             for arguments in (
                 {"code": ""},
                 {"code": "x" * 200001},
@@ -509,7 +518,16 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 "targetProcessId": 42,
             },
         )
-        self.assertEqual(len(channel.calls), 2)
+        self.assertEqual(
+            channel.calls[2][0].payload,
+            {
+                "command": "compile-code",
+                "code": "return 3;",
+                "transaction": "auto",
+                "includeWarnings": False,
+            },
+        )
+        self.assertEqual(len(channel.calls), 3)
         tool = {tool.name: tool for tool in await revit_server.mcp.list_tools()}[
             "revit_compile_code"
         ]

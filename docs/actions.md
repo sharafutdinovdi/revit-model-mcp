@@ -283,7 +283,7 @@ The `none` mode is refused by default.
 Every call except `dry_run` first returns `needsConfirmation`, a `confirmationText` with the SHA-256 prefix, length, transaction mode and target document, and a `confirmToken`, and does not run the code.
 Retry with identical arguments plus `confirm_token` after the user agrees.
 The token is bound to the code hash, the transaction mode and the target document.
-The response includes `returnValue`, up to 2,000 `log` lines, elapsed time, summary and any undo name or warning.
+The response includes `returnValue`, `compilationHash`, up to 2,000 `log` lines, elapsed time, summary and any undo name or warning.
 Return values have a depth limit of 6 and at most 5,000 collection items.
 Revit elements, IDs and XYZ points get compact JSON forms.
 Plain classes and anonymous types return public readable properties as JSON objects.

@@ -1174,6 +1174,10 @@
         ],
         "default": null
       },
+      "include_warnings": {
+        "default": true,
+        "type": "boolean"
+      },
       "process_id": {
         "anyOf": [
           {

@@ -1099,6 +1099,7 @@ async def revit_api_lookup(
 async def revit_compile_code(
     code: Annotated[str, Field(min_length=1, max_length=200000)],
     transaction: Literal["auto", "group", "read", "none"] = "auto",
+    include_warnings: bool = True,
     timeout_seconds: TimeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
     document: Document = None,
 ) -> dict[str, Any]:
@@ -1106,7 +1107,12 @@ async def revit_compile_code(
     return await _execute(
         Job(
             "compile-code",
-            {"command": "compile-code", "code": code, "transaction": transaction},
+            {
+                "command": "compile-code",
+                "code": code,
+                "transaction": transaction,
+                **({} if include_warnings else {"includeWarnings": False}),
+            },
         ),
         timeout_seconds,
         document,
