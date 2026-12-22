@@ -14,15 +14,19 @@ internal static class ScheduleActions
         var categories = document.Settings.Categories.Cast<Category>().ToList();
         var category = ViewVisibility.ResolveCategory(action.Category!, categories)
             ?? throw new ArgumentException($"Category '{action.Category}' was not found.");
+        var isAreas = category.Id == new ElementId(BuiltInCategory.OST_Areas);
         ViewSchedule schedule;
         if (action.AreaSchemeId is { } areaSchemeId)
         {
-            if (category.Id != new ElementId(BuiltInCategory.OST_Areas))
+            if (!isAreas)
                 throw new ArgumentException($"area_scheme_id applies only to the Areas category, not '{category.Name}'.");
-            var areaScheme = document.GetElement(CreateId(areaSchemeId)) as AreaScheme
+            // Compare IDs as long: Revit 2022-2023 cannot build an ElementId beyond the 32-bit range.
+            var areaScheme = AreaSchemes(document).FirstOrDefault(scheme => RevitValueReader.GetId(scheme.Id) == areaSchemeId)
                 ?? throw new ArgumentException($"Element {areaSchemeId} is not an area scheme. Available: {AvailableAreaSchemes(document)}.");
             schedule = ViewSchedule.CreateSchedule(document, category.Id, areaScheme.Id);
         }
+        else if (isAreas)
+            throw new ArgumentException($"area_scheme_id is required for the Areas category. Available: {AvailableAreaSchemes(document)}.");
         else schedule = ViewSchedule.CreateSchedule(document, category.Id);
         var definition = schedule.Definition;
         var schedulable = definition.GetSchedulableFields();
@@ -246,9 +250,15 @@ internal static class ScheduleActions
     private static bool SameName(string left, string right) =>
         string.Equals(left.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase);
 
+    private static List<AreaScheme> AreaSchemes(Document document)
+    {
+        using var collector = new FilteredElementCollector(document).OfClass(typeof(AreaScheme));
+        return collector.Cast<AreaScheme>().ToList();
+    }
+
     private static string AvailableAreaSchemes(Document document)
     {
-        var schemes = new FilteredElementCollector(document).OfClass(typeof(AreaScheme)).Cast<AreaScheme>()
+        var schemes = AreaSchemes(document)
             .Select(scheme => $"{scheme.Name} ({RevitValueReader.GetId(scheme.Id)})").ToList();
         return schemes.Count == 0 ? "none" : string.Join(", ", schemes);
     }
