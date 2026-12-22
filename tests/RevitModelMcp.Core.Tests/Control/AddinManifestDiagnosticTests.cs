@@ -57,6 +57,55 @@ public sealed class AddinManifestDiagnosticTests
     }
 
     [Test]
+    [Arguments("2026", 1)]
+    [Arguments("2027", 2)]
+    [Arguments("2028", 2)]
+    public async Task Check_ProgramFilesManifest_CountsOnlyFrom2027(string year, int expected)
+    {
+        var machine = Path.Combine("pf", "Autodesk", "Revit", "Addins", year, AddinManifestDiagnostic.ManifestFileName);
+        var user = Path.Combine("ad", "Autodesk", "Revit", "Addins", year, AddinManifestDiagnostic.ManifestFileName);
+        var report = AddinManifestDiagnostic.Check(year, AddinManifestDiagnostic.DefaultSearchRoots(year, "pd", "ad", "pf"),
+            path => path == machine || path == user);
+        await Assert.That(report.Paths.Count).IsEqualTo(expected);
+        await Assert.That(report.HasDuplicates).IsEqualTo(expected > 1);
+    }
+
+    [Test]
+    [Arguments("ad")]
+    [Arguments("pd")]
+    public async Task Check_BundleManifestBesidePerUserManifest_IsADuplicate(string bundleBase)
+    {
+        var temp = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var programData = Path.Combine(temp, "pd");
+            var appData = Path.Combine(temp, "ad");
+            var user = CreateManifest(appData, "Autodesk", "Revit", "Addins", "2026");
+            var bundle = CreateManifest(temp, bundleBase, "Autodesk", "ApplicationPlugins", "RevitModelMcp.bundle", "Contents", "2026");
+            CreateManifest(temp, bundleBase, "Autodesk", "ApplicationPlugins", "RevitModelMcp.bundle", "Contents", "2025");
+            CreateManifest(temp, bundleBase, "Autodesk", "ApplicationPlugins", "RevitModelMcp.old", "Contents", "2026");
+            var report = AddinManifestDiagnostic.Check("2026", AddinManifestDiagnostic.DefaultSearchRoots("2026", programData, appData));
+            await Assert.That(report.HasDuplicates).IsTrue();
+            await Assert.That(report.Paths.Count).IsEqualTo(2);
+            await Assert.That(report.Paths.Contains(user)).IsTrue();
+            await Assert.That(report.Paths.Contains(bundle)).IsTrue();
+        }
+        finally
+        {
+            Directory.Delete(temp, true);
+        }
+    }
+
+    private static string CreateManifest(params string[] folders)
+    {
+        var folder = Path.Combine(folders);
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, AddinManifestDiagnostic.ManifestFileName);
+        File.WriteAllText(path, "");
+        return path;
+    }
+
+    [Test]
     public async Task DefaultSearchRoots_SkipsEmptyAndDuplicateRoots()
     {
         var roots = AddinManifestDiagnostic.DefaultSearchRoots("2026", "same", "SAME");

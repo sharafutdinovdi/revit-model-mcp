@@ -38,6 +38,8 @@ internal static class MyToolsRibbon
         foreach (var button in Buttons) button.Visible = false;
         _moreButton = _panel.AddPullDownButton(ToolRibbonSlots.MoreButtonText(0));
         _moreButton.Visible = false;
+        _moreButton.ToolTip = "Run the saved tools that do not fit on the panel.";
+        _moreButton.LongDescription = "The panel shows the first 8 tools. This menu holds the next 16. Change the order in My tools > Manage my tools.";
         Buttons.Add(_moreButton.AddPushButton<MyToolSlot09>("Saved tool 9"));
         Buttons.Add(_moreButton.AddPushButton<MyToolSlot10>("Saved tool 10"));
         Buttons.Add(_moreButton.AddPushButton<MyToolSlot11>("Saved tool 11"));
@@ -57,7 +59,7 @@ internal static class MyToolsRibbon
         foreach (var button in Buttons)
             button.SetAvailabilityController<SavedToolAvailability>();
         menu.AddPushButton<MyToolsCommand>("Manage my tools").SetAvailabilityController<ZeroDocumentAvailability>();
-        menu.AddPushButton<ToolsetSettingsCommand>("Toolset settings").SetAvailabilityController<ZeroDocumentAvailability>();
+        menu.AddPushButton<ToolsetSettingsCommand>("Settings").SetAvailabilityController<ZeroDocumentAvailability>();
         Refresh();
         PaneTheme.Changed += Refresh;
     }
@@ -120,6 +122,8 @@ internal static class MyToolsRibbon
             if (_moreButton is not null)
             {
                 _moreButton.ItemText = ToolRibbonSlots.MoreButtonText(summary.MoreCount);
+                _moreButton.Image = BimIconKit.RenderRibbonBitmap("batch-layers", BimAccent.Slate, 16, KitTheme.IsDark);
+                _moreButton.LargeImage = BimIconKit.RenderRibbonBitmap("batch-layers", BimAccent.Slate, 32, KitTheme.IsDark);
                 _moreButton.Visible = summary.MoreCount > 0;
             }
             if (_panel is not null) _panel.Visible = names.Count > 0;

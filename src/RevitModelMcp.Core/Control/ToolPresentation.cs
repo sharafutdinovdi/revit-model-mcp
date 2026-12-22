@@ -344,6 +344,7 @@ public static class ToolRibbonSlots
     public const int MoreCapacity = 16;
 
     public const string FullBannerText = "Ribbon is full (24/24). New tools stay in List only until you unpin one.";
+    public const string PanelFullText = "Panel is full (8/8). New tools go to More.";
     public const string LimitMessage = "All 24 ribbon slots are full (8 on the panel, 16 in More). Take one off the ribbon first.";
 
     public static ToolRibbonSummary Summarize(IReadOnlyList<string> assignedSlots)
@@ -376,6 +377,13 @@ public static class ToolRibbonSlots
     {
         if (summary is null) throw new ArgumentNullException(nameof(summary));
         return $"{summary.TotalCount} of {summary.Capacity} on ribbon ({summary.PanelCount}/{summary.PanelCapacity} panel, {summary.MoreCount}/{summary.MoreCapacity} in More)";
+    }
+
+    public static string? CapacityNotice(ToolRibbonSummary summary)
+    {
+        if (summary is null) throw new ArgumentNullException(nameof(summary));
+        if (summary.IsFull) return FullBannerText;
+        return summary.PanelCount >= summary.PanelCapacity ? PanelFullText : null;
     }
 
     public static string MoreButtonText(int moreCount) => moreCount > 0 ? $"More (+{moreCount})" : "More";

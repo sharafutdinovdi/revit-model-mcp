@@ -6,16 +6,41 @@ public static class AddinManifestDiagnostic
 {
     public const string ManifestFileName = "RevitModelMcp.addin";
 
-    public static IReadOnlyList<string> DefaultSearchRoots(string revitYear, string? programData = null, string? appData = null)
+    public static IReadOnlyList<string> DefaultSearchRoots(string revitYear, string? programData = null, string? appData = null, string? programFiles = null)
     {
         var roots = new List<string>();
+        // Revit 2027 and later load all-users manifests from Program Files.
+        var machineRoot = int.TryParse(revitYear, out var year) && year >= 2027 ? programFiles : null;
+        foreach (var baseDirectory in new[] { programData, appData, machineRoot })
+        {
+            if (!string.IsNullOrWhiteSpace(baseDirectory))
+                Add(Path.Combine(baseDirectory!, "Autodesk", "Revit", "Addins", revitYear));
+        }
         foreach (var baseDirectory in new[] { programData, appData })
         {
             if (string.IsNullOrWhiteSpace(baseDirectory)) continue;
-            var root = Path.Combine(baseDirectory, "Autodesk", "Revit", "Addins", revitYear);
-            if (!roots.Contains(root, StringComparer.OrdinalIgnoreCase)) roots.Add(root);
+            foreach (var bundle in Bundles(Path.Combine(baseDirectory!, "Autodesk", "ApplicationPlugins")))
+                Add(Path.Combine(bundle, "Contents", revitYear));
         }
         return roots;
+
+        void Add(string root)
+        {
+            if (!roots.Contains(root, StringComparer.OrdinalIgnoreCase)) roots.Add(root);
+        }
+    }
+
+    private static string[] Bundles(string plugins)
+    {
+        try
+        {
+            return Directory.Exists(plugins) ? Directory.GetDirectories(plugins, "*.bundle") : [];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // This runs at Revit startup; an unreadable plugin folder must not stop the add-in.
+            return [];
+        }
     }
 
     public static AddinManifestReport Check(string revitYear, IEnumerable<string> searchRoots, Func<string, bool>? fileExists = null)

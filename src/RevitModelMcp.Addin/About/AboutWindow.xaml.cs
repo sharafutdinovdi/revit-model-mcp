@@ -26,7 +26,7 @@ public partial class AboutWindow : Window
         if (RevitModelMcp.Application.DuplicateManifestWarning is string manifestWarning)
         {
             ManifestWarningText.Text = manifestWarning;
-            ManifestWarningText.Visibility = Visibility.Visible;
+            ManifestWarningText.Visibility = System.Windows.Visibility.Visible;
         }
         DocumentationLink.NavigateUri = new Uri(HelpLinks.Documentation);
         SourceLink.NavigateUri = new Uri(HelpLinks.Source);

@@ -227,6 +227,14 @@ public sealed class ToolPresentationTests
     }
 
     [Test]
+    [Arguments(7, null)]
+    [Arguments(8, ToolRibbonSlots.PanelFullText)]
+    [Arguments(23, ToolRibbonSlots.PanelFullText)]
+    [Arguments(24, ToolRibbonSlots.FullBannerText)]
+    public async Task CapacityNotice_AppearsWhenThePanelAndThenTheRibbonIsFull(int count, string? expected) =>
+        await Assert.That(ToolRibbonSlots.CapacityNotice(ToolRibbonSlots.Summarize(Names(count)))).IsEqualTo(expected);
+
+    [Test]
     public async Task PlacementFor_MapsSlotIndexToPanelMoreOrListOnly()
     {
         var slots = Names(24);

@@ -205,8 +205,10 @@ public partial class CatalogueWindow : Window
         var summary = ToolRibbonSlots.Summarize(_slots);
         SlotHeader.Text = ToolRibbonSlots.HeaderText(summary);
         SlotHeader.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-        SlotFullText.Text = ToolRibbonSlots.FullBannerText;
-        SlotFullBanner.Visibility = saved && summary.IsFull ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        var slotNotice = ToolRibbonSlots.CapacityNotice(summary);
+        SlotFullText.Text = slotNotice ?? "";
+        SlotFullBanner.SetResourceReference(FrameworkElement.StyleProperty, summary.IsFull ? "BadgeWarning" : "BadgeInfo");
+        SlotFullBanner.Visibility = saved && slotNotice is not null ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         if (saved)
         {
             foreach (var row in filtered.Where(row => row.Pack is null))
@@ -280,9 +282,10 @@ public partial class CatalogueWindow : Window
         var badgeText = new TextBlock { Text = ToolRibbonSlots.PlacementLabel(placement) };
         var badge = new Border { Child = badgeText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
         badge.SetResourceReference(FrameworkElement.StyleProperty, placement == ToolRibbonPlacement.Panel ? "BadgeInfo" : "BadgeNeutral");
-        var labelStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        labelStack.Children.Add(label); labelStack.Children.Add(badge);
-        Grid.SetColumn(labelStack, 1); rowContent.Children.Add(labelStack);
+        var labelPanel = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(badge, Dock.Right);
+        labelPanel.Children.Add(badge); labelPanel.Children.Add(label);
+        Grid.SetColumn(labelPanel, 1); rowContent.Children.Add(labelPanel);
         var description = CatalogueChrome.Name(this, row.Description);
         description.VerticalAlignment = VerticalAlignment.Center;
         description.Margin = new Thickness(8, 0, 6, 0);

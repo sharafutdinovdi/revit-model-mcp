@@ -87,7 +87,8 @@ public sealed class Application : ExternalApplication
         PluginLog.Info($"RevitModelMcp started. LogPath='{PluginLog.FilePath}'.");
         var revitYear = Application.ControlledApplication.VersionNumber;
         var manifestReport = AddinManifestDiagnostic.Check(revitYear, AddinManifestDiagnostic.DefaultSearchRoots(revitYear,
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)));
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)));
         DuplicateManifestWarning = manifestReport.Warning;
         if (manifestReport.HasDuplicates) PluginLog.Warn(manifestReport.Warning!);
         var (fileChannelEnabled, fileChannelWarning) = Output.ChannelDirectory.InitializeChannel();
