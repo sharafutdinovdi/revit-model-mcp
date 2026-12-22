@@ -9,7 +9,9 @@ public sealed class GotchaAnalyzerTests
         {
             public class ElementId { public int IntegerValue => 1; }
             public class Element { public Parameter LookupParameter(string name) => null; }
-            public class Parameter { public bool Set(double v) => true; public bool Set(string v) => true; }
+            public class Parameter { public bool Set(double v) => true; public bool Set(string v) => true; public double AsDouble() => 1; }
+            public static class UnitUtils { public static double ConvertToInternalUnits(double v, string unit) => v; }
+            public class FamilyManager { public void Set(string name, int v) { } }
             public class Document
             {
                 public void Regenerate() { }
@@ -21,7 +23,14 @@ public sealed class GotchaAnalyzerTests
             public class DefinitionBindingMap { public bool ReInsert(int a) => true; }
             public class FilteredElementCollector { public FilteredElementCollector(Document d) { } }
         }
-        namespace My { public class CustomMap { public bool Set(double v) => true; } }
+        namespace My
+        {
+            public class CustomMap { public bool Set(double v) => true; }
+            public class Context { public double FromMm(double v) => v; }
+            public class CustomManager { public void Set(string name, int v) { } }
+            public class CustomFactory { public object NewFamilyInstance(int x) => null; }
+            public class Picker { public void Select(System.Action<int> action) { } }
+        }
         """;
 
     private static string[] References() =>
@@ -29,7 +38,7 @@ public sealed class GotchaAnalyzerTests
 
     private static (int Line, string RuleId)[] Analyze(string body, int year = 2025, string transaction = "none")
     {
-        var source = "using Autodesk.Revit.DB;\n" + Stubs + "\npublic static class Script { public static void Run(Document doc, Parameter p, Element e, My.CustomMap map, DefinitionBindingMap bindings, ElementId id)\n{\n" + body + "\n}\n}";
+        var source = "using System.Linq; using Autodesk.Revit.DB;\n" + Stubs + "\npublic static class Script { public static void Run(Document doc, Parameter p, Element e, My.CustomMap map, DefinitionBindingMap bindings, ElementId id)\n{\n" + body + "\n}\n}";
         return ScriptCompilerHost.AnalyzeGotchas(source, transaction, year, References())
             .Select(item => (item.Line, item.RuleId)).ToArray();
     }
@@ -52,6 +61,41 @@ public sealed class GotchaAnalyzerTests
     [Arguments("p.Set(\"text\");")]
     public async Task ParameterUnitsDoesNotFireOnOtherOverloads(string body) =>
         await Assert.That(Ids(body).Contains("parameter-internal-units")).IsFalse();
+
+    [Test]
+    [Arguments("p.Set(1.5);", true)]
+    [Arguments("p.Set(-1.5);", true)]
+    [Arguments("p.Set(3000);", true)]
+    [Arguments("const double width = 3000; p.Set(width);", true)]
+    [Arguments("p.Set(0.0);", false)]
+    [Arguments("p.Set(0);", false)]
+    [Arguments("p.Set(UnitUtils.ConvertToInternalUnits(3000, \"mm\"));", false)]
+    [Arguments("var ctx = new My.Context(); p.Set(ctx.FromMm(3000));", false)]
+    [Arguments("p.Set(p.AsDouble());", false)]
+    public async Task ParameterUnitsFiresOnlyOnNonZeroConstants(string body, bool expected) =>
+        await Assert.That(Ids(body).Contains("parameter-internal-units")).IsEqualTo(expected);
+
+    [Test]
+    public async Task CustomTypesWithRevitMemberNamesDoNotFire()
+    {
+        const string body = "var mgr = new My.CustomManager(); mgr.Set(\"a\", 1);\nvar factory = new My.CustomFactory(); factory.NewFamilyInstance(1);";
+        await Assert.That(Ids(body)).IsEmpty();
+        await Assert.That(Ids("var fm = new FamilyManager(); fm.Set(\"a\", 1);").Contains("family-manager-current-type")).IsTrue();
+    }
+
+    [Test]
+    [Arguments("new System.Collections.Generic.List<int> { 1 }.ForEach(n => { BODY; });", true)]
+    [Arguments("System.Array.ForEach(new[] { 1 }, n => { BODY; });", true)]
+    [Arguments("System.Linq.Enumerable.Select(new[] { 1 }, n => { BODY; return n; });", true)]
+    [Arguments("new[] { 1 }.Select(n => { BODY; return n; });", true)]
+    [Arguments("new[] { 1 }.Select(n => { BODY; return n.Missing; });", true)]
+    [Arguments("new My.Picker().Select(n => { BODY; });", false)]
+    [Arguments("System.Threading.Tasks.Task.Run(() => { BODY; });", false)]
+    public async Task SequenceLambdasCountAsLoops(string template, bool expected)
+    {
+        await Assert.That(Ids(template.Replace("BODY", "doc.Regenerate()")).Contains("regenerate-in-loop")).IsEqualTo(expected);
+        await Assert.That(Ids(template.Replace("BODY", "var c = new FilteredElementCollector(doc)")).Contains("collector-in-loop")).IsEqualTo(expected);
+    }
 
     [Test]
     [Arguments("for (var i = 0; i < 3; i++) { var c = new FilteredElementCollector(doc); }")]

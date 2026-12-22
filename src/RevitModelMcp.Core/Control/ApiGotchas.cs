@@ -49,8 +49,8 @@ public static class ApiGotchas
             rule.Unless is null ? null : new Regex(rule.Unless, RegexOptions.CultureInvariant, MatchTimeout)))
         .ToArray();
 
-    private static readonly HashSet<string> ContextRuleIds =
-        new(All.Where(rule => rule.Unless is not null).Select(rule => rule.RuleId), StringComparer.Ordinal);
+    /// <summary>The only rule about a call that is missing, so no resolved symbol can report it.</summary>
+    private const string MissingCallRuleId = "regenerate-before-geometry";
 
     private static ApiGotcha[] Load()
     {
@@ -119,17 +119,20 @@ public static class ApiGotchas
     }
 
     /// <summary>
-    /// Combines semantic analyzer warnings with text-scan warnings for context rules (rules with an "unless" condition)
-    /// that the semantic pass did not already report.
+    /// Adds the missing-call rule from the text scan to the semantic warnings. Every other rule was already decided
+    /// from resolved symbols, so a text match for it would be a false positive.
     /// </summary>
     public static List<ScriptWarning> MergeWarnings(IEnumerable<ScriptWarning> semantic, string code, string? transactionMode, int? revitYear)
     {
         var merged = semantic.ToList();
-        var reported = new HashSet<string>(merged.Select(warning => warning.RuleId), StringComparer.Ordinal);
-        foreach (var warning in ScanScript(code, transactionMode, revitYear))
-            if (ContextRuleIds.Contains(warning.RuleId) && reported.Add(warning.RuleId)) merged.Add(warning);
+        merged.AddRange(ScanScript(code, transactionMode, revitYear).Where(warning => warning.RuleId == MissingCallRuleId));
         return merged;
     }
+
+    /// <summary>Lists warnings as plain text for an approval window, or returns an empty string.</summary>
+    public static string ReviewText(IReadOnlyCollection<ScriptWarning>? warnings) => warnings is not { Count: > 0 } ? string.Empty
+        : "\nAPI warnings:" + string.Concat(warnings.Select(warning =>
+            "\n- " + (warning.Line is int line ? $"Line {line}: " : "") + $"{warning.Member} ({warning.RuleId}): {warning.Message}"));
 
     /// <summary>Builds a warning for one rule; the semantic analyzer path supplies its own line and member.</summary>
     public static ScriptWarning ToWarning(ApiGotcha rule, string member, int? line) => new()

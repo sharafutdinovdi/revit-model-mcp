@@ -94,6 +94,28 @@ public sealed class ApiGotchasTests
     }
 
     [Test]
+    [Arguments("var mgr = new MyManager();\nmgr.Set(\"a\", 1);", "family-manager-current-type")]
+    [Arguments("myFactory.NewFamilyInstance(1);", "symbol-activate")]
+    public async Task MergeWarnings_DropsTextMatchesTheSemanticPassRejected(string code, string ruleId)
+    {
+        await Assert.That(ApiGotchas.ScanScript(code, "auto", 2026).Select(item => item.RuleId)).Contains(ruleId);
+        await Assert.That(ApiGotchas.MergeWarnings([], code, "auto", 2026)).IsEmpty();
+    }
+
+    [Test]
+    public async Task ReviewText_ListsEachWarningWithItsLineAndRule()
+    {
+        var text = ApiGotchas.ReviewText(
+        [
+            new ScriptWarning { RuleId = "regenerate-in-loop", Member = "Document.Regenerate", Message = "Slow.", Line = 2 },
+            new ScriptWarning { RuleId = "delete-cascade", Member = "Document.Delete", Message = "Cascades." }
+        ]);
+        await Assert.That(text).IsEqualTo("\nAPI warnings:\n- Line 2: Document.Regenerate (regenerate-in-loop): Slow.\n- Document.Delete (delete-cascade): Cascades.");
+        await Assert.That(ApiGotchas.ReviewText([])).IsEqualTo("");
+        await Assert.That(ApiGotchas.ReviewText(null)).IsEqualTo("");
+    }
+
+    [Test]
     [Arguments("definitions.ReInsert(definition, binding);", "binding-reinsert", "BindingMap.ReInsert")]
     [Arguments("internalDefinition.SetAllowVaryBetweenGroups(doc, false);", "vary-between-groups", "InternalDefinition.SetAllowVaryBetweenGroups")]
     [Arguments("var removed = doc.Delete(ids);", "delete-cascade", "Document.Delete")]

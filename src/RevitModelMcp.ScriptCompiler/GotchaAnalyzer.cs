@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
@@ -74,7 +75,7 @@ internal static class GotchaAnalyzer
             foreach (var rule in rules)
             {
                 if (!rule.AppliesTo(revitYear) || rule.TransactionMode is { } mode && mode != transaction) continue;
-                if (!Matches(rule.RuleId, node, symbol)) continue;
+                if (!Matches(rule.RuleId, node, symbol, model)) continue;
                 if (rule.Unless is { Length: > 0 } unless && UnlessMatches(unless, codeText ??= CodeText(root))) continue;
                 var line = tree.GetMappedLineSpan(node.Span).StartLinePosition.Line + 1;
                 if (seen.Add((rule.RuleId, line)))
@@ -90,22 +91,33 @@ internal static class GotchaAnalyzer
         return name is not null && (name == "Autodesk.Revit" || name.StartsWith("Autodesk.Revit.", StringComparison.Ordinal));
     }
 
-    private static bool Matches(string ruleId, SyntaxNode node, ISymbol symbol) => ruleId switch
+    private static bool Matches(string ruleId, SyntaxNode node, ISymbol symbol, SemanticModel model) => ruleId switch
     {
-        "parameter-internal-units" => symbol is IMethodSymbol method && method.Parameters.Any(item => item.Type.SpecialType == SpecialType.System_Double),
-        "collector-in-loop" => node is BaseObjectCreationExpressionSyntax && InsideLoop(node),
-        "regenerate-in-loop" => node is InvocationExpressionSyntax && InsideLoop(node),
+        "parameter-internal-units" => SetsLiteralDouble(node, symbol, model),
+        "collector-in-loop" => node is BaseObjectCreationExpressionSyntax && InsideLoop(node, model),
+        "regenerate-in-loop" => node is InvocationExpressionSyntax && InsideLoop(node, model),
         _ => true
     };
 
-    /// <summary>True when the node runs once per iteration of an enclosing loop in the same method or lambda.</summary>
-    private static bool InsideLoop(SyntaxNode node)
+    /// <summary>True for Set(double) with a non-zero constant. Computed values may already be in internal units.</summary>
+    private static bool SetsLiteralDouble(SyntaxNode node, ISymbol symbol, SemanticModel model) =>
+        node is InvocationExpressionSyntax { ArgumentList.Arguments: { Count: 1 } arguments } &&
+        symbol is IMethodSymbol { Parameters: { Length: 1 } parameters } &&
+        // Qualified because the Revit API also declares a SpecialType before 2025.
+        parameters[0].Type.SpecialType == Microsoft.CodeAnalysis.SpecialType.System_Double &&
+        model.GetConstantValue(arguments[0].Expression) is { HasValue: true, Value: IConvertible value } &&
+        value is not (string or char or bool) && value.ToDouble(CultureInfo.InvariantCulture) != 0;
+
+    /// <summary>True when the node runs once per iteration of an enclosing loop, ForEach lambda or Select lambda.</summary>
+    private static bool InsideLoop(SyntaxNode node, SemanticModel model)
     {
         for (SyntaxNode child = node, parent = node.Parent!; parent is not null; child = parent, parent = parent.Parent!)
         {
             switch (parent)
             {
-                case AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax:
+                case AnonymousFunctionExpressionSyntax lambda:
+                    return RunsPerItem(lambda, model);
+                case LocalFunctionStatementSyntax or MemberDeclarationSyntax:
                     return false;
                 case CommonForEachStatementSyntax forEach when child == forEach.Statement:
                 case ForStatementSyntax forLoop when child != forLoop.Declaration && !(child is ExpressionSyntax expression && forLoop.Initializers.Contains(expression)):
@@ -115,6 +127,21 @@ internal static class GotchaAnalyzer
         }
         return false;
     }
+
+    /// <summary>True when the lambda is passed to ForEach or Select over a sequence.</summary>
+    private static bool RunsPerItem(AnonymousFunctionExpressionSyntax lambda, SemanticModel model)
+    {
+        if (lambda.Parent is not ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax call }) return false;
+        var info = model.GetSymbolInfo(call);
+        // An error inside the lambda leaves the call unresolved, but the candidate still names the method.
+        if ((info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is not IMethodSymbol { Name: "ForEach" or "Select" } method) return false;
+        method = method.ReducedFrom ?? method;
+        return IsSequence(method.IsStatic ? method.Parameters.FirstOrDefault()?.Type : method.ContainingType);
+    }
+
+    private static bool IsSequence(ITypeSymbol? type) => type is not null &&
+        (type.SpecialType == Microsoft.CodeAnalysis.SpecialType.System_Collections_IEnumerable ||
+         type.AllInterfaces.Any(item => item.SpecialType == Microsoft.CodeAnalysis.SpecialType.System_Collections_IEnumerable));
 
     private static bool UnlessMatches(string pattern, string codeText)
     {
