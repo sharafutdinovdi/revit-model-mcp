@@ -143,6 +143,9 @@ internal static class CodeExecution
     private static readonly BoundedLruCache<string, CompiledCode> Cache = new(32);
     [ThreadStatic] private static ActionCommandExecutor.ActionFailures? _currentFailures;
 
+    /// <summary>The running Revit year, captured at startup because compile-only calls may run off the Revit thread.</summary>
+    internal static int? RevitYear { get; set; }
+
     public static ActionResultData Execute(UIApplication application, Document? document, UIDocument? uiDocument,
         ActionJobContract action, ActionCommandExecutor.ActionFailures failures, string clientName, string? jobId,
         bool compileOnly = false, bool ribbonSource = false, bool cooperativeCancellation = false, bool processModels = false,
@@ -214,8 +217,7 @@ internal static class CodeExecution
 
         if (!ribbonSource)
         {
-            compiled.Warnings ??= AnalyzeWarnings(source, code, action.TransactionMode,
-                int.TryParse(application.Application.VersionNumber, out var revitYear) ? revitYear : null);
+            compiled.Warnings ??= AnalyzeWarnings(source, code, action.TransactionMode, RevitYear);
             if (compiled.Warnings.Count > 0) result.ScriptWarnings = compiled.Warnings;
         }
         if (compileOnly) return result;
