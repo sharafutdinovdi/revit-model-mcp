@@ -16,8 +16,18 @@ public static class ShowViewPolicy
         : "No existing floor plan or orthographic 3D view can show all requested elements. Create an uncropped 3D view with revit_create_view (kind='3d'), then retry.";
 
     /// <summary>
+    ///     A cheap filter before the visibility check: an area plan shows only areas of its own scheme and level.
+    ///     A negative ID is unknown and never excludes a plan.
+    /// </summary>
+    public static bool AreaPlanMatches(long planScheme, long planLevel, IEnumerable<(long Scheme, long Level)> areas)
+    {
+        static bool Matches(long plan, long area) => plan < 0 || area < 0 || plan == area;
+        return areas.All(area => Matches(planScheme, area.Scheme) && Matches(planLevel, area.Level));
+    }
+
+    /// <summary>
     ///     Areas and area boundaries show only in area plans, so with <paramref name="requiresAreaPlan"/> no other view
-    ///     qualifies. The level is not compared then: the caller's visibility check covers both scheme and level.
+    ///     qualifies. The level is not compared then: <see cref="AreaPlanMatches"/> and the visibility check cover it.
     /// </summary>
     public static IEnumerable<ShowViewCandidate> Rank(IEnumerable<ShowViewCandidate> candidates, IReadOnlyList<long> elementLevels,
         bool requiresAreaPlan = false)

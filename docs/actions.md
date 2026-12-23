@@ -609,7 +609,7 @@ Batches accept 1-50 steps; `select` and `isolate` are allowed, while `show`, nes
 Plans whose crop excludes any requested element are skipped before visibility evaluation.
 Uncropped plans take priority, followed by the active plan and then an already open plan.
 Ceiling and structural plans are excluded.
-Areas and area boundaries are visible only in area plans, so a request that contains them uses area plans only.
+Areas and area boundaries are visible only in area plans, so a request that contains them uses area plans only. Plans of another known area scheme or level are skipped.
 Each candidate must contain every requested element; incompatible phase or visibility settings cause the next candidate to be evaluated.
 When no plan qualifies, the default `{3D}` view takes priority over other eligible 3D views.
 Mixed or missing element levels require a 3D view.

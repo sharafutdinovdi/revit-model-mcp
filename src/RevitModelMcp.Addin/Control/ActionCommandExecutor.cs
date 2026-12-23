@@ -1537,13 +1537,18 @@ internal static class ActionCommandExecutor
         var elements = ids.Select(document.GetElement).ToList();
         var areaBoundaryCategory = new ElementId(BuiltInCategory.OST_AreaSchemeLines);
         bool NeedsAreaPlan(Element element) => element is Area || element.Category?.Id == areaBoundaryCategory;
-        var requiresAreaPlan = elements.Any(NeedsAreaPlan);
+        static long IdOrUnknown(ElementId? id) => id is null ? -1 : RevitValueReader.GetId(id);
+        var areas = elements.Where(NeedsAreaPlan)
+            .Select(element => (IdOrUnknown((element as Area)?.AreaScheme?.Id), IdOrUnknown(element.LevelId)))
+            .Distinct().ToList();
+        var requiresAreaPlan = areas.Count > 0;
         using var collector = document.CollectElements().OfClass<View>();
         var views = collector.Cast<View>()
             .Where(view => !view.IsTemplate && (requiresAreaPlan
-                ? view.ViewType == ViewType.AreaPlan
+                ? view is ViewPlan { ViewType: ViewType.AreaPlan } areaPlan && ShowViewPolicy.AreaPlanMatches(
+                    IdOrUnknown(areaPlan.AreaScheme?.Id), IdOrUnknown(areaPlan.GenLevel?.Id), areas)
                 : view is View3D { IsPerspective: false } || view is ViewPlan && view.ViewType == ViewType.FloorPlan))
-            .ToList();
+            .ToDictionary(view => RevitValueReader.GetId(view.Id));
         var elementCorners = new List<XYZ>();
         var viewBoundElements = new List<Element>();
         void AddCorners(List<XYZ> corners, BoundingBoxXYZ bounds)
@@ -1584,9 +1589,9 @@ internal static class ActionCommandExecutor
                     (threeDimensional is null || point.Z >= crop.Min.Z && point.Z <= crop.Max.Z);
             });
         }
-        var candidates = views.Select(view => new ShowViewCandidate(
+        var candidates = views.Values.Select(view => new ShowViewCandidate(
             RevitValueReader.GetId(view.Id),
-            view is ViewPlan plan ? RevitValueReader.GetId(plan.GenLevel.Id) : null,
+            view is ViewPlan plan ? IdOrUnknown(plan.GenLevel?.Id) : null,
             view.ViewType == ViewType.FloorPlan, view is View3D, view.IsTemplate,
             false, view.Id == DocumentActions.CurrentView(uiDocument)?.Id, openIds.Contains(view.Id), ContainsBounds(view),
             view is View3D threeDimensional ? threeDimensional.IsSectionBoxActive : view.CropBoxActive,
@@ -1601,7 +1606,7 @@ internal static class ActionCommandExecutor
         }
         foreach (var choice in ShowViewPolicy.Rank(candidates, levels, requiresAreaPlan))
         {
-            var target = views.Single(view => RevitValueReader.GetId(view.Id) == choice.Id);
+            var target = views[choice.Id];
             if (!CanShow(target)) continue;
             if (!choice.IsActive) DocumentActions.SetActiveView(uiDocument, target);
             return !choice.IsOpen;

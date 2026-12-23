@@ -125,6 +125,23 @@ public sealed class ShowViewPolicyTests
     }
 
     [Test]
+    [Arguments(1L, 10L, 1L, 10L, true)]
+    [Arguments(2L, 10L, 1L, 10L, false)]
+    [Arguments(1L, 20L, 1L, 10L, false)]
+    [Arguments(1L, 10L, -1L, 10L, true)]
+    [Arguments(1L, 20L, -1L, 10L, false)]
+    [Arguments(2L, 10L, 1L, -1L, false)]
+    [Arguments(1L, -1L, 1L, 10L, true)]
+    [Arguments(2L, 20L, -1L, -1L, true)]
+    public async Task AreaPlanIsExcludedOnlyByAKnownMismatchAsync(long planScheme, long planLevel, long scheme, long level,
+        bool expected) =>
+        await Assert.That(ShowViewPolicy.AreaPlanMatches(planScheme, planLevel, [(scheme, level)])).IsEqualTo(expected);
+
+    [Test]
+    public async Task AreaPlanMustMatchEveryRequestedAreaAsync() =>
+        await Assert.That(ShowViewPolicy.AreaPlanMatches(1, 10, [(1, 10), (1, 20)])).IsFalse();
+
+    [Test]
     public async Task OtherElementsNeverUseAnActiveAreaPlanAsync()
     {
         ShowViewCandidate[] candidates =
