@@ -251,8 +251,10 @@ def revit_client_identity(session):
     params = getattr(session, "client_params", None)
     name = getattr(getattr(params, "client_info", None), "name", None)
     token = _client_name.set(name or "unknown")
-    # mcp builds a new ServerSession per request; its Connection lives for the whole client connection.
+    # mcp builds a new ServerSession per request, and since protocol 2026-07-28 a new Connection too.
+    # The outbound channel is the object that lives for the whole client connection.
     holder = getattr(session, "_connection", session)
+    holder = getattr(holder, "outbound", holder)
     identifier = getattr(holder, "_rmm_client_id", None)
     if holder is not None and not isinstance(identifier, str):
         identifier = uuid.uuid4().hex
