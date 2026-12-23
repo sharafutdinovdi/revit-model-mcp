@@ -84,6 +84,7 @@ class PackExchangeMember(TypedDict):
     form: NotRequired[list[ToolFormBlock]]
     icon16: NotRequired[str]
     icon32: NotRequired[str]
+    tests: NotRequired[str]
 
 
 class PackExchange(TypedDict):
@@ -1195,6 +1196,33 @@ def _block_object(block: dict[str, object]) -> dict[str, object]:
 # Members and the pack.
 
 
+def _validate_tests(text: str) -> None:
+    """Check the shape of stored test cases; revit_test_tool owns their meaning."""
+    if len(text.encode("utf-8", "surrogatepass")) > 65536:
+        _fail("Test cases exceed 64 KB.")
+    cases = _parse(text, 16)
+    if not isinstance(cases, list) or not 1 <= len(cases) <= 50:
+        _fail("tests must contain 1 to 50 cases.")
+    names = [case.get("name") if isinstance(case, dict) else None for case in cases]
+    if any(not isinstance(name, str) or not name.strip() for name in names):
+        _fail("Every test case must be a JSON object with a name.")
+    if len(set(names)) != len(names):
+        _fail("Test case names must be distinct.")
+
+    def check(value: object) -> None:
+        if isinstance(value, str):
+            _display_text(value)
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                _display_text(key)
+                check(item)
+        elif isinstance(value, list):
+            for item in value:
+                check(item)
+
+    check(cases)
+
+
 def _seal_member(value: object) -> dict[str, object]:
     fields = _fields(
         value,
@@ -1214,6 +1242,7 @@ def _seal_member(value: object) -> dict[str, object]:
         "form",
         "icon16",
         "icon32",
+        "tests",
     )
     blocks = _optional(fields, "form", list)
     if blocks is not None and len(blocks) > 32:
@@ -1261,6 +1290,9 @@ def _seal_member(value: object) -> dict[str, object]:
     for icon, size in ((icon16, 16), (icon32, 32)):
         if icon is not None:
             _validate_png(icon, size)
+    tests = _optional(fields, "tests", str)
+    if tests is not None:
+        _validate_tests(tests)
     member: dict[str, object] = {
         "format": PACK_MEMBER_FORMAT,
         "formatVersion": PACK_FORMAT_VERSION,
@@ -1279,6 +1311,8 @@ def _seal_member(value: object) -> dict[str, object]:
         member["icon16"] = icon16
     if icon32 is not None:
         member["icon32"] = icon32
+    if tests is not None:
+        member["tests"] = tests
     fingerprint = _fingerprint(member)
     if supplied != fingerprint:
         _fail("The file does not match its fingerprint and should be exported again.")

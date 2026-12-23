@@ -19,7 +19,7 @@ internal static class CodeReviews
             if (result.CodeError is not null)
                 throw new InvalidOperationException(string.Join("\n", result.Diagnostics?.Select(item => $"{item.Line}:{item.Column} {item.Id} {item.Message}") ?? [result.CodeError]));
             return new ConsentReview($"Save tool {definition.Name}",
-                $"{text}\nClient: {job.ClientName} (reported by the AI app, not verified){ApiGotchas.ReviewText(result.ScriptWarnings)}\nSchema:\n{definition.Parameters}",
+                $"{text}\nClient: {job.ClientName} (reported by the AI app, not verified){ApiGotchas.ReviewText(result.ScriptWarnings)}\nSchema:\n{definition.Parameters}{(definition.Tests is null ? "" : "\nTest cases:\n" + definition.Tests)}",
                 definition.Code, "Save tool", binding);
         }
         if (job.Command == "run-tool") MyTools.PrepareRun(action);

@@ -75,7 +75,7 @@ internal static class MyTools
         var catalogue = new PackStore(Store).Catalogue();
         return new ActionResultData
         {
-            Tools = tools.Select(tool => tool with { Code = "", Pack = null }).ToList(),
+            Tools = tools.Select(tool => tool with { Code = "", Pack = null, Tests = null }).ToList(),
             Invalid = invalid,
             InstalledPacks = catalogue.Select(pack => new InstalledPackSummary(
                 PackStore.Identity(pack.Exchange), pack.Exchange.Pack.Name, pack.Exchange.Pack.AiInstruction)).ToArray(),
@@ -154,7 +154,8 @@ internal static class MyTools
             Created = DateTimeOffset.UtcNow.ToString("O"),
             Author = clientName,
             Revision = ToolDefinition.Hash(code),
-            ReplacedRevision = previous?.Revision ?? ""
+            ReplacedRevision = previous?.Revision ?? "",
+            Tests = ToolTestCases.Merge(action.ToolTests, previous?.Tests)
         };
         definition.Validate();
         var ownerText = owner is null ? "" : $" This replaces a managed member of {owner.Id} ({owner.Version}).";

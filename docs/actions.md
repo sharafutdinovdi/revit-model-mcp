@@ -888,7 +888,8 @@ The **My tools** window exports shared tool files under `get-tool` policy and in
 The token does not prove human approval, and rollback does not undo C# file, network, or process effects.
 In the store channel saved C#, including read mode and dry runs, needs the **Code** switch on in Revit and local approval of each request, or machine policy `ExecuteCode=confirm`.
 Committed changes use one undo entry named `Model MCP: <tool name>` and appear in Activity with a summary.
-The workstation read-only lock blocks all runs, saves, and deletions.
+`revit_test_tool` runs [test cases](my-tools.md#test-a-tool) for a saved tool or inline code. Its model cases are always dry runs, and it uses the same token handshake as `revit_run_tool`.
+The workstation read-only lock blocks all runs, saves, and deletions. `compile_only` test cases stay available.
 ExecuteCode and execution tool restrictions apply to the entire saved tool catalog.
 
 ## Contract evidence

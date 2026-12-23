@@ -26,6 +26,7 @@ internal sealed record ToolDefinition
     [DataMember(Name = "pack", EmitDefaultValue = false)] public PackManifest? Pack { get; init; }
     [DataMember(Name = "form", EmitDefaultValue = false)] public ToolFormBlock[]? Form { get; init; }
     [DataMember(Name = "packTransaction", EmitDefaultValue = false)] public string? PackTransaction { get; init; }
+    [DataMember(Name = "tests", EmitDefaultValue = false)] public string? Tests { get; init; }
 
     public static string Normalize(string source) => source.Replace("\r\n", "\n").Replace('\r', '\n').Trim() + "\n";
     public static string Hash(string source) => CodeSource.CodeHash(Normalize(source));
@@ -46,6 +47,7 @@ internal sealed record ToolDefinition
         if (TestedRevitYears is null || TestedRevitYears.Any(year => year is < 2022 or > 2027))
             throw new ArgumentException("tested Revit years must be between 2022 and 2027.");
         ToolArguments.ValidateSchema(Parameters, rejectTitleLineSeparators);
+        ToolTestCases.Validate(Tests);
         Pack?.Validate();
         if (PackTransaction is null) ToolFormBlock.Validate(Form);
         else
@@ -84,6 +86,7 @@ internal sealed record ToolDefinition
         WriteMember("replacedRevision", ReplacedRevision);
         WriteMember("revision", Revision);
         WriteMember("testedRevitYears", TestedRevitYears);
+        if (Tests is not null) WriteMember("tests", Tests);
         return builder.Append('}').ToString();
 
         void WriteMember(string name, object value)
@@ -770,5 +773,6 @@ internal sealed class ToolSession
     public static string SaveText(ToolDefinition tool, ToolDefinition? previous) =>
         $"Save {tool.Name}, mode {tool.Mode}, revision {tool.Revision[..12]}" +
         (previous is null ? "." : $", replaces {previous.Revision[..12]}, mode {previous.Mode} -> {tool.Mode}.") +
+        ToolTestCases.ReviewText(tool, previous) +
         " Review the full source and parameters. Saved C# has the user's file, network and Revit API rights.";
 }

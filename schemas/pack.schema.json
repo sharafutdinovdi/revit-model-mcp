@@ -263,6 +263,11 @@
         },
         "icon32": {
           "$ref": "#/$defs/png"
+        },
+        "tests": {
+          "type": "string",
+          "maxLength": 65536,
+          "description": "1 to 50 revit_test_tool cases serialized as a JSON array."
         }
       }
     },

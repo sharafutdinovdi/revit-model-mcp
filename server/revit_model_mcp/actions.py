@@ -26,6 +26,7 @@ from revit_model_mcp.revit_channel import (
     select_instance,
     with_client_identity,
 )
+from revit_model_mcp.tool_tests import Cases, ToolTestRunner, decode_stored, stored_text
 from revit_model_mcp.universal_jobs import common_payload
 
 ElementId = Annotated[int, Field(strict=True, gt=0, le=9223372036854775807)]
@@ -807,7 +808,9 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
     ) -> dict[str, Any]:
         if (
             gate := policy_gate(
-                command, mutating=command not in {"set-read-only", "list-tools", "get-tool"}
+                command,
+                mutating=command
+                not in {"set-read-only", "list-tools", "get-tool", "compile-code", "jobs"},
             )
         ) is not None:
             return gate
@@ -822,8 +825,15 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
             **payload,
         )
 
+    test_runner = ToolTestRunner(send)
+
     def action(function):
-        if function.__name__ in {"revit_save_tool", "revit_run_tool", "revit_delete_tool"}:
+        if function.__name__ in {
+            "revit_save_tool",
+            "revit_run_tool",
+            "revit_test_tool",
+            "revit_delete_tool",
+        }:
             function.__doc__ = (
                 inspect.cleandoc(function.__doc__ or "")
                 + " Uses a two-step AI app token handshake."
@@ -890,6 +900,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
             "revit_list_tools": "List My Tools",
             "revit_get_tool": "Review My Tool",
             "revit_run_tool": "Run My Tool",
+            "revit_test_tool": "Test My Tool",
             "revit_delete_tool": "Delete My Tool",
         }[function.__name__]
         session_tool = function.__name__ in {
@@ -1154,13 +1165,21 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         mode: Literal["read", "action"] = "action",
         tested_revit_years: list[Annotated[int, Field(strict=True, ge=2022, le=2027)]]
         | None = None,
+        tests: Annotated[
+            list[dict[str, Any]] | None,
+            Field(
+                max_length=50,
+                description="revit_test_tool cases; omit to keep stored ones, [] clears.",
+            ),
+        ] = None,
         confirm_token: str | None = None,
         process_id: ProcessId = None,
     ) -> dict[str, Any]:
         """Compile C#/schema without execution; confirm to save. Returns full source, hash and token. Makes reusable buttons; standalone .csproj add-ins and GUI automation are outside this workflow. code: statements only, no using directives or wrappers, System and Autodesk.Revit namespaces pre-imported. Icon is auto-picked from the name; enable in Model MCP > My tools."""
         if len(code.encode("utf-8")) > 262144:
             raise ToolError("source exceeds 256 KB UTF-8.")
-        return await send(
+        tool_tests = stored_text(tests)
+        result = await send(
             "save-tool",
             name=name,
             toolDescription=description,
@@ -1168,9 +1187,17 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
             code=code,
             toolMode=mode,
             toolYears=tested_revit_years or [],
+            **({} if tool_tests is None else {"toolTests": tool_tests}),
             confirmToken=confirm_token,
             process_id=process_id,
         )
+        data = result.get("data")
+        saved = data.get("tool") if isinstance(data, dict) else None
+        if tests and isinstance(saved, dict) and not saved.get("tests"):
+            result.setdefault("warnings", []).append(
+                "This add-in does not store test cases. Update the add-in to keep them."
+            )
+        return decode_stored(result)
 
     @action
     async def revit_list_tools() -> dict[str, Any]:
@@ -1190,7 +1217,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         name: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{2,47}$")],
     ) -> dict[str, Any]:
         """Return approved source and schema without execution."""
-        return await send("get-tool", name=name)
+        return decode_stored(await send("get-tool", name=name))
 
     @action
     async def revit_run_tool(
@@ -1231,6 +1258,35 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
             document=document,
             timeout_seconds=timeout_seconds,
             process_id=process_id,
+        )
+
+    @action
+    async def revit_test_tool(
+        name: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{2,47}$")] | None = None,
+        code: Annotated[str, Field(min_length=1, max_length=200000)] | None = None,
+        cases: Cases | None = None,
+        stop_on_failure: bool = False,
+        junit_path: Annotated[
+            str | None, Field(description="New .xml report on the client machine.")
+        ] = None,
+        confirm_token: str | None = None,
+        timeout_seconds: Annotated[int, Field(ge=30, le=3600, description="Limit per case.")] = 600,
+        document: Document = None,
+        process_id: ProcessId = None,
+    ) -> dict[str, Any]:
+        """Test a saved tool (name; stored cases unless cases is given) or inline code. Model cases always dry-run; compile_only cases never run code. Each case is passed, failed or uncertain (evidence missing or rollback unverified). Rollback does not undo file or network effects."""
+        if (gate := policy_gate("revit_test_tool", label="test-tool", mutating=False)) is not None:
+            return gate
+        return await test_runner.run(
+            name=name,
+            code=code,
+            cases=cases,
+            document=document,
+            process_id=process_id,
+            confirm_token=confirm_token,
+            timeout_seconds=timeout_seconds,
+            stop_on_failure=stop_on_failure,
+            junit_path=junit_path,
         )
 
     @action

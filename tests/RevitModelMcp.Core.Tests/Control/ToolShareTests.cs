@@ -612,6 +612,23 @@ public sealed class ToolShareTests
     }
 
     [Test]
+    public async Task TestCasesSurviveFileExchangeAndAreCoveredByTheFingerprint()
+    {
+        const string cases = """[{"name":"opens C:\\Clients\\Tower.rvt"}]""";
+        var share = ToolShare.From(Definition() with { Tests = cases }, new ToolPresentation { Label = "Tool" });
+        var file = share.ToFileText();
+        var parsed = ToolShare.Parse(Bytes(file));
+        await Assert.That(parsed.Tests).IsEqualTo(cases);
+        await Assert.That(parsed.ToDefinition(parsed.Name, "import", "", "").Tests).IsEqualTo(cases);
+        await Assert.That(parsed.Fingerprint()).IsNotEqualTo((share with { Tests = null }).Fingerprint());
+        await Assert.That(Refusal(Bytes(file.Replace("opens", "reads", StringComparison.Ordinal)))).Contains("fingerprint");
+        await Assert.That(share.FindPrivateData().Findings.Count > 0).IsTrue();
+        await Assert.That(Share().ToFileText()).DoesNotContain("\"tests\"");
+        var loose = ToolShare.ParseFile(Bytes(ToolShare.ToPackText([share]))).Single().Share!;
+        await Assert.That(loose.Tests).IsEqualTo(cases);
+    }
+
+    [Test]
     public async Task ApprovalAndSharingTypesRemainInternal()
     {
         await Assert.That(typeof(ToolShare).IsPublic).IsFalse();

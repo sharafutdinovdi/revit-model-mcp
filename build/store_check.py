@@ -31,6 +31,7 @@ FILE_WRITERS = {
     "revit_save_tool",
     "revit_delete_tool",
     "revit_run_tool",
+    "revit_test_tool",
     "revit_execute_code",
     "revit_process_models",
     "revit_edit_families",

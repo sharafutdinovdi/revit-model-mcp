@@ -29,7 +29,8 @@ internal sealed record PackExchangeMember(
     [property: DataMember(Name = "fingerprint", IsRequired = true)] string Fingerprint,
     [property: DataMember(Name = "form", EmitDefaultValue = false)] ToolFormBlock[]? Form = null,
     [property: DataMember(Name = "icon16", EmitDefaultValue = false)] string? Icon16 = null,
-    [property: DataMember(Name = "icon32", EmitDefaultValue = false)] string? Icon32 = null)
+    [property: DataMember(Name = "icon32", EmitDefaultValue = false)] string? Icon32 = null,
+    [property: DataMember(Name = "tests", EmitDefaultValue = false)] string? Tests = null)
 {
     internal const string FormatName = "revit-model-mcp/tool";
 }

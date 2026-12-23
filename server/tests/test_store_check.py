@@ -185,7 +185,7 @@ print(ListToolsResult(tools=tools).model_dump_json(by_alias=True, exclude_none=T
     regular = ListToolsResult(tools=registry()[0]).model_dump_json(by_alias=True, exclude_none=True)
     actual = result.stdout.rstrip("\n")
     assert actual == regular
-    assert len(actual.encode("utf-8")) <= 113_000
+    assert len(actual.encode("utf-8")) <= 117_000
 
 
 def test_store_audit_tools_and_imports_without_update_module(staged_store):
@@ -289,7 +289,7 @@ def test_every_tool_has_reviewed_access_annotations():
         "revit_isolate",
     }
     tools, live = registry()
-    assert len(tools) == 95
+    assert len(tools) == 96
     assert {tool["name"] for tool in live if tool["annotations"]["readOnlyHint"]} == read_only
     assert all(
         isinstance(tool["annotations"][hint], bool)
@@ -301,7 +301,12 @@ def test_every_tool_has_reviewed_access_annotations():
 def test_saved_tools_describe_client_handshakes():
     _, live = registry()
     for tool in live:
-        if tool["name"] in {"revit_save_tool", "revit_delete_tool", "revit_run_tool"}:
+        if tool["name"] in {
+            "revit_save_tool",
+            "revit_delete_tool",
+            "revit_run_tool",
+            "revit_test_tool",
+        }:
             assert "two-step AI app token handshake" in tool["description"]
 
 

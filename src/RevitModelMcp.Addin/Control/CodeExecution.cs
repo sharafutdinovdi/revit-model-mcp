@@ -213,6 +213,8 @@ internal static class CodeExecution
             Title = document?.Title,
             Log = [],
             DryRun = action.DryRun,
+            // Detached models have no central link, so rolled-back edits cannot stay borrowed there.
+            IsWorkshared = document is { IsWorkshared: true, IsDetached: false } ? true : null,
             Summary = ActionSummaryBuilder.BuildSummary(new ActionSummaryContext
             {
                 Command = "execute-code",

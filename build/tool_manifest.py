@@ -29,6 +29,10 @@ CONFIRMATION = {
         "conditional",
         "First run in each Revit session, including read mode and dry_run; every committed action run.",
     ),
+    "revit_test_tool": (
+        "conditional",
+        "First run of a saved tool in each Revit session; inline code and compile_only cases need no token.",
+    ),
     "revit_delete_tool": ("always", "Every deletion of a saved tool."),
     "revit_export_pack": (
         "always",
@@ -81,6 +85,7 @@ IRREVERSIBLE = {
     "revit_install_pack",
     "revit_remove_pack",
     "revit_run_tool",
+    "revit_test_tool",
     "revit_remove_links",
     "revit_save_document",
     "revit_sync_document",
@@ -124,6 +129,10 @@ FILE_SYSTEM = {
     "revit_run_tool": (
         "read_write",
         "Confirmed saved C# runs with the user rights; read mode also has file access.",
+    ),
+    "revit_test_tool": (
+        "read_write",
+        "Tested C# runs with the user rights; optional new JUnit report on the client.",
     ),
     "revit_set_read_only": (
         "write",
@@ -177,7 +186,12 @@ FILE_SYSTEM = {
     ),
 }
 
-UNRESTRICTED_NETWORK = {"revit_execute_code", "revit_process_models", "revit_run_tool"}
+UNRESTRICTED_NETWORK = {
+    "revit_execute_code",
+    "revit_process_models",
+    "revit_run_tool",
+    "revit_test_tool",
+}
 PACK_CATALOG_NETWORK = {"revit_catalog_packs", "revit_install_pack"}
 
 _UPDATE_CHECK_DISABLE = (

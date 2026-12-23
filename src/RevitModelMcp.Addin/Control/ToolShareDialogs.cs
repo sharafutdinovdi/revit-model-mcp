@@ -481,6 +481,13 @@ internal static class ToolShareDialogs
                 var source = new TextBox { Text = share.Code, IsReadOnly = true, AcceptsReturn = true, MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 8, 0, 8) };
                 source.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont");
                 AutomationProperties.SetName(source, "C# source"); entry.Details.Children.Add(source);
+                if (share.Tests is not null)
+                {
+                    entry.Details.Children.Add(Text($"Test cases: {ToolTestCases.Count(share.Tests)}", true));
+                    var tests = new TextBox { Text = share.Tests, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 120, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 8, 0, 8) };
+                    tests.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont");
+                    AutomationProperties.SetName(tests, "Test cases"); entry.Details.Children.Add(tests);
+                }
                 var fingerprint = share.Fingerprint();
                 var fingerprintRow = new DockPanel();
                 var copy = new Button { Content = "Copy", Style = (Style)dialog.FindResource("QuietButton") };
