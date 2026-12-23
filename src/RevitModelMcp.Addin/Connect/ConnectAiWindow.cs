@@ -41,6 +41,8 @@ internal sealed class ConnectAiWindow : Window
     private readonly Border _claudeCodeHeading = new();
     private readonly Button _claudeCodeConnect = new() { Content = ConnectText.Add, MinWidth = 80, Padding = new Thickness(10, 3, 10, 3), VerticalAlignment = VerticalAlignment.Center };
     private readonly CancellationTokenSource _checkLifetime = new();
+    // Only the operation that started last may change the message and the focus.
+    private int _operation;
     private readonly Button _check = new() { Content = "Check connection", Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left };
 
     public ConnectAiWindow()
@@ -320,6 +322,7 @@ internal sealed class ConnectAiWindow : Window
 
     private async Task ConnectClaudeCodeAsync()
     {
+        var operation = ++_operation;
         _claudeCodeConnect.IsEnabled = false;
         _message.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
         _message.Text = ConnectText.Connecting;
@@ -338,10 +341,11 @@ internal sealed class ConnectAiWindow : Window
             result = "Failed: " + exception.Message;
         }
         var failed = result.StartsWith("Failed", StringComparison.Ordinal);
-        _message.SetResourceReference(TextBlock.ForegroundProperty, failed ? "Error" : "TextBody");
-        _message.Text = result;
         PluginLog.Info($"Connect AI app: Claude Code connect. Failed={failed}.");
         _claudeCodeConnect.IsEnabled = failed;
+        if (operation != _operation) return;
+        _message.SetResourceReference(TextBlock.ForegroundProperty, failed ? "Error" : "TextBody");
+        _message.Text = result;
     }
 
     private string SkillNote(string client)
@@ -377,6 +381,7 @@ internal sealed class ConnectAiWindow : Window
     private void Apply(McpClientTarget target, Change kind)
     {
         if (_configurator is null) return;
+        _operation++;
         try
         {
             var change = kind switch
@@ -432,9 +437,11 @@ internal sealed class ConnectAiWindow : Window
 
     private async Task CopyAsync(Button button)
     {
+        var operation = ++_operation;
         button.IsEnabled = false;
         var copied = await SetClipboardAsync(_spec!.ClaudeCodeCommand);
         button.IsEnabled = true;
+        if (operation != _operation) return;
         if (copied)
         {
             _message.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
