@@ -141,5 +141,15 @@
     "confidence": "high",
     "message": "Document.Regenerate inside a loop regenerates the model on every iteration and can be very slow.",
     "suggestedFix": "Make all edits in the loop and call Document.Regenerate once after the loop."
+  },
+  {
+    "ruleId": "post-command-deferred",
+    "members": ["UIApplication.PostCommand"],
+    "severity": "warning",
+    "category": "api-behavior",
+    "confidence": "high",
+    "message": "PostCommand only queues the command. Revit runs it after the script returns, outside the script's transaction and undo entry, so a rollback cannot stop it.",
+    "suggestedFix": "Use the Revit API for the edit instead of PostCommand. Dry runs and read-mode tools refuse a script that calls it.",
+    "pattern": "\\.\\s*PostCommand\\b"
   }
 ]

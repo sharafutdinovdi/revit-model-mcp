@@ -11,14 +11,14 @@ public sealed class ApiGotchasTests
     public async Task Registry_CoversTheKnownSilentPitfalls()
     {
         var members = ApiGotchas.All.SelectMany(rule => rule.Members).ToList();
-        await Assert.That(ApiGotchas.All.Count).IsEqualTo(14);
+        await Assert.That(ApiGotchas.All.Count).IsEqualTo(15);
         await Assert.That(ApiGotchas.All.Select(rule => rule.RuleId).Distinct().Count()).IsEqualTo(ApiGotchas.All.Count);
         foreach (var member in new[]
         {
             "BindingMap.ReInsert", "DefinitionBindingMap.ReInsert", "InternalDefinition.SetAllowVaryBetweenGroups", "Document.Delete",
             "Document.LoadFamily", "Document.Save", "Document.SaveAs", "Document.Close", "FamilyManager.Set", "FamilyManager.NewType",
             "ElementTransformUtils.MoveElement", "ElementTransformUtils.RotateElement", "SubTransaction.Commit",
-            "TransactionGroup.Assimilate", "Document.Regenerate"
+            "TransactionGroup.Assimilate", "Document.Regenerate", "UIApplication.PostCommand"
         })
             await Assert.That(members).Contains(member);
         await Assert.That(ApiGotchas.ForMember("BindingMap", "ReInsert", null)!.Single().Message).Contains("VariesAcrossGroups");
@@ -80,6 +80,16 @@ public sealed class ApiGotchasTests
         await Assert.That(warning.Category).IsEqualTo("api-behavior");
         await Assert.That(warning.Confidence).IsEqualTo("high");
         await Assert.That(warning.SuggestedFix).Contains("dry_run");
+    }
+
+    [Test]
+    public async Task RollbackRefusal_NamesOnlyTheDeferredCall()
+    {
+        var posted = ApiGotchas.ScanScript("doc.Delete(ids);\nctx.UiApplication.PostCommand(id);", "auto", 2026);
+        await Assert.That(ApiGotchas.RollbackRefusal(posted)!).Contains("UIApplication.PostCommand on line 2");
+        var other = ApiGotchas.ScanScript("doc.Delete(ids);\nvar ok = ctx.UiApplication.CanPostCommand(id);", "auto", 2026);
+        await Assert.That(other).IsNotEmpty();
+        await Assert.That(ApiGotchas.RollbackRefusal(other)).IsNull();
     }
 
     [Test]

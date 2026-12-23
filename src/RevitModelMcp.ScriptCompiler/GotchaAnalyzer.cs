@@ -11,7 +11,7 @@ namespace RevitModelMcp.Control;
 
 /// <summary>
 /// Reports Revit API pitfalls from resolved Roslyn symbols, using the rules in the embedded gotchas.json.
-/// Findings are advisory and never block compilation or execution.
+/// Findings never block compilation. Reflection and dynamic calls have no resolved symbol, so they are not reported.
 /// </summary>
 internal static class GotchaAnalyzer
 {
@@ -66,7 +66,7 @@ internal static class GotchaAnalyzer
             var symbol = node switch
             {
                 InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax => model.GetSymbolInfo(node).Symbol,
-                MemberAccessExpressionSyntax => model.GetSymbolInfo(node).Symbol is var member && member is IPropertySymbol or IFieldSymbol ? member : null,
+                MemberAccessExpressionSyntax => model.GetSymbolInfo(node).Symbol is var member && member is IPropertySymbol or IFieldSymbol or IMethodSymbol ? member : null,
                 _ => null
             };
             if (symbol?.ContainingType is not { } type || !IsRevitType(type)) continue;
