@@ -398,7 +398,7 @@ public partial class ActivityPaneView : UserControl
                         using (var transaction = new Autodesk.Revit.DB.Transaction(document, "Isolate MCP elements"))
                         {
                             transaction.Start();
-                            uiDocument.ActiveView.IsolateElementsTemporary(elementIds);
+                            DocumentActions.CurrentView(uiDocument)?.IsolateElementsTemporary(elementIds);
                             transaction.Commit();
                         }
                         break;

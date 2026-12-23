@@ -57,11 +57,21 @@ internal static class DocumentActions
                 CentralPath = CentralPath(document)
             }).ToList();
 
+    /// <summary>
+    ///     The view the user works in. ActiveView is the browser when the user last clicked there; the graphical view
+    ///     behind it is meant then. Any other active view, such as a schedule, is returned as is.
+    /// </summary>
+    internal static View? CurrentView(UIDocument? uiDocument)
+    {
+        var view = uiDocument?.ActiveView;
+        return view?.ViewType is ViewType.ProjectBrowser or ViewType.SystemBrowser ? uiDocument!.ActiveGraphicalView : view;
+    }
+
     internal static UiSessionState UiState(UIApplication application)
     {
         var uiDocument = application.ActiveUIDocument;
         var document = uiDocument?.Document;
-        var view = uiDocument?.ActiveView;
+        var view = CurrentView(uiDocument);
         var selected = uiDocument?.Selection.GetElementIds().ToList() ?? [];
         return new UiSessionState
         {
@@ -360,7 +370,7 @@ internal static class DocumentActions
         }
         var uiDocument = application.ActiveUIDocument!;
         var wasOpen = uiDocument.GetOpenUIViews().Any(item => item.ViewId == view.Id);
-        var wasActive = uiDocument.ActiveView.Id == view.Id;
+        var wasActive = CurrentView(uiDocument)?.Id == view.Id;
         SetActiveView(uiDocument, view);
         ZoomActiveView(uiDocument, action.Zoom, action.ZoomElementIds);
         return new ActionResultData
@@ -394,7 +404,7 @@ internal static class DocumentActions
     internal static void ZoomActiveView(UIDocument uiDocument, string zoom = "fit", List<long>? elementIds = null)
     {
         if (zoom == "none") return;
-        var view = uiDocument.ActiveView;
+        var view = CurrentView(uiDocument) ?? throw new InvalidOperationException("The document has no active view.");
         var uiView = uiDocument.GetOpenUIViews().SingleOrDefault(item => item.ViewId == view.Id)
             ?? throw new InvalidOperationException("The active view has no open UI view.");
         if (zoom == "fit")
@@ -426,8 +436,8 @@ internal static class DocumentActions
     {
         var uiDocument = application.ActiveUIDocument;
         if (!document.Equals(uiDocument?.Document)) throw new InvalidOperationException("The target document is not active.");
-        var activeId = uiDocument!.ActiveView.Id;
-        var open = uiDocument.GetOpenUIViews().ToList();
+        var activeId = CurrentView(uiDocument)?.Id;
+        var open = uiDocument!.GetOpenUIViews().ToList();
         var requested = action.Views is null ? open.Where(item => item.ViewId != activeId).ToList() :
             action.Views.Select(name => open.SingleOrDefault(item =>
                 ReadCommandReader.FindView(document, name)?.Id == item.ViewId)

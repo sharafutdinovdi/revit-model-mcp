@@ -127,7 +127,7 @@ internal static class ActionCommandExecutor
                 response = CommandResponse<ActionResultData>.Ok(job.Command, documentResult, stopwatch.ElapsedMilliseconds);
                 response.DialogsSuppressed = dialogsSuppressed;
                 response.WarningsDismissed = openWarningsDismissed;
-                response.ActiveView = application.ActiveUIDocument?.ActiveView?.Name ?? string.Empty;
+                response.ActiveView = DocumentActions.CurrentView(application.ActiveUIDocument)?.Name ?? string.Empty;
                 if (documentResult.NeedsConfirmation != true)
                     ActivityRecorder.RecordAction(job, null, documentResult, response, null);
                 responder.ActiveDocument = ReadCommandReader.ReadResponder(application).ActiveDocument;
@@ -284,7 +284,7 @@ internal static class ActionCommandExecutor
         }
         response.DialogsSuppressed = dialogsSuppressed;
         if (job.Command == "show") response.ViewOpened = viewOpened;
-        response.ActiveView = application.ActiveUIDocument?.ActiveView?.Name ?? string.Empty;
+        response.ActiveView = DocumentActions.CurrentView(application.ActiveUIDocument)?.Name ?? string.Empty;
         if (data?.NeedsConfirmation != true)
             ActivityRecorder.RecordAction(job,
                 job.Command == "execute-code" && job.Action?.TransactionMode == "none" ? null : document,
@@ -470,7 +470,7 @@ internal static class ActionCommandExecutor
     private static void WriteProcessResponse(UIApplication application, ControlJobParseResult job,
         DateTimeOffset startedAt, CommandResponse<ActionResultData> response)
     {
-        response.ActiveView = application.ActiveUIDocument?.ActiveView?.Name ?? string.Empty;
+        response.ActiveView = DocumentActions.CurrentView(application.ActiveUIDocument)?.Name ?? string.Empty;
         CommandResponseFileWriter.Create(startedAt.LocalDateTime, job.Command,
             ReadCommandReader.ReadResponder(application), job.CorrelationId).Write(response);
     }
@@ -1241,7 +1241,7 @@ internal static class ActionCommandExecutor
                 var poses = transform ? ids.Select(id => ActionVerifier.Pose(document.GetElement(id)!)).ToList() : null;
                 // Revit removes more elements at commit (empty groups, dimensions) than Delete returns.
                 var deletionSnapshot = command == "delete" && !action.DryRun ? SnapshotElementIds(document) : null;
-                var data = Mutate(document, command, action, ids, preflight);
+                var data = Mutate(document, uiDocument, command, action, ids, preflight);
                 // Move previews process commit-time failures inside a group that is rolled back.
                 if (command == "move")
                 {
@@ -1524,7 +1524,7 @@ internal static class ActionCommandExecutor
         response.Error = error;
         response.DialogsSuppressed = [];
         if (command == "show") response.ViewOpened = false;
-        response.ActiveView = application.ActiveUIDocument?.ActiveView?.Name ?? string.Empty;
+        response.ActiveView = DocumentActions.CurrentView(application.ActiveUIDocument)?.Name ?? string.Empty;
         CommandResponseFileWriter.Create(startedAt.LocalDateTime, command,
             ReadCommandReader.ReadResponder(application), correlationId).Write(response);
     }
@@ -1588,7 +1588,7 @@ internal static class ActionCommandExecutor
             RevitValueReader.GetId(view.Id),
             view is ViewPlan plan ? RevitValueReader.GetId(plan.GenLevel.Id) : null,
             view.ViewType == ViewType.FloorPlan, view is View3D, view.IsTemplate,
-            false, view.Id == uiDocument.ActiveView.Id, openIds.Contains(view.Id), ContainsBounds(view),
+            false, view.Id == DocumentActions.CurrentView(uiDocument)?.Id, openIds.Contains(view.Id), ContainsBounds(view),
             view is View3D threeDimensional ? threeDimensional.IsSectionBoxActive : view.CropBoxActive,
             view is View3D && view.Name.Equals("{3D}", StringComparison.OrdinalIgnoreCase),
             view.ViewType == ViewType.AreaPlan));
@@ -1643,16 +1643,17 @@ internal static class ActionCommandExecutor
         }
     }
 
-    private static ActionResultData Mutate(Document document, string command, ActionJobContract action, List<ElementId> ids, PreflightState? preflight)
+    private static ActionResultData Mutate(Document document, UIDocument? uiDocument, string command, ActionJobContract action, List<ElementId> ids, PreflightState? preflight)
     {
+        var activeView = DocumentActions.CurrentView(uiDocument) ?? document.ActiveView;
         switch (command)
         {
             case "isolate":
-                if (action.Reset) document.ActiveView.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
-                else document.ActiveView.IsolateElementsTemporary(ids);
+                if (action.Reset) activeView.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+                else activeView.IsolateElementsTemporary(ids);
                 return new ActionResultData { Count = ids.Count };
             case "override-graphics":
-                return ActionMutations.OverrideGraphics(document, action, ids);
+                return ActionMutations.OverrideGraphics(document, activeView, action, ids);
             case "move":
                 return ActionMutations.Move(document, action, ids);
             case "rotate":
@@ -1683,7 +1684,7 @@ internal static class ActionCommandExecutor
             case "create-mep-run":
                 return ActionMutations.CreateMepRun(document, action);
             case "link-cad":
-                return ActionMutations.LinkCad(document, action);
+                return ActionMutations.LinkCad(document, activeView, action);
             case "walls-from-cad":
                 return ActionMutations.WallsFromCad(document, action, preflight);
             case "set-parameter":

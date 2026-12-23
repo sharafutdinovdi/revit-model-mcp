@@ -18,14 +18,14 @@ internal static class ActionMutations
     private static readonly Dictionary<Document, Dictionary<(long View, long Element), OverrideGraphicSettings>> GraphicHistory =
         new(new DocumentIdentityComparer<Document>((first, second) => first.Equals(second), document => document.IsValidObject));
 
-    internal static ActionResultData OverrideGraphics(Document document, ActionJobContract action, List<ElementId> ids)
+    internal static ActionResultData OverrideGraphics(Document document, View activeView, ActionJobContract action, List<ElementId> ids)
     {
         using var viewCollector = new FilteredElementCollector(document).OfClass(typeof(View));
         var eligible = viewCollector.Cast<View>().Where(view => !view.IsTemplate &&
             view is ViewPlan or ViewSection or View3D).ToList();
         var views = action.ViewScope switch
         {
-            "active" => [document.ActiveView],
+            "active" => [activeView],
             "all" => eligible,
             _ => action.Views!.Select(reference => FindView(document, reference)).Distinct().ToList()
         };
@@ -729,7 +729,7 @@ internal static class ActionMutations
         }
     }
 
-    internal static ActionResultData LinkCad(Document document, ActionJobContract action)
+    internal static ActionResultData LinkCad(Document document, View activeView, ActionJobContract action)
     {
         var view = action.View is not null
             ? ReadCommandReader.FindView(document, action.View) as ViewPlan
@@ -737,7 +737,7 @@ internal static class ActionMutations
                 ? document.CollectElements().OfClass<ViewPlan>().Cast<ViewPlan>()
                     .FirstOrDefault(candidate => !candidate.IsTemplate && candidate.ViewType == ViewType.FloorPlan &&
                         string.Equals(candidate.GenLevel?.Name, action.Level, StringComparison.OrdinalIgnoreCase))
-                : document.ActiveView as ViewPlan;
+                : activeView as ViewPlan;
         if (view is null || view.IsTemplate || view.ViewType is not (ViewType.FloorPlan or ViewType.CeilingPlan or ViewType.EngineeringPlan or ViewType.AreaPlan))
             throw new ArgumentException("A plan view is required. Supply view or a level with a floor plan.");
         using var options = new DWGImportOptions
