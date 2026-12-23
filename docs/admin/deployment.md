@@ -43,8 +43,8 @@ Switches and properties:
 | `/qn /norestart` | No user interface, no restart. |
 | `/l*v <file>` | Verbose log. Attach it to a support request. |
 | `UPDATECHECK=0` | Turn off the add-in update check. Writes `{"updateCheck":false}` to the settings file of the scope. Both MSIs. |
-| `HTTP_ENABLED=1` | Reserve an HTTP URL for the optional loopback listener. MultiUser MSI only. Off by default. An upgrade keeps the reservation of the installed version; pass `HTTP_ENABLED=0` to drop it. |
-| `HTTP_URL_PREFIX=<url>` | URL to reserve, default `http://127.0.0.1:53110/`, or on an upgrade the URL that the installed version reserved. MultiUser MSI only. |
+| `HTTP_ENABLED=1` | Reserve an HTTP URL for the optional loopback listener. MultiUser MSI only. Default `0`. |
+| `HTTP_URL_PREFIX=<url>` | URL to reserve, default `http://127.0.0.1:53110/`. MultiUser MSI only. |
 | `UPDATEMODE=off\|notify\|auto` | Update mode. Writes `updateMode` to the settings file of the scope, so it is below a machine policy `UpdateMode`. Both MSIs; `UPDATECHECK=0` is the legacy alias for `off`. See [automatic updates](../updates.md#modes). |
 | `READONLY=1` | Refuse every action tool on this machine. Writes `ReadOnly=1` (DWORD) under `HKLM\Software\Policies\RevitModelMcp`. MultiUser MSI only. |
 | `EXECUTECODE=off\|confirm` | `off` refuses `revit_execute_code` and code in `revit_process_models`. Writes `ExecuteCode` to the same key. MultiUser MSI only. |

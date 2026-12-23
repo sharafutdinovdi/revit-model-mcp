@@ -11,26 +11,6 @@ static class InstallerScripts
     /// <summary>PowerShell exit codes of <see cref="CheckProgramDataFolderScript"/>.</summary>
     public const int FolderOk = 0, FolderIsLink = 20, FolderWrongOwner = 21, FolderUnchecked = 22;
 
-    /// <summary>
-    ///     The HTTP properties are empty unless given on the command line. An upgrade then takes the prefix that the
-    ///     replaced product reserved, found by FindRelatedProducts and AppSearch before that product is removed.
-    ///     The conditions exclude each other or touch different properties, so the order of the steps does not matter.
-    /// </summary>
-    public static readonly (string Property, string Value, string Condition)[] HttpPropertySteps =
-    [
-        ("HTTP_ENABLED", "1", "HTTP_ENABLED=\"\" AND HTTP_PREVIOUS_PREFIX<>\"\""),
-        ("HTTP_URL_PREFIX", "[HTTP_PREVIOUS_PREFIX]", "HTTP_URL_PREFIX=\"\" AND HTTP_PREVIOUS_PREFIX<>\"\""),
-        ("HTTP_URL_PREFIX", "http://127.0.0.1:53110/", "HTTP_URL_PREFIX=\"\" AND HTTP_PREVIOUS_PREFIX=\"\"")
-    ];
-
-    public const string HttpInstallCondition = "HTTP_ENABLED=\"1\" AND NOT Installed AND NOT REMOVE~=\"ALL\"";
-
-    /// <summary>A new prefix: a failed reservation fails the install.</summary>
-    public const string RegisterHttpUrlAclCondition = HttpInstallCondition + " AND HTTP_OWNED_PREFIX<>HTTP_PREVIOUS_PREFIX";
-
-    /// <summary>The prefix of the replaced product: that product is already gone, so a failed reservation must not fail the upgrade.</summary>
-    public const string RestoreHttpUrlAclCondition = HttpInstallCondition + " AND HTTP_OWNED_PREFIX=HTTP_PREVIOUS_PREFIX";
-
     const string UncheckedPrefix = @"%ProgramData%\RevitModelMcp could not be checked (";
     const string UncheckedSuffix = "). Make sure the folder is readable by Administrators and run the installer again.";
 

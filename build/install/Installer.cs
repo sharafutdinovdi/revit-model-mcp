@@ -105,15 +105,13 @@ void BuildMultiUserMsi()
     project.Properties =
     [
         .. OtherScopeProperties("User", year => $@"[AppDataFolder]Autodesk\Revit\Addins\{year}"),
-        new Property("HTTP_ENABLED", "") { Secure = true },
+        new Property("HTTP_ENABLED", "0") { Secure = true },
         .. MachinePolicyValues.Properties(),
         new Property("UPDATECHECK", "1") { Secure = true },
         new Property("UPDATEMODE", "") { Secure = true },
-        new Property("HTTP_URL_PREFIX", "") { Secure = true },
+        new Property("HTTP_URL_PREFIX", "http://127.0.0.1:53110/") { Secure = true },
         new RegValueProperty("HTTP_OWNED_PREFIX", RegistryHive.LocalMachine,
-            @"Software\RevitModelMcp\HttpUrlAcl\[ProductCode]", "Prefix", "") { Secure = true },
-        new RegValueProperty("HTTP_PREVIOUS_PREFIX", RegistryHive.LocalMachine,
-            @"Software\RevitModelMcp\HttpUrlAcl\[WIX_UPGRADE_DETECTED]", "Prefix", "")
+            @"Software\RevitModelMcp\HttpUrlAcl\[ProductCode]", "Prefix", "") { Secure = true }
     ];
     project.RegValues =
     [
@@ -126,19 +124,20 @@ void BuildMultiUserMsi()
     ];
     project.Include(WixExtension.Util);
     project.WixSourceGenerated += MachinePolicyValues.MarkReadOnlyAsDword;
-    // WixSharp does not write Secure for a registry search. Without it, an install with a UI loses the value on the
-    // way to the elevated process.
-    project.WixSourceGenerated += document => document.Descendants(document.Root!.Name.Namespace + "Property")
-        .Single(property => (string?)property.Attribute("Id") == "HTTP_PREVIOUS_PREFIX")
-        .SetAttributeValue("Secure", "yes");
     project.Actions =
     [
-        .. InstallerScripts.HttpPropertySteps.Select(step => new SetPropertyAction(step.Property, step.Value,
-            Return.check, When.After, Step.AppSearch, new Condition(step.Condition))),
         new SetPropertyAction("HTTP_OWNED_PREFIX", "[HTTP_URL_PREFIX]", Return.check,
-            When.Before, Step.CostFinalize, new Condition(InstallerScripts.HttpInstallCondition)),
-        AddHttpUrlAclAction("RegisterHttpUrlAcl", Return.check, InstallerScripts.RegisterHttpUrlAclCondition),
-        AddHttpUrlAclAction("RestoreHttpUrlAcl", Return.ignore, InstallerScripts.RestoreHttpUrlAclCondition),
+            When.Before, Step.CostFinalize,
+            new Condition("HTTP_ENABLED=\"1\" AND NOT Installed AND NOT REMOVE~=\"ALL\"")),
+        new PathFileAction(new Id("RegisterHttpUrlAcl"),
+            @"[System64Folder]netsh.exe",
+            "http add urlacl url=[HTTP_OWNED_PREFIX] sddl=\"D:(A;;GX;;;S-1-5-32-545)\"",
+            "System64Folder", Return.check, When.Before, Step.WriteRegistryValues,
+            new Condition("HTTP_ENABLED=\"1\" AND NOT Installed AND NOT REMOVE~=\"ALL\""))
+        {
+            Execute = Execute.deferred,
+            Impersonate = false
+        },
         new PathFileAction(new Id("RemoveHttpUrlAcl"),
             @"[System64Folder]netsh.exe",
             "http delete urlacl url=[HTTP_OWNED_PREFIX]",
@@ -168,17 +167,6 @@ void BuildMultiUserMsi()
 
     project.BuildMsi();
 }
-
-// Runs after RemoveExistingProducts (afterInstallValidate), so a replaced product has already deleted its reservation.
-PathFileAction AddHttpUrlAclAction(string id, Return result, string condition) =>
-    new(new Id(id),
-        @"[System64Folder]netsh.exe",
-        "http add urlacl url=[HTTP_OWNED_PREFIX] sddl=\"D:(A;;GX;;;S-1-5-32-545)\"",
-        "System64Folder", result, When.Before, Step.WriteRegistryValues, new Condition(condition))
-    {
-        Execute = Execute.deferred,
-        Impersonate = false
-    };
 
 // The self-contained server (PyInstaller onedir, built by build/server-exe/build.py): one copy per machine or user,
 // shared by every Revit year, so the 228 files are not repeated six times. The Connect AI dialog finds it at

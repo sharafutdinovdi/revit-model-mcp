@@ -327,7 +327,7 @@ An access-denied warning in the add-in log includes the exact configured prefix 
 The listener remains stopped until the reservation exists and Revit restarts.
 
 MultiUser MSI uninstall removes only the prefix recorded for that installed product after successful registration.
-A major upgrade reserves the recorded prefix again for the new version. Pass `HTTP_ENABLED=0` to drop it, or `HTTP_URL_PREFIX` to change it.
+Major upgrades remove that owned reservation; pass the HTTP installation properties again to reserve a prefix for the new version.
 The script records a successfully created prefix under `%APPDATA%\Autodesk\Revit\Addins\RevitModelMcp-http-urlacl.txt`.
 `install.ps1 -Uninstall` removes that recorded prefix after the last installed Revit year for the current user, or prints its removal command when not elevated.
 Reservations from older installers without an ownership record, and manually managed reservations, require manual removal.
