@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using RevitModelMcp.Core.Control;
 
 namespace RevitModelMcp.Core.Parameters;
@@ -9,6 +10,20 @@ namespace RevitModelMcp.Core.Parameters;
 /// </summary>
 public static class ParameterValueCodec
 {
+    /// <summary>
+    /// Explains why number separators cannot be read safely: <c>1,500</c> may be 1500 or 1.5, and several
+    /// separators mix thousands with decimals. Returns null when the text has at most one clear decimal mark.
+    /// Text with letters other than an exponent is not a number and is never reported as ambiguous.
+    /// </summary>
+    public static string? SeparatorError(string text, string fieldName)
+    {
+        if (!Regex.IsMatch(text, "^[+-]?[0-9.,]+([eE][+-]?[0-9]+)?$")) return null;
+        var separators = text.Count(c => c is ',' or '.');
+        if (separators < 2 && !Regex.IsMatch(text, "^[+-]?(?!0,)[0-9]{1,3},[0-9]{3}([eE][+-]?[0-9]+)?$")) return null;
+        return $"The {fieldName} '{text}' is ambiguous: its separators may mark thousands or decimals; " +
+               "omit thousands separators and use a single '.' as the decimal mark.";
+    }
+
     public static double ParseDouble(string raw, string fieldName = "value") =>
         TryParseDouble(raw, out var value, out var error, fieldName) ? value : throw new ArgumentException(error);
 
@@ -22,16 +37,10 @@ public static class ParameterValueCodec
             return false;
         }
 
-        var commas = text.Count(c => c == ',');
-        var dots = text.Count(c => c == '.');
-        if (commas > 1 || dots > 1 || commas == 1 && dots == 1)
-        {
-            error = $"The {fieldName} '{text}' has ambiguous decimal or thousands separators; omit thousands separators " +
-                    "and use a single '.' or ',' as the decimal mark.";
-            return false;
-        }
+        error = SeparatorError(text, fieldName);
+        if (error is not null) return false;
 
-        if (commas == 1) text = text.Replace(',', '.');
+        text = text.Replace(',', '.');
         if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
         {
             error = $"The {fieldName} '{raw!.Trim()}' is not a number.";

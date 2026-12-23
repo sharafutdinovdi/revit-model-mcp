@@ -29,16 +29,13 @@ public sealed record ScheduleNameResolution(long? Id, string? Error);
 public static class ScheduleFilterValuePlan
 {
     /// <summary>
-    /// Explains why a number such as <c>1,500</c> is not used: the comma may separate thousands or decimals.
+    /// Explains why a number such as <c>1,500</c> or <c>1,234.5</c> is not used: its separators are ambiguous.
     /// Returns null when the text is unambiguous or the field stores text or an element reference.
     /// </summary>
     public static string? AmbiguousNumberError(string? storageType, string text)
     {
         if (storageType is "String" or "ElementId") return null;
-        var value = text.Trim();
-        return System.Text.RegularExpressions.Regex.IsMatch(value, "^[+-]?(?!0,)[0-9]{1,3},[0-9]{3}([eE][+-]?[0-9]+)?$")
-            ? $"the number '{value}' is ambiguous: the comma may separate thousands or decimals; omit thousands separators and use '.' as the decimal mark."
-            : null;
+        return Parameters.ParameterValueCodec.SeparatorError(text.Trim(), "filter value");
     }
 
     /// <summary>
@@ -51,12 +48,13 @@ public static class ScheduleFilterValuePlan
         if (isAmbiguous && storageType is not null) return [];
         var isNumber = !isAmbiguous && Parameters.ParameterValueCodec.TryParseDouble(text, out _, out _);
         var isWhole = Parameters.ParameterValueCodec.TryParseInt(text, out _, out _);
+        var isElementId = Parameters.ParameterValueCodec.TryParseElementId(text, out _, out _);
         var kinds = new List<ScheduleFilterValueKind>();
         switch (storageType)
         {
             case "ElementId":
                 kinds.Add(ScheduleFilterValueKind.ElementName);
-                if (isWhole) kinds.Add(ScheduleFilterValueKind.ElementIdLiteral);
+                if (isElementId) kinds.Add(ScheduleFilterValueKind.ElementIdLiteral);
                 return kinds;
             case "String":
                 return [ScheduleFilterValueKind.Text];

@@ -137,7 +137,15 @@ internal static class ScheduleActions
                     candidate = new ScheduleFilter(field.FieldId, type, ParameterValueCodec.ParseInt(text, "filter value"));
                     break;
                 case ScheduleFilterValueKind.ElementIdLiteral:
-                    candidate = new ScheduleFilter(field.FieldId, type, CreateId(ParameterValueCodec.ParseElementId(text, "filter value")));
+                    try
+                    {
+                        candidate = new ScheduleFilter(field.FieldId, type, CreateId(ParameterValueCodec.ParseElementId(text, "filter value")));
+                    }
+                    catch (OverflowException) // Revit 2022-2023 element IDs are 32-bit.
+                    {
+                        lastFailure = $"the element ID '{text.Trim()}' is outside the range this Revit version supports.";
+                        continue;
+                    }
                     break;
                 case ScheduleFilterValueKind.ElementName:
                     var resolution = ScheduleFilterValuePlan.ResolveName(ReferencedElements(document, samples), text);

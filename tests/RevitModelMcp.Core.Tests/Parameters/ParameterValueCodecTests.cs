@@ -25,6 +25,12 @@ public sealed class ParameterValueCodecTests
     [Arguments("en-US", "-0.25", -0.25)]
     [Arguments("en-US", "1e-3", 0.001)]
     [Arguments("ru-RU", " 800 ", 800.0)]
+    [Arguments("en-US", "1,5", 1.5)]
+    [Arguments("en-US", "0,125", 0.125)]
+    [Arguments("en-US", "12,34", 12.34)]
+    [Arguments("en-US", "1500", 1500.0)]
+    [Arguments("en-US", "1.500", 1.5)]
+    [Arguments("en-US", "-0,5", -0.5)]
     public async Task ParseDouble_IgnoresCurrentCulture(string culture, string text, double expected)
     {
         await Assert.That(InCulture(culture, () => ParameterValueCodec.ParseDouble(text))).IsEqualTo(expected);
@@ -38,6 +44,12 @@ public sealed class ParameterValueCodecTests
     [Arguments("1.234,5")]
     [Arguments("1,234,567")]
     [Arguments("1.234.567")]
+    [Arguments("1,500")]
+    [Arguments("-12,500")]
+    [Arguments("100,000")]
+    [Arguments("3,000")]
+    [Arguments("+3,000")]
+    [Arguments(" 3,000 ")]
     [Arguments("NaN")]
     [Arguments("Infinity")]
     [Arguments("-Infinity")]
@@ -49,10 +61,18 @@ public sealed class ParameterValueCodecTests
     }
 
     [Test]
-    public async Task ParseDouble_AmbiguousSeparatorsMentionThousands()
+    [Arguments("1,234.5")]
+    [Arguments("1,500")]
+    [Arguments("-12,500")]
+    [Arguments("100,000")]
+    [Arguments("3,000")]
+    [Arguments("+3,000")]
+    [Arguments(" 3,000 ")]
+    public async Task ParseDouble_AmbiguousSeparatorsMentionThousands(string text)
     {
-        ParameterValueCodec.TryParseDouble("1,234.5", out _, out var error, "threshold");
-        await Assert.That(error!).Contains("thousands").And.Contains("threshold");
+        var ok = ParameterValueCodec.TryParseDouble(text, out _, out var error, "threshold");
+        await Assert.That(ok).IsFalse();
+        await Assert.That(error!).Contains("thousands").And.Contains("threshold").And.Contains(text.Trim());
     }
 
     [Test]

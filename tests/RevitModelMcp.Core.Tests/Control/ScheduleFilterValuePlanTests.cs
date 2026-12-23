@@ -12,9 +12,11 @@ public sealed class ScheduleFilterValuePlanTests
     }
 
     [Test]
-    public async Task ElementIdFieldAcceptsNumericTextAsNameOrRawId()
+    [Arguments("12")]
+    [Arguments("2147483648")]
+    public async Task ElementIdFieldAcceptsNumericTextAsNameOrRawId(string text)
     {
-        var plan = ScheduleFilterValuePlan.Plan("ElementId", "12");
+        var plan = ScheduleFilterValuePlan.Plan("ElementId", text);
         await Assert.That(plan.SequenceEqual([ScheduleFilterValueKind.ElementName, ScheduleFilterValueKind.ElementIdLiteral])).IsTrue();
     }
 
@@ -38,6 +40,8 @@ public sealed class ScheduleFilterValuePlanTests
     [Arguments("Double", "-12,500")]
     [Arguments("Double", " 100,000 ")]
     [Arguments("Integer", "1,500")]
+    [Arguments("Double", "1,234.5")]
+    [Arguments("Double", "1,234,567")]
     public async Task NumericFieldRejectsAmbiguousThousandsComma(string storage, string text)
     {
         await Assert.That(ScheduleFilterValuePlan.Plan(storage, text)).IsEmpty();
@@ -50,6 +54,7 @@ public sealed class ScheduleFilterValuePlanTests
     [Arguments("-0,125")]
     [Arguments("1,5000")]
     [Arguments("1500,125")]
+    [Arguments("1.500")]
     public async Task NumericFieldAcceptsUnambiguousDecimalComma(string text)
     {
         var plan = ScheduleFilterValuePlan.Plan("Double", text);
