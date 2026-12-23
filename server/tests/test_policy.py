@@ -139,6 +139,16 @@ def test_unopenable_file_fails_closed(tmp_path, monkeypatch):
     assert policy.policy_read_only() is True
 
 
+def test_unreadable_file_keeps_registry_denials(tmp_path, monkeypatch):
+    folder = tmp_path / "RevitModelMcp"
+    folder.mkdir()
+    (folder / "policy.json").write_text("{nope", encoding="utf-8")
+    monkeypatch.setenv("PROGRAMDATA", str(tmp_path))
+    monkeypatch.setattr(policy, "_registry_values", lambda: {"ToolDeny": ["revit_batch_fetch"]})
+    assert policy.policy_read_only() is True
+    assert policy.policy_refusal("revit_batch_fetch").startswith(policy.POLICY_REFUSAL_PREFIX)
+
+
 def test_unreadable_registry_fails_closed(tmp_path, monkeypatch):
     monkeypatch.setenv("PROGRAMDATA", str(tmp_path))
 

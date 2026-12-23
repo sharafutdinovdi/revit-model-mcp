@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import sys
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -189,7 +190,12 @@ def load_policy() -> dict[str, Any]:
             logging.getLogger(__name__).warning(
                 "Organization policy could not be read, so the server is read-only: %s.", problem
             )
-        return fail_closed(problem)
+        closed = fail_closed(problem)
+        # Read-only does not stop tools that only read, so keep the registry's explicit denials.
+        with suppress(PolicyUnreadableError):
+            if denied := _normalize(_registry_values()).get("ToolDeny"):
+                closed["ToolDeny"] = denied
+        return closed
     _logged_problem = None
     names = tuple(merged.get(IGNORED_KEY, ()))
     if names != _logged_ignored:
