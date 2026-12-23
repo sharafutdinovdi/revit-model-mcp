@@ -10,6 +10,12 @@ internal sealed class NearMatchFinder(CSharpCompilation compilation)
     private const int MaxLookups = 5;
     private const int MaxMatches = 5;
 
+    /// <summary>Longer than any Revit API name.</summary>
+    private const int MaxNameLength = 128;
+
+    /// <summary>Edit distance steps for the whole compile check, about 0.1 seconds on the Revit thread.</summary>
+    private const long MaxSteps = 30_000_000;
+
     private static readonly SymbolDisplayFormat SignatureFormat = new(
         genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters,
         memberOptions: SymbolDisplayMemberOptions.IncludeAccessibility | SymbolDisplayMemberOptions.IncludeModifiers |
@@ -23,6 +29,7 @@ internal sealed class NearMatchFinder(CSharpCompilation compilation)
     private readonly SemanticModel _model = compilation.GetSemanticModel(compilation.SyntaxTrees[0]);
     private readonly Dictionary<(string? Receiver, string Name), (string Name, string Kind, string? Signature)[]> _lookups = [];
     private List<INamedTypeSymbol>? _types;
+    private long _stepsLeft = MaxSteps;
 
     /// <summary>Returns the receiver type of an unresolved member and the closest names. Both are empty for other diagnostics.</summary>
     internal (string? Receiver, (string Name, string Kind, string? Signature)[] Matches) Find(Diagnostic diagnostic)
@@ -32,6 +39,7 @@ internal sealed class NearMatchFinder(CSharpCompilation compilation)
         // For "x?.Name" the compiler marks ".Name" with its dot.
         if ((found is MemberBindingExpressionSyntax marked ? marked.Name : found) is not SimpleNameSyntax node) return (null, []);
         var name = node.Identifier.ValueText;
+        if (name.Length > MaxNameLength) return (null, []);
         ITypeSymbol? receiver = null;
         var isStatic = false;
         if (diagnostic.Id != "CS0246")
@@ -109,14 +117,17 @@ internal sealed class NearMatchFinder(CSharpCompilation compilation)
         _ => "field"
     };
 
-    private static (string Name, string Kind, string? Signature)[] Rank<T>(string name, IEnumerable<T> candidates,
+    private (string Name, string Kind, string? Signature)[] Rank<T>(string name, IEnumerable<T> candidates,
         Func<T, (string Name, string Kind, string? Signature)> describe) where T : ISymbol
     {
         // About one typo per three characters; more would turn short names into noise.
         var limit = Math.Max(1, name.Length / 3);
         var lower = name.ToLowerInvariant();
-        return candidates.Where(item => item.CanBeReferencedByName && Math.Abs(item.Name.Length - name.Length) <= limit)
-            .Select(item => (Item: item, Distance: Distance(lower, item.Name.ToLowerInvariant())))
+        var similar = candidates.Where(item => item.CanBeReferencedByName && Math.Abs(item.Name.Length - name.Length) <= limit).ToList();
+        var steps = similar.Sum(item => (long)item.Name.Length * name.Length);
+        if (steps > _stepsLeft) return [];
+        _stepsLeft -= steps;
+        return similar.Select(item => (Item: item, Distance: Distance(lower, item.Name.ToLowerInvariant())))
             .Where(item => item.Distance <= limit)
             .OrderBy(item => item.Distance).ThenBy(item => item.Item.Name, StringComparer.Ordinal)
             .Select(item => describe(item.Item))
