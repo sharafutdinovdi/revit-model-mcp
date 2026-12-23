@@ -179,7 +179,7 @@ Alignment uses one host-document transaction, with `dry_run` rolling it back aft
 
 `revit_api_lookup` returns public API metadata from the RevitAPI and RevitAPIUI assemblies loaded in the running Revit process.
 The agent calls it before writing C# for an unfamiliar type.
-Results describe the running version only; `assemblyVersions` identifies the loaded assemblies.
+Results describe the running version; `assemblyVersions` identifies the loaded assemblies. Only `availability` covers other Revit years.
 The tool is read-only and belongs to the `code` toolset.
 It works without an open document.
 
@@ -204,6 +204,7 @@ Full entries add these fields; a field with no data is left out:
 | Field | Entry | Content |
 | --- | --- | --- |
 | `assembly` | both | `name` and `version` of the defining assembly |
+| `availability` | both | `minYear` and `maxYear` that have the entry within Revit 2022-2027, with `obsoleteSince`, `missingYears` between them and `replacementHint` when they apply; left out when the [version index](tools.md#revit-api-versions) does not know the entry |
 | `remarks` | both | XML remarks up to 1000 characters; `remarksTruncated` marks a cut |
 | `exceptions` | both | up to 10 `{type, description}` items from the XML documentation; a description stops at 300 characters |
 | `creation` | type | `constructors`, `staticFactories`, `instanceFactories` and `retrievalMethods`, up to 10 signatures each |

@@ -326,6 +326,7 @@ public static partial class ApiLookup
             return (T)(entry with
             {
                 Assembly = AssemblyVersion(member.Module.Assembly.GetName()),
+                Availability = Availability(member),
                 Remarks = documented?.Remarks,
                 RemarksTruncated = documented?.RemarksTruncated ?? false,
                 Exceptions = documented?.Exceptions,
@@ -336,6 +337,21 @@ public static partial class ApiLookup
                 UsageExamples = usage is not null && exemplified.Add(usage) ? usage.UsageExamples : null,
                 TruncatedLists = truncated.Count > 0 ? truncated : null
             });
+        }
+
+        // An inherited member is described by its declaring type, like the other fields. A name the index lacks gets no field.
+        static ApiAvailabilityInfo? Availability(MemberInfo member)
+        {
+            if (ApiVersionIndex.Find(DocumentationId(member)) is not { MinYear: int first, MaxYear: int last } item) return null;
+            var gaps = ApiVersionIndex.Years.Where(year => year > first && year < last && item.In(year) == ApiYearStatus.Missing).ToList();
+            return new ApiAvailabilityInfo
+            {
+                MinYear = first,
+                MaxYear = last,
+                ObsoleteSince = item.ObsoleteSince,
+                MissingYears = gaps.Count > 0 ? gaps : null,
+                ReplacementHint = item.ReplacementHint
+            };
         }
 
         DocumentationEntry? Documented(MemberInfo member) =>

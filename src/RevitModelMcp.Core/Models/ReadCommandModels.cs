@@ -916,6 +916,9 @@ public sealed record ApiUsageExample
 public abstract record ApiEntryInfo
 {
     [DataMember(Name = "assembly", EmitDefaultValue = false)] public ApiAssemblyVersion? Assembly { get; init; }
+
+    /// <summary>Years that have the entry, from the version index. Null when the index does not know it.</summary>
+    [DataMember(Name = "availability", EmitDefaultValue = false)] public ApiAvailabilityInfo? Availability { get; init; }
     [DataMember(Name = "remarks", EmitDefaultValue = false)] public string? Remarks { get; init; }
     [DataMember(Name = "remarksTruncated", EmitDefaultValue = false)] public bool RemarksTruncated { get; init; }
     [DataMember(Name = "exceptions", EmitDefaultValue = false)] public List<ApiExceptionInfo>? Exceptions { get; init; }
@@ -926,6 +929,19 @@ public abstract record ApiEntryInfo
 
     /// <summary>Names of the lists in this entry that were cut at their limit.</summary>
     [DataMember(Name = "truncatedLists", EmitDefaultValue = false)] public List<string>? TruncatedLists { get; init; }
+}
+
+/// <summary>Presence in Revit 2022-2027 by metadata only.</summary>
+[DataContract]
+public sealed record ApiAvailabilityInfo
+{
+    [DataMember(Name = "minYear")] public int MinYear { get; init; }
+    [DataMember(Name = "maxYear")] public int MaxYear { get; init; }
+    [DataMember(Name = "obsoleteSince", EmitDefaultValue = false)] public int? ObsoleteSince { get; init; }
+
+    /// <summary>Years between the first and the last one that do not have the entry.</summary>
+    [DataMember(Name = "missingYears", EmitDefaultValue = false)] public List<int>? MissingYears { get; init; }
+    [DataMember(Name = "replacementHint", EmitDefaultValue = false)] public string? ReplacementHint { get; init; }
 }
 
 [DataContract]

@@ -185,7 +185,7 @@ print(ListToolsResult(tools=tools).model_dump_json(by_alias=True, exclude_none=T
     regular = ListToolsResult(tools=registry()[0]).model_dump_json(by_alias=True, exclude_none=True)
     actual = result.stdout.rstrip("\n")
     assert actual == regular
-    assert len(actual.encode("utf-8")) <= 115_000
+    assert len(actual.encode("utf-8")) <= 114_300
 
 
 def test_store_audit_tools_and_imports_without_update_module(staged_store):

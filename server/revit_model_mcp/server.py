@@ -1078,7 +1078,7 @@ async def revit_api_lookup(
     timeout_seconds: TimeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
     document: Document = None,
 ) -> dict[str, Any]:
-    """Look up public Revit API types and members. Used before writing C# for an unfamiliar type. Results describe the running Revit's API version only. detail=full (type/member default) adds remarks and usage."""
+    """Look up public Revit API types and members. Used before writing C# for an unfamiliar type. Results describe the running Revit's API version only. detail=full (type/member default) adds remarks, usage and availability by year."""
     if not query.strip():
         raise ToolError("query must contain 1 to 200 characters.")
     return await _execute(

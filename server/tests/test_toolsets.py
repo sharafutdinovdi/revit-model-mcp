@@ -24,7 +24,7 @@ from revit_model_mcp.toolsets import (
 )
 
 # Regression guard for context growth, not a client protocol limit.
-TOOLS_LIST_BUDGET_BYTES = 115_000
+TOOLS_LIST_BUDGET_BYTES = 114_300
 
 
 def _registered() -> set[str]:

@@ -143,7 +143,7 @@
     },
     {
       "name": "revit_api_lookup",
-      "description": "Look up public Revit API types and members. Used before writing C# for an unfamiliar type. Results describe the running Revit's API version only. detail=full (type/member default) adds remarks and usage. skippedCount counts omissions.",
+      "description": "Look up public Revit API types and members. Used before writing C# for an unfamiliar type. Results describe the running Revit's API version only. detail=full (type/member default) adds remarks, usage and availability by year. skippedCount counts omissions.",
       "toolset": "code",
       "access": "read_only",
       "annotations": {
