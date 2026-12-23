@@ -798,6 +798,63 @@ public sealed record CompileCodeResult
     [DataMember(Name = "errors")] public List<Control.CodeDiagnostic> Errors { get; init; } = [];
     [DataMember(Name = "warnings", EmitDefaultValue = false)] public List<Control.CodeDiagnostic>? Warnings { get; init; }
     [DataMember(Name = "scriptWarnings", EmitDefaultValue = false)] public List<Control.ScriptWarning>? ScriptWarnings { get; init; }
+    [DataMember(Name = "compatibility", EmitDefaultValue = false)] public CodeCompatibility? Compatibility { get; init; }
+}
+
+/// <summary>What is known about a script in each requested Revit year.</summary>
+[DataContract]
+public sealed record CodeCompatibility
+{
+    [DataMember(Name = "years")] public List<YearCompatibility> Years { get; init; } = [];
+    [DataMember(Name = "checkedSymbols")] public int CheckedSymbols { get; init; }
+    [DataMember(Name = "issues")] public List<ApiCompatibilityIssue> Issues { get; init; } = [];
+    [DataMember(Name = "issuesTruncated", EmitDefaultValue = false)] public bool IssuesTruncated { get; init; }
+}
+
+/// <summary>Three independent levels. A supported level never implies the next one.</summary>
+[DataContract]
+public sealed record YearCompatibility
+{
+    [DataMember(Name = "year")] public int Year { get; init; }
+
+    /// <summary>supported, obsolete, missing, or unknown when some names could not be matched to the index.</summary>
+    [DataMember(Name = "metadata")] public string Metadata { get; init; } = string.Empty;
+
+    /// <summary>passed or failed for the running Revit year, otherwise not_checked.</summary>
+    [DataMember(Name = "compilation")] public string Compilation { get; init; } = string.Empty;
+    [DataMember(Name = "runtime")] public string Runtime { get; init; } = string.Empty;
+}
+
+/// <summary>One Revit API symbol that is not plainly supported in every requested year.</summary>
+[DataContract]
+public sealed record ApiCompatibilityIssue
+{
+    [DataMember(Name = "symbol")] public string Symbol { get; init; } = string.Empty;
+    [DataMember(Name = "line")] public int Line { get; init; }
+
+    /// <summary>True when the running Revit could not resolve the name and it was matched by spelling only.</summary>
+    [DataMember(Name = "unresolved", EmitDefaultValue = false)] public bool Unresolved { get; init; }
+
+    /// <summary>True when the name is in no indexed year.</summary>
+    [DataMember(Name = "unknown", EmitDefaultValue = false)] public bool Unknown { get; init; }
+
+    /// <summary>Every indexed year that has the symbol. The other lists cover the requested years only.</summary>
+    [DataMember(Name = "existsIn", EmitDefaultValue = false)] public List<int>? ExistsIn { get; init; }
+    [DataMember(Name = "missingIn", EmitDefaultValue = false)] public List<int>? MissingIn { get; init; }
+    [DataMember(Name = "obsoleteIn", EmitDefaultValue = false)] public List<int>? ObsoleteIn { get; init; }
+
+    /// <summary>Years without this overload that have another one of the same name, so the call can still compile there.</summary>
+    [DataMember(Name = "otherOverloadsIn", EmitDefaultValue = false)] public List<int>? OtherOverloadsIn { get; init; }
+    [DataMember(Name = "signatureChanges", EmitDefaultValue = false)] public List<ApiSignatureChange>? SignatureChanges { get; init; }
+    [DataMember(Name = "replacementHint", EmitDefaultValue = false)] public string? ReplacementHint { get; init; }
+}
+
+/// <summary>Return type and accessors of a member from one Revit year on.</summary>
+[DataContract]
+public sealed record ApiSignatureChange
+{
+    [DataMember(Name = "year")] public int Year { get; init; }
+    [DataMember(Name = "signature")] public string Signature { get; init; } = string.Empty;
 }
 
 /// <summary>Compact suggestion returned when a lookup has no matches.</summary>

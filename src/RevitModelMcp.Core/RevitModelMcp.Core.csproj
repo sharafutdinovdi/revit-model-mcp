@@ -18,6 +18,7 @@
     <InternalsVisibleTo Include="PackCompiler" />
     <EmbeddedResource Include="Tools/first-party-pins.json" />
     <EmbeddedResource Include="Control/gotchas.json" LogicalName="RevitModelMcp.Core.Control.gotchas.json" />
+    <EmbeddedResource Include="../../server/revit_model_mcp/data/revit_api_versions.txt.gz" LogicalName="RevitModelMcp.Core.Control.revit_api_versions.txt.gz" />
     <EmbeddedResource Include="../../server/revit_model_mcp/skills/revit-model-mcp/SKILL.md" LogicalName="RevitModelMcp.Core.Connect.SKILL.md" />
   </ItemGroup>
 

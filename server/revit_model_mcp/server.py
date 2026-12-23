@@ -22,7 +22,7 @@ from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
-from revit_model_mcp import CHANNEL, package_version
+from revit_model_mcp import CHANNEL, api_versions, package_version
 from revit_model_mcp.actions import env_flag, redact_model_paths, register_actions
 from revit_model_mcp.batch import register_batch
 from revit_model_mcp.errors import unavailable
@@ -97,6 +97,9 @@ TimeoutSeconds = Annotated[
         validation_alias=AliasChoices("timeout_seconds", "timeoutSeconds"),
         description="Result wait in seconds.",
     ),
+]
+RevitYear = Annotated[
+    int, Field(strict=True, ge=api_versions.FIRST_YEAR, le=api_versions.LAST_YEAR)
 ]
 GroupBy = Annotated[
     list[str],
@@ -1095,15 +1098,38 @@ async def revit_api_lookup(
     )
 
 
+@mcp.tool(
+    title="Compare Revit API versions",
+    annotations=READ_ONLY_TOOL.model_copy(update={"title": "Compare Revit API versions"}),
+)
+async def revit_api_versions(
+    query: Annotated[str, Field(min_length=1, max_length=500)] | None = None,
+    from_year: RevitYear | None = None,
+    to_year: RevitYear | None = None,
+    limit: Annotated[int, Field(strict=True, ge=1, le=100)] = 25,
+    offset: Annotated[int, Field(strict=True, ge=0, le=1_000_000)] = 0,
+) -> dict[str, Any]:
+    """Revit years (2022-2027) that have an API type or member, such as ElementId.Value, or the changes from from_year to to_year, optionally within query. Works without Revit. Metadata only: nothing is compiled or run."""
+    if (blocked := policy_refusal("revit_api_versions")) is not None:
+        raise ToolError(blocked)
+    try:
+        return api_versions.lookup(query, from_year, to_year, limit, offset)
+    except ValueError as error:
+        raise ToolError(str(error)) from error
+
+
 @addressed_tool
 async def revit_compile_code(
     code: Annotated[str, Field(min_length=1, max_length=200000)],
     transaction: Literal["auto", "group", "read", "none"] = "auto",
     include_warnings: bool = True,
+    target_years: Annotated[list[RevitYear], Field(min_length=1, max_length=6)] | None = None,
     timeout_seconds: TimeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
     document: Document = None,
 ) -> dict[str, Any]:
-    """Compile-check C# for revit_execute_code against the running Revit without running it; works in read-only mode. Returns errors with line, column and nearMatches, warnings, entryValid and scriptWarnings."""
+    """Compile-check C# for revit_execute_code against the running Revit without running it; works in read-only mode. Returns errors with line, column and nearMatches, warnings, entryValid and scriptWarnings. target_years adds API presence per listed year; only the running year is compiled."""
+    if target_years is not None and len(set(target_years)) != len(target_years):
+        raise ToolError("target_years must not repeat a year.")
     return await _execute(
         Job(
             "compile-code",
@@ -1112,6 +1138,7 @@ async def revit_compile_code(
                 "code": code,
                 "transaction": transaction,
                 **({} if include_warnings else {"includeWarnings": False}),
+                **({"targetYears": target_years} if target_years else {}),
             },
         ),
         timeout_seconds,

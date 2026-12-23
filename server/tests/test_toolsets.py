@@ -24,7 +24,7 @@ from revit_model_mcp.toolsets import (
 )
 
 # Regression guard for context growth, not a client protocol limit.
-TOOLS_LIST_BUDGET_BYTES = 113_000
+TOOLS_LIST_BUDGET_BYTES = 115_000
 
 
 def _registered() -> set[str]:
@@ -50,6 +50,7 @@ def test_selection_always_includes_core():
         "revit_execute_code",
         "revit_api_lookup",
         "revit_compile_code",
+        "revit_api_versions",
         "revit_save_tool",
         "revit_get_tool",
         "revit_run_tool",

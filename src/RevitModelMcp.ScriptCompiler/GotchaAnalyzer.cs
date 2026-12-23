@@ -85,7 +85,7 @@ internal static class GotchaAnalyzer
         return findings.OrderBy(item => item.Item1).ToArray();
     }
 
-    private static bool IsRevitType(INamedTypeSymbol type)
+    internal static bool IsRevitType(INamedTypeSymbol type)
     {
         var name = type.ContainingNamespace?.ToDisplayString();
         return name is not null && (name == "Autodesk.Revit" || name.StartsWith("Autodesk.Revit.", StringComparison.Ordinal));

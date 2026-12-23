@@ -8,6 +8,8 @@ namespace RevitModelMcp.Control;
 
 internal static class ScriptCompilation
 {
+    private const string SubmittedPath = "submitted.cs";
+
     internal static bool Compile(string source, string assemblyName, string transaction, string[] references,
         string? entryContextType, out byte[] assembly, out byte[] symbols,
         out (int Line, int Column, string Id, string Message)[] diagnostics, out bool entryValid)
@@ -70,12 +72,11 @@ internal static class ScriptCompilation
     /// <summary>One-based position in the submitted text. Anything in the generated wrapper maps to the last submitted line.</summary>
     private static (int Line, int Column) Position(Diagnostic diagnostic)
     {
-        const string submittedPath = "submitted.cs";
         var mapped = diagnostic.Location.GetMappedLineSpan();
-        if (mapped.Path != submittedPath && diagnostic.Location.SourceTree is { } tree)
+        if (mapped.Path != SubmittedPath && diagnostic.Location.SourceTree is { } tree)
         {
-            var region = tree.GetLineMappings().LastOrDefault(item => item.MappedSpan.Path == submittedPath);
-            if (region.MappedSpan.Path == submittedPath)
+            var region = tree.GetLineMappings().LastOrDefault(item => item.MappedSpan.Path == SubmittedPath);
+            if (region.MappedSpan.Path == SubmittedPath)
             {
                 var lines = tree.GetText().Lines;
                 var last = region.Span.End.Line;
@@ -103,6 +104,32 @@ internal static class ScriptCompilation
         var compilation = Create(source, "McpScriptAnalysis", references.Select(path => MetadataReference.CreateFromFile(path)));
         var tree = compilation.SyntaxTrees[0];
         return GotchaAnalyzer.Analyze(tree, compilation.GetSemanticModel(tree), transaction, revitYear);
+    }
+
+    /// <summary>Lists each public Revit API symbol the submitted code uses, once, as a documentation ID with its first line.</summary>
+    internal static (int Line, string Key)[] FindRevitSymbols(string source, string[] references)
+    {
+        var compilation = Create(source, "McpScriptSymbols", references.Select(path => MetadataReference.CreateFromFile(path)));
+        var tree = compilation.SyntaxTrees[0];
+        var model = compilation.GetSemanticModel(tree);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var found = new List<(int Line, string Key)>();
+        foreach (var node in tree.GetRoot().DescendantNodes())
+        {
+            // A type inferred by var is not written in the script, so another year may infer another one.
+            if (node is not (ExpressionSyntax or ConstructorInitializerSyntax) || node is IdentifierNameSyntax { IsVar: true }) continue;
+            var symbol = model.GetSymbolInfo(node).Symbol;
+            if (symbol is IMethodSymbol { AssociatedSymbol: { } owner }) symbol = owner;
+            if (symbol is not (INamedTypeSymbol or IMethodSymbol or IPropertySymbol or IFieldSymbol or IEventSymbol) ||
+                symbol.DeclaredAccessibility != Accessibility.Public ||
+                (symbol as INamedTypeSymbol ?? symbol.ContainingType) is not { } type || !GotchaAnalyzer.IsRevitType(type) ||
+                symbol.OriginalDefinition.GetDocumentationCommentId() is not { } key || seen.Contains(key)) continue;
+            var position = tree.GetMappedLineSpan(node.Span);
+            if (position.Path != SubmittedPath) continue;
+            seen.Add(key);
+            found.Add((position.StartLinePosition.Line + 1, key));
+        }
+        return found.ToArray();
     }
 
     /// <summary>The submitted source as written. Every diagnostic comes from this compilation.</summary>

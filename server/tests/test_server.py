@@ -31,6 +31,7 @@ MCP_DIRECTORY = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = MCP_DIRECTORY.parent
 EXPECTED_TOOLS = {
     "revit_api_lookup",
+    "revit_api_versions",
     "revit_compile_code",
     "revit_model_audit",
     "revit_issue_register",
@@ -236,10 +237,12 @@ def test_smithery_bundle_keeps_desktop_contents_and_adds_schemas(tmp_path):
 
 
 EXPECTED_PARAMETERS = {
+    "revit_api_versions": ["query", "from_year", "to_year", "limit", "offset"],
     "revit_compile_code": [
         "code",
         "transaction",
         "include_warnings",
+        "target_years",
         "timeout_seconds",
         "document",
     ],
@@ -388,6 +391,7 @@ EXPECTED_PARAMETERS = {
 }
 
 UNADDRESSED_TOOLS = {
+    "revit_api_versions",
     "revit_list_instances",
     "revit_batch_start",
     "revit_batch_status",
@@ -497,7 +501,14 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
             await revit_server.mcp.call_tool(
                 "revit_compile_code", {"code": "return 3;", "include_warnings": False}
             )
+            await revit_server.mcp.call_tool(
+                "revit_compile_code", {"code": "return 4;", "target_years": [2022, 2026]}
+            )
             for arguments in (
+                {"code": "return 1;", "target_years": []},
+                {"code": "return 1;", "target_years": [2021]},
+                {"code": "return 1;", "target_years": [2028]},
+                {"code": "return 1;", "target_years": [2024, 2024]},
                 {"code": ""},
                 {"code": "x" * 200001},
                 {"code": "return 1;", "transaction": "bogus"},
@@ -527,7 +538,8 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 "includeWarnings": False,
             },
         )
-        self.assertEqual(len(channel.calls), 3)
+        self.assertEqual(channel.calls[3][0].payload["targetYears"], [2022, 2026])
+        self.assertEqual(len(channel.calls), 4)
         tool = {tool.name: tool for tool in await revit_server.mcp.list_tools()}[
             "revit_compile_code"
         ]

@@ -70,6 +70,7 @@ public sealed class ControlJobParseResult
     public string? Code { get; internal set; }
     public string CodeTransaction { get; internal set; } = "auto";
     public bool IncludeWarnings { get; internal set; } = true;
+    public int[]? TargetYears { get; internal set; }
     public string? View { get; internal set; }
     public string? ViewType { get; internal set; }
     public string? NameContains { get; internal set; }
@@ -262,6 +263,8 @@ public sealed class ControlJobParseResult
         var transaction = job.Transaction ?? "auto";
         if (transaction is not ("auto" or "group" or "read" or "none"))
             return Invalid(command, "transaction must be auto, group, read or none.");
+        if (job.TargetYears is { } years && (years.Length == 0 || years.Distinct().Count() != years.Length || !years.All(ApiVersionIndex.Covers)))
+            return Invalid(command, $"targetYears must contain distinct years from {ApiVersionIndex.FirstYear} to {ApiVersionIndex.LastYear}.");
         try
         {
             CodeSource.ValidateDisplayText(job.Code);
@@ -274,6 +277,7 @@ public sealed class ControlJobParseResult
         result.Code = job.Code;
         result.CodeTransaction = transaction;
         result.IncludeWarnings = job.IncludeWarnings ?? true;
+        result.TargetYears = job.TargetYears;
         return result;
     }
 
