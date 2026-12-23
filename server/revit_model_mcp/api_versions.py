@@ -107,6 +107,12 @@ def lookup(
         items = list(_changes(types, from_year - FIRST_YEAR, to_year - FIRST_YEAR))
         if parsed is not None:
             declared = {_symbol(owner, member) for _, member, owner in found}
+            # A member follows its type, so the change of the type is the answer for it too.
+            for type_name, member, owner in found:
+                entry = types[owner].members[member] if member else None
+                status = _effective(types[type_name].entry, types[owner].entry, entry)
+                if status[from_year - FIRST_YEAR] != "-" or status[to_year - FIRST_YEAR] != "-":
+                    declared |= {f"T:{type_name}", f"T:{owner}"}
             named = parsed.parameters is None and parsed.arity is None
             if not declared and not (named and _is_known(parsed, types)):
                 result["status"] = "unknown"
@@ -150,7 +156,7 @@ def _parse(query: str, types: dict[str, ApiType]) -> Query:
     head, _, last = name.rpartition(".")
     if head and last == head.rpartition(".")[2]:
         name = f"{head}.#ctor"
-    elif parameters is not None and _types_named(name, types):
+    elif bracket and _types_named(name, types):
         name += ".#ctor"
     if not name:
         raise ValueError("query must name a Revit API type or member.")

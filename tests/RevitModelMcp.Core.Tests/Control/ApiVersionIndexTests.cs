@@ -118,11 +118,14 @@ public sealed class ApiVersionIndexTests
         {
             public class ElementId { public ElementId(long id) { } public long Value => 0; }
             public class Element { public ElementId Id => null; public string Name { get; set; } }
+            public class Floor : Element { }
+            public class Document { public Element GetElement(ElementId id) => null; }
             public class Wall : Element { }
             public class Curve { public object Intersect(Curve curve, CurveIntersectResultOption option) => null; }
             public enum CurveIntersectResultOption { Simple }
             public class Invented { public static int Value => 0; }
         }
+        namespace Autodesk.Revit.DB.Electrical { public class WireType : Element { public ElementId Insulation { get; set; } } }
         namespace Autodesk.Revit.DB.ExtensibleStorage { public class Entity { public T Get<T>(string name) => default; } }
         """;
 
@@ -137,13 +140,15 @@ public sealed class ApiVersionIndexTests
         return [.. platform, path];
     });
 
-    private static CodeCompatibility Evaluate(string code, params int[] years)
+    private static CodeCompatibility Evaluate(string code, params int[] years) => EvaluateIn(2026, code, years);
+
+    private static CodeCompatibility EvaluateIn(int runningYear, string code, params int[] years)
     {
         var source = "using Autodesk.Revit.DB; using Autodesk.Revit.DB.ExtensibleStorage; public static class Script { " +
             "public static object Execute(RevitModelMcp.Control.ScriptContext ctx) {\n#line 1 \"submitted.cs\"\n" + code + "\n#line default\n} }";
         var compiled = ScriptCompilerHost.Check(source, "McpCheck_Versions", References.Value, "RevitModelMcp.Control.ScriptContext",
             out var errors, out _, out _);
-        return ApiCompatibility.Evaluate(years, 2026, compiled, ScriptCompilerHost.FindRevitSymbols(source, References.Value),
+        return ApiCompatibility.Evaluate(years, runningYear, compiled, ScriptCompilerHost.FindRevitSymbols(source, References.Value),
             errors.Select(item => (item.Line, item.Id, item.Symbol, item.Receiver)));
     }
 
@@ -195,6 +200,31 @@ public sealed class ApiVersionIndexTests
         await Assert.That(result.Years.All(year => year.Metadata == "unknown")).IsTrue();
         await Assert.That(result.Issues.Any(issue => issue.Unknown)).IsEqualTo(listed);
         await Assert.That(result.Issues.All(issue => issue.ExistsIn is null)).IsTrue();
+    }
+
+    [Test]
+    [Arguments("Floor floor = null; return floor.GetSlabShapeEditor().AddPoint(null);", 2022, 2022, "missing")]
+    [Arguments("Floor floor = null; return floor.GetSlabShapeEditor().AddPoint(null);", 2022, 2025, "unknown")]
+    [Arguments("Floor floor = null; return floor.GetSlabShapeEditor()?.AddPoint(null);", 2022, 2025, "unknown")]
+    [Arguments("return BuiltInParameterGroup.PG_TYPO;", 2026, 2023, "unknown")]
+    [Arguments("return BuiltInParameterGroup.PG_DATA;", 2026, 2023, "supported")]
+    [Arguments("BuiltInParameterGroup group = default; return group.PG_TYPO;", 2026, 2023, "unknown")]
+    [Arguments("Document doc = null; return doc.GetElement(new ElementId(ctx.Element.Id.IntegerValue)).Name;", 2026, 2023, "supported")]
+    [Arguments("Document doc = null; return doc.GetElement(BuiltInParameterGroup.PG_DATA).Typo;", 2026, 2023, "unknown")]
+    [Arguments("dynamic element = ctx.Element; return element.Anything;", 2026, 2023, "unknown")]
+    public async Task Evaluate_ChecksNamesTheCompilerSkippedAfterAnError(string code, int runningYear, int year, string expected)
+    {
+        await Assert.That(EvaluateIn(runningYear, code, year).Years.Single().Metadata).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Evaluate_DoesNotCallAnotherSignatureSupported()
+    {
+        const string read = "return new Autodesk.Revit.DB.Electrical.WireType().Insulation;";
+        var result = Evaluate("Autodesk.Revit.DB.Electrical.WireType wire = null; return wire.Insulation;", 2025, 2026, 2027);
+        await Assert.That(result.Years.Select(year => year.Metadata).SequenceEqual(["unknown", "supported", "supported"])).IsTrue();
+        await Assert.That(result.Issues.Single().SignatureChanges!.Count).IsEqualTo(2);
+        await Assert.That(Evaluate(read + "\nvar id = ctx.Element.Id.Value;", 2022).Years.Single().Metadata).IsEqualTo("missing");
     }
 
     [Test]

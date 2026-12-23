@@ -17,7 +17,8 @@ internal delegate bool CheckScript(string source, string assemblyName, string[] 
 internal delegate (int Line, string RuleId, string Member, string Severity, string Category, string Confidence, string Message, string SuggestedFix)[]
     AnalyzeGotchasScript(string source, string transaction, int revitYear, string[] references);
 
-internal delegate (int Line, string Key)[] FindRevitSymbolsScript(string source, string[] references);
+internal delegate ((int Line, string Key)[] Symbols, (int Line, string Name, bool HasReceiver, string? Owner, string? OwnerName)[] Unbound)
+    FindRevitSymbolsScript(string source, string[] references);
 
 /// <summary>Reaches the Roslyn-based script compiler; on .NET 8+ it lives in its own load context.</summary>
 internal static class ScriptCompilerHost

@@ -461,8 +461,8 @@ See the [execution contract](actions.md#execute-c-code) for confirmation, per-do
 The index ships with the server and the add-in, so both work offline.
 
 - `query` alone returns one item per match. `metadata` gives `supported`, `obsolete` or `missing` for each year. `introduced`, `obsoleteSince` and `removedIn` summarize it; `introduced` is null for a member that is already in 2022. In the other two, 2022 can also mean an earlier release.
-- `from_year` and `to_year` list the differences between two years with `counts` for the whole result. Breaking changes come first. `query` narrows the list to a namespace, type or member.
-- A query can be a simple name (`ElementId`), a member (`ElementId.Value`), one overload (`ElementId.ElementId(long)`) or a documentation ID (`P:Autodesk.Revit.DB.ElementId.Value`). Names are case-sensitive.
+- `from_year` and `to_year` list the differences between two years with `counts` for the whole result. Breaking changes come first. `query` narrows the list to a namespace, type or member. A member also returns the change of its type.
+- A query can be a simple name (`ElementId`), a member (`ElementId.Value`), all constructors (`ElementId()`), one overload (`ElementId.ElementId(long)`) or a documentation ID (`P:Autodesk.Revit.DB.ElementId.Value`). Names are case-sensitive.
 - `status` is `unknown` when no indexed year has the name. An unknown name is never reported as supported. When only the parameters differ, `otherOverloads` lists the known ones.
 - `replacementHint` is a short curated hint. Most changed members have none.
 
@@ -476,7 +476,8 @@ The index ships with the server and the add-in, so both work offline.
 
 `compatibility.issues` lists each affected symbol once, with its first line, `existsIn`, `missingIn`, `obsoleteIn` and `replacementHint`.
 `existsIn` covers all indexed years; the other lists cover the requested years.
-`unresolved` marks a name that the running Revit could not resolve, so the match is by name only.
+`unresolved` marks a name that the running Revit could not resolve, so the match is by name only. Without `existsIn`, the name could not be matched at all, for example because it follows another error, and the year is `unknown` at best.
+`signatureChanges` lists the return type and accessors from each year on. When a year differs from the running one, its `metadata` is `unknown`, because the script was bound to the running signature. A missing name still gives `missing`.
 `otherOverloadsIn` lists years where the exact overload is missing but another one has the same name, so the call may still compile there.
 Types inferred by `var` are not checked.
 Matching metadata does not prove that a script compiles or behaves the same in another year.

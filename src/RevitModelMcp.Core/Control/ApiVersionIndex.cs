@@ -66,6 +66,9 @@ public sealed class ApiAvailability
         : throw new ArgumentOutOfRangeException(nameof(year), year,
             $"The Revit API version index covers {ApiVersionIndex.FirstYear} to {ApiVersionIndex.LastYear}.");
 
+    /// <summary>Return type and accessors in the year, or null when they never changed.</summary>
+    public string? SignatureIn(int year) => SignatureChanges.LastOrDefault(change => change.Year <= year)?.Signature;
+
     private static bool IsPresent(ApiYearStatus status) => status != ApiYearStatus.Missing;
 
     private static int? YearAt(int index) => index < 0 ? null : ApiVersionIndex.FirstYear + index;
@@ -138,7 +141,8 @@ public static class ApiVersionIndex
         var statuses = Years.Select(year => found.Any(item => item.In(year) == ApiYearStatus.Supported) ? ApiYearStatus.Supported
             : found.Any(item => item.In(year) == ApiYearStatus.Obsolete) ? ApiYearStatus.Obsolete : ApiYearStatus.Missing).ToArray();
         return new ApiAvailability(typeName is null ? name : typeName + "." + name, statuses,
-            found.Select(item => item.ReplacementHint).FirstOrDefault(hint => hint is not null), []);
+            found.Select(item => item.ReplacementHint).FirstOrDefault(hint => hint is not null),
+            found.Select(item => item.SignatureChanges).FirstOrDefault(changes => changes.Count > 0) ?? []);
     }
 
     /// <summary>Member name in a line such as <c>M:Get``1(System.String)</c>, without arity and parameters.</summary>

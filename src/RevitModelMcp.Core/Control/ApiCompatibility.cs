@@ -11,17 +11,17 @@ public static class ApiCompatibility
     private const int MaxIssues = 50;
     private const string NotChecked = "not_checked";
 
-    /// <param name="symbols">Resolved symbols as documentation IDs, each with its first line.</param>
+    /// <param name="names">Resolved symbols as documentation IDs, and names the compiler could not bind, each with its line.</param>
     /// <param name="errors">Compile errors with the source text and the full receiver type the compiler reported.</param>
     public static CodeCompatibility Evaluate(IReadOnlyCollection<int> targetYears, int? runningYear, bool compiled,
-        IReadOnlyCollection<(int Line, string Key)> symbols, IEnumerable<(int Line, string Id, string? Symbol, string? Receiver)> errors)
+        ((int Line, string Key)[] Symbols, (int Line, string Name, bool HasReceiver, string? Owner, string? OwnerName)[] Unbound) names,
+        IEnumerable<(int Line, string Id, string? Symbol, string? Receiver)> errors)
     {
         var years = targetYears.OrderBy(year => year).ToList();
-        var compared = runningYear is int current ? years.Append(current).ToList() : years;
         var issues = new List<ApiCompatibilityIssue>();
         var found = new List<ApiAvailability>();
         var incomplete = false;
-        foreach (var (line, key) in symbols)
+        foreach (var (line, key) in names.Symbols)
         {
             if (ApiVersionIndex.Find(key) is not { } availability)
             {
@@ -31,7 +31,7 @@ public static class ApiCompatibility
             }
             found.Add(availability);
             if (years.Any(year => availability.In(year) != ApiYearStatus.Supported) ||
-                availability.SignatureChanges.Skip(1).Any(change => change.Year > compared.Min() && change.Year <= compared.Max()))
+                years.Any(year => SignatureDiffers(availability, runningYear, year)))
                 issues.Add(Describe(availability, line, years, false));
         }
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -51,21 +51,55 @@ public static class ApiCompatibility
             if (explained) found.Add(match);
             issues.Add(Describe(match, error.Line, years, true));
         }
+        foreach (var (line, name, hasReceiver, owner, ownerName) in names.Unbound)
+        {
+            if (owner is not null && !IsRevitType(owner)) continue;
+            // A name on its own always has a diagnostic, unless an earlier error hides it.
+            var ownerType = owner is not null ? "T:" + owner : ownerName is null ? null : ApiVersionIndex.FindByName(null, ownerName)?.Key;
+            var type = ownerType?.StartsWith("T:", StringComparison.Ordinal) == true ? ApiVersionIndex.Find(ownerType) : null;
+            var symbol = type is null ? name : type.Key.Substring(2) + "." + name;
+            var match = type is not null ? ApiVersionIndex.FindByName(type.Key.Substring(2), name)
+                : hasReceiver ? null : Match("CS0103", name, null, out _);
+            if (match is null)
+            {
+                incomplete = true;
+                if (seen.Add(symbol)) issues.Add(new ApiCompatibilityIssue { Symbol = symbol, Line = line, Unresolved = true, Unknown = type is not null });
+                continue;
+            }
+            if (!seen.Add(type is null ? match.Key : symbol)) continue;
+            found.Add(match);
+            // The entry of a missing type already says the same about its members.
+            if (years.Any(year => match.In(year) != (ownerName is null ? ApiYearStatus.Supported : type!.In(year)) ||
+                                  SignatureDiffers(match, runningYear, year)))
+                issues.Add(Describe(match, line, years, true));
+        }
         return new CodeCompatibility
         {
             Years = years.Select(year => new YearCompatibility
             {
                 Year = year,
-                Metadata = found.Any(item => item.In(year) == ApiYearStatus.Missing) ? "missing" : incomplete ? "unknown"
+                Metadata = found.Any(item => item.In(year) == ApiYearStatus.Missing) ? "missing"
+                    : incomplete || found.Any(item => SignatureDiffers(item, runningYear, year)) ? "unknown"
                     : found.Any(item => item.In(year) == ApiYearStatus.Obsolete) ? "obsolete" : "supported",
                 Compilation = year != runningYear ? NotChecked : compiled ? "passed" : "failed",
                 Runtime = NotChecked
             }).ToList(),
-            CheckedSymbols = symbols.Count,
+            CheckedSymbols = names.Symbols.Length,
             Issues = issues.OrderBy(issue => issue.Line).Take(MaxIssues).ToList(),
             IssuesTruncated = issues.Count > MaxIssues
         };
     }
+
+    private static bool IsRevitType(string name) => name.StartsWith("Autodesk.Revit.", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Tells whether the member had another return type or accessors in the year than in the running one, where the script was bound.
+    /// Without a running signature to compare with, any change counts.
+    /// </summary>
+    private static bool SignatureDiffers(ApiAvailability item, int? runningYear, int year) => item.SignatureChanges.Count > 0 &&
+        item.In(year) != ApiYearStatus.Missing &&
+        (runningYear is not int running || !ApiVersionIndex.Covers(running) || item.In(running) == ApiYearStatus.Missing ||
+         item.SignatureIn(running) != item.SignatureIn(year));
 
     /// <summary>Looks up an unresolved Revit name. The name is null when the error is not about the Revit API.</summary>
     private static ApiAvailability? Match(string id, string? symbol, string? receiver, out string? name)
@@ -74,7 +108,7 @@ public static class ApiCompatibility
         if (CodeSource.LastIdentifier(symbol) is not { } identifier) return null;
         switch (id)
         {
-            case "CS1061" or "CS0117" when receiver?.StartsWith("Autodesk.Revit.", StringComparison.Ordinal) == true:
+            case "CS1061" or "CS0117" when receiver is not null && IsRevitType(receiver):
                 name = receiver + "." + identifier;
                 return ApiVersionIndex.FindByName(receiver, identifier);
             case "CS0246" or "CS0103" or "CS0234":

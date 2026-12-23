@@ -130,6 +130,27 @@ def test_removed_type_counts_its_members_instead_of_listing_them():
     assert result["items"][0]["members"] > 50
 
 
+@pytest.mark.parametrize(
+    ("query", "start", "end", "change"),
+    [
+        ("BuiltInParameterGroup.PG_DATA", 2024, 2025, "removed"),
+        ("BuiltInParameterGroup.PG_DATA", 2023, 2024, "obsoleted"),
+        ("CurveIntersectResultOption.Simple", 2025, 2026, "added"),
+    ],
+)
+def test_member_diff_includes_the_change_of_its_type(query, start, end, change):
+    result = call(query=query, from_year=start, to_year=end)
+    type_name = f"T:Autodesk.Revit.DB.{query.partition('.')[0]}"
+    assert [(item["symbol"], item["change"]) for item in result["items"]] == [(type_name, change)]
+
+
+def test_empty_brackets_ask_for_a_constructor():
+    assert call(query="new Wall()")["status"] == "unknown"
+    symbols = [item["symbol"] for item in call(query="new ElementId()")["items"]]
+    assert symbols
+    assert all(".ElementId.#ctor" in symbol for symbol in symbols)
+
+
 def test_known_name_without_changes_differs_from_an_unknown_name():
     same = call(query="Wall.Name", from_year=2022, to_year=2027)
     assert (same["status"], same["total"]) == ("found", 0)
