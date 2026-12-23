@@ -538,17 +538,27 @@ jobs:
             $process = Start-Process msiexec.exe -ArgumentList "/a `"$msiB`" /qn /norestart TARGETDIR=`"$extract`" /l*v `"$log`"" -Wait -PassThru
             if ($process.ExitCode -ne 0) { throw "$scope MSI B extraction failed: $($process.ExitCode)" }
             $installedProductCode = $null
+            $httpPrefix = 'http://127.0.0.1:53119/'
+            $httpArguments = if ($scope -eq 'MultiUser') { "HTTP_ENABLED=1 HTTP_URL_PREFIX=$httpPrefix" } else { '' }
+            function Test-HttpReservation { (netsh http show urlacl "url=$httpPrefix" | Out-String).Contains($httpPrefix) }
             try {
               $log = Join-Path $env:RUNNER_TEMP "mcp-upgrade-$scope-a-install.log"
-              $process = Start-Process msiexec.exe -ArgumentList "/i `"$msiA`" /qn /norestart /l*v `"$log`"" -Wait -PassThru
+              $process = Start-Process msiexec.exe -ArgumentList "/i `"$msiA`" /qn /norestart $httpArguments /l*v `"$log`"" -Wait -PassThru
               if ($process.ExitCode -ne 0) { throw "$scope MSI A install failed: $($process.ExitCode)" }
               $installedProductCode = $productA
               Write-Host "ASSERT: $scope MSI A install exit code 0"
+              if ($httpArguments -and !(Test-HttpReservation)) { throw "MSI A did not reserve $httpPrefix" }
               $log = Join-Path $env:RUNNER_TEMP "mcp-upgrade-$scope-b-install.log"
               $process = Start-Process msiexec.exe -ArgumentList "/i `"$msiB`" /qn /norestart /l*v `"$log`"" -Wait -PassThru
               if ($process.ExitCode -ne 0) { throw "$scope MSI B upgrade failed: $($process.ExitCode)" }
               $installedProductCode = $productB
               Write-Host "ASSERT: $scope MSI B upgrade exit code 0"
+              if ($httpArguments) {
+                if (!(Test-HttpReservation)) { throw "The upgrade without HTTP properties lost the reservation of $httpPrefix" }
+                $owned = (Get-ItemProperty "HKLM:\Software\RevitModelMcp\HttpUrlAcl\$productB" -ErrorAction SilentlyContinue).Prefix
+                if ($owned -ne $httpPrefix) { throw "MSI B does not own ${httpPrefix}: [$owned]" }
+                Write-Host "ASSERT: the upgrade kept the reservation of $httpPrefix"
+              }
               $related = $installer.RelatedProducts($upgradeB)
               if ($related.Count -ne 1 -or $related.Item(0) -ne $productB) { throw "$scope upgrade did not leave exactly MSI B registered" }
               Write-Host "ASSERT: $scope exactly MSI B is registered for the UpgradeCode"
@@ -576,6 +586,7 @@ jobs:
                 $process = Start-Process msiexec.exe -ArgumentList "/x $installedProductCode /qn /norestart /l*v `"$log`"" -Wait -PassThru
                 if ($process.ExitCode -ne 0) { throw "$scope uninstall failed: $($process.ExitCode)" }
                 Write-Host "ASSERT: $scope uninstall exit code 0"
+                if ($httpArguments -and (Test-HttpReservation)) { throw "The uninstall left the reservation of $httpPrefix" }
                 foreach ($root in $roots) {
                   foreach ($relative in $relativeFiles) {
                     if (Test-Path "$root/$relative") { throw "File remains after uninstall: $root/$relative" }
