@@ -269,12 +269,13 @@ internal static class CodeExecution
             compileMs = compileWatch.ElapsedMilliseconds;
         }
 
-        if (!ribbonSource)
-        {
+        var rollbackRequested = action.DryRun || action.ToolMode == "read" && action.ToolName is not null;
+        if (!ribbonSource || rollbackRequested)
             compiled.Warnings ??= AnalyzeWarnings(source, code, action.TransactionMode, RevitYear, references ?? GetReferences());
-            if (compiled.Warnings.Count > 0) result.ScriptWarnings = compiled.Warnings;
-        }
+        if (!ribbonSource && compiled.Warnings is { Count: > 0 }) result.ScriptWarnings = compiled.Warnings;
         if (compileOnly) return result;
+        if (rollbackRequested && ApiGotchas.RollbackRefusal(compiled.Warnings!) is string rollbackRefusal)
+            throw new InvalidOperationException(rollbackRefusal);
         var context = new ScriptContext(application, uiDocument, document)
         {
             Args = action.Args,
@@ -291,7 +292,6 @@ internal static class CodeExecution
         var receipts = new Dictionary<Document, CodeDocumentReceipt>(identity);
         var groups = new Dictionary<Document, TransactionGroup>(identity);
         Transaction? transaction = null;
-        var rollbackRequested = action.DryRun || action.ToolMode == "read" && action.ToolName is not null;
         var failed = false;
         var counting = action.TransactionMode is "auto" or "group";
         var blastRadius = new BlastRadiusCounter();
@@ -628,7 +628,7 @@ internal static class CodeExecution
         new[] { typeof(ScriptContext).Assembly, typeof(ScriptExecutionGuard).Assembly, typeof(Document).Assembly, typeof(UIApplication).Assembly,
             typeof(Enumerable).Assembly, typeof(Nice3point.Revit.Extensions.FilteredElementCollectorExtensions).Assembly }.Distinct();
 
-    /// <summary>Semantic gotcha warnings plus text-scan context rules. Advisory only: a failed analysis falls back to the text scan.</summary>
+    /// <summary>Semantic gotcha warnings plus text-scan context rules. A failed analysis falls back to the text scan.</summary>
     private static List<ScriptWarning> AnalyzeWarnings(string source, string code, string transactionMode, int? revitYear, string[] references)
     {
         try

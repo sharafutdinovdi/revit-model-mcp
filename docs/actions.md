@@ -277,7 +277,7 @@ Empty sibling groups do not invalidate a confirmed commit in a changed document.
 Deleted elements have no readable category and count under `(no category)`.
 In `auto` mode a dry run or read-mode tool commits its transaction inside the owned group, so commit-time failures and the real counts are reported, then rolls the group back; the undo stack is left as it was.
 `scriptWarnings` lists known silent Revit API pitfalls found in the submitted source after comments and string literals are removed.
-The warnings are advisory and never block a run.
+The warnings are advisory and do not block a run, except `post-command-deferred` when the run must roll back.
 `revit_save_tool` returns the same warnings with its confirmation request and its final response, and the native review window lists them.
 
 Documents opened or created during execution have `openedByCall: true`.
@@ -285,6 +285,9 @@ Dry runs, read-mode tools and failures close those documents without saving; a f
 Successful calls leave their lifecycle under script ownership and report `leftOpen` or `closed`.
 A document already closed by the script cannot be confirmed rolled back.
 Files explicitly saved or written by a script are not reverted.
+`UIApplication.PostCommand` queues a command that Revit runs after the script returns, so rollback cannot undo it.
+Dry runs and read-mode tools refuse a script that calls it before running it; other runs get a `post-command-deferred` warning.
+Calls made through reflection or `dynamic` cannot be detected and still run after the rollback.
 
 A successful call that changes only the target model creates one undo entry named `MCP (<client>): Execute code`.
 A script that changes nothing is rolled back: the result has `committed: false` and `rolledBack: true`, and no undo entry or `undoName`.
