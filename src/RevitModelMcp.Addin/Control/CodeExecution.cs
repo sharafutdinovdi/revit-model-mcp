@@ -143,6 +143,18 @@ internal static class CodeExecution
 
     private static readonly BoundedCache<string, CompiledCode> Cache = new(32);
     [ThreadStatic] private static ActionCommandExecutor.ActionFailures? _currentFailures;
+    private static int _referenceVersion;
+
+    static CodeExecution() => AppDomain.CurrentDomain.AssemblyLoad += (_, loaded) =>
+    {
+        if (IsReference(loaded.LoadedAssembly)) Interlocked.Increment(ref _referenceVersion);
+    };
+
+    /// <summary>Changes when an assembly that scripts can reference is loaded.</summary>
+    internal static int ReferenceVersion => Volatile.Read(ref _referenceVersion);
+
+    private static bool IsReference(Assembly assembly) =>
+        !assembly.IsDynamic && !string.IsNullOrEmpty(assembly.Location) && !ScriptCompilerHost.IsCompilerAssembly(assembly);
 
     public static ActionResultData Execute(UIApplication application, Document? document, UIDocument? uiDocument,
         ActionJobContract action, ActionCommandExecutor.ActionFailures failures, string clientName, string? jobId,
@@ -209,12 +221,8 @@ internal static class CodeExecution
                 result.Summary = "Tool was not saved: invalid Script.Execute signature.";
                 return result;
             }
-            // A background check must not replace an entry that the Revit thread has already loaded.
-            if (compiled is null)
-            {
-                compiled = new CompiledCode(assemblyBytes, symbols);
-                Cache.Set(key, compiled);
-            }
+            // A background check and a run can compile the same code at once. The first entry stays, because it may already be loaded.
+            compiled = Cache.GetOrAdd(key, new CompiledCode(assemblyBytes, symbols));
         }
 
         if (compileOnly) return result;
@@ -563,8 +571,7 @@ internal static class CodeExecution
         CodeSource.AssemblyReference Describe(Assembly assembly) => new(assembly.FullName!, assembly.Location,
             assembly.GetType(extensionType.FullName!) is not null);
         var references = AppDomain.CurrentDomain.GetAssemblies()
-            .Where(assembly => !assembly.IsDynamic && !string.IsNullOrEmpty(assembly.Location)
-                && !ScriptCompilerHost.IsCompilerAssembly(assembly))
+            .Where(IsReference)
             .Select(Describe).ToList();
 #if !NETFRAMEWORK
         foreach (var path in ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty).Split(Path.PathSeparator))

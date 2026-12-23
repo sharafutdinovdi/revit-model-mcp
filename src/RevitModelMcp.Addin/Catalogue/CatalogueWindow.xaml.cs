@@ -42,7 +42,7 @@ public partial class CatalogueWindow : Window
     private readonly Dictionary<string, TextBlock> _descriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Border> _savedRows = new(StringComparer.Ordinal);
     private bool _savedBuilt;
-    private static readonly CompileStatusCache CompileCache = new(256);
+    private static readonly CompileStatusCache CompileCache = new(256, () => CodeExecution.ReferenceVersion);
     private CancellationTokenSource? _compileCts;
     private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private readonly int _revitYear;

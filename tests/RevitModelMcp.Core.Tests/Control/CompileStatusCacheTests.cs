@@ -40,6 +40,43 @@ public sealed class CompileStatusCacheTests
     }
 
     [Test]
+    public async Task FailureIsForgottenAfterAnAssemblyLoadsAndSuccessIsKept()
+    {
+        var version = 0;
+        var cache = new CompileStatusCache(4, () => version);
+        var broken = ("broken", "auto", 2026);
+        var working = ("working", "auto", 2026);
+        await cache.GetOrCompileAsync(broken, () => "missing type");
+        await cache.GetOrCompileAsync(working, () => null);
+        await Assert.That(cache.TryGet(broken, out _)).IsTrue();
+
+        version++;
+        await Assert.That(cache.TryGet(broken, out _)).IsFalse();
+        await Assert.That(cache.TryGet(working, out _)).IsTrue();
+        await Assert.That(await cache.GetOrCompileAsync(broken, () => null)).IsNull();
+    }
+
+    [Test]
+    public async Task FailureIsStaleWhenAnAssemblyLoadsDuringTheCompile()
+    {
+        var version = 0;
+        var cache = new CompileStatusCache(4, () => version);
+        var key = ("rev", "auto", 2026);
+        await Assert.That(await cache.GetOrCompileAsync(key, () => { version++; return "missing type"; })).IsEqualTo("missing type");
+        await Assert.That(cache.TryGet(key, out _)).IsFalse();
+    }
+
+    [Test]
+    public async Task GetOrAdd_ConcurrentCallersShareTheFirstEntry()
+    {
+        var cache = new BoundedCache<string, object>(4);
+        var results = new object[64];
+        Parallel.For(0, results.Length, index => results[index] = cache.GetOrAdd("script", new object()));
+        await Assert.That(results.Distinct().Count()).IsEqualTo(1);
+        await Assert.That(cache.TryGet("script", out var stored) && ReferenceEquals(stored, results[0])).IsTrue();
+    }
+
+    [Test]
     public async Task TryGet_Miss_ReturnsFalse()
     {
         var cache = new CompileStatusCache(4);
