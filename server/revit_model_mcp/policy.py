@@ -145,7 +145,10 @@ def _normalize(raw: dict[str, Any]) -> dict[str, Any]:
 def _file_values() -> dict[str, Any]:
     root = os.environ.get("PROGRAMDATA")
     if not root:
-        return {}
+        if sys.platform != "win32":
+            return {}
+        # MCP clients can start stdio servers with a reduced environment that drops PROGRAMDATA.
+        root = os.environ.get("SystemDrive", "C:") + "\\ProgramData"
     path = Path(root) / "RevitModelMcp" / "policy.json"
     try:
         text = path.read_text("utf-8-sig")
