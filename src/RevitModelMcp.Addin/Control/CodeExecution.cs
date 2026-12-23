@@ -113,7 +113,7 @@ public sealed class ScriptContext
     /// <param name="name">The stage name.</param>
     /// <returns>A disposable that ends the stage.</returns>
     public IDisposable Stage(string name) => ScriptExecutionGuard.Stage(name);
-    /// <summary>Records nonempty message lines up to the execution limit of 2000 lines.</summary>
+    /// <summary>Records nonempty message lines up to the execution limit of 2000 lines and 262144 characters.</summary>
     /// <param name="message">The message to record.</param>
     public void Log(string message) => _log.Add(message);
     internal void ApplyLogTo(ActionResultData result) => _log.ApplyTo(result);

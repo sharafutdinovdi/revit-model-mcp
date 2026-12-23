@@ -207,7 +207,7 @@ Code return values can be incomplete independently of transaction success.
 Truncation sets top-level `partial` and skipped diagnostics; `data.resultArtifact` identifies the full JSON file when publication succeeds.
 An artifact publication failure reports `complete:false` and a skipped reason; it does not undo a committed model change.
 Saved-tool runs use the same result limiter and artifact handling.
-Script logs retain the first 2000 non-empty lines; omitted lines appear in `logOmittedCount` beside `log`, including per-model code results in `revit_process_models`; successful results also set `partial`, `skipped` and `skippedCount`, and `resultCompleteness` describes only the return value.
+Script logs retain the first 2000 non-empty lines, up to 262,144 characters in total; omitted lines appear in `logOmittedCount` beside `log`, including per-model code results in `revit_process_models`; successful results also set `partial`, `skipped` and `skippedCount`, and `resultCompleteness` describes only the return value.
 
 `revit_execute_code` accepts up to 200,000 C# characters. Submit either the body of `public static object Execute(ScriptContext ctx)` or a full compilation unit declaring `public static class Script` with that method. Method bodies have common `System` and Revit namespaces imported. `ScriptContext` provides `UiApplication`, `Application`, `UiDocument`, `Document`, `Log`, `ToMm` and `FromMm`. The target document follows the normal `document` resolution rules. Both supported transaction modes require a target document.
 
@@ -293,7 +293,7 @@ The `none` mode is refused by default.
 Every call except `dry_run` first returns `needsConfirmation`, a `confirmationText` with the SHA-256 prefix, length, transaction mode and target document, and a `confirmToken`, and does not run the code.
 Retry with identical arguments plus `confirm_token` after the user agrees.
 The token is bound to the code hash, the transaction mode, the target document, `dry_run`, `max_seconds` and `profile`.
-The response includes `returnValue`, `compilationHash`, up to 2,000 `log` lines, elapsed time, summary and any undo name or warning.
+The response includes `returnValue`, `compilationHash`, up to 2,000 `log` lines or 262,144 characters, elapsed time, summary and any undo name or warning.
 Return values have a depth limit of 6 and at most 5,000 collection items.
 Revit elements, IDs and XYZ points get compact JSON forms.
 Plain classes and anonymous types return public readable properties as JSON objects.

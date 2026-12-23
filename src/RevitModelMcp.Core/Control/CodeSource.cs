@@ -139,6 +139,7 @@ public sealed class CodeDiagnostic
 
 public static class CodeResultLimiter
 {
+    internal const int MaximumInlineSize = 262144;
     public static string ToJson(object? value)
     {
         var builder = new StringBuilder();
@@ -296,7 +297,7 @@ public static class CodeResultLimiter
             total = 1;
             retained = 1;
         }
-        if (Encoding.UTF8.GetByteCount(ToJson(inline)) > 262144)
+        if (Encoding.UTF8.GetByteCount(ToJson(inline)) > MaximumInlineSize)
         {
             reasons.Add("inlineSize");
             inline = null;
@@ -413,7 +414,10 @@ public static class CodeResultLimiter
 public sealed class ScriptLog
 {
     public const int MaximumLines = 2000;
+    /// <summary>Same size as the inline return value limit.</summary>
+    public const int MaximumCharacters = CodeResultLimiter.MaximumInlineSize;
     private readonly List<string> _lines = [];
+    private int _characters;
 
     public IReadOnlyList<string> Lines => _lines;
     public int OmittedCount { get; private set; }
@@ -427,7 +431,12 @@ public sealed class ScriptLog
             if (index < message.Length && message[index] is not ('\r' or '\n')) continue;
             if (index > start)
             {
-                if (_lines.Count < MaximumLines) _lines.Add(message.Substring(start, index - start));
+                // After the first omitted line nothing more is kept, so the log stays a gap-free beginning.
+                if (OmittedCount == 0 && _lines.Count < MaximumLines && index - start <= MaximumCharacters - _characters)
+                {
+                    _lines.Add(message.Substring(start, index - start));
+                    _characters += index - start;
+                }
                 else OmittedCount++;
             }
             start = index + 1;
@@ -440,8 +449,9 @@ public sealed class ScriptLog
         result.LogOmittedCount = OmittedCount;
     }
 
-    public static string TruncationReason(int omittedCount) =>
-        $"Script log truncated: {omittedCount} lines omitted after the first {MaximumLines}.";
+    public static string TruncationReason(int omittedCount, int retainedCount) =>
+        $"Script log truncated: {omittedCount} lines omitted after the first {retainedCount}" +
+        (retainedCount < MaximumLines ? $" (limit of {MaximumCharacters} characters)." : ".");
 }
 
 [DataContract]

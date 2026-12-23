@@ -534,6 +534,25 @@ public sealed class CommandResponseJsonSerializerTests
     }
 
     [Test]
+    public async Task ScriptLog_StopsAtTheCharacterLimit()
+    {
+        var log = new ScriptLog();
+        var line = new string('x', 100_000);
+        for (var index = 0; index < 4; index++) log.Add(line);
+        log.Add("short");
+        var data = new ActionResultData();
+        log.ApplyTo(data);
+        using var json = JsonDocument.Parse(CommandResponseJsonSerializer.Serialize(
+            CommandResponse<ActionResultData>.Ok("execute-code", data, 5)));
+
+        await Assert.That(log.Lines.Count).IsEqualTo(2);
+        await Assert.That(data.LogOmittedCount).IsEqualTo(3);
+        await Assert.That(json.RootElement.GetProperty("partial").GetBoolean()).IsTrue();
+        await Assert.That(json.RootElement.GetProperty("skipped")[0].GetProperty("reason").GetString())
+            .IsEqualTo("Script log truncated: 3 lines omitted after the first 2 (limit of 262144 characters).");
+    }
+
+    [Test]
     public async Task ScriptLog_CombinesReturnTruncationWithoutDuplicatingDiagnostics()
     {
         var log = new ScriptLog();
@@ -589,7 +608,7 @@ public sealed class CommandResponseJsonSerializerTests
         {
             ReturnValue = 1,
             ReturnValueMarker = "marker",
-            Log = ["retained"],
+            Log = Enumerable.Repeat("retained", ScriptLog.MaximumLines).ToList(),
             LogOmittedCount = omittedCount
         };
         var response = CommandResponse<ActionResultData>.Ok("process-models", new ActionResultData
