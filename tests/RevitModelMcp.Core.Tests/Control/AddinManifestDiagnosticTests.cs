@@ -37,6 +37,17 @@ public sealed class AddinManifestDiagnosticTests
     }
 
     [Test]
+    public async Task LogMessage_WithRedaction_HasOnlyTheCountAndYear()
+    {
+        var report = AddinManifestDiagnostic.Check("2026", [Program, Roaming], _ => true);
+        await Assert.That(AddinManifestDiagnostic.LogMessage(report, redactPaths: true))
+            .IsEqualTo("Found 2 RevitModelMcp.addin manifests for Revit 2026.");
+        await Assert.That(AddinManifestDiagnostic.LogMessage(report, redactPaths: false)).IsEqualTo(report.Warning);
+        var single = AddinManifestDiagnostic.Check("2026", [Program], _ => true);
+        await Assert.That(AddinManifestDiagnostic.LogMessage(single, redactPaths: true)).IsNull();
+    }
+
+    [Test]
     public async Task Check_SameRootWithDifferentCase_IsNotADuplicate()
     {
         var report = AddinManifestDiagnostic.Check("2026", [Program, Program.ToUpperInvariant()], _ => true);

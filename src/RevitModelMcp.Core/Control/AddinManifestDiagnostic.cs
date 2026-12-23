@@ -38,9 +38,18 @@ public static class AddinManifestDiagnostic
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // This runs at Revit startup; an unreadable plugin folder must not stop the add-in.
+            // An unreadable plugin folder must not hide duplicates in the other folders.
             return [];
         }
+    }
+
+    /// <summary>The log line for duplicates: without paths when redaction is on.</summary>
+    public static string? LogMessage(AddinManifestReport report, bool redactPaths)
+    {
+        if (report is null) throw new ArgumentNullException(nameof(report));
+        return redactPaths && report.HasDuplicates
+            ? $"Found {report.Paths.Count} {ManifestFileName} manifests for Revit {report.RevitYear}."
+            : report.Warning;
     }
 
     public static AddinManifestReport Check(string revitYear, IEnumerable<string> searchRoots, Func<string, bool>? fileExists = null)
