@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using RevitModelMcp.Core.Control;
 
 namespace RevitModelMcp.Core.Connect;
 
@@ -19,7 +20,7 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
             if (!File.Exists(target.ConfigPath)) return new McpClientStatus(target, McpClientState.NotConfigured);
             return InspectText(target, Read(target.ConfigPath).Text, _spec);
         }
-        catch (Exception exception) when (IsFileError(exception))
+        catch (Exception exception) when (IsFileError(exception) || exception is McpConfigException)
         {
             return new McpClientStatus(target, McpClientState.Unreadable, exception.Message);
         }
@@ -104,11 +105,14 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
     private static bool IsFileError(Exception exception) =>
         exception is IOException or UnauthorizedAccessException;
 
-    private static (string Text, bool HasBom) Read(string path)
+    /// <exception cref="McpConfigException">The file is not UTF-8, so writing it back would damage it.</exception>
+    internal static (string Text, bool HasBom) Read(string path)
     {
         var bytes = File.ReadAllBytes(path);
         var hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
-        return (Utf8WithoutBom.GetString(bytes, hasBom ? 3 : 0, bytes.Length - (hasBom ? 3 : 0)), hasBom);
+        if (!StrictUtf8.TryDecode(bytes, out var text))
+            throw new McpConfigException($"{Path.GetFileName(path)} is not UTF-8 text, so it is left untouched. Save it as UTF-8 and try again.");
+        return (hasBom ? text.Substring(1) : text, hasBom);
     }
 
     private string Backup(string path)

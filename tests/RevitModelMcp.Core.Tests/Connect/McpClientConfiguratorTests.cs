@@ -110,6 +110,23 @@ public sealed class McpClientConfiguratorTests
         await Assert.That(configurator.Inspect(target).State).IsEqualTo(McpClientState.Configured);
     }
 
+    [Test]
+    public async Task FileThatIsNotUtf8IsRefusedAndLeftByteForByteAlone()
+    {
+        using var temp = new TempDirectory();
+        Directory.CreateDirectory(temp.Combine(".cursor"));
+        var target = Json(temp);
+        // "é" in Windows-1252.
+        byte[] original = [.. "{\"name\": \"caf"u8.ToArray(), 0xE9, .. "\"}"u8.ToArray()];
+        File.WriteAllBytes(target.ConfigPath, original);
+        var configurator = new McpClientConfigurator(() => Now);
+        await Assert.That(configurator.Inspect(target).State).IsEqualTo(McpClientState.Unreadable);
+        Assert.Throws<McpConfigException>(() => configurator.Add(target));
+        await Assert.That(ConnectionCheck.Clients([target], McpServerSpec.Uvx)[0].Level).IsEqualTo(ConnectionCheckLevel.Problem);
+        await Assert.That(File.ReadAllBytes(target.ConfigPath).SequenceEqual(original)).IsTrue();
+        await Assert.That(Directory.GetFiles(temp.Combine(".cursor")).Length).IsEqualTo(1);
+    }
+
     private const string BundledPath = @"C:\Program Files\Model MCP\server\revit-model-mcp.exe";
 
     private static readonly McpServerSpec Bundled = McpServerSpec.ForExecutable(BundledPath);

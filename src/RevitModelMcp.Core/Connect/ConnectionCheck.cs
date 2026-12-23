@@ -35,12 +35,16 @@ public static class ConnectionCheck
         {
             try
             {
-                var text = File.Exists(target.ConfigPath) ? File.ReadAllText(target.ConfigPath) : string.Empty;
+                var text = File.Exists(target.ConfigPath) ? McpClientConfigurator.Read(target.ConfigPath).Text : string.Empty;
                 results.Add(Client(target, text, spec));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 results.Add(new(target.DisplayName, ConnectionCheckLevel.Problem, "The configuration cannot be read; check its permissions."));
+            }
+            catch (McpConfigException exception)
+            {
+                results.Add(new(target.DisplayName, ConnectionCheckLevel.Problem, exception.Message));
             }
         }
         return results;
