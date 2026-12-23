@@ -17,6 +17,10 @@ public sealed class ScriptStageProfile
 {
     [DataMember(Name = "name")] public string Name { get; set; } = string.Empty;
     [DataMember(Name = "elapsedMs")] public long ElapsedMs { get; set; }
+    [DataMember(Name = "count")] public long Count { get; set; }
+
+    /// <summary>Unrounded total, so many short stages still add up.</summary>
+    internal long ElapsedTicks { get; set; }
 }
 
 [DataContract]
@@ -27,12 +31,16 @@ public sealed class ScriptProfileData
     [DataMember(Name = "finalizeMs")] public long FinalizeMs { get; set; }
     [DataMember(Name = "loops", EmitDefaultValue = false)] public List<ScriptLoopProfile>? Loops { get; set; }
     [DataMember(Name = "stages", EmitDefaultValue = false)] public List<ScriptStageProfile>? Stages { get; set; }
+    /// <summary>Stage runs left out because the limit on distinct names was reached.</summary>
+    [DataMember(Name = "stagesOmitted", EmitDefaultValue = false)] public long StagesOmitted { get; set; }
 }
 
 /// <summary>Cooperative cancellation and profiling hooks injected into script loops at compile time.</summary>
 public static class ScriptExecutionGuard
 {
     public const int CheckIntervalMs = 50;
+    public const int MaxStageNames = 100;
+    public const int MaxStageNameLength = 100;
 
     /// <summary>Mirrors <see cref="Flow" /> on every thread, so the hot path reads one thread-static field.</summary>
     [ThreadStatic] private static Scope? _current;
@@ -79,9 +87,9 @@ public static class ScriptExecutionGuard
 
     private sealed class StageTimer(Scope scope, string name) : IDisposable
     {
-        private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
+        private readonly long _started = Stopwatch.GetTimestamp();
 
-        public void Dispose() => scope.AddStage(new ScriptStageProfile { Name = name, ElapsedMs = _stopwatch.ElapsedMilliseconds });
+        public void Dispose() => scope.AddStage(name, Stopwatch.GetTimestamp() - _started);
     }
 
     public sealed class Scope : IDisposable
@@ -91,6 +99,7 @@ public static class ScriptExecutionGuard
         private readonly Scope? _previous;
         private readonly Dictionary<int, long> _loops = [];
         private readonly List<ScriptStageProfile> _stages = [];
+        private long _stagesOmitted;
         // Null once the scope is closed, so a task that outlives the script no longer checks.
         private volatile Action? _check;
         private volatile ExceptionDispatchInfo? _cancellation;
@@ -142,9 +151,27 @@ public static class ScriptExecutionGuard
             _loops[line] = count + 1;
         }
 
-        public void AddStage(ScriptStageProfile stage)
+        /// <summary>Adds one run to the total of its stage. Names are cut to the length limit before they are compared.</summary>
+        internal void AddStage(string? name, long elapsedTicks)
         {
-            lock (_stages) _stages.Add(stage);
+            name ??= string.Empty;
+            if (name.Length > MaxStageNameLength)
+                name = name.Substring(0, char.IsHighSurrogate(name[MaxStageNameLength - 1]) ? MaxStageNameLength - 1 : MaxStageNameLength);
+            lock (_stages)
+            {
+                var stage = _stages.Find(item => item.Name == name);
+                if (stage is null)
+                {
+                    if (_stages.Count == MaxStageNames)
+                    {
+                        _stagesOmitted++;
+                        return;
+                    }
+                    _stages.Add(stage = new ScriptStageProfile { Name = name });
+                }
+                stage.Count++;
+                stage.ElapsedTicks += elapsedTicks;
+            }
         }
 
         public ScriptProfileData BuildProfile(long compileMs, long executeMs, long finalizeMs)
@@ -157,7 +184,13 @@ public static class ScriptExecutionGuard
                     FinalizeMs = finalizeMs,
                     Loops = _loops.Count == 0 ? null
                         : _loops.OrderBy(item => item.Key).Select(item => new ScriptLoopProfile { Line = item.Key, Iterations = item.Value }).ToList(),
-                    Stages = _stages.Count == 0 ? null : [.. _stages]
+                    Stages = _stages.Count == 0 ? null : _stages.Select(item => new ScriptStageProfile
+                    {
+                        Name = item.Name,
+                        Count = item.Count,
+                        ElapsedMs = (long)(item.ElapsedTicks * 1000.0 / Stopwatch.Frequency)
+                    }).ToList(),
+                    StagesOmitted = _stagesOmitted
                 };
         }
 

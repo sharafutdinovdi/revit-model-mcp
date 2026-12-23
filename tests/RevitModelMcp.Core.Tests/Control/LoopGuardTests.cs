@@ -408,6 +408,27 @@ public static class Script
     }
 
     [Test]
+    public async Task StagesAreTotaledByNameAndBounded()
+    {
+        ScriptProfileData profile;
+        using (var guard = ScriptExecutionGuard.Enter(null, true))
+        {
+            for (var index = 0; index < 500; index++)
+                using (ScriptExecutionGuard.Stage("repeated")) { }
+            using (ScriptExecutionGuard.Stage("slow")) Thread.Sleep(20);
+            using (ScriptExecutionGuard.Stage(new string('n', 5000))) { }
+            for (var index = 0; index < 150; index++)
+                using (ScriptExecutionGuard.Stage("stage " + index)) { }
+            profile = guard.BuildProfile(0, 0, 0);
+        }
+        await Assert.That(profile.Stages!.Count).IsEqualTo(ScriptExecutionGuard.MaxStageNames);
+        await Assert.That((profile.Stages[0].Name, profile.Stages[0].Count)).IsEqualTo(("repeated", 500L));
+        await Assert.That(profile.Stages[1].ElapsedMs).IsGreaterThanOrEqualTo(15);
+        await Assert.That(profile.Stages[2].Name.Length).IsEqualTo(ScriptExecutionGuard.MaxStageNameLength);
+        await Assert.That(profile.StagesOmitted).IsEqualTo(53L);
+    }
+
+    [Test]
     public async Task ProfileSurvivesJsonRoundTrip()
     {
         var data = new ActionResultData

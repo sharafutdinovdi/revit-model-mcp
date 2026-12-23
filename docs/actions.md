@@ -227,6 +227,7 @@ Loops in tasks and threads the script starts are guarded while the script runs. 
 A task that outlives the script is not stopped by a later cancellation; wait for every task before returning.
 Guards stay active while the return value is read, so a returned lazy sequence stops too. The runner then checks cancellation and open transactions again before it commits.
 With `profile=true`, `data.profile` reports `compileMs` (0 on a cache hit), `executeMs`, `finalizeMs`, `loops` (iteration count per loop source line) and `stages`; wrap a section in `using (ctx.Stage("name")) { ... }` to time it.
+Stages with the same name are reported once with `count` and total `elapsedMs`. Names are cut to 100 characters, and stage runs beyond 100 distinct names are counted in `stagesOmitted`.
 The runner also checks before invocation and after the script returns.
 Running scripts and tagging jobs accept cancellation through `revit_cancel_job(job_id=...)` from the AI app.
 The activity pane's Cancel link applies to queued jobs; the Revit UI thread cannot handle its click while a script or tagging job is running.
