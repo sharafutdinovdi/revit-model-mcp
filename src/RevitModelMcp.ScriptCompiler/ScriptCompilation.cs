@@ -87,14 +87,21 @@ internal static class ScriptCompilation
         return (mapped.StartLinePosition.Line + 1, mapped.StartLinePosition.Character + 1);
     }
 
+    /// <summary>
+    /// Mirrors the reflection checks of the script runner: one public top-level non-generic Script type with one public static
+    /// Execute, called with the context by value.
+    /// </summary>
     private static bool HasValidEntry(CSharpCompilation compilation, string entryContextType)
     {
         var scripts = compilation.GetSymbolsWithName("Script", SymbolFilter.Type).OfType<INamedTypeSymbol>()
-            .Where(type => type.DeclaredAccessibility == Accessibility.Public).ToList();
-        var methods = scripts.SelectMany(type => type.GetMembers("Execute").OfType<IMethodSymbol>()).ToList();
-        return scripts.Count == 1 && methods.Count == 1 && methods[0].DeclaredAccessibility == Accessibility.Public &&
-            methods[0].IsStatic && methods[0].ReturnType.SpecialType == Microsoft.CodeAnalysis.SpecialType.System_Object &&
-            methods[0].Parameters.Length == 1 && methods[0].Parameters[0].Type.ToDisplayString() == entryContextType;
+            .Where(type => type is { DeclaredAccessibility: Accessibility.Public, ContainingType: null, Arity: 0 }).ToList();
+        if (scripts.Count != 1) return false;
+        var methods = scripts[0].GetMembers("Execute").OfType<IMethodSymbol>()
+            .Where(method => method is { DeclaredAccessibility: Accessibility.Public, IsStatic: true }).ToList();
+        // A dynamic return value is object at run time.
+        return methods is [{ Arity: 0, RefKind: RefKind.None, Parameters: [{ RefKind: RefKind.None } context] } entry] &&
+            (entry.ReturnType.SpecialType == Microsoft.CodeAnalysis.SpecialType.System_Object || entry.ReturnType.TypeKind == TypeKind.Dynamic) &&
+            context.Type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString() == entryContextType;
     }
 
     /// <summary>Builds a semantic model for the source and reports API gotchas. Nothing is emitted or loaded.</summary>

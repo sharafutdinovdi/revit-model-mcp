@@ -58,6 +58,11 @@ public static class CodeSource
             throw new OperationCanceledException($"Script exceeded max_seconds={maxSeconds.Value} after {elapsed.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture)} seconds.");
     }
 
+    /// <summary>Returns the cancellation behind a failed wait on script tasks, or the exception itself.</summary>
+    internal static Exception ScriptFailure(Exception exception) =>
+        exception is AggregateException waited && waited.Flatten().InnerExceptions is { Count: > 0 } causes &&
+        causes.All(cause => cause is OperationCanceledException) ? causes[0] : exception;
+
     /// <summary>Part of every cache key. Change it when the compiler options or the source rewriting change.</summary>
     public const string CompilerVersion = "2";
 
@@ -134,6 +139,7 @@ public sealed class CodeDiagnostic
 
 public static class CodeResultLimiter
 {
+    internal const int MaximumInlineSize = 262144;
     public static string ToJson(object? value)
     {
         var builder = new StringBuilder();
@@ -278,9 +284,17 @@ public static class CodeResultLimiter
         }
     }
 
-    public static CodeResult Limit(object? value, Func<object, object?> convertSpecial)
+    /// <param name="skippedReads">Read after the value is materialized, because a lazy value can skip reads while it is enumerated.</param>
+    public static CodeResult Limit(object? value, Func<object, object?> convertSpecial, Func<Models.SkippedReadDiagnostics?>? skippedReads = null)
     {
         var fullValue = Normalize(value, convertSpecial, [], 0);
+        if (skippedReads?.Invoke() is { Count: > 0 } diagnostics)
+            fullValue = new Dictionary<string, object?>
+            {
+                ["skipped"] = Normalize(diagnostics.Items, convertSpecial, [], 0),
+                ["skippedCount"] = diagnostics.Count,
+                ["value"] = fullValue
+            };
         var fullJson = ToJson(fullValue);
         var reasons = new HashSet<string>();
         var retained = 0;
@@ -291,7 +305,7 @@ public static class CodeResultLimiter
             total = 1;
             retained = 1;
         }
-        if (Encoding.UTF8.GetByteCount(ToJson(inline)) > 262144)
+        if (Encoding.UTF8.GetByteCount(ToJson(inline)) > MaximumInlineSize)
         {
             reasons.Add("inlineSize");
             inline = null;
@@ -325,6 +339,7 @@ public static class CodeResultLimiter
                 var result = new Dictionary<string, object?>();
                 foreach (DictionaryEntry entry in dictionary)
                 {
+                    ScriptExecutionGuard.Check();
                     var key = FormatKey(entry.Key);
                     if (result.ContainsKey(key))
                         throw new InvalidOperationException("Result dictionary keys collide after string conversion.");
@@ -335,7 +350,11 @@ public static class CodeResultLimiter
             if (value is IEnumerable sequence)
             {
                 var result = new List<object?>();
-                foreach (var item in sequence) result.Add(Normalize(item, convertSpecial, ancestors, depth + 1));
+                foreach (var item in sequence)
+                {
+                    ScriptExecutionGuard.Check();
+                    result.Add(Normalize(item, convertSpecial, ancestors, depth + 1));
+                }
                 return result;
             }
             var type = value.GetType();
@@ -403,35 +422,59 @@ public static class CodeResultLimiter
 public sealed class ScriptLog
 {
     public const int MaximumLines = 2000;
+    /// <summary>Same size as the inline return value limit.</summary>
+    public const int MaximumCharacters = CodeResultLimiter.MaximumInlineSize;
     private readonly List<string> _lines = [];
+    private int _characters;
+    private int _omittedCount;
 
-    public IReadOnlyList<string> Lines => _lines;
-    public int OmittedCount { get; private set; }
+    /// <summary>A copy of the kept lines, because script tasks can log at the same time.</summary>
+    public IReadOnlyList<string> Lines
+    {
+        get { lock (_lines) return _lines.ToArray(); }
+    }
+
+    public int OmittedCount
+    {
+        get { lock (_lines) return _omittedCount; }
+    }
 
     public void Add(string? message)
     {
         if (message is null) return;
-        var start = 0;
-        for (var index = 0; index <= message.Length; index++)
+        lock (_lines)
         {
-            if (index < message.Length && message[index] is not ('\r' or '\n')) continue;
-            if (index > start)
+            var start = 0;
+            for (var index = 0; index <= message.Length; index++)
             {
-                if (_lines.Count < MaximumLines) _lines.Add(message.Substring(start, index - start));
-                else OmittedCount++;
+                if (index < message.Length && message[index] is not ('\r' or '\n')) continue;
+                if (index > start)
+                {
+                    // After the first omitted line nothing more is kept, so the log stays a gap-free beginning.
+                    if (_omittedCount == 0 && _lines.Count < MaximumLines && index - start <= MaximumCharacters - _characters)
+                    {
+                        _lines.Add(message.Substring(start, index - start));
+                        _characters += index - start;
+                    }
+                    else _omittedCount++;
+                }
+                start = index + 1;
             }
-            start = index + 1;
         }
     }
 
     public void ApplyTo(ActionResultData result)
     {
-        result.Log = _lines.ToList();
-        result.LogOmittedCount = OmittedCount;
+        lock (_lines)
+        {
+            result.Log = _lines.ToList();
+            result.LogOmittedCount = _omittedCount;
+        }
     }
 
-    public static string TruncationReason(int omittedCount) =>
-        $"Script log truncated: {omittedCount} lines omitted after the first {MaximumLines}.";
+    public static string TruncationReason(int omittedCount, int retainedCount) =>
+        $"Script log truncated: {omittedCount} lines omitted after the first {retainedCount}" +
+        (retainedCount < MaximumLines ? $" (limit of {MaximumCharacters} characters)." : ".");
 }
 
 [DataContract]

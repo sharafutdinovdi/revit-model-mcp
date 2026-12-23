@@ -23,8 +23,13 @@ public sealed class GotchaAnalyzerTests
             public class DefinitionBindingMap { public bool ReInsert(int a) => true; }
             public class FilteredElementCollector { public FilteredElementCollector(Document d) { } }
         }
+        namespace Autodesk.Revit.UI
+        {
+            public class UIApplication { public void PostCommand(int id) { } public bool CanPostCommand(int id) => true; }
+        }
         namespace My
         {
+            public class Mailer { public void PostCommand(int id) { } }
             public class CustomMap { public bool Set(double v) => true; }
             public class Context { public double FromMm(double v) => v; }
             public class CustomManager { public void Set(string name, int v) { } }
@@ -158,6 +163,15 @@ public sealed class GotchaAnalyzerTests
         await Assert.That(Ids("doc.NewFamilyInstance(1);").Contains("symbol-activate")).IsTrue();
         await Assert.That(Ids("doc.Activate(); doc.NewFamilyInstance(1);").Contains("symbol-activate")).IsFalse();
     }
+
+    [Test]
+    [Arguments("new Autodesk.Revit.UI.UIApplication().PostCommand(1);", true)]
+    [Arguments("var app = new Autodesk.Revit.UI.UIApplication(); app?.PostCommand(1);", true)]
+    [Arguments("System.Action<int> post = new Autodesk.Revit.UI.UIApplication().PostCommand; post(1);", true)]
+    [Arguments("new Autodesk.Revit.UI.UIApplication().CanPostCommand(1);", false)]
+    [Arguments("new My.Mailer().PostCommand(1);", false)]
+    public async Task PostCommandFiresForCallsAndDelegates(string body, bool expected) =>
+        await Assert.That(Ids(body).Contains("post-command-deferred")).IsEqualTo(expected);
 
     [Test]
     public async Task FindingsAreDeduplicatedPerRuleAndLine()

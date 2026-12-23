@@ -299,6 +299,175 @@ public static class Script
     }
 
     [Test]
+    [Timeout(20_000)]
+    public async Task LoopInATaskIsCancelled(CancellationToken timeout)
+    {
+        // The 5 second bound only keeps an unguarded worker from running forever.
+        const string source = """
+public static class Script
+{
+    public static object Execute(System.Text.StringBuilder ctx)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        System.Threading.Tasks.Task.Run(() => { while (watch.ElapsedMilliseconds < 5000) { } }).Wait();
+        return null;
+    }
+}
+""";
+        var elapsed = Stopwatch.StartNew();
+        Exception? caught = null;
+        try
+        {
+            Run(source, () => CodeSource.ThrowIfCancellationRequested(elapsed.ElapsedMilliseconds > 100, elapsed.Elapsed, null));
+        }
+        catch (TargetInvocationException exception)
+        {
+            caught = CodeSource.ScriptFailure(exception.InnerException!);
+        }
+        await Assert.That(caught is OperationCanceledException).IsTrue();
+        await Assert.That(caught!.Message).StartsWith("Script cancelled after ");
+    }
+
+    [Test]
+    public async Task OnlyTasksAreStoppedOffTheScriptThread()
+    {
+        static Exception? Loop()
+        {
+            try
+            {
+                for (var index = 0; index < 1000; index++) ScriptExecutionGuard.Tick(1);
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+        Exception? script, thread = null, workItem = null, task;
+        using (var done = new ManualResetEventSlim())
+        using (ScriptExecutionGuard.Enter(() => throw new OperationCanceledException(), false))
+        {
+            script = Loop();
+            var raw = new Thread(() => thread = Loop());
+            raw.Start();
+            raw.Join();
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                workItem = Loop();
+                done.Set();
+            });
+            done.Wait();
+            var started = Task.Run(Loop);
+            ((IAsyncResult)started).AsyncWaitHandle.WaitOne();
+            task = started.Result;
+        }
+        await Assert.That(script is OperationCanceledException).IsTrue();
+        await Assert.That(thread).IsNull();
+        await Assert.That(workItem).IsNull();
+        await Assert.That(task is OperationCanceledException).IsTrue();
+    }
+
+    [Test]
+    public async Task TaskThatOutlivesItsScriptNeverUsesALaterScope()
+    {
+        using var release = new ManualResetEventSlim();
+        var firstChecks = 0;
+        var secondChecks = 0;
+        Task leaked;
+        using (ScriptExecutionGuard.Enter(() => firstChecks++, true))
+            leaked = Task.Run(() =>
+            {
+                release.Wait();
+                for (var index = 0; index < 1000; index++) ScriptExecutionGuard.Tick(1);
+            });
+        ScriptProfileData profile;
+        using (var second = ScriptExecutionGuard.Enter(() => { secondChecks++; throw new OperationCanceledException(); }, true))
+        {
+            release.Set();
+            ((IAsyncResult)leaked).AsyncWaitHandle.WaitOne();
+            profile = second.BuildProfile(0, 0, 0);
+        }
+        await leaked;
+        await Assert.That(firstChecks).IsEqualTo(0);
+        await Assert.That(secondChecks).IsEqualTo(0);
+        await Assert.That(profile.Loops).IsNull();
+    }
+
+    [Test]
+    public async Task ProfileCountsOnlyTheScriptThread()
+    {
+        ScriptProfileData profile;
+        using (var guard = ScriptExecutionGuard.Enter(null, true))
+        {
+            var worker = new Thread(() =>
+            {
+                for (var index = 0; index < 1000; index++) ScriptExecutionGuard.Tick(2);
+            });
+            worker.Start();
+            for (var index = 0; index < 1000; index++) ScriptExecutionGuard.Tick(1);
+            worker.Join();
+            profile = guard.BuildProfile(0, 0, 0);
+        }
+        var loop = profile.Loops!.Single();
+        await Assert.That((loop.Line, loop.Iterations)).IsEqualTo((1, 1000L));
+    }
+
+    [Test]
+    public async Task ScriptFailureKeepsOtherTaskErrors()
+    {
+        var mixed = new AggregateException(new OperationCanceledException(), new InvalidOperationException("boom"));
+        await Assert.That(ReferenceEquals(CodeSource.ScriptFailure(mixed), mixed)).IsTrue();
+        var single = new InvalidOperationException("boom");
+        await Assert.That(ReferenceEquals(CodeSource.ScriptFailure(single), single)).IsTrue();
+    }
+
+    [Test]
+    public async Task ReadingALazyResultStopsOnCancellation()
+    {
+        var read = 0;
+        string? stopped = null;
+        using (ScriptExecutionGuard.Enter(() =>
+        {
+            if (read >= 100) throw new OperationCanceledException("stopped");
+        }, false, () => read))
+        {
+            // LINQ has no guarded loop, so only the reader can stop it.
+            var result = Enumerable.Range(0, 100_000).Select(item => read = item);
+            try
+            {
+                CodeResultLimiter.Limit(result, value => value);
+            }
+            catch (OperationCanceledException exception)
+            {
+                stopped = exception.Message;
+            }
+        }
+        await Assert.That(stopped).IsEqualTo("stopped");
+        await Assert.That(read).IsBetween(100, 150);
+    }
+
+    [Test]
+    public async Task StagesAreTotaledByNameAndBounded()
+    {
+        ScriptProfileData profile;
+        using (var guard = ScriptExecutionGuard.Enter(null, true))
+        {
+            for (var index = 0; index < 500; index++)
+                using (ScriptExecutionGuard.Stage("repeated")) { }
+            using (ScriptExecutionGuard.Stage("slow")) Thread.Sleep(20);
+            using (ScriptExecutionGuard.Stage(new string('n', 5000))) { }
+            for (var index = 0; index < 150; index++)
+                using (ScriptExecutionGuard.Stage("stage " + index)) { }
+            profile = guard.BuildProfile(0, 0, 0);
+        }
+        await Assert.That(profile.Stages!.Count).IsEqualTo(ScriptExecutionGuard.MaxStageNames);
+        await Assert.That((profile.Stages[0].Name, profile.Stages[0].Count)).IsEqualTo(("repeated", 500L));
+        await Assert.That(profile.Stages[1].ElapsedMs).IsGreaterThanOrEqualTo(15);
+        await Assert.That(profile.Stages[2].Name.Length).IsEqualTo(ScriptExecutionGuard.MaxStageNameLength);
+        await Assert.That(profile.StagesOmitted).IsEqualTo(53L);
+    }
+
+    [Test]
     public async Task ProfileSurvivesJsonRoundTrip()
     {
         var data = new ActionResultData
