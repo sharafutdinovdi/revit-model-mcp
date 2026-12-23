@@ -329,6 +329,45 @@ public static class Script
     }
 
     [Test]
+    public async Task OnlyTasksAreStoppedOffTheScriptThread()
+    {
+        static Exception? Loop()
+        {
+            try
+            {
+                for (var index = 0; index < 1000; index++) ScriptExecutionGuard.Tick(1);
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+        Exception? script, thread = null, workItem = null, task;
+        using (var done = new ManualResetEventSlim())
+        using (ScriptExecutionGuard.Enter(() => throw new OperationCanceledException(), false))
+        {
+            script = Loop();
+            var raw = new Thread(() => thread = Loop());
+            raw.Start();
+            raw.Join();
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                workItem = Loop();
+                done.Set();
+            });
+            done.Wait();
+            var started = Task.Run(Loop);
+            ((IAsyncResult)started).AsyncWaitHandle.WaitOne();
+            task = started.Result;
+        }
+        await Assert.That(script is OperationCanceledException).IsTrue();
+        await Assert.That(thread).IsNull();
+        await Assert.That(workItem).IsNull();
+        await Assert.That(task is OperationCanceledException).IsTrue();
+    }
+
+    [Test]
     public async Task TaskThatOutlivesItsScriptNeverUsesALaterScope()
     {
         using var release = new ManualResetEventSlim();

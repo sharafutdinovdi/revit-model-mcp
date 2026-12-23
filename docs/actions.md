@@ -223,7 +223,8 @@ Every loop iteration can stop the script. The guard checks cancellation and `max
 After a check stops the script, every later loop iteration stops it again, even if the script catches the exception.
 Loop guards keep source line numbers unchanged, and compile errors report the line and column of the submitted source. Loop guards cannot interrupt native Revit API calls, blocking external I/O, recursion without a loop, or loops built with `goto`.
 LINQ operators and `List.ForEach` lambdas are not loops and are not guarded.
-Loops in tasks and threads the script starts are guarded while the script runs. `loops` counts only iterations on the script's own thread.
+Loops in tasks the script starts are guarded while the script runs. `loops` counts only iterations on the script's own thread.
+Raw threads, `ThreadPool.QueueUserWorkItem` and code after an `await` that resumes on another thread are not guarded, because an exception there could end Revit. Use `Task.Run` and wait for the task.
 A task that outlives the script is not stopped by a later cancellation; wait for every task before returning.
 Guards stay active while the return value is read, so a returned lazy sequence stops too. The runner then checks cancellation and open transactions again before it commits.
 With `profile=true`, `data.profile` reports `compileMs` (0 on a cache hit), `executeMs`, `finalizeMs`, `loops` (iteration count per loop source line) and `stages`; wrap a section in `using (ctx.Stage("name")) { ... }` to time it.

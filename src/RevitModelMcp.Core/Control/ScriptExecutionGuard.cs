@@ -45,7 +45,7 @@ public static class ScriptExecutionGuard
     /// <summary>Mirrors <see cref="Flow" /> on every thread, so the hot path reads one thread-static field.</summary>
     [ThreadStatic] private static Scope? _current;
 
-    /// <summary>Carries the scope into tasks and threads the script starts. A task that outlives the script keeps its own closed scope.</summary>
+    /// <summary>Carries the scope into tasks the script starts. A task that outlives the script keeps its own closed scope.</summary>
     private static readonly AsyncLocal<Scope?> Flow = new(change => _current = change.CurrentValue);
 
     private static readonly IDisposable NoOp = new NoOpDisposable();
@@ -128,6 +128,8 @@ public static class ScriptExecutionGuard
         [MethodImpl(MethodImplOptions.NoInlining)]
         private void CheckCancellation(int now)
         {
+            // Only a task hands its exception to a waiter. On a raw thread or queued work item it would end Revit.
+            if (Environment.CurrentManagedThreadId != _ownerThread && Task.CurrentId is null) return;
             _cancellation?.Throw();
             try
             {

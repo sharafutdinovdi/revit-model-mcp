@@ -362,9 +362,7 @@ internal static class CodeExecution
 
         void SetReturnValue(object? value)
         {
-            if (SkippedReadDiagnostics.Current is { Count: > 0 } diagnostics)
-                value = new { skipped = diagnostics.Items, skippedCount = diagnostics.Count, value };
-            var limited = CodeResultLimiter.Limit(value, ConvertSpecial);
+            var limited = CodeResultLimiter.Limit(value, ConvertSpecial, () => SkippedReadDiagnostics.Current);
             result.ReturnValue = limited.Value;
             result.ResultCompleteness = limited;
             if (limited.FullJson is not null)

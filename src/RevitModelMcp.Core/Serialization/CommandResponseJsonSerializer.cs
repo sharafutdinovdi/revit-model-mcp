@@ -81,7 +81,7 @@ public static class CommandResponseJsonSerializer
             throw new ArgumentNullException(nameof(response));
         }
         if (response is CommandResponse<ActionResultData>
-            { Command: "execute-code" or "run-tool", Data.ResultCompleteness.Truncated: true } execution)
+            { Command: "execute-code" or "run-tool", Success: true, Data.ResultCompleteness.Truncated: true } execution)
         {
             execution.Partial = true;
             execution.Skipped ??= [];
