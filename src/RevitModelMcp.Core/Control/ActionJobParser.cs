@@ -887,6 +887,10 @@ public static class DeletionPolicy
 
     public static bool RequiresConfirmation(int deletedCount) => deletedCount > ConfirmationThreshold;
 
+    /// <summary>A supplied token is always checked. The threshold only decides whether a call without one is challenged.</summary>
+    public static bool ChecksConfirmation(int deletedCount, string? token, bool dryRun) =>
+        !dryRun && (token is not null || RequiresConfirmation(deletedCount));
+
     public static string BatchRefusal(int count) =>
         $"Deleting {count} elements (dependents included) exceeds {ConfirmationThreshold} and needs confirmation. Use revit_delete on its own.";
 }

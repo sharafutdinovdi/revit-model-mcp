@@ -1280,10 +1280,10 @@ internal static class ActionCommandExecutor
                 data.Verification.Before = before;
                 if (command == "delete")
                     before!.Dependents = data.Verification.Changed!.Except(before.Requested!).ToList();
-                if (command == "delete" && !action.DryRun && DeletionPolicy.RequiresConfirmation(data.Verification.Changed!.Count))
+                if (command == "delete" && DeletionPolicy.ChecksConfirmation(data.Verification.Changed!.Count, action.ConfirmToken, action.DryRun))
                 {
                     var deletedCount = data.Verification.Changed.Count;
-                    if (!wrapGroup) throw new InvalidOperationException(DeletionPolicy.BatchRefusal(deletedCount));
+                    if (!wrapGroup && DeletionPolicy.RequiresConfirmation(deletedCount)) throw new InvalidOperationException(DeletionPolicy.BatchRefusal(deletedCount));
                     var identity = DocumentConfirmationBinding.Identity(document.PathName, document.Title);
                     var deleteArguments = DocumentConfirmationBinding.DeleteArguments(before!.Requested!, deletedCount);
                     const string changedMessage = "The document changed after the preview. The confirmation token is used up; repeat the call without confirm_token to get a new one.";
