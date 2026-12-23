@@ -307,7 +307,7 @@ internal sealed class ConnectAiWindow : Window
     {
         try
         {
-            // PATH can contain slow network folders.
+            // PATH can contain many folders.
             var executable = await Task.Run(() => ClaudeCodeInstaller().ClaudeExecutable);
             ShowClaudeCodeState(executable is null ? McpClientState.NotInstalled : McpClientState.NotConfigured);
             _claudeCodeConnect.IsEnabled = executable is not null;

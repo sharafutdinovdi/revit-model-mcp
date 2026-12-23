@@ -18,9 +18,18 @@ public sealed class InstallerConnect
         Targets = McpClientLocator.Discover(appData, localAppData, home)
             .Where(target => Directory.Exists(target.InstallProbe)).ToArray();
         ClaudeExecutable = (searchPath ?? "").Split(Path.PathSeparator)
-            .Where(folder => !string.IsNullOrWhiteSpace(folder))
-            .Select(folder => Path.Combine(folder.Trim().Trim('"'), "claude.exe"))
+            .Select(folder => folder.Trim().Trim('"'))
+            .Where(folder => folder.Length > 0 && IsLocalFolder(folder))
+            .Select(folder => Path.Combine(folder, "claude.exe"))
             .FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>False for UNC paths and mapped network drives. Looking there can block and contacts a server.</summary>
+    internal static bool IsLocalFolder(string folder, Func<string, DriveType>? driveType = null)
+    {
+        if (folder.Length < 2) return true;
+        if ((folder[0] is '\\' or '/') && (folder[1] is '\\' or '/')) return false;
+        return folder[1] != ':' || (driveType ?? (drive => new DriveInfo(drive).DriveType))(folder.Substring(0, 2)) != DriveType.Network;
     }
 
     public IReadOnlyList<McpClientTarget> Targets { get; }

@@ -91,6 +91,27 @@ public sealed class InstallerConnectTests
     }
 
     [Test]
+    [Arguments(@"\\server\share\bin", false)]
+    [Arguments("//server/share/bin", false)]
+    [Arguments(@"N:\tools", false)]
+    [Arguments(@"C:\tools", true)]
+    [Arguments("bin", true)]
+    [Arguments("/usr/bin", true)]
+    [Arguments(".", true)]
+    public async Task DetectionSkipsNetworkFolders(string folder, bool expected) =>
+        await Assert.That(InstallerConnect.IsLocalFolder(folder, drive => drive == "N:" ? DriveType.Network : DriveType.Fixed)).IsEqualTo(expected);
+
+    [Test]
+    public async Task ClaudeCodeOnlyInANetworkFolderIsNotDetected()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var temp = new TempDirectory();
+        File.WriteAllText(temp.Combine("claude.exe"), "");
+        // Unix resolves a doubled leading separator to the local folder, so only the path check can reject it.
+        await Assert.That(new InstallerConnect(temp.Path, temp.Path, temp.Path, Server, "/" + temp.Path).ClaudeExecutable).IsNull();
+    }
+
+    [Test]
     public async Task ClaudeCodeMissingAndFailedCommandsReportFailure()
     {
         using var temp = new TempDirectory();

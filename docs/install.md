@@ -195,7 +195,7 @@ Each app shows one state:
 Connect, Update and Remove change only the `revit-model-mcp` entry. Other servers, comments, unknown keys and indentation stay as they were. Before every change the add-in copies the old file next to it as `<file>.<yyyyMMdd-HHmmss>.bak`, then replaces the file in one step. Restart the app to load the change.
 
 The **Claude Code** row has a **Connect** button that registers the server in one click, and a **Copy command** button for pasting the command into a terminal yourself.
-It shows **Not installed** when `claude.exe` is not on PATH, **Installed** when it is, and **Connected** after **Connect** succeeds in this window.
+It shows **Not installed** when `claude.exe` is not in a local PATH folder (network folders are skipped), **Installed** when it is, and **Connected** after **Connect** succeeds in this window.
 The window does not read the Claude Code settings, so an earlier registration shows as **Installed**; run `claude mcp list` to see it.
 With an MSI installation, this command uses the bundled executable, not uvx.
 For a remote workstation, a managed install pinned to a release, or settings the dialog does not write, edit the configuration by hand as described above.
