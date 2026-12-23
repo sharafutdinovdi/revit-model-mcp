@@ -36,7 +36,8 @@ Use these rules whenever you call the `revit_*` tools.
 ## API lookup and scripts
 
 - Before you write C# that calls an unfamiliar or mutating Revit API member, look it up with `revit_api_lookup`
-  and read any `gotchas` on the returned members.
+  and read any `gotchas` and `transactionRequirements` on the returned members.
+  Use `kind: "type"` to see how to create or retrieve a type, and `kind: "member"` for remarks, exceptions and examples.
 - Run `revit_execute_code` with `dry_run: true` first. The preview rolls back and reports `blastRadius`:
   added, modified and deleted element counts with the most touched categories.
 - Address every `scriptWarnings` entry and any unexpected `blastRadius` count before you run the commit.

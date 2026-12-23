@@ -415,6 +415,21 @@
       "readOnlyHint": true
     },
     "properties": {
+      "detail": {
+        "anyOf": [
+          {
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
       "document": {
         "anyOf": [
           {

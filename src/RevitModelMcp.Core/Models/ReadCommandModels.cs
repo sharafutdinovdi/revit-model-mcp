@@ -877,8 +877,59 @@ public sealed record ApiGotchaInfo
     [DataMember(Name = "suggestedFix", EmitDefaultValue = false)] public string? SuggestedFix { get; init; }
 }
 
+/// <summary>One exception listed in the XML documentation of a member.</summary>
 [DataContract]
-public sealed record ApiTypeInfo
+public sealed record ApiExceptionInfo
+{
+    [DataMember(Name = "type")] public string Type { get; init; } = string.Empty;
+    [DataMember(Name = "description", EmitDefaultValue = false)] public string? Description { get; init; }
+}
+
+/// <summary>Ways to obtain an instance of a type, as compact signatures.</summary>
+[DataContract]
+public sealed record ApiCreationInfo
+{
+    [DataMember(Name = "constructors", EmitDefaultValue = false)] public List<string>? Constructors { get; init; }
+    [DataMember(Name = "staticFactories", EmitDefaultValue = false)] public List<string>? StaticFactories { get; init; }
+    [DataMember(Name = "instanceFactories", EmitDefaultValue = false)] public List<string>? InstanceFactories { get; init; }
+    [DataMember(Name = "retrievalMethods", EmitDefaultValue = false)] public List<string>? RetrievalMethods { get; init; }
+}
+
+/// <summary>A type linked to a lookup entry. Relation is base, derived, return or parameter.</summary>
+[DataContract]
+public sealed record ApiRelatedType
+{
+    [DataMember(Name = "name")] public string Name { get; init; } = string.Empty;
+    [DataMember(Name = "relation")] public string Relation { get; init; } = string.Empty;
+}
+
+/// <summary>A script body for revit_execute_code or revit_compile_code and the transaction mode it needs.</summary>
+[DataContract]
+public sealed record ApiUsageExample
+{
+    [DataMember(Name = "transaction")] public string Transaction { get; init; } = string.Empty;
+    [DataMember(Name = "code")] public string Code { get; init; } = string.Empty;
+}
+
+/// <summary>Metadata shared by types and members. Full lookups fill it; compact lookups leave every field out.</summary>
+[DataContract]
+public abstract record ApiEntryInfo
+{
+    [DataMember(Name = "assembly", EmitDefaultValue = false)] public ApiAssemblyVersion? Assembly { get; init; }
+    [DataMember(Name = "remarks", EmitDefaultValue = false)] public string? Remarks { get; init; }
+    [DataMember(Name = "remarksTruncated", EmitDefaultValue = false)] public bool RemarksTruncated { get; init; }
+    [DataMember(Name = "exceptions", EmitDefaultValue = false)] public List<ApiExceptionInfo>? Exceptions { get; init; }
+    [DataMember(Name = "relatedTypes", EmitDefaultValue = false)] public List<ApiRelatedType>? RelatedTypes { get; init; }
+    [DataMember(Name = "transactionRequirements", EmitDefaultValue = false)] public List<string>? TransactionRequirements { get; init; }
+    [DataMember(Name = "transactionNote", EmitDefaultValue = false)] public string? TransactionNote { get; init; }
+    [DataMember(Name = "usageExamples", EmitDefaultValue = false)] public List<ApiUsageExample>? UsageExamples { get; init; }
+
+    /// <summary>Names of the lists in this entry that were cut at their limit.</summary>
+    [DataMember(Name = "truncatedLists", EmitDefaultValue = false)] public List<string>? TruncatedLists { get; init; }
+}
+
+[DataContract]
+public sealed record ApiTypeInfo : ApiEntryInfo
 {
     [DataMember(Name = "fullName")] public string FullName { get; init; } = string.Empty;
     [DataMember(Name = "kind")] public string Kind { get; init; } = string.Empty;
@@ -886,10 +937,11 @@ public sealed record ApiTypeInfo
     [DataMember(Name = "isObsolete")] public bool IsObsolete { get; init; }
     [DataMember(Name = "obsoleteMessage")] public string? ObsoleteMessage { get; init; }
     [DataMember(Name = "summary")] public string? Summary { get; init; }
+    [DataMember(Name = "creation", EmitDefaultValue = false)] public ApiCreationInfo? Creation { get; init; }
 }
 
 [DataContract]
-public sealed record ApiMemberInfo
+public sealed record ApiMemberInfo : ApiEntryInfo
 {
     [DataMember(Name = "declaringType")] public string DeclaringType { get; init; } = string.Empty;
     [DataMember(Name = "name")] public string Name { get; init; } = string.Empty;
@@ -902,6 +954,7 @@ public sealed record ApiMemberInfo
     [DataMember(Name = "obsoleteMessage")] public string? ObsoleteMessage { get; init; }
     [DataMember(Name = "summary")] public string? Summary { get; init; }
     [DataMember(Name = "gotchas", EmitDefaultValue = false)] public List<ApiGotchaInfo>? Gotchas { get; init; }
+    [DataMember(Name = "similarMembers", EmitDefaultValue = false)] public List<string>? SimilarMembers { get; init; }
 }
 
 [DataContract]
