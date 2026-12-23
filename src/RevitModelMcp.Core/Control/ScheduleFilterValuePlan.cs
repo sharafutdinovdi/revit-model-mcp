@@ -63,6 +63,8 @@ public static class ScheduleFilterValuePlan
         if (isNumber) kinds.Add(ScheduleFilterValueKind.Number);
         if (isNumber && isWhole) kinds.Add(ScheduleFilterValueKind.Integer);
         if (storageType is null) kinds.Add(ScheduleFilterValueKind.ElementName);
+        // An element reference with no sampled element also has unknown storage, so its raw ID is the last resort.
+        if (storageType is null && isElementId) kinds.Add(ScheduleFilterValueKind.ElementIdLiteral);
         return kinds;
     }
 

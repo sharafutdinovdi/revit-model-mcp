@@ -87,6 +87,16 @@ public sealed class ScheduleFilterValuePlanTests
     }
 
     [Test]
+    public async Task UnknownStorageTriesRawElementIdAfterEverythingElse()
+    {
+        var small = ScheduleFilterValuePlan.Plan(null, "12");
+        await Assert.That(small.SequenceEqual([
+            ScheduleFilterValueKind.Text, ScheduleFilterValueKind.Number, ScheduleFilterValueKind.Integer,
+            ScheduleFilterValueKind.ElementName, ScheduleFilterValueKind.ElementIdLiteral])).IsTrue();
+        await Assert.That(ScheduleFilterValuePlan.Plan(null, "2147483648")[^1]).IsEqualTo(ScheduleFilterValueKind.ElementIdLiteral);
+    }
+
+    [Test]
     public async Task ResolveName_UniqueMatchReturnsId()
     {
         var result = ScheduleFilterValuePlan.ResolveName([(1, "Level 1"), (2, "Level 2"), (1, "Level 1")], " level 1 ");
