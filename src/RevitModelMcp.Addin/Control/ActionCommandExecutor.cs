@@ -1534,30 +1534,49 @@ internal static class ActionCommandExecutor
     {
         var document = uiDocument.Document;
         var openIds = uiDocument.GetOpenUIViews().Select(view => view.ViewId).ToHashSet();
+        var elements = ids.Select(document.GetElement).ToList();
+        var areaBoundaryCategory = new ElementId(BuiltInCategory.OST_AreaSchemeLines);
+        bool NeedsAreaPlan(Element element) => element is Area || element.Category?.Id == areaBoundaryCategory;
+        var requiresAreaPlan = elements.Any(NeedsAreaPlan);
         using var collector = document.CollectElements().OfClass<View>();
         var views = collector.Cast<View>()
-            .Where(view => !view.IsTemplate && (view is View3D { IsPerspective: false } ||
-                view is ViewPlan && view.ViewType == ViewType.FloorPlan))
+            .Where(view => !view.IsTemplate && (requiresAreaPlan
+                ? view.ViewType == ViewType.AreaPlan
+                : view is View3D { IsPerspective: false } || view is ViewPlan && view.ViewType == ViewType.FloorPlan))
             .ToList();
-        var elements = ids.Select(document.GetElement).ToList();
         var elementCorners = new List<XYZ>();
-        foreach (var element in elements)
+        var viewBoundElements = new List<Element>();
+        void AddCorners(List<XYZ> corners, BoundingBoxXYZ bounds)
         {
-            var bounds = element.get_BoundingBox(null)
-                ?? throw new InvalidOperationException($"Element {RevitValueReader.GetId(element.Id)} has no model bounds to show.");
             foreach (var horizontal in new[] { bounds.Min.X, bounds.Max.X })
                 foreach (var vertical in new[] { bounds.Min.Y, bounds.Max.Y })
                     foreach (var depth in new[] { bounds.Min.Z, bounds.Max.Z })
-                        elementCorners.Add(bounds.Transform.OfPoint(new XYZ(horizontal, vertical, depth)));
+                        corners.Add(bounds.Transform.OfPoint(new XYZ(horizontal, vertical, depth)));
+        }
+        foreach (var element in elements)
+        {
+            if (element.get_BoundingBox(null) is { } bounds) AddCorners(elementCorners, bounds);
+            else if (NeedsAreaPlan(element)) viewBoundElements.Add(element);
+            else throw new InvalidOperationException($"Element {RevitValueReader.GetId(element.Id)} has no model bounds to show.");
         }
         bool ContainsBounds(View view)
         {
             var threeDimensional = view as View3D;
             var cropped = threeDimensional is not null ? threeDimensional.IsSectionBoxActive : view.CropBoxActive;
             if (!cropped) return true;
+            var corners = elementCorners;
+            if (viewBoundElements.Count > 0)
+            {
+                corners = [.. elementCorners];
+                foreach (var element in viewBoundElements)
+                {
+                    if (element.get_BoundingBox(view) is not { } bounds) return false;
+                    AddCorners(corners, bounds);
+                }
+            }
             using var crop = threeDimensional is not null ? threeDimensional.GetSectionBox() : view.CropBox;
             var inverse = crop.Transform.Inverse;
-            return elementCorners.All(corner =>
+            return corners.All(corner =>
             {
                 var point = inverse.OfPoint(corner);
                 return point.X >= crop.Min.X && point.X <= crop.Max.X &&
@@ -1571,7 +1590,8 @@ internal static class ActionCommandExecutor
             view.ViewType == ViewType.FloorPlan, view is View3D, view.IsTemplate,
             false, view.Id == uiDocument.ActiveView.Id, openIds.Contains(view.Id), ContainsBounds(view),
             view is View3D threeDimensional ? threeDimensional.IsSectionBoxActive : view.CropBoxActive,
-            view is View3D && view.Name.Equals("{3D}", StringComparison.OrdinalIgnoreCase)));
+            view is View3D && view.Name.Equals("{3D}", StringComparison.OrdinalIgnoreCase),
+            view.ViewType == ViewType.AreaPlan));
         var levels = elements.Select(element => RevitValueReader.GetId(element.LevelId)).ToList();
         using var idFilter = new ElementIdSetFilter(ids);
         bool CanShow(View view)
@@ -1579,14 +1599,14 @@ internal static class ActionCommandExecutor
             using var visible = document.CollectElements(view.Id).WherePasses(idFilter);
             return visible.GetElementCount() == ids.Count && elements.All(element => !element.IsHidden(view));
         }
-        foreach (var choice in ShowViewPolicy.Rank(candidates, levels))
+        foreach (var choice in ShowViewPolicy.Rank(candidates, levels, requiresAreaPlan))
         {
             var target = views.Single(view => RevitValueReader.GetId(view.Id) == choice.Id);
             if (!CanShow(target)) continue;
             if (!choice.IsActive) DocumentActions.SetActiveView(uiDocument, target);
             return !choice.IsOpen;
         }
-        throw new InvalidOperationException("No existing floor plan or orthographic 3D view can show all requested elements. Create an uncropped 3D view with revit_create_view (kind='3d'), then retry.");
+        throw new InvalidOperationException(ShowViewPolicy.NoViewMessage(requiresAreaPlan));
     }
 
     private static void CaptureViewSheetAfter(Document document, string command, ActionJobContract action, ActionResultData result)

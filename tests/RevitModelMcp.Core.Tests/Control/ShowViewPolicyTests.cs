@@ -108,6 +108,42 @@ public sealed class ShowViewPolicyTests
     }
 
     [Test]
+    [Arguments(10L)]
+    [Arguments(-1L)]
+    public async Task AreasUseOnlyAreaPlansAndPreferTheActiveOneAsync(long elementLevel)
+    {
+        ShowViewCandidate[] candidates =
+        [
+            new(1, 10, true, false, false, false, false, true),
+            new(2, null, false, true, false, false, false, true, true, false, true),
+            new(3, 10, false, false, false, false, false, true, IsAreaPlan: true),
+            new(4, 10, false, false, false, false, true, true, IsAreaPlan: true),
+            new(5, 10, false, false, false, false, false, true, false, true, IsAreaPlan: true)
+        ];
+        var ranked = ShowViewPolicy.Rank(candidates, [elementLevel], requiresAreaPlan: true).Select(view => view.Id);
+        await Assert.That(ranked.SequenceEqual([4L, 3L])).IsTrue();
+    }
+
+    [Test]
+    public async Task OtherElementsNeverUseAnActiveAreaPlanAsync()
+    {
+        ShowViewCandidate[] candidates =
+        [
+            new(1, 10, false, false, false, false, true, true, IsAreaPlan: true),
+            new(2, null, false, true, false, false, false, false)
+        ];
+        await Assert.That(ShowViewPolicy.Rank(candidates, [10]).Single().Id).IsEqualTo(2L);
+    }
+
+    [Test]
+    public async Task AreaAdviceDoesNotSuggestAThreeDimensionalViewAsync()
+    {
+        await Assert.That(ShowViewPolicy.NoViewMessage(true)).Contains("area plan");
+        await Assert.That(ShowViewPolicy.NoViewMessage(true)).DoesNotContain("3d");
+        await Assert.That(ShowViewPolicy.NoViewMessage(false)).Contains("kind='3d'");
+    }
+
+    [Test]
     public async Task NoSuitableViewReturnsNullAsync() =>
         await Assert.That(ShowViewPolicy.Choose([new(1, 99, true, false, false, false, false, true)], [10]) is null).IsTrue();
 }
