@@ -72,6 +72,14 @@ Exit codes follow Windows Installer:
 | 1638 | A newer version is already installed. Downgrades are refused. |
 
 Upgrades within the same scope run in place, also for the same version. Repair with `msiexec /fa <msi>`. Uninstall with `msiexec /x <msi> /qn`.
+
+A MultiUser upgrade removes the HTTP URL reservation that the installed version made. If you use HTTP, pass `HTTP_ENABLED=1` and your `HTTP_URL_PREFIX` again on every upgrade:
+
+```bat
+msiexec /i RevitModelMcp-<version>-MultiUser.msi /qn /norestart ^
+  HTTP_ENABLED=1 HTTP_URL_PREFIX="http://127.0.0.1:53110/" /l*v "%TEMP%\rmm-install.log"
+```
+
 Uninstall leaves settings, logs and the channel folder; see [data retention](../privacy.md#data-retention) for the folders.
 MultiUser uninstall (not the removal step of an upgrade) also cleans `%ProgramData%\RevitModelMcp`: it deletes `settings.json` only when it holds nothing but the keys the MSI writes (`updateCheck`, `updateMode`), then deletes the folder only when it is empty. `policy.json`, any other file, a link or a folder with other content stays untouched, so an administrator's policy is never removed.
 
