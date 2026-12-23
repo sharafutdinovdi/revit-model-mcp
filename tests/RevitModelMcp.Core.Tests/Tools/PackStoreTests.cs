@@ -422,9 +422,36 @@ public sealed class PackStoreTests
         await Assert.That(snapshot.Invalid.Select(entry => entry.Tool)).IsEquivalentTo(invalid);
         await Assert.That(snapshot.Packs.Single().Members.Select(member => member.Disposition)).IsEquivalentTo(["managed", "modified"]);
 
-        var packsOnly = ToolStoreSnapshot.ReadPacks(fixture.Tools);
-        await Assert.That(packsOnly["demo_tool"].Definition.ApprovalBinding()).IsEqualTo(snapshot["demo_tool"].Definition.ApprovalBinding());
-        await Assert.That(packsOnly.TryGet("loose_tool", out _)).IsFalse();
+        var ribbon = ToolStoreSnapshot.TryRead(fixture.Tools)!;
+        await Assert.That(ribbon["demo_tool"].Definition.ApprovalBinding()).IsEqualTo(snapshot["demo_tool"].Definition.ApprovalBinding());
+        await Assert.That(ribbon["loose_tool"].Presentation.Label).IsEqualTo("Renamed");
+    }
+
+    [Test]
+    public async Task RibbonReadDoesNotWaitWhileAnotherProcessHoldsTheStore()
+    {
+        using var fixture = new StoreFixture();
+        fixture.Tools.Save(Definition("loose_tool"));
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        using (new FileStream(Path.Combine(fixture.Tools.DirectoryPath, ".lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await Assert.That(ToolStoreSnapshot.TryRead(fixture.Tools)).IsNull();
+            await Assert.That(timer.ElapsedMilliseconds).IsLessThan(1500);
+            await Assert.That(() => ToolStoreSnapshot.Read(fixture.Tools)).Throws<InvalidOperationException>();
+        }
+        await Assert.That(ToolStoreSnapshot.TryRead(fixture.Tools)!.Tools.Single().Name).IsEqualTo("loose_tool");
+    }
+
+    [Test]
+    public async Task RibbonReadDoesNotMigrateWhileTheLegacyStoreIsBusy()
+    {
+        using var fixture = new StoreFixture();
+        var legacy = new ToolStore(Path.Combine(fixture.Root, "tools"));
+        legacy.Save(Definition("old_tool"));
+        var store = new ToolStore(fixture.Tools.DirectoryPath, legacy.DirectoryPath, Path.Combine(fixture.Root, "tool-presentation"));
+        using (new FileStream(Path.Combine(legacy.DirectoryPath, ".lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            await Assert.That(ToolStoreSnapshot.TryRead(store)).IsNull();
+        await Assert.That(ToolStoreSnapshot.TryRead(store)!.Tools.Single().Name).IsEqualTo("old_tool");
     }
 
     [Test]

@@ -80,23 +80,33 @@ internal static class PackRibbon
         Panels.TryGetValue(packId, out var state) && state.Buttons.Count > 0 && state.IsCompact != compact;
 
     /// <summary>Updates the pack panels and the My tools panel from one store read.</summary>
-    internal static void RefreshAll(UIApplication application)
+    internal static string? RefreshAll(UIApplication application)
     {
-        ToolStoreSnapshot? snapshot = null;
         RequestRefresh();
-        Reconcile(application, () => snapshot = ToolStoreSnapshot.Read(MyTools.Store));
-        if (snapshot is null) MyToolsRibbon.Refresh();
-        else MyToolsRibbon.Apply(snapshot);
+        return Reconcile(application);
     }
 
-    internal static string? Reconcile(UIApplication application, Func<ToolStoreSnapshot>? read = null)
+    /// <summary>Reads the store only when it changed, and never waits for its lock. While the store is busy the buttons stay as they are.</summary>
+    internal static string? Reconcile(UIApplication application)
     {
-        if (!Gate.TryBegin(DateTime.UtcNow)) return _needsRestart ? RestartMessage : null;
+        if (!Gate.TryBegin(DateTime.UtcNow)) return Gate.Busy ? BusyMessage : _needsRestart ? RestartMessage : null;
         try
         {
             // Watch before reading so a change made during the read is not lost.
             WatchStore();
-            var snapshot = read is null ? ToolStoreSnapshot.ReadPacks(MyTools.Store) : read();
+            ToolStoreSnapshot? snapshot;
+            try { snapshot = ToolStoreSnapshot.TryRead(MyTools.Store); }
+            catch (Exception exception)
+            {
+                MyToolsRibbon.Hide(exception);
+                throw;
+            }
+            if (snapshot is null)
+            {
+                Gate.StoreBusy(DateTime.UtcNow);
+                return BusyMessage;
+            }
+            MyToolsRibbon.Apply(snapshot);
             if (!Gate.Watching)
             {
                 // The first read creates the store folder. Read again to cover the time before the watcher started.
@@ -204,6 +214,7 @@ internal static class PackRibbon
         }
     }
 
+    private const string BusyMessage = "Another Revit is using the tool store. The ribbon updates when it is free.";
     private const string RestartMessage = "Restart Revit to show all pack buttons.";
 
     private static bool AddMissingButtons(PanelState state, List<Member> members)

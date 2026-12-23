@@ -74,6 +74,21 @@ public sealed class StoreRefreshGateTests
     }
 
     [Test]
+    public async Task BusyStoreKeepsTheRequestAndIsRetriedOncePerInterval()
+    {
+        var gate = WatchedAfterFirstRead();
+        gate.PathChanged("demo_tool/active");
+        await Assert.That(gate.TryBegin(Start)).IsTrue();
+        gate.StoreBusy(Start);
+        await Assert.That(gate.Busy).IsTrue();
+        gate.PathChanged("demo_tool/active");
+        await Assert.That(gate.TryBegin(Start.AddMilliseconds(999))).IsFalse();
+        await Assert.That(gate.TryBegin(Start.AddSeconds(1))).IsTrue();
+        await Assert.That(gate.Busy).IsFalse();
+        await Assert.That(gate.TryBegin(MuchLater)).IsFalse();
+    }
+
+    [Test]
     public async Task FailedReadIsRetriedOnTheTimerUntilItSucceeds()
     {
         var gate = WatchedAfterFirstRead();

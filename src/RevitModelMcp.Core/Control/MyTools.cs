@@ -329,6 +329,7 @@ internal sealed class ToolStore
 {
     public const int MaxSourceBytes = 256 * 1024;
     public const int MaxTools = 200;
+    private const int LockWaitMilliseconds = 2000;
     private readonly string _directory;
     private readonly ToolStore? _legacy;
     private readonly string? _legacyPresentationDirectory;
@@ -550,7 +551,13 @@ internal sealed class ToolStore
 
     [ThreadStatic] private static Dictionary<string, StoreLease>? _leases;
 
-    internal IDisposable AcquireStoreLock()
+    internal IDisposable AcquireStoreLock() =>
+        AcquireStoreLock(LockWaitMilliseconds) ?? throw new InvalidOperationException("My tools store is busy");
+
+    /// <summary>Returns null at once when another process holds the store.</summary>
+    internal IDisposable? TryAcquireStoreLock() => AcquireStoreLock(0);
+
+    private StoreLease? AcquireStoreLock(int waitMilliseconds)
     {
         var leases = _leases ??= new Dictionary<string, StoreLease>(StringComparer.OrdinalIgnoreCase);
         if (leases.TryGetValue(_directory, out var existing))
@@ -561,11 +568,16 @@ internal sealed class ToolStore
         RefuseLink(_directory);
         if (_legacy is not null) RefuseLink(Path.GetDirectoryName(_directory)!);
         Directory.CreateDirectory(_directory);
-        var lease = new StoreLease(_directory, AcquireFileLock());
+        if (AcquireFileLock(waitMilliseconds) is not { } file) return null;
+        var lease = new StoreLease(_directory, file);
         leases.Add(_directory, lease);
         try
         {
-            if (_legacy is not null) EnsureMigrated();
+            if (_legacy is not null && !EnsureMigrated(waitMilliseconds))
+            {
+                lease.Dispose();
+                return null;
+            }
             PackJournal.Recover(this);
             return lease;
         }
@@ -598,7 +610,7 @@ internal sealed class ToolStore
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException) { }
     }
 
-    private FileStream AcquireFileLock()
+    private FileStream? AcquireFileLock(int waitMilliseconds)
     {
         RefuseLink(Path.Combine(_directory, ".lock"));
         var timer = System.Diagnostics.Stopwatch.StartNew();
@@ -607,20 +619,21 @@ internal sealed class ToolStore
             try { return new FileStream(Path.Combine(_directory, ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                if (timer.ElapsedMilliseconds >= 2000) throw new InvalidOperationException("My tools store is busy");
+                if (timer.ElapsedMilliseconds >= waitMilliseconds) return null;
                 Thread.Sleep(25);
             }
         }
     }
 
-    private void EnsureMigrated()
+    /// <summary>Returns false when the legacy store stays locked.</summary>
+    private bool EnsureMigrated(int waitMilliseconds)
     {
         var marker = Path.Combine(_directory, ".migration");
         if (File.Exists(marker))
         {
             if (PackJournal.ReadSigned(this, ".migration") != "tools-v2")
                 throw new InvalidOperationException("Tool store migration cannot be verified.");
-            return;
+            return true;
         }
 
         if (Directory.EnumerateFileSystemEntries(_directory).Any(path => Path.GetFileName(path) != ".lock"))
@@ -630,7 +643,8 @@ internal sealed class ToolStore
         RefuseLink(legacy._directory);
         RefuseLink(_legacyPresentationDirectory!);
         Directory.CreateDirectory(legacy._directory);
-        using var legacyLock = legacy.AcquireFileLock();
+        using var legacyLock = legacy.AcquireFileLock(waitMilliseconds);
+        if (legacyLock is null) return false;
         var key = Path.Combine(legacy._directory, ".approval-key");
         if (File.Exists(key))
         {
@@ -675,6 +689,7 @@ internal sealed class ToolStore
         }
         PackJournal.WriteSigned(this, PackStore.RegistryFile, PackStore.EmptyRegistry);
         PackJournal.WriteSigned(this, ".migration", "tools-v2");
+        return true;
     }
 
     internal static bool IsInvalidTool(Exception exception) => exception is IOException or UnauthorizedAccessException

@@ -81,7 +81,11 @@ internal static class MyToolsRibbon
             _stale = true;
             return;
         }
-        try { Apply(ToolStoreSnapshot.Read(MyTools.Store)); }
+        try
+        {
+            // When another process holds the store, the request above updates these buttons on a later Idling.
+            if (ToolStoreSnapshot.TryRead(MyTools.Store) is { } snapshot) Apply(snapshot);
+        }
         catch (Exception exception) { Hide(exception); }
     }
 
@@ -136,7 +140,7 @@ internal static class MyToolsRibbon
         catch (Exception exception) { Hide(exception); }
     }
 
-    private static void Hide(Exception exception)
+    internal static void Hide(Exception exception)
     {
         _names = [];
         foreach (var button in Buttons) button.Visible = false;

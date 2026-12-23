@@ -30,17 +30,23 @@ internal sealed class ToolStoreSnapshot
     internal bool TryGet(string name, out SavedTool? tool) => _saved.TryGetValue(name, out tool);
 
     /// <summary>Reads packs, saved tools and presentations. A damaged pack catalogue does not hide the saved tools.</summary>
-    internal static ToolStoreSnapshot Read(ToolStore store) => new(store, includeLoose: true);
-
-    /// <summary>Reads only packs and their members. <see cref="Tools"/> and <see cref="Invalid"/> stay empty.</summary>
-    internal static ToolStoreSnapshot ReadPacks(ToolStore store) => new(store, includeLoose: false);
-
-    private ToolStoreSnapshot(ToolStore store, bool includeLoose)
+    internal static ToolStoreSnapshot Read(ToolStore store)
     {
         using var storeLock = store.AcquireStoreLock();
+        return new ToolStoreSnapshot(store);
+    }
+
+    /// <summary>Returns null at once when another process holds the store, so the Revit thread never waits for it.</summary>
+    internal static ToolStoreSnapshot? TryRead(ToolStore store)
+    {
+        using var storeLock = store.TryAcquireStoreLock();
+        return storeLock is null ? null : new ToolStoreSnapshot(store);
+    }
+
+    private ToolStoreSnapshot(ToolStore store)
+    {
         try { _packs = new PackStore(store).Catalogue(_saved); }
         catch (Exception exception) { _packError = ExceptionDispatchInfo.Capture(exception); }
-        if (!includeLoose) return;
         // Pack members were already read and verified under this lock.
         Tools = store.List(out var invalid, _saved);
         var presentations = new ToolPresentationStore(store.PresentationDirectory);
