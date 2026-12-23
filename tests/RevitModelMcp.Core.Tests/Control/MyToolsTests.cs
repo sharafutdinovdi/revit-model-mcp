@@ -529,6 +529,39 @@ public sealed class MyToolsTests
     }
 
     [Test]
+    public async Task RunBinding_RefusesAnotherDefinitionThanTheOneThatWasRead()
+    {
+        var read = Definition() with { Tests = """[{"name":"one"}]""" };
+        read.RequireBinding(null);
+        (read with { Created = "later", Author = "other" }).RequireBinding(read.ApprovalBinding());
+        foreach (var changed in new[] { Definition(code: "return 2;"), read with { Parameters = "{\"type\":\"object\"}" }, read with { Tests = null } })
+            await Assert.That(Capture(() => changed.RequireBinding(read.ApprovalBinding()))).Contains("Nothing ran");
+        var parsed = ControlJobParser.Parse("""{"command":"run-tool","name":"my_tool","toolArgs":"{}","toolBinding":"abc"}""");
+        await Assert.That(parsed.Action!.ToolBinding).IsEqualTo("abc");
+    }
+
+    [Test]
+    public async Task Tests_HashShowsThatPathRedactionRewroteTheCases()
+    {
+        const string cases = """[{"name":"case","args":{"file":"C:\\Clients\\Tower.rvt"}}]""";
+        var response = CommandResponse<ActionResultData>.Ok("get-tool", new ActionResultData
+        {
+            Tool = Definition() with { Tests = cases },
+            TestsHash = CodeSource.CodeHash(cases)
+        }, 0);
+        var plain = CommandResponseJsonSerializer.Serialize(response);
+        await Assert.That(Received(plain)).IsTrue();
+        await Assert.That(Received(CommandResponseJsonSerializer.RedactPaths(plain))).IsFalse();
+
+        static bool Received(string json)
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            var data = document.RootElement.GetProperty("data");
+            return CodeSource.CodeHash(data.GetProperty("tool").GetProperty("tests").GetString()!) == data.GetProperty("testsHash").GetString();
+        }
+    }
+
+    [Test]
     public async Task Tests_OmittedKeepsStoredCasesAndEmptyRemovesThem()
     {
         const string stored = """[{"name":"stored"}]""";

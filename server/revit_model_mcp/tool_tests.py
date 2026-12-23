@@ -6,6 +6,7 @@ the rollback; missing evidence makes it uncertain.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import xml.etree.ElementTree as ElementTree
@@ -25,6 +26,7 @@ MAX_CASES = 50
 MAX_STORED_BYTES = 65536
 MAX_PENDING_RUNS = 20
 MAX_ERRORS = 10
+MAX_SKIPPED = 20
 PASSED, FAILED, UNCERTAIN = "passed", "failed", "uncertain"
 NEEDS_CONFIRMATION = "needs_confirmation"
 REFUSALS = {"read_only", POLICY_BLOCKED}
@@ -142,7 +144,8 @@ def parse_cases(value: Any) -> list[ToolTestCase]:
     except ValidationError as error:
         first = error.errors(include_url=False, include_input=False)[0]
         where = ".".join(str(part) for part in first["loc"])
-        raise ToolError(f"Invalid test cases at {where or 'tests'}: {first['msg']}") from error
+        message = f"Invalid test cases at {where or 'tests'}: {first['msg']}"
+        raise ToolError(_redact(message)) from error
     except ValueError as error:
         raise ToolError(f"Invalid test cases: {error}") from error
 
@@ -162,12 +165,29 @@ def stored_text(cases: list[dict[str, Any]] | None) -> str | None:
     return text
 
 
+def _is_original(text: str, tests_hash: Any) -> bool:
+    """The add-in hashes the stored text, so a rewrite by its path redaction shows here."""
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest() == tests_hash
+
+
 def decode_stored(response: dict[str, Any]) -> dict[str, Any]:
-    """Return stored cases as JSON values instead of text."""
+    """Return stored cases as JSON values instead of text, with paths redacted when enabled."""
     data = response.get("data")
     tool = data.get("tool") if isinstance(data, dict) else None
-    if isinstance(tool, dict) and isinstance(tool.get("tests"), str):
-        tool["tests"] = json.loads(tool["tests"])
+    if isinstance(tool, dict) and isinstance(text := tool.get("tests"), str):
+        try:
+            cases = json.loads(text)
+        except ValueError:
+            cases = text  # Path redaction on the workstation can break the JSON text.
+        tool["tests"] = _redact(cases)
+        changed = tool["tests"] != cases or (
+            "testsHash" in data and not _is_original(text, data["testsHash"])
+        )
+        if changed:
+            response.setdefault("warnings", []).append(
+                "Path redaction changed the shown test cases. The stored cases are unchanged; "
+                "do not save the shown ones back."
+            )
     return response
 
 
@@ -212,7 +232,15 @@ def _redact(value: Any) -> Any:
     if isinstance(value, str):
         return redact_model_paths({"error": value})["error"]
     if isinstance(value, dict):
-        return {key: _redact(item) for key, item in value.items()}
+        redacted: dict[Any, Any] = {}
+        for key, item in value.items():
+            shown = unique = _redact(key)
+            number = 2
+            while unique in redacted:
+                unique = f"{shown} ({number})"
+                number += 1
+            redacted[unique] = _redact(item)
+        return redacted
     if isinstance(value, list):
         return [_redact(item) for item in value]
     return value
@@ -287,6 +315,7 @@ class _Run:
     cases: list[ToolTestCase]
     name: str | None = None
     revision: str | None = None
+    binding: str | None = None
     pack_transaction: str | None = None
     document: str | None = None
     process_id: int | None = None
@@ -294,6 +323,7 @@ class _Run:
     results: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     stop_reason: str | None = None
+    full_results: list[Any] = field(default_factory=list)
 
     def warn(self, text: str) -> None:
         if text not in self.warnings:
@@ -328,8 +358,9 @@ class _Run:
 
 
 class ToolTestRunner:
-    def __init__(self, send) -> None:
+    def __init__(self, send, select_process) -> None:
         self._send = send
+        self._select_process = select_process
         self._pending: dict[str, _Run] = {}
 
     async def run(
@@ -356,6 +387,8 @@ class ToolTestRunner:
                 document,
                 process_id,
                 stop_on_failure,
+                junit_path,
+                timeout_seconds,
             ],
             sort_keys=True,
         )
@@ -394,7 +427,8 @@ class ToolTestRunner:
         response = {"success": True, "command": "test-tool", "data": data}
         if waiting := run.not_run():
             response["skipped"] = [
-                {"what": f"case {case.name}", "reason": run.stop_reason} for case in waiting
+                {"what": f"case {_redact(case.name)}", "reason": run.stop_reason}
+                for case in waiting
             ]
             response["skippedCount"] = len(waiting)
         return response
@@ -405,33 +439,57 @@ class ToolTestRunner:
                 raise ToolError("cases are required with inline code.")
             if any(case.args for case in cases):
                 raise ToolError("args require a saved tool. Inline code takes no arguments.")
-            return _Run(request, code, parse_cases(cases), document=document, process_id=process_id)
+            run = _Run(request, code, parse_cases(cases), document=document, process_id=process_id)
+            return await self._target(run)
         response = await self._send("get-tool", name=name, process_id=process_id)
         if response.get("success") is not True:
             return response
-        tool = (response.get("data") or {}).get("tool")
+        data = response.get("data") or {}
+        tool = data.get("tool")
         if not isinstance(tool, dict) or not isinstance(tool.get("code"), str):
             raise ToolError("The saved tool response has no source.")
         if cases is None:
             stored = tool.get("tests")
             if not stored:
                 raise ToolError(f"{name} has no stored test cases. Pass cases, or save them first.")
-            cases = json.loads(stored) if isinstance(stored, str) else stored
+            if not isinstance(stored, str) or not _is_original(stored, data.get("testsHash")):
+                raise ToolError(
+                    f"The original test cases of {name} are not available, because path redaction "
+                    "on the Revit workstation changed them. Nothing ran. Pass cases instead."
+                )
+            cases = json.loads(stored)
         parsed = parse_cases(cases)
         if tool.get("form") and any(not case.compile_only for case in parsed):
             raise ToolError(
                 f"{name} has a managed form. Only compile_only cases are supported for it."
             )
-        return _Run(
+        run = _Run(
             request,
             tool["code"],
             parsed,
             name=name,
             revision=tool.get("revision"),
+            binding=data.get("toolBinding"),
             pack_transaction=tool.get("packTransaction"),
             document=document,
             process_id=process_id,
         )
+        if not run.binding and any(not case.compile_only for case in parsed):
+            raise ToolError(
+                "This add-in cannot confirm which tool revision it runs. Nothing ran. "
+                "Update the add-in, or use compile_only cases."
+            )
+        return await self._target(run)
+
+    async def _target(self, run: _Run) -> _Run | dict[str, Any]:
+        """Choose the Revit process by the rules for actions before anything compiles."""
+        if all(case.compile_only for case in run.cases):
+            return run
+        selected = await self._select_process(run.document, run.process_id)
+        if isinstance(selected, dict):
+            return selected
+        run.process_id = selected
+        return run
 
     def _challenge(self, run: _Run, response: dict[str, Any]) -> dict[str, Any]:
         self._pending[response["data"]["confirmToken"]] = run
@@ -441,6 +499,10 @@ class ToolTestRunner:
 
     async def _command(self, run: _Run, command: str, timeout_seconds: int, **payload):
         """Send one command and return its response or an uncertain-outcome message."""
+        from revit_model_mcp.artifact_download import full_results
+
+        run.full_results = []
+        receiver = full_results.set(run.full_results)
         try:
             response = await self._send(
                 command,
@@ -454,6 +516,8 @@ class ToolTestRunner:
             if not run.results and not run.compiled and not timed_out:
                 raise
             return {"success": False, "error": str(error)}
+        finally:
+            full_results.reset(receiver)
         if run.process_id is None:
             process_id = response.get("processId") or (response.get("responder") or {}).get(
                 "processId"
@@ -475,6 +539,7 @@ class ToolTestRunner:
         return response
 
     async def _case(self, run: _Run, case: ToolTestCase, token: str | None, timeout_seconds: int):
+        deadline = monotonic() + timeout_seconds
         transaction = run.pack_transaction or case.transaction or "auto"
         state = _Case(case, transaction)
         if case.transaction not in (None, transaction):
@@ -485,6 +550,10 @@ class ToolTestRunner:
             return state.finish()
         compiled = _check_compilation(state, response)
         if case.compile_only or not compiled or not case.expect.expects_compiled:
+            return state.finish()
+        remaining = int(deadline - monotonic())
+        if remaining < 1:
+            state.block("success", "The case reached its timeout before the script ran.")
             return state.finish()
 
         payload: dict[str, Any] = {
@@ -497,22 +566,20 @@ class ToolTestRunner:
             payload["code"] = run.code
         else:
             payload["name"] = run.name
+            payload["toolBinding"] = run.binding
             payload["toolArgs"] = json.dumps(case.args, sort_keys=True, allow_nan=False)
-        deadline = monotonic() + timeout_seconds
         response = await self._command(
-            run,
-            "execute-code" if run.name is None else "run-tool",
-            timeout_seconds,
-            **payload,
+            run, "execute-code" if run.name is None else "run-tool", remaining, **payload
         )
         while response.get("status") == "running" and response.get("jobId"):
             state.report["jobId"] = response["jobId"]
-            remaining = deadline - monotonic()
+            remaining = int(deadline - monotonic())
             if remaining < 1:
                 break
-            wait = int(min(remaining, 40))
+            # The last seconds are left for the answer itself.
+            wait = min(max(remaining - 5, 0), 40)
             response = await self._command(
-                run, "jobs", wait + 30, fetchJobId=response["jobId"], waitSeconds=wait
+                run, "jobs", remaining, fetchJobId=response["jobId"], waitSeconds=wait
             )
         data = response.get("data")
         if (
@@ -597,11 +664,13 @@ class ToolTestRunner:
         ):
             state.block("compiled", "The source changed between the compile check and the run.")
         if not succeeded and (
-            error.startswith("The script did not run")
+            data.get("executionStarted") is not True
             or "OperationCanceled" in str(data.get("exceptionType"))
         ):
-            state.block("success", error)
+            state.block("success", error or "The response does not prove that the script ran.")
             return
+        response = _with_full_result(response, run.full_results)
+        complete = _check_complete(state, response)
 
         state.check(
             "success", expect.expects_success, succeeded, succeeded == expect.expects_success
@@ -619,7 +688,64 @@ class ToolTestRunner:
                 )
         if succeeded:
             _check_blast_radius(state, radius)
-            _check_result(state, response)
+            if complete:
+                _check_result(state, response)
+
+
+def _with_full_result(response: dict[str, Any], full_results: list[Any]) -> dict[str, Any]:
+    """Replace a truncated return value by the full one and drop the notice about it."""
+    data = response["data"]
+    if not full_results or not (data.get("resultCompleteness") or {}).get("truncated"):
+        return response
+    skipped = [
+        item
+        for item in response.get("skipped") or []
+        if not isinstance(item, dict) or item.get("what") not in {"returnValue", "resultArtifact"}
+    ]
+    dropped = len(response.get("skipped") or []) - len(skipped)
+    count = max((response.get("skippedCount") or 0) - dropped, len(skipped))
+    return {
+        **response,
+        "partial": count > 0,
+        "skipped": skipped,
+        "skippedCount": count,
+        "data": {
+            **{key: value for key, value in data.items() if key != "resultCompleteness"},
+            "returnValue": full_results[-1],
+        },
+    }
+
+
+def _check_complete(state: _Case, response: dict[str, Any]) -> bool:
+    """Look for skipped, truncated and partial markers at any depth."""
+    places: list[str] = []
+    skipped: list[Any] = []
+    unlisted = 0
+
+    def visit(value: Any, place: str) -> None:
+        nonlocal unlisted
+        if isinstance(value, list):
+            for index, item in enumerate(value):
+                visit(item, f"{place}[{index}]")
+        if not isinstance(value, dict):
+            return
+        listed = value.get("skipped") if isinstance(value.get("skipped"), list) else []
+        count = value.get("skippedCount")
+        count = max(count, len(listed)) if _is_number(count) else len(listed)
+        if count > 0 or value.get("truncated") is True or value.get("partial") is True:
+            places.append(place)
+        unlisted = max(unlisted, count - len(listed))
+        skipped.extend(item for item in listed if item not in skipped)
+        for key, item in value.items():
+            if key != "skipped":
+                visit(item, f"{place}.{key}")
+
+    visit(response, "response")
+    if places:
+        state.report["skipped"] = skipped[:MAX_SKIPPED]
+        state.report["skippedCount"] = max(len(skipped) + unlisted, 1)
+        state.block("complete", f"The response is incomplete at {', '.join(places[:5])}.")
+    return not places
 
 
 def _check_compilation(state: _Case, response: dict[str, Any]) -> bool:
@@ -629,6 +755,7 @@ def _check_compilation(state: _Case, response: dict[str, Any]) -> bool:
     warnings = data.get("scriptWarnings")
     state.report["compileMs"] = response.get("elapsedMs")
     state.report["scriptWarnings"] = warnings
+    _check_complete(state, response)
     if not compiled:
         state.report["compileErrors"] = [
             {key: item.get(key) for key in ("line", "column", "id", "message")}
@@ -667,24 +794,12 @@ def _check_result(state: _Case, response: dict[str, Any]) -> None:
     if not (expected := state.case.expect.result):
         return
     data = response["data"]
-    reason = None
-    value = data.get("returnValue")
-    if "returnValue" not in data:
-        reason = "The response has no return value."
-    elif (data.get("resultCompleteness") or {}).get("truncated"):
-        value, reason = _complete_result(data)
-    if (
-        isinstance(value, dict)
-        and value.keys() == {"skipped", "skippedCount", "value"}
-        and response.get("skippedCount")
-    ):
-        reason = "The script skipped reads, so its result is incomplete."
     for item in expected:
         assertion = f"result {item.path}"
-        if reason is not None:
-            state.miss(assertion, reason)
+        if "returnValue" not in data:
+            state.miss(assertion, "The response has no return value.")
             continue
-        actual, found = value, True
+        actual, found = data["returnValue"], True
         for step in parse_path(item.path):
             if isinstance(step, int):
                 found = isinstance(actual, list) and step < len(actual)
@@ -705,18 +820,6 @@ def _check_result(state: _Case, response: dict[str, Any]) -> None:
             state.check(assertion, item.equals, actual, _same(item.equals, actual))
 
 
-def _complete_result(data: dict[str, Any]) -> tuple[Any, str | None]:
-    """Read the full result that the server saved beside a truncated response."""
-    artifact = data.get("resultArtifact")
-    path = artifact.get("path") if isinstance(artifact, dict) else None
-    if isinstance(path, str) and artifact.get("complete") is True:
-        try:
-            return json.loads(Path(path).read_text(encoding="utf-8")), None
-        except (OSError, ValueError):
-            pass
-    return None, "The result is truncated and no complete copy is available."
-
-
 def _junit_target(path: str | None) -> Path | None:
     if path is None:
         return None
@@ -729,7 +832,6 @@ def _junit_target(path: str | None) -> Path | None:
         target = confine_output(path)
         if target.exists() or target.is_symlink():
             raise ValueError(f"Local file already exists: {redact_path(target)}")
-        target.parent.mkdir(parents=True, exist_ok=True)
         return target.parent.resolve() / target.name
     except (OSError, ValueError) as error:
         raise ToolError(local_file_error(error, path)) from error
@@ -792,6 +894,7 @@ def _write_junit(run: _Run, target: Path, data: dict[str, Any]) -> None:
     suite.set("time", f"{seconds:.3f}")
     content = ElementTree.tostring(suite, encoding="utf-8", xml_declaration=True)
     try:
+        target.parent.mkdir(parents=True, exist_ok=True)
         write_new_file(target, lambda output: output.write(content))
         data["junitPath"] = redact_path(target)
     except (OSError, ValueError) as error:

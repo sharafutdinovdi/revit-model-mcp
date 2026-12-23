@@ -1,7 +1,9 @@
 """revit_test_tool orchestrates compile-code, run-tool and execute-code against a fake add-in."""
 
 import asyncio
+import base64
 import copy
+import hashlib
 import json
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
@@ -11,10 +13,12 @@ from mcp.server.mcpserver.exceptions import ToolError
 from test_actions import action_server
 
 from revit_model_mcp import tool_tests
+from revit_model_mcp.artifact_download import complete_code_result
 from revit_model_mcp.revit_channel import ResponseTimeoutError, RevitChannelError
 
 CODE = 'return new { count = 2, name = "A" };'
 HASH = "a" * 64
+BINDING = "c" * 64
 RUN_COMMANDS = {"run-tool", "execute-code"}
 
 
@@ -51,6 +55,7 @@ def ran(success=True, error=None, **data):
             "dryRun": True,
             "rolledBack": True,
             "committed": False,
+            "executionStarted": True,
             "title": "Tower",
             "compilationHash": HASH,
             "blastRadius": {"added": 1, "modified": 0, "deleted": 0},
@@ -82,10 +87,13 @@ class Suite:
     """A fake add-in with scripted responses, and the tool under test."""
 
     def __init__(self, *runs, compile_response=None, tool=None, job=None):
-        self.server, execute, _ = action_server()
+        self.server, execute, self.host = action_server()
         self.runs = list(runs)
         self.compile_response = compile_response or compiled()
         self.tool = {"name": "count_tool", "revision": "rev-1", "code": CODE, **(tool or {})}
+        self.stored = {"tool": self.tool, "toolBinding": BINDING}
+        if "tests" in self.tool:
+            self.stored["testsHash"] = hashlib.sha256(self.tool["tests"].encode()).hexdigest()
         self.job = job
         self.jobs = []
         execute.side_effect = self.execute
@@ -93,13 +101,15 @@ class Suite:
     async def execute(self, job, *_args):
         self.jobs.append(job)
         response = {
-            "get-tool": lambda: {"success": True, "data": {"tool": self.tool}},
+            "get-tool": lambda: {"success": True, "data": self.stored},
             "compile-code": lambda: self.compile_response,
             "jobs": lambda: self.job,
         }.get(job.command, lambda: self.runs.pop(0) if self.runs else ran())()
         if isinstance(response, Exception):
             raise ToolError(str(response)) from response
-        return copy.deepcopy(response)
+        response = copy.deepcopy(response)
+        complete_code_result(response)
+        return response
 
     def call(self, tool="revit_test_tool", **arguments):
         response = asyncio.run(self.server.call_tool(tool, arguments))
@@ -254,11 +264,19 @@ def without(field):
         (without("blastRadius"), {"blast_radius": {"added": {"max": 5}}}, "blast_radius.added"),
         (without("returnValue"), {"result": [{"path": "$", "equals": None}]}, "result $"),
         (
-            ran(resultCompleteness={"truncated": True}),
-            {"result": [{"path": "$.count", "equals": 2}]},
-            "result $.count",
+            ran(
+                False,
+                "The script did not run because document protection is unavailable.",
+                executionStarted=None,
+            ),
+            {"error_contains": "protection"},
+            "success",
         ),
-        (ran(False, "The script did not run: approval was denied."), {"success": False}, "success"),
+        (
+            ran(False, "Could not start the action transaction.", executionStarted=None),
+            {"error_contains": "transaction"},
+            "success",
+        ),
         (
             ran(False, "Cancelled", exceptionType="System.OperationCanceledException"),
             {"success": False},
@@ -274,15 +292,57 @@ def test_missing_evidence_is_uncertain_and_never_passed(response, expect, assert
     assert assertion in assertions(case, "unproven")
 
 
-def test_truncated_result_uses_the_complete_saved_copy(tmp_path):
-    full = tmp_path / "result.json"
-    full.write_text('{"count": 7}', encoding="utf-8")
-    response = ran(
-        resultCompleteness={"truncated": True},
-        resultArtifact={"complete": True, "path": str(full)},
-    )
+def truncated(full, **response):
+    return {
+        **ran(
+            resultCompleteness={"truncated": True, "reasons": ["inlineSize"]},
+            resultArtifact=base64.b64encode(json.dumps(full).encode()).decode(),
+            returnValue=None,
+        ),
+        **response,
+    }
+
+
+def test_truncated_result_uses_the_full_copy():
     case = {"name": "case", "expect": {"result": [{"path": "$.count", "equals": 7}]}}
-    assert only(Suite(response).inline(case))["status"] == "passed"
+    assert only(Suite(truncated({"count": 7})).inline(case))["status"] == "passed"
+
+
+def test_full_result_is_compared_before_redaction_and_never_read_from_the_working_directory(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "result.json").write_text('{"file": "planted"}', encoding="utf-8")
+    secret = r"C:\Clients\Secret\Tower.rvt"
+    good = {"name": "case", "expect": {"result": [{"path": "$.file", "equals": secret}]}}
+    bad = {"name": "case", "expect": {"result": [{"path": "$.file", "equals": "planted"}]}}
+    assert only(Suite(truncated({"file": secret})).inline(good))["status"] == "passed"
+    failed = only(Suite(truncated({"file": secret})).inline(bad))
+    assert failed["failedAssertions"][0]["actual"] == "Tower.rvt"
+
+
+SKIP = {"what": "wall 7", "reason": "No geometry."}
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        ran(returnValue={"count": 2, "skippedCount": 1}),
+        ran(returnValue={"count": 2, "levels": [{"skipped": [SKIP]}]}),
+        ran(returnValue={"count": 2, "partial": True}),
+        ran(resultCompleteness={"truncated": True}),
+        {**ran(), "partial": True, "skipped": [SKIP], "skippedCount": 1},
+        truncated({"count": 2, "skippedCount": 3}),
+        truncated({"count": 2}, partial=True, skipped=[SKIP], skippedCount=1),
+    ],
+)
+def test_incomplete_result_is_uncertain_and_the_marker_stays_in_the_report(response):
+    expect = {"result": [{"path": "$.count", "equals": 2}]}
+    case = only(Suite(response).inline({"name": "case", "expect": expect}))
+    assert case["status"] == "uncertain"
+    assert "complete" in assertions(case, "unproven")
+    assert case["skippedCount"] >= 1
 
 
 def test_unknown_outcome_stops_the_suite_and_lists_the_rest():
@@ -309,13 +369,101 @@ def test_running_job_is_polled_to_its_result():
     assert poll["fetchJobId"] == "f" * 32
 
 
-def test_job_past_the_case_timeout_is_uncertain_and_keeps_its_id(monkeypatch):
-    clock = iter([0, 10, 1000])
-    monkeypatch.setattr(tool_tests, "monotonic", lambda: next(clock))
+class Clock:
+    """A clock that each response moves forward."""
+
+    def __init__(self, monkeypatch, suite, **seconds):
+        self.now = 0.0
+        self.timeouts = []
+        monkeypatch.setattr(tool_tests, "monotonic", lambda: self.now)
+        execute = suite.execute
+
+        async def timed(job, timeout, *rest):
+            self.timeouts.append((job.command, timeout))
+            self.now += seconds.get(job.command.replace("-", "_"), 0)
+            return await execute(job, timeout, *rest)
+
+        suite.server, fake, suite.host = action_server()
+        fake.side_effect = timed
+
+
+def test_one_deadline_covers_compile_run_and_polling(monkeypatch):
     suite = Suite(running(), job=running())
+    clock = Clock(monkeypatch, suite, compile_code=10, execute_code=5, jobs=10)
     case = only(suite.inline({"name": "case"}, timeout_seconds=30))
     assert case["status"] == "uncertain"
     assert case["jobId"] == "f" * 32
+    assert clock.timeouts == [
+        ("compile-code", 30),
+        ("execute-code", 20),
+        ("jobs", 15),
+        ("jobs", 5),
+    ]
+    assert [poll["waitSeconds"] for poll in suite.sent("jobs")] == [10, 0]
+
+
+def test_slow_compile_leaves_no_time_to_run(monkeypatch):
+    suite = Suite()
+    Clock(monkeypatch, suite, compile_code=30)
+    case = only(suite.inline({"name": "case"}, timeout_seconds=30))
+    assert case["status"] == "uncertain"
+    assert suite.sent("execute-code") == []
+
+
+TWO_PROCESSES = [
+    {"processId": 42, "documents": [{"title": "Tower", "documentId": "doc:a"}]},
+    {"processId": 43, "documents": [{"title": "Bridge", "documentId": "doc:b"}]},
+]
+
+
+def test_model_cases_need_an_exact_target_before_anything_compiles():
+    suite = Suite()
+    suite.host.list_revit_instances.return_value = TWO_PROCESSES
+    with pytest.raises(ToolError, match="exact document ID"):
+        suite.inline({"name": "case"}, document="Tower")
+    assert suite.jobs == []
+    assert only(suite.inline({"name": "case"}, document="doc:b"))["status"] == "passed"
+    assert {
+        payload["targetProcessId"] for payload in suite.sent("compile-code", "execute-code")
+    } == {43}
+    compile_only = {"name": "case", "compile_only": True}
+    assert only(suite.inline(compile_only, document="Tower"))["status"] == "passed"
+
+
+def test_each_run_names_the_definition_that_was_read():
+    suite = Suite()
+    suite.call(name="count_tool", cases=[{"name": "one"}, {"name": "two"}])
+    assert [run["toolBinding"] for run in suite.sent("run-tool")] == [BINDING, BINDING]
+
+
+def test_model_cases_do_not_run_without_a_definition_identity():
+    suite = Suite()
+    del suite.stored["toolBinding"]
+    with pytest.raises(ToolError, match="Nothing ran"):
+        suite.call(name="count_tool", cases=[{"name": "case"}])
+    assert suite.sent("compile-code", "run-tool") == []
+
+
+def test_rewritten_stored_cases_do_not_run():
+    original = json.dumps([{"name": "case", "args": {"path": r"C:\Clients\Tower.rvt"}}])
+    suite = Suite(tool={"tests": original})
+    suite.tool["tests"] = json.dumps([{"name": "case", "args": {"path": "Tower.rvt"}}])
+    with pytest.raises(ToolError, match="original test cases"):
+        suite.call(name="count_tool")
+    assert suite.sent("compile-code", "run-tool") == []
+    response = suite.call("revit_get_tool", name="count_tool")
+    assert "do not save" in response["warnings"][0]
+
+
+def test_stored_cases_run_with_original_paths_and_are_shown_redacted(monkeypatch):
+    monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
+    path = r"C:\Clients\Tower.rvt"
+    suite = Suite(tool={"tests": json.dumps([{"name": "case", "args": {"file": path}}])})
+    assert suite.call(name="count_tool")["data"]["status"] == "passed"
+    assert json.loads(suite.sent("run-tool")[0]["toolArgs"]) == {"file": path}
+    response = suite.call("revit_get_tool", name="count_tool")
+    assert "Clients" not in json.dumps(response)
+    assert "do not save" in response["warnings"][0]
 
 
 def test_confirmation_keeps_finished_cases_and_resumes_with_the_token():
@@ -358,6 +506,22 @@ def test_token_is_refused_for_changed_cases_and_after_use():
     with pytest.raises(ToolError, match="does not match a pending test run"):
         suite.call(name="count_tool", cases=[{"name": "case"}], confirm_token="token-1")
     assert len(suite.sent("run-tool")) == 1
+
+
+@pytest.mark.parametrize("change", [{"timeout_seconds": 60}, {"junit_path": "other"}])
+def test_token_is_bound_to_the_timeout_and_the_report(tmp_path, change):
+    suite = Suite(challenge())
+    arguments = {
+        "name": "count_tool",
+        "cases": [{"name": "case"}],
+        "junit_path": str(tmp_path / "one" / "report.xml"),
+    }
+    suite.call(**arguments)
+    if "junit_path" in change:
+        change = {"junit_path": str(tmp_path / "two" / "report.xml")}
+    with pytest.raises(ToolError, match="does not match a pending test run"):
+        suite.call(**{**arguments, **change}, confirm_token="token-1")
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_stored_cases_run_unless_inline_cases_replace_them():
@@ -527,12 +691,24 @@ def test_report_and_junit_redact_model_paths(tmp_path, monkeypatch):
     monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
     secret = r"C:\Clients\Secret\Tower.rvt"
     suite = Suite(ran(False, f"Cannot open {secret}"), ran(returnValue={"file": secret}))
+    suite.runs.append(ran(returnValue={secret: 1}))
     target = tmp_path / "report.xml"
     response = suite.inline(
         {"name": "error"},
         {"name": "result", "expect": {"result": [{"path": "$.file", "equals": "other"}]}},
+        {"name": "keys", "expect": {"result": [{"path": "$", "equals": {secret: 2}}]}},
+        {"name": "last", "expect": {"success": False}},
+        {"name": f"opens {secret}"},
         junit_path=str(target),
     )
+    stopping = Suite().inline(
+        {"name": "bad", "expect": {"success": False}},
+        {"name": f"opens {secret}"},
+        stop_on_failure=True,
+        junit_path=str(tmp_path / "stopped.xml"),
+    )
+    assert stopping["skipped"][0]["what"] == "case opens Tower.rvt"
+    assert "Clients" not in (tmp_path / "stopped.xml").read_text(encoding="utf-8")
     assert "Tower.rvt" in json.dumps(response)
     assert "Clients" not in json.dumps(response)
     assert "Clients" not in target.read_text(encoding="utf-8")

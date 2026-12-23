@@ -20,6 +20,7 @@ internal static class MyTools
     internal static void PrepareRun(ActionJobContract action)
     {
         var tool = Store.Get(action.Name ?? throw new ArgumentException("name is required."));
+        tool.RequireBinding(action.ToolBinding);
         if (tool.PackTransaction is not null) action.TransactionMode = tool.PackTransaction;
         action.Args = ToolArguments.Validate(tool.Parameters, action.ToolArgs);
         action.ToolConfirmationText = ToolSession.RunText(tool, action.Args);
@@ -49,7 +50,7 @@ internal static class MyTools
             data = job.Command switch
             {
                 "list-tools" => List(),
-                "get-tool" => new ActionResultData { Tool = Store.Get(action.Name ?? ""), Summary = "Retrieved saved tool for review." },
+                "get-tool" => Get(action.Name ?? ""),
                 "save-tool" => Save(application, action, job),
                 "delete-tool" => Delete(action),
                 _ => throw new ArgumentException("Unknown tool command.")
@@ -66,6 +67,19 @@ internal static class MyTools
         if (data?.NeedsConfirmation != true) ActivityRecorder.RecordAction(job, null, data, response, null);
         CommandResponseFileWriter.Create(startedAt.LocalDateTime, job.Command,
             ReadCommandReader.ReadResponder(application), job.CorrelationId).Write(response);
+    }
+
+    private static ActionResultData Get(string name)
+    {
+        var tool = Store.Get(name);
+        return new ActionResultData
+        {
+            Tool = tool,
+            ToolBinding = tool.ApprovalBinding(),
+            // Path redaction can rewrite the cases in this response. The hash shows the reader whether they are original.
+            TestsHash = tool.Tests is null ? null : CodeSource.CodeHash(tool.Tests),
+            Summary = "Retrieved saved tool for review."
+        };
     }
 
     private static ActionResultData List()

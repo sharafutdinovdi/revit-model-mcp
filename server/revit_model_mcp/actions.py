@@ -728,6 +728,53 @@ def millimeters_to_feet(value: float) -> float:
     return value / 304.8
 
 
+async def _select_target(
+    host_provider,
+    command: str,
+    payload: dict[str, Any],
+    *,
+    document: str | None,
+    process_id: int | None,
+    confirmation_processes: dict[str, int] | None = None,
+) -> tuple[dict[str, Any], Job, bool]:
+    """Choose the Revit process for one command; the flag asks the caller to add the document."""
+    from revit_model_mcp.http_host import HttpHost
+    from revit_model_mcp.pipe_host import LocalPipeHost
+
+    host = host_provider()
+    instances = (
+        await host.fallback._discover_instances()
+        if isinstance(host, LocalPipeHost) and Job(command, payload).is_action
+        else await host.list_revit_instances()
+    )
+    if (
+        command in {"list-tools", "get-tool", "delete-tool"}
+        and instances
+        and process_id is None
+        and document is None
+    ):
+        process_id = min(int(instance["processId"]) for instance in instances)
+        if command == "delete-tool" and confirmation_processes is not None:
+            process_id = confirmation_processes.get(payload.get("confirmToken"), process_id)
+    if command == "set-read-only" and process_id is None and document is None and instances:
+        process_id = min(int(instance["processId"]) for instance in instances)
+    # HTTP health does not include background document titles or file names.
+    defer_document = isinstance(host, HttpHost) and is_active_document_selector(document)
+    selected, job = select_instance(
+        instances,
+        Job(
+            command,
+            {
+                "command": command,
+                **payload,
+                "targetProcessId": process_id,
+                "targetDocument": None if defer_document else document,
+            },
+        ),
+    )
+    return selected, job, defer_document
+
+
 async def _send_action(
     execute,
     host_provider,
@@ -739,40 +786,14 @@ async def _send_action(
     confirmation_processes: dict[str, int] | None = None,
     **payload,
 ) -> dict[str, Any]:
-    from revit_model_mcp.http_host import HttpHost
-    from revit_model_mcp.pipe_host import LocalPipeHost
-
     try:
-        host = host_provider()
-        instances = (
-            await host.fallback._discover_instances()
-            if isinstance(host, LocalPipeHost) and Job(command, payload).is_action
-            else await host.list_revit_instances()
-        )
-        if (
-            command in {"list-tools", "get-tool", "delete-tool"}
-            and instances
-            and process_id is None
-            and document is None
-        ):
-            process_id = min(int(instance["processId"]) for instance in instances)
-            if command == "delete-tool" and confirmation_processes is not None:
-                process_id = confirmation_processes.get(payload.get("confirmToken"), process_id)
-        if command == "set-read-only" and process_id is None and document is None and instances:
-            process_id = min(int(instance["processId"]) for instance in instances)
-        # HTTP health does not include background document titles or file names.
-        defer_document = isinstance(host, HttpHost) and is_active_document_selector(document)
-        selected, job = select_instance(
-            instances,
-            Job(
-                command,
-                {
-                    "command": command,
-                    **payload,
-                    "targetProcessId": process_id,
-                    "targetDocument": None if defer_document else document,
-                },
-            ),
+        selected, job, defer_document = await _select_target(
+            host_provider,
+            command,
+            payload,
+            document=document,
+            process_id=process_id,
+            confirmation_processes=confirmation_processes,
         )
     except TransportUnavailableError as error:
         return redact_model_paths(unavailable(command, str(error)))
@@ -825,7 +846,19 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
             **payload,
         )
 
-    test_runner = ToolTestRunner(send)
+    async def select_process(document: str | None, process_id: int | None) -> int | dict[str, Any]:
+        """Return the process for a saved tool run, or the response that explains why there is none."""
+        try:
+            selected, *_ = await _select_target(
+                host_provider, "run-tool", {}, document=document, process_id=process_id
+            )
+        except TransportUnavailableError as error:
+            return redact_model_paths(unavailable("run-tool", str(error)))
+        except RevitChannelError as error:
+            raise ToolError(redact_model_paths({"error": str(error)})["error"]) from error
+        return selected["processId"]
+
+    test_runner = ToolTestRunner(send, select_process)
 
     def action(function):
         if function.__name__ in {

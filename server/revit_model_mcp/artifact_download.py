@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import contextvars
 import json
 import os
 import tempfile
@@ -10,6 +11,11 @@ from revit_model_mcp.actions import redact_model_paths
 from revit_model_mcp.atomic_write import write_new_file
 from revit_model_mcp.audit.result import local_file_error, redact_path
 from revit_model_mcp.pack_transfer import safe_name
+
+# A caller that must compare the full result sets a list here and receives it before path redaction.
+full_results: contextvars.ContextVar[list | None] = contextvars.ContextVar(
+    "full_results", default=None
+)
 
 
 def confine_output(path: str | Path) -> Path:
@@ -123,6 +129,8 @@ def complete_code_result(result: dict[str, object]) -> None:
         if not isinstance(encoded, str):
             raise ValueError("Full result artifact is missing.")
         content = json.loads(base64.b64decode(encoded, validate=True))
+        if (receiver := full_results.get()) is not None:
+            receiver.append(content)
         content = json.dumps(
             redact_model_paths(content), ensure_ascii=False, allow_nan=False
         ).encode("utf-8")

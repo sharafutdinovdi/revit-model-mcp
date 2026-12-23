@@ -459,6 +459,7 @@ internal static class CodeExecution
                 var executeWatch = Stopwatch.StartNew();
                 try
                 {
+                    result.ExecutionStarted = true;
                     var returned = method.Invoke(null, [context]);
                     RequireFinishedScript();
                     // Reading the result runs script code: lazy sequences, property getters and ToString.

@@ -623,6 +623,8 @@ public sealed class ToolShareTests
         await Assert.That(parsed.Fingerprint()).IsNotEqualTo((share with { Tests = null }).Fingerprint());
         await Assert.That(Refusal(Bytes(file.Replace("opens", "reads", StringComparison.Ordinal)))).Contains("fingerprint");
         await Assert.That(share.FindPrivateData().Findings.Count > 0).IsTrue();
+        var member = ToolShare.FromMember(ToolShare.CreateMember(share));
+        await Assert.That(member.FindPrivateData().Findings.Any(finding => finding.Field == "tests")).IsTrue();
         await Assert.That(Share().ToFileText()).DoesNotContain("\"tests\"");
         var loose = ToolShare.ParseFile(Bytes(ToolShare.ToPackText([share]))).Single().Share!;
         await Assert.That(loose.Tests).IsEqualTo(cases);

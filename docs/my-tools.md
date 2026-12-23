@@ -265,11 +265,15 @@ The suite is `failed` when any case failed, and otherwise `uncertain` when any c
 An unknown outcome or an unverified rollback stops the suite, because later cases could see a changed model.
 `stop_on_failure=true` also stops after the first case that did not pass.
 Cases that did not run are listed in `skipped` with `skippedCount`.
-`timeout_seconds` limits each case. A case that is still running after that is `uncertain`, and its `jobId` works with `revit_jobs`.
+A case whose response has skipped, truncated or partial data is `uncertain`, unless the full result is available. The report keeps `skipped` and `skippedCount`.
+`timeout_seconds` limits each case, from the compile check to the last poll. A case that is still running after that is `uncertain`, and its `jobId` works with `revit_jobs`.
+
+With several Revit processes, cases that run need `process_id` or a `doc:` document ID, like any other action.
+Each run of a saved tool names the definition that was read. If the tool changed since then, the add-in refuses the run and the case is `uncertain`.
 
 A saved tool that is not yet confirmed in this Revit session returns the usual challenge with `status: "needs_confirmation"`.
 Repeat the same call with `confirm_token`. Finished cases are kept, and the suite continues from the waiting case.
-A changed request needs a new token. Pending suites are lost when the MCP server restarts.
+A changed request needs a new token, including another `junit_path` or `timeout_seconds`. Pending suites are lost when the MCP server restarts.
 
 `junit_path` writes a JUnit XML report on the client machine when the suite finishes.
 It must be a new `.xml` file, inside `REVIT_MCP_OUTPUT_ROOT` when that is set.
@@ -286,6 +290,9 @@ Omit `tests` to keep the stored cases of the previous revision. Pass `[]` to rem
 Stored cases are part of the approved definition. Changing them needs the same confirmation as changing the tool, and the next run asks for a new token.
 `revit_get_tool` returns them, and the import and save reviews show them.
 Stored cases are limited to 64 KB.
+With `REVIT_MCP_REDACT_PATHS=1` on the AI-side server, stored cases run with their original paths and are shown redacted.
+When path redaction on the Revit workstation changes the stored cases, they do not run. Pass `cases` instead.
+Do not save redacted cases back, because that replaces the stored paths.
 
 Exported files and packs keep the cases, and the fingerprint covers them.
 Older versions still run saved tools that have cases, but they drop the cases when they save a new revision.

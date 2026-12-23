@@ -66,6 +66,13 @@ internal sealed record ToolDefinition
 
     public string ApprovalBinding() => CodeSource.CodeHash((this with { Created = "", Author = "" }).ApprovalPayload());
 
+    /// <summary>Refuses a run when the caller tested another definition than the stored one.</summary>
+    internal void RequireBinding(string? expected)
+    {
+        if (expected is not null && expected != ApprovalBinding())
+            throw new InvalidOperationException("The saved tool changed after it was read. Nothing ran. Read it again.");
+    }
+
     internal string ExecutionApprovalBinding(string transactionMode) =>
         CodeSource.CodeHash(ApprovalBinding() + ":" + transactionMode);
 
