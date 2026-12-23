@@ -367,6 +367,13 @@ internal static class CodeExecution
             if (limited.FullJson is not null)
                 result.ResultArtifact = Convert.ToBase64String(Encoding.UTF8.GetBytes(limited.FullJson));
         }
+        void RequireFinishedScript()
+        {
+            if (cooperativeCancellation) context.ThrowIfCancellationRequested();
+            if (failures.Message is not null) throw new InvalidOperationException(failures.Message);
+            if (context.CloseOpenScopes() || action.TransactionMode == "group" && document!.IsModifiable)
+                throw new InvalidOperationException("The script left a transaction or edit scope open. Inspect documentReceipts for rollback outcomes.");
+        }
         var previousFailures = _currentFailures;
         _currentFailures = failures;
         using var handlers = new ScopedCallHandlers(
@@ -434,7 +441,6 @@ internal static class CodeExecution
             if (method is null || method.ReturnType != typeof(object) ||
                 method.GetParameters() is not [{ ParameterType: var parameterType }] || parameterType != typeof(ScriptContext))
                 throw new InvalidOperationException("Script must declare public static object Execute(ScriptContext ctx).");
-            object? returned;
             try
             {
                 ScriptContext.Current = context;
@@ -450,7 +456,10 @@ internal static class CodeExecution
                 var executeWatch = Stopwatch.StartNew();
                 try
                 {
-                    returned = method.Invoke(null, [context]);
+                    var returned = method.Invoke(null, [context]);
+                    RequireFinishedScript();
+                    // Reading the result runs script code: lazy sequences, property getters and ToString.
+                    SetReturnValue(returned);
                 }
                 finally
                 {
@@ -463,11 +472,7 @@ internal static class CodeExecution
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
                 throw;
             }
-            if (cooperativeCancellation) context.ThrowIfCancellationRequested();
-            if (failures.Message is not null) throw new InvalidOperationException(failures.Message);
-            if (context.CloseOpenScopes() || action.TransactionMode == "group" && document!.IsModifiable)
-                throw new InvalidOperationException("The script left a transaction or edit scope open. Inspect documentReceipts for rollback outcomes.");
-            SetReturnValue(returned);
+            RequireFinishedScript();
             var finalizeWatch = Stopwatch.StartNew();
             if (transaction is not null)
             {

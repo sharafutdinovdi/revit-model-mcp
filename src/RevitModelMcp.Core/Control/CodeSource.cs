@@ -325,6 +325,7 @@ public static class CodeResultLimiter
                 var result = new Dictionary<string, object?>();
                 foreach (DictionaryEntry entry in dictionary)
                 {
+                    ScriptExecutionGuard.Check();
                     var key = FormatKey(entry.Key);
                     if (result.ContainsKey(key))
                         throw new InvalidOperationException("Result dictionary keys collide after string conversion.");
@@ -335,7 +336,11 @@ public static class CodeResultLimiter
             if (value is IEnumerable sequence)
             {
                 var result = new List<object?>();
-                foreach (var item in sequence) result.Add(Normalize(item, convertSpecial, ancestors, depth + 1));
+                foreach (var item in sequence)
+                {
+                    ScriptExecutionGuard.Check();
+                    result.Add(Normalize(item, convertSpecial, ancestors, depth + 1));
+                }
                 return result;
             }
             var type = value.GetType();

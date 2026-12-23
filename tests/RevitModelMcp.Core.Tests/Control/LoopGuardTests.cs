@@ -299,6 +299,31 @@ public static class Script
     }
 
     [Test]
+    public async Task ReadingALazyResultStopsOnCancellation()
+    {
+        var read = 0;
+        string? stopped = null;
+        using (ScriptExecutionGuard.Enter(() =>
+        {
+            if (read >= 100) throw new OperationCanceledException("stopped");
+        }, false, () => read))
+        {
+            // LINQ has no guarded loop, so only the reader can stop it.
+            var result = Enumerable.Range(0, 100_000).Select(item => read = item);
+            try
+            {
+                CodeResultLimiter.Limit(result, value => value);
+            }
+            catch (OperationCanceledException exception)
+            {
+                stopped = exception.Message;
+            }
+        }
+        await Assert.That(stopped).IsEqualTo("stopped");
+        await Assert.That(read).IsBetween(100, 150);
+    }
+
+    [Test]
     public async Task ProfileSurvivesJsonRoundTrip()
     {
         var data = new ActionResultData

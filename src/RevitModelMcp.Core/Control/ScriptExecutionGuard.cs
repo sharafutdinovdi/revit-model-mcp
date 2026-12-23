@@ -56,6 +56,9 @@ public static class ScriptExecutionGuard
         scope.CheckIfDue();
     }
 
+    /// <summary>Checks for cancellation outside compiled loops, such as while a lazy result is read.</summary>
+    internal static void Check() => _current?.CheckIfDue();
+
     public static IDisposable Stage(string name)
     {
         var scope = _current;
