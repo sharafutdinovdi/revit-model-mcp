@@ -215,6 +215,21 @@ public sealed class CompileCodeTests
     }
 
     [Test]
+    public async Task Check_BoundsRepeatedSuggestionText()
+    {
+        var code = "public class Wide { public int Count(int " + new string('p', 50_000) + ") => 1; }\n" +
+            "public static class Script { public static object Execute(ScriptContext ctx) { " +
+            string.Concat(Enumerable.Repeat("new Wide().Cuont(1); ", 2000)) + "return null; } }";
+        var errors = Check(code).Errors;
+        await Assert.That(errors.Length).IsEqualTo(2000);
+        await Assert.That(errors[0].NearMatches[0].Signature!.Length).IsEqualTo(500);
+        await Assert.That(errors[1].NearMatches.Length).IsEqualTo(1);
+        await Assert.That(errors[^1].NearMatches).IsEmpty();
+        await Assert.That(errors.SelectMany(error => error.NearMatches).Sum(match => match.Name.Length + match.Kind.Length + match.Signature!.Length))
+            .IsLessThanOrEqualTo(100_000);
+    }
+
+    [Test]
     [Arguments("public static class Script { public static object Execute(ref ScriptContext ctx) => 1; }", false)]
     [Arguments("public static class Script { public static object Execute(in ScriptContext ctx) => 1; }", false)]
     [Arguments("public static class Script { public static object Execute<T>(ScriptContext ctx) => 1; }", false)]

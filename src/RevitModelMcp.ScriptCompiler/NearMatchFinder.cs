@@ -16,6 +16,12 @@ internal sealed class NearMatchFinder(CSharpCompilation compilation)
     /// <summary>Edit distance steps for the whole compile check, about 0.1 seconds on the Revit thread.</summary>
     private const long MaxSteps = 30_000_000;
 
+    /// <summary>Longest signature or receiver name reported.</summary>
+    private const int MaxTextLength = 500;
+
+    /// <summary>Characters of suggestions for the whole compile check. Repeated errors count each time.</summary>
+    private const int MaxSuggestionText = 100_000;
+
     private static readonly SymbolDisplayFormat SignatureFormat = new(
         genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters,
         memberOptions: SymbolDisplayMemberOptions.IncludeAccessibility | SymbolDisplayMemberOptions.IncludeModifiers |
@@ -30,6 +36,7 @@ internal sealed class NearMatchFinder(CSharpCompilation compilation)
     private readonly Dictionary<(string? Receiver, string Name), (string Name, string Kind, string? Signature)[]> _lookups = [];
     private List<INamedTypeSymbol>? _types;
     private long _stepsLeft = MaxSteps;
+    private int _textLeft = MaxSuggestionText;
 
     /// <summary>Returns the receiver type of an unresolved member and the closest names. Both are empty for other diagnostics.</summary>
     internal (string? Receiver, (string Name, string Kind, string? Signature)[] Matches) Find(Diagnostic diagnostic)
@@ -48,15 +55,28 @@ internal sealed class NearMatchFinder(CSharpCompilation compilation)
             if (receiver is null or IErrorTypeSymbol) return (null, []);
         }
         var receiverName = receiver?.ToDisplayString();
-        if (_lookups.TryGetValue((receiverName, name), out var known)) return (receiverName, known);
-        if (_lookups.Count >= MaxLookups) return (receiverName, []);
+        if (_lookups.TryGetValue((receiverName, name), out var known)) return Bounded(receiverName, known);
+        if (_lookups.Count >= MaxLookups) return Bounded(receiverName, []);
         var matches = receiver is null
             ? Rank(name, Types(), type => (type.ToDisplayString(), type.TypeKind.ToString().ToLowerInvariant(), null))
             : Rank(name, Members(receiver, isStatic, node.SpanStart), member =>
-                (member.ContainingType.ToDisplayString() + "." + member.Name, MemberKind(member), member.ToDisplayString(SignatureFormat)));
+                (member.ContainingType.ToDisplayString() + "." + member.Name, MemberKind(member), Shorten(member.ToDisplayString(SignatureFormat))));
         _lookups.Add((receiverName, name), matches);
-        return (receiverName, matches);
+        return Bounded(receiverName, matches);
     }
+
+    /// <summary>Drops the matches once the text budget is used up, and a receiver name too long to repeat for every error.</summary>
+    private (string? Receiver, (string Name, string Kind, string? Signature)[] Matches) Bounded(string? receiver,
+        (string Name, string Kind, string? Signature)[] matches)
+    {
+        if (receiver?.Length > MaxTextLength) receiver = null;
+        var length = matches.Sum(match => (long)match.Name.Length + match.Kind.Length + (match.Signature?.Length ?? 0));
+        if (length > _textLeft) return (receiver, []);
+        _textLeft -= (int)length;
+        return (receiver, matches);
+    }
+
+    private static string Shorten(string text) => text.Length <= MaxTextLength ? text : text.Substring(0, MaxTextLength - 3) + "...";
 
     private ITypeSymbol? Receiver(SimpleNameSyntax node, out bool isStatic)
     {
