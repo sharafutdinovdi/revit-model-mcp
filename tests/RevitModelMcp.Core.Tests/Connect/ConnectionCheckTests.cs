@@ -52,6 +52,22 @@ public sealed class ConnectionCheckTests
     }
 
     [Test]
+    public async Task MissingServerWarnsOnlyAppsThatHaveTheEntry()
+    {
+        foreach (var target in new[] { ConnectTestSupport.Desktop, ConnectTestSupport.Codex })
+        {
+            var text = target.Format == McpConfigFormat.Toml ? TomlConfigEditor.Add(string.Empty)! : JsonConfigEditor.Add(target, string.Empty)!;
+            await Assert.That(ConnectionCheck.Client(target, text, null).Level).IsEqualTo(ConnectionCheckLevel.Warning);
+            await Assert.That(ConnectionCheck.Client(target, "broken", null).Level).IsEqualTo(ConnectionCheckLevel.Problem);
+        }
+        using var temporary = new TempDirectory();
+        var app = ConnectTestSupport.Desktop with { InstallProbe = temporary.Path, ConfigPath = temporary.Combine("config.json") };
+        await Assert.That(ConnectionCheck.Clients([app], null)[0].Level).IsEqualTo(ConnectionCheckLevel.NotConnected);
+        File.WriteAllText(app.ConfigPath, "{\"mcpServers\":{\"other\":{\"command\":\"npx\"}}}");
+        await Assert.That(ConnectionCheck.Clients([app], null)[0].Level).IsEqualTo(ConnectionCheckLevel.NotConnected);
+    }
+
+    [Test]
     public async Task ExactWrittenConfigurationsPassWithoutChanges()
     {
         foreach (var target in new[] { ConnectTestSupport.Desktop, ConnectTestSupport.VsCode, ConnectTestSupport.Codex })
