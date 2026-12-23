@@ -46,6 +46,44 @@ def test_paths_per_client(tmp_path, client):
     assert skill_path(tmp_path, client) == tmp_path / expected / "revit-model-mcp" / "SKILL.md"
 
 
+@pytest.mark.parametrize("client", ["all", "codex"])
+def test_codex_home_replaces_the_profile_folder(tmp_path, monkeypatch, client):
+    home, codex = tmp_path / "home", tmp_path / "codex"
+    (home / ".codex").mkdir(parents=True)
+    codex.mkdir()
+    monkeypatch.setenv("REVIT_MCP_HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(codex))
+    assert main(["--client", client]) == 0
+    assert (codex / "skills/revit-model-mcp/SKILL.md").read_bytes() == SKILL_SOURCE.read_bytes()
+    assert not any((home / ".codex").iterdir())
+
+
+def test_empty_codex_home_and_explicit_home_use_the_profile_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("REVIT_MCP_HOME", str(tmp_path / "a"))
+    monkeypatch.setenv("CODEX_HOME", "")
+    assert main(["--client", "codex"]) == 0
+    assert skill_path(tmp_path / "a", "codex").is_file()
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    assert run(tmp_path / "b", "--client", "codex") == 0
+    assert skill_path(tmp_path / "b", "codex").is_file()
+    assert not (tmp_path / "codex").exists()
+
+
+def test_link_below_codex_home_is_rejected(tmp_path, monkeypatch, capsys):
+    codex, outside = tmp_path / "codex", tmp_path / "outside"
+    codex.mkdir()
+    outside.mkdir()
+    try:
+        (codex / "skills").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    monkeypatch.setenv("REVIT_MCP_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CODEX_HOME", str(codex))
+    assert main(["--client", "codex"]) == 1
+    assert "failed" in capsys.readouterr().out
+    assert not any(outside.iterdir())
+
+
 def test_rerun_is_up_to_date(tmp_path, capsys):
     run(tmp_path, "--client", "cursor")
     capsys.readouterr()

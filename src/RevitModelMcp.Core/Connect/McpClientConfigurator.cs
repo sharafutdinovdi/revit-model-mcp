@@ -88,12 +88,15 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
             ? TomlConfigEditor.Inspect(target, text, spec)
             : JsonConfigEditor.Inspect(target, text, spec);
 
-    // Remove then add touches nothing but our entry; null when there is none or it already matches.
+    // Remove then add touches nothing but our entry and keeps the user's own variables in it; null when there is none or it already matches.
     private string? Replace(McpClientTarget target, string text)
     {
         if (InspectText(target, text, _spec).State != McpClientState.ConfiguredDifferentCommand) return null;
+        var userEnv = target.Format == McpConfigFormat.Toml ? TomlConfigEditor.UserEnv(text) : JsonConfigEditor.UserEnv(target, text);
         var removed = Edit(target, text, add: false);
-        return removed is null ? null : Edit(target, removed, add: true);
+        return removed is null ? null
+            : target.Format == McpConfigFormat.Toml ? TomlConfigEditor.Add(removed, _spec, userEnv)
+            : JsonConfigEditor.Add(target, removed, _spec, userEnv);
     }
 
     private string? Edit(McpClientTarget target, string text, bool add) => target.Format switch

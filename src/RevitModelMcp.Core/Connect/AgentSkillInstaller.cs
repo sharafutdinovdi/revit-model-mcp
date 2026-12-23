@@ -27,7 +27,7 @@ public enum AgentSkillStatus
 public sealed record AgentSkillResult(string Client, AgentSkillStatus Status, string Path, string? Detail = null);
 
 /// <summary>Installs the bundled Model MCP agent skill into AI client skill folders. The content is shared with the Python package.</summary>
-public sealed class AgentSkillInstaller(string home)
+public sealed class AgentSkillInstaller(string home, string? codexHome = null)
 {
     /// <summary>The supported client ids.</summary>
     public static IReadOnlyList<string> Clients { get; } = ["claude", "codex", "cursor", "antigravity", "vscode"];
@@ -50,7 +50,7 @@ public sealed class AgentSkillInstaller(string home)
         var parts = client switch
         {
             "claude" => new[] { ".claude", "skills" },
-            "codex" => [".codex", "skills"],
+            "codex" => [McpClientLocator.CodexFolder(home, codexHome), "skills"],
             "cursor" => [".cursor", "skills"],
             "antigravity" => [".gemini", "antigravity", "skills"],
             "vscode" => [".copilot", "skills"],
@@ -66,7 +66,7 @@ public sealed class AgentSkillInstaller(string home)
         try
         {
             var content = Content();
-            RejectLinks(target);
+            RejectLinks(client, target);
             var exists = File.Exists(target);
             if (exists)
             {
@@ -74,7 +74,7 @@ public sealed class AgentSkillInstaller(string home)
                 if (!force) return new(client, AgentSkillStatus.SkippedModified, target);
             }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            RejectLinks(target);
+            RejectLinks(client, target);
             var temporary = Path.Combine(Path.GetDirectoryName(target)!, ".SKILL-" + Guid.NewGuid().ToString("N"));
             try
             {
@@ -94,9 +94,9 @@ public sealed class AgentSkillInstaller(string home)
         }
     }
 
-    private void RejectLinks(string target)
+    private void RejectLinks(string client, string target)
     {
-        var root = Path.GetFullPath(home).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = Path.GetFullPath(client == "codex" && !string.IsNullOrEmpty(codexHome) ? codexHome! : home).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var current = Path.GetFullPath(target);
         while (current.Length > root.Length && current.StartsWith(root, StringComparison.OrdinalIgnoreCase))
         {

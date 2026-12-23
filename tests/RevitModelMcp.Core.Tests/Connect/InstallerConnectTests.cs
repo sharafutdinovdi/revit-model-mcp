@@ -52,7 +52,9 @@ public sealed class InstallerConnectTests
         var codex = connection.Targets.Single();
         new McpClientConfigurator().Add(codex);
         var original = File.ReadAllText(codex.ConfigPath);
-        await Assert.That(connection.Connect(codex)).StartsWith("Connected.");
+        var message = connection.Connect(codex);
+        await Assert.That(message).StartsWith("Connected.");
+        await Assert.That(message).Contains(Directory.GetFiles(temp.Combine(".codex"), "*.bak").Single());
         await Assert.That(new McpClientConfigurator(spec: Server).Inspect(codex).State).IsEqualTo(McpClientState.Configured);
         await Assert.That(File.ReadAllText(Directory.GetFiles(temp.Combine(".codex"), "*.bak").Single())).IsEqualTo(original);
     }

@@ -18,6 +18,26 @@ public sealed class AgentSkillInstallerTests
     }
 
     [Test]
+    public async Task CodexHomeMovesOnlyTheCodexSkillAndStillRejectsLinks()
+    {
+        using var home = new TempDirectory();
+        using var codex = new TempDirectory();
+        var installer = new AgentSkillInstaller(home.Path, codex.Path);
+        var expected = codex.Combine("skills", "revit-model-mcp", "SKILL.md");
+        await Assert.That(installer.SkillPath("codex")).IsEqualTo(expected);
+        await Assert.That(installer.SkillPath("cursor")).IsEqualTo(new AgentSkillInstaller(home.Path).SkillPath("cursor"));
+        await Assert.That(new AgentSkillInstaller(home.Path, "").SkillPath("codex")).IsEqualTo(home.Combine(".codex", "skills", "revit-model-mcp", "SKILL.md"));
+        await Assert.That(installer.Install("codex").Status).IsEqualTo(AgentSkillStatus.Installed);
+        await Assert.That(File.Exists(expected)).IsTrue();
+        File.Delete(expected);
+        var outside = home.Combine("outside.md");
+        File.WriteAllText(outside, "x");
+        try { File.CreateSymbolicLink(expected, outside); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return; }
+        await Assert.That(installer.Install("codex", force: true).Status).IsEqualTo(AgentSkillStatus.Failed);
+    }
+
+    [Test]
     public async Task InstallsBundledContentForEveryClientThenReportsUpToDate()
     {
         using var home = new TempDirectory();

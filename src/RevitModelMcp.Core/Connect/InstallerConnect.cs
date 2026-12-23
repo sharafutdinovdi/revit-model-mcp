@@ -10,12 +10,12 @@ public sealed class InstallerConnect
     private readonly Func<string, string, int, string?> _runCommand;
 
     public InstallerConnect(string appData, string localAppData, string home, McpServerSpec spec,
-        string? searchPath, Func<string, string, int, string?>? runCommand = null)
+        string? searchPath, Func<string, string, int, string?>? runCommand = null, string? codexHome = null)
     {
         _spec = spec;
         _configurator = new McpClientConfigurator(spec: spec);
         _runCommand = runCommand ?? RunCommand;
-        Targets = McpClientLocator.Discover(appData, localAppData, home)
+        Targets = McpClientLocator.Discover(appData, localAppData, home, codexHome)
             .Where(target => Directory.Exists(target.InstallProbe)).ToArray();
         ClaudeExecutable = (searchPath ?? "").Split(Path.PathSeparator)
             .Select(folder => folder.Trim().Trim('"'))
@@ -45,7 +45,8 @@ public sealed class InstallerConnect
             var change = state == McpClientState.ConfiguredDifferentCommand
                 ? _configurator.Update(target)
                 : _configurator.Add(target);
-            return change.Changed ? "Connected. Restart the app." : "Already configured. Restart the app.";
+            if (!change.Changed) return "Already configured. Restart the app.";
+            return "Connected. Restart the app." + (change.BackupPath is null ? "" : $" Backup: {change.BackupPath}");
         }
         catch (McpConfigException exception)
         {

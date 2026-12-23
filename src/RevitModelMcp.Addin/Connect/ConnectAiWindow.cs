@@ -25,7 +25,7 @@ internal sealed class ConnectAiWindow : Window
     private readonly IReadOnlyList<McpClientTarget> _targets = McpClientLocator.Discover(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), McpClientLocator.CodexHome);
     private readonly StackPanel _rows = new();
     private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
     private readonly CheckBox _installSkill = new()
@@ -301,7 +301,7 @@ internal sealed class ConnectAiWindow : Window
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        _spec!, Environment.GetEnvironmentVariable("PATH"));
+        _spec!, Environment.GetEnvironmentVariable("PATH"), codexHome: McpClientLocator.CodexHome);
 
     private async Task ProbeClaudeCodeAsync()
     {
@@ -351,7 +351,7 @@ internal sealed class ConnectAiWindow : Window
     private string SkillNote(string client)
     {
         if (_installSkill.IsChecked != true) return string.Empty;
-        var skill = new AgentSkillInstaller(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)).Install(client);
+        var skill = new AgentSkillInstaller(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), McpClientLocator.CodexHome).Install(client);
         PluginLog.Info($"Connect AI app: agent skill for '{client}'. Status={skill.Status}.");
         return " " + AgentSkillInstaller.Describe(skill);
     }

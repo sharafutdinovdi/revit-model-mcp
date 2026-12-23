@@ -62,7 +62,7 @@ public static class TomlConfigEditor
                 environment.Add(key[0], value);
             }
         }
-        return environment.Count == McpServerSpec.Env.Count &&
+        return environment.Keys.Count(McpServerSpec.IsServerEnv) == McpServerSpec.Env.Count &&
             McpServerSpec.Env.All(pair => environment.TryGetValue(pair.Key, out var value) && value == pair.Value)
             ? status : status with { State = McpClientState.ConfiguredDifferentCommand };
     }
@@ -199,7 +199,10 @@ public static class TomlConfigEditor
 
     /// <summary>Returns the text with the entry appended, or null when it is already there.</summary>
     /// <exception cref="McpConfigException">The text is not a usable configuration.</exception>
-    public static string? Add(string text, McpServerSpec? spec = null)
+    public static string? Add(string text, McpServerSpec? spec = null) => Add(text, spec, []);
+
+    /// <param name="userEnv">Lines from <see cref="UserEnv" /> to keep in the new entry.</param>
+    internal static string? Add(string text, McpServerSpec? spec, IReadOnlyList<string> userEnv)
     {
         spec ??= McpServerSpec.Uvx;
         var newline = text.Contains("\r\n") ? "\r\n" : "\n";
@@ -220,8 +223,72 @@ public static class TomlConfigEditor
         builder.Append('[').Append(table).Append(".env]").Append(newline);
         foreach (var pair in McpServerSpec.Env)
             builder.Append(pair.Key).Append(" = ").Append(Quote(pair.Value)).Append(newline);
+        foreach (var line in userEnv) builder.Append(line).Append(newline);
         return builder.ToString();
     }
+
+    /// <summary>The environment variables of the entry that the add-in does not set, as lines for its <c>env</c> table.</summary>
+    /// <exception cref="McpConfigException">The variables use a layout that cannot be kept.</exception>
+    internal static IReadOnlyList<string> UserEnv(string text)
+    {
+        var scan = Require(text);
+        var kept = new List<string>();
+        foreach (var section in scan.Sections)
+        {
+            var headerPosition = 1;
+            TryParseKeyPath(scan.Lines[section.HeaderLine].Text.TrimStart(), ref headerPosition, out var table, ']');
+            for (var index = section.HeaderLine + 1; index < section.EndLine; index++)
+            {
+                var line = scan.Lines[index].Text.TrimStart();
+                if (line.Length == 0 || line[0] == '#') continue;
+                var position = 0;
+                TryParseKeyPath(line, ref position, out var key, '=');
+                var value = new StringBuilder(line.Substring(position));
+                var state = new ValueState();
+                ScanValue(line, position, state);
+                while ((state.Depth > 0 || state.Multiline is not null) && ++index < section.EndLine)
+                {
+                    value.Append(scan.Lines[index - 1].Eol).Append(scan.Lines[index].Text);
+                    ScanValue(scan.Lines[index].Text, 0, state);
+                }
+                List<string> path = [.. table.Skip(2), .. key];
+                if (path[0] != "env") continue;
+                if (path.Count == 1) KeepInlineEnv(value.ToString(), kept);
+                else if (path.Count == 2) KeepEnv(path[1], value.ToString(), kept);
+                else throw EnvLayoutError();
+            }
+        }
+        return kept;
+    }
+
+    private static void KeepInlineEnv(string table, List<string> kept)
+    {
+        var position = 0;
+        SkipSpaceAndComments(table, ref position);
+        if (position >= table.Length || table[position++] != '{') throw EnvLayoutError();
+        while (true)
+        {
+            SkipSpaceAndComments(table, ref position);
+            if (position < table.Length && table[position] == '}') return;
+            if (!TryParseKeyPath(table, ref position, out var key, '=') || key.Count != 1) throw EnvLayoutError();
+            SkipSpaceAndComments(table, ref position);
+            var start = position;
+            if (!TryReadString(table, ref position, out _)) throw EnvLayoutError();
+            KeepEnv(key[0], table.Substring(start, position - start), kept);
+            SkipSpaceAndComments(table, ref position);
+            if (position < table.Length && table[position] == ',') position++;
+        }
+    }
+
+    private static void KeepEnv(string key, string value, List<string> kept)
+    {
+        if (McpServerSpec.OwnsEnv(key)) return;
+        var bare = key.All(character => character is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_' or '-');
+        kept.Add((bare && key.Length > 0 ? key : Quote(key)) + " = " + value.Trim());
+    }
+
+    private static McpConfigException EnvLayoutError() =>
+        new("The env settings of the revit-model-mcp entry use a layout the add-in does not edit.");
 
     /// <summary>Returns the text with the entry removed, or null when it is not there.</summary>
     /// <exception cref="McpConfigException">The text is not a usable configuration.</exception>

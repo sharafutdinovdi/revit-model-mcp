@@ -22,6 +22,12 @@ public sealed record McpServerSpec(string Command, IReadOnlyList<string> Args)
         new("REVIT_MCP_REDACT_PATHS", "1")
     ];
 
+    /// <summary>Whether the add-in sets this variable. Others belong to the user and survive an update.</summary>
+    internal static bool OwnsEnv(string key) => Env.Any(pair => string.Equals(pair.Key, key, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Whether the variable changes the server's own behavior, unlike a proxy or a certificate path.</summary>
+    internal static bool IsServerEnv(string key) => key.StartsWith("REVIT_MCP_", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Runs the bundled server executable at <paramref name="path" /> directly.</summary>
     public static McpServerSpec ForExecutable(string path) => new(path, []);
 
