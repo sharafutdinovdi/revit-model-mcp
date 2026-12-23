@@ -235,6 +235,18 @@ public sealed class ToolPresentationTests
         await Assert.That(ToolRibbonSlots.CapacityNotice(ToolRibbonSlots.Summarize(Names(count)))).IsEqualTo(expected);
 
     [Test]
+    public async Task CapacityNotice_DoesNotPromiseWhereANewToolGoes()
+    {
+        // A tool saved without a ribbon order sorts first and pushes the last panel tool into More.
+        var existing = Names(8);
+        var slots = ToolRibbonSlots.Assign([.. existing, "new_tool"],
+            name => ToolPresentationStore.Defaults(name, null) with { Order = name == "new_tool" ? 0 : 1 });
+        await Assert.That(ToolRibbonSlots.PlacementFor("new_tool", slots)).IsEqualTo(ToolRibbonPlacement.Panel);
+        await Assert.That(ToolRibbonSlots.PanelFullText).DoesNotContain("New tools");
+        await Assert.That(ToolRibbonSlots.FullBannerText).DoesNotContain("New tools");
+    }
+
+    [Test]
     public async Task PlacementFor_MapsSlotIndexToPanelMoreOrListOnly()
     {
         var slots = Names(24);
