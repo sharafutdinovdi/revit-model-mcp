@@ -58,6 +58,11 @@ public static class CodeSource
             throw new OperationCanceledException($"Script exceeded max_seconds={maxSeconds.Value} after {elapsed.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture)} seconds.");
     }
 
+    /// <summary>Returns the cancellation behind a failed wait on script tasks, or the exception itself.</summary>
+    internal static Exception ScriptFailure(Exception exception) =>
+        exception is AggregateException waited && waited.Flatten().InnerExceptions is { Count: > 0 } causes &&
+        causes.All(cause => cause is OperationCanceledException) ? causes[0] : exception;
+
     /// <summary>Part of every cache key. Change it when the compiler options or the source rewriting change.</summary>
     public const string CompilerVersion = "2";
 

@@ -34,7 +34,11 @@ public static class ScriptExecutionGuard
 {
     public const int CheckIntervalMs = 50;
 
+    /// <summary>Mirrors <see cref="Flow" /> on every thread, so the hot path reads one thread-static field.</summary>
     [ThreadStatic] private static Scope? _current;
+
+    /// <summary>Carries the scope into tasks and threads the script starts. A task that outlives the script keeps its own closed scope.</summary>
+    private static readonly AsyncLocal<Scope?> Flow = new(change => _current = change.CurrentValue);
 
     private static readonly IDisposable NoOp = new NoOpDisposable();
 
@@ -43,7 +47,7 @@ public static class ScriptExecutionGuard
     internal static Scope Enter(Action? checkCancellation, bool profileEnabled, Func<int>? clock)
     {
         var scope = new Scope(checkCancellation, profileEnabled, clock, _current);
-        _current = scope;
+        Flow.Value = scope;
         return scope;
     }
 
@@ -82,15 +86,17 @@ public static class ScriptExecutionGuard
 
     public sealed class Scope : IDisposable
     {
-        private readonly Action? _check;
+        private readonly int _ownerThread = Environment.CurrentManagedThreadId;
         private readonly Func<int>? _clock;
         private readonly Scope? _previous;
         private readonly Dictionary<int, long> _loops = [];
         private readonly List<ScriptStageProfile> _stages = [];
-        private ExceptionDispatchInfo? _cancellation;
+        // Null once the scope is closed, so a task that outlives the script no longer checks.
+        private volatile Action? _check;
+        private volatile ExceptionDispatchInfo? _cancellation;
         private int _lastCheck;
         // Set until the first check passes and again after a check throws, so the hot path tests one flag.
-        private bool _checkNow = true;
+        private volatile bool _checkNow = true;
 
         internal Scope(Action? check, bool profileEnabled, Func<int>? clock, Scope? previous)
         {
@@ -125,27 +131,40 @@ public static class ScriptExecutionGuard
                 throw;
             }
             _lastCheck = now;
-            _checkNow = false;
+            _checkNow = _cancellation is not null;
         }
 
+        /// <summary>Counts one iteration on the script thread. Iterations on other threads are not counted.</summary>
         public void RecordLoop(int line)
         {
+            if (Environment.CurrentManagedThreadId != _ownerThread) return;
             _loops.TryGetValue(line, out var count);
             _loops[line] = count + 1;
         }
 
-        public void AddStage(ScriptStageProfile stage) => _stages.Add(stage);
-
-        public ScriptProfileData BuildProfile(long compileMs, long executeMs, long finalizeMs) => new()
+        public void AddStage(ScriptStageProfile stage)
         {
-            CompileMs = compileMs,
-            ExecuteMs = executeMs,
-            FinalizeMs = finalizeMs,
-            Loops = _loops.Count == 0 ? null
-                : _loops.OrderBy(item => item.Key).Select(item => new ScriptLoopProfile { Line = item.Key, Iterations = item.Value }).ToList(),
-            Stages = _stages.Count == 0 ? null : [.. _stages]
-        };
+            lock (_stages) _stages.Add(stage);
+        }
 
-        public void Dispose() => _current = _previous;
+        public ScriptProfileData BuildProfile(long compileMs, long executeMs, long finalizeMs)
+        {
+            lock (_stages)
+                return new()
+                {
+                    CompileMs = compileMs,
+                    ExecuteMs = executeMs,
+                    FinalizeMs = finalizeMs,
+                    Loops = _loops.Count == 0 ? null
+                        : _loops.OrderBy(item => item.Key).Select(item => new ScriptLoopProfile { Line = item.Key, Iterations = item.Value }).ToList(),
+                    Stages = _stages.Count == 0 ? null : [.. _stages]
+                };
+        }
+
+        public void Dispose()
+        {
+            _check = null;
+            Flow.Value = _previous;
+        }
     }
 }

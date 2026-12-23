@@ -299,6 +299,90 @@ public static class Script
     }
 
     [Test]
+    [Timeout(20_000)]
+    public async Task LoopInATaskIsCancelled(CancellationToken timeout)
+    {
+        // The 5 second bound only keeps an unguarded worker from running forever.
+        const string source = """
+public static class Script
+{
+    public static object Execute(System.Text.StringBuilder ctx)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        System.Threading.Tasks.Task.Run(() => { while (watch.ElapsedMilliseconds < 5000) { } }).Wait();
+        return null;
+    }
+}
+""";
+        var elapsed = Stopwatch.StartNew();
+        Exception? caught = null;
+        try
+        {
+            Run(source, () => CodeSource.ThrowIfCancellationRequested(elapsed.ElapsedMilliseconds > 100, elapsed.Elapsed, null));
+        }
+        catch (TargetInvocationException exception)
+        {
+            caught = CodeSource.ScriptFailure(exception.InnerException!);
+        }
+        await Assert.That(caught is OperationCanceledException).IsTrue();
+        await Assert.That(caught!.Message).StartsWith("Script cancelled after ");
+    }
+
+    [Test]
+    public async Task TaskThatOutlivesItsScriptNeverUsesALaterScope()
+    {
+        using var release = new ManualResetEventSlim();
+        var firstChecks = 0;
+        var secondChecks = 0;
+        Task leaked;
+        using (ScriptExecutionGuard.Enter(() => firstChecks++, true))
+            leaked = Task.Run(() =>
+            {
+                release.Wait();
+                for (var index = 0; index < 1000; index++) ScriptExecutionGuard.Tick(1);
+            });
+        ScriptProfileData profile;
+        using (var second = ScriptExecutionGuard.Enter(() => { secondChecks++; throw new OperationCanceledException(); }, true))
+        {
+            release.Set();
+            ((IAsyncResult)leaked).AsyncWaitHandle.WaitOne();
+            profile = second.BuildProfile(0, 0, 0);
+        }
+        await leaked;
+        await Assert.That(firstChecks).IsEqualTo(0);
+        await Assert.That(secondChecks).IsEqualTo(0);
+        await Assert.That(profile.Loops).IsNull();
+    }
+
+    [Test]
+    public async Task ProfileCountsOnlyTheScriptThread()
+    {
+        ScriptProfileData profile;
+        using (var guard = ScriptExecutionGuard.Enter(null, true))
+        {
+            var worker = new Thread(() =>
+            {
+                for (var index = 0; index < 1000; index++) ScriptExecutionGuard.Tick(2);
+            });
+            worker.Start();
+            for (var index = 0; index < 1000; index++) ScriptExecutionGuard.Tick(1);
+            worker.Join();
+            profile = guard.BuildProfile(0, 0, 0);
+        }
+        var loop = profile.Loops!.Single();
+        await Assert.That((loop.Line, loop.Iterations)).IsEqualTo((1, 1000L));
+    }
+
+    [Test]
+    public async Task ScriptFailureKeepsOtherTaskErrors()
+    {
+        var mixed = new AggregateException(new OperationCanceledException(), new InvalidOperationException("boom"));
+        await Assert.That(ReferenceEquals(CodeSource.ScriptFailure(mixed), mixed)).IsTrue();
+        var single = new InvalidOperationException("boom");
+        await Assert.That(ReferenceEquals(CodeSource.ScriptFailure(single), single)).IsTrue();
+    }
+
+    [Test]
     public async Task ReadingALazyResultStopsOnCancellation()
     {
         var read = 0;

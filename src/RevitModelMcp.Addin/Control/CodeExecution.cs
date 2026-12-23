@@ -26,6 +26,8 @@ public sealed class ScriptContext
     [ThreadStatic] internal static ScriptContext? Current;
     private readonly List<IDisposable> _scopes = [];
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
+    // Captured because the delegate is thread-static and script tasks run on other threads. Cleared when the run ends.
+    private volatile Func<bool>? _clientCancellation = ResponseDelivery.CancellationRequested;
     internal int? MaxSeconds { get; init; }
     internal bool CooperativeCancellation { get; init; }
     internal bool TracksScopes { get; init; }
@@ -98,14 +100,15 @@ public sealed class ScriptContext
     public IReadOnlyDictionary<string, object> Args { get; internal set; } = new Dictionary<string, object>();
     /// <summary>Gets whether cancellation or the cooperative execution limit was requested.</summary>
     public bool CancellationRequested => CooperativeCancellation && CodeSource.CancellationRequested(
-        ResponseDelivery.CancellationRequested?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
+        _clientCancellation?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
     /// <summary>Throws when cancellation or the cooperative execution limit was requested.</summary>
     public void ThrowIfCancellationRequested()
     {
         if (!CooperativeCancellation) return;
         CodeSource.ThrowIfCancellationRequested(
-            ResponseDelivery.CancellationRequested?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
+            _clientCancellation?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
     }
+    internal void EndClientCancellation() => _clientCancellation = null;
     /// <summary>Times a named stage reported under profile: true; returns a no-op when profiling is off.</summary>
     /// <param name="name">The stage name.</param>
     /// <returns>A disposable that ends the stage.</returns>
@@ -469,7 +472,7 @@ internal static class CodeExecution
             }
             catch (TargetInvocationException exception) when (exception.InnerException is not null)
             {
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(CodeSource.ScriptFailure(exception.InnerException)).Throw();
                 throw;
             }
             RequireFinishedScript();
@@ -535,6 +538,7 @@ internal static class CodeExecution
         }
         finally
         {
+            context.EndClientCancellation();
             context.ApplyLogTo(result);
             if (action.Profile)
                 result.Profile = guard?.BuildProfile(compileMs, executeMs, finalizeMs)
