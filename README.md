@@ -7,6 +7,8 @@
 
 <h1 align="center">Model MCP for Autodesk Revit</h1>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-sharafutdinovdi-revit-model-mcp-7af85841/badge.svg)](https://www.tensorblock.co/mcp/servers/github-sharafutdinovdi-revit-model-mcp-7af85841)
+
 <p align="center">Ask, check and change live Autodesk® Revit® projects from Claude Desktop, Claude Code or any MCP client that starts a stdio server.</p>
 
 <p align="center">
