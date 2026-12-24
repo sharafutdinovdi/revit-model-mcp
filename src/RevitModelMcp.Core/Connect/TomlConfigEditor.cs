@@ -185,8 +185,9 @@ public static class TomlConfigEditor
                 case 'u' or 'U':
                     var length = escape == 'u' ? 4 : 8;
                     if (cursor + length > text.Length ||
-                        !int.TryParse(text.Substring(cursor, length), System.Globalization.NumberStyles.HexNumber,
-                            System.Globalization.CultureInfo.InvariantCulture, out var code) || code > 0x10FFFF)
+                        !int.TryParse(text.Substring(cursor, length), System.Globalization.NumberStyles.AllowHexSpecifier,
+                            System.Globalization.CultureInfo.InvariantCulture, out var code) ||
+                        code is < 0 or > 0x10FFFF or >= 0xD800 and <= 0xDFFF)
                         return false;
                     builder.Append(char.ConvertFromUtf32(code));
                     cursor += length;
@@ -283,8 +284,12 @@ public static class TomlConfigEditor
     private static void KeepEnv(string key, string value, List<string> kept)
     {
         if (McpServerSpec.OwnsEnv(key)) return;
+        value = value.Trim();
+        // A broken escape would make the whole file unreadable for Codex.
+        if (value.StartsWith("\"", StringComparison.Ordinal) && !value.StartsWith("\"\"\"", StringComparison.Ordinal) && ReadString(value) is null)
+            throw EnvLayoutError();
         var bare = key.All(character => character is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_' or '-');
-        kept.Add((bare && key.Length > 0 ? key : Quote(key)) + " = " + value.Trim());
+        kept.Add((bare && key.Length > 0 ? key : Quote(key)) + " = " + value);
     }
 
     private static McpConfigException EnvLayoutError() =>
@@ -330,8 +335,17 @@ public static class TomlConfigEditor
 
     private static bool IsComment(string line) => line.TrimStart().StartsWith("#", StringComparison.Ordinal);
 
-    private static string Quote(string value) =>
-        "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    private static string Quote(string value)
+    {
+        var builder = new StringBuilder("\"");
+        foreach (var character in value)
+        {
+            if (character is '"' or '\\') builder.Append('\\').Append(character);
+            else if (character is < ' ' or '\u007F') builder.Append("\\u").Append(((int)character).ToString("X4", System.Globalization.CultureInfo.InvariantCulture));
+            else builder.Append(character);
+        }
+        return builder.Append('"').ToString();
+    }
 
     private readonly record struct Line(string Text, string Eol);
 
@@ -487,11 +501,7 @@ public static class TomlConfigEditor
             string part;
             if (text[position] is '"' or '\'')
             {
-                var quote = text[position];
-                var close = text.IndexOf(quote, position + 1);
-                if (close < 0) return false;
-                part = text.Substring(position + 1, close - position - 1);
-                position = close + 1;
+                if (!TryReadString(text, ref position, out part)) return false;
             }
             else
             {

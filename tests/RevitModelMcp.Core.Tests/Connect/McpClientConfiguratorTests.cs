@@ -227,6 +227,41 @@ public sealed class McpClientConfiguratorTests
     }
 
     [Test]
+    [Arguments("env = { KEY = \"\\uD800\" }")]
+    [Arguments("env = { KEY = \"\\U00110000\" }")]
+    [Arguments("env = { KEY = \"\\UFFFFFFFF\" }")]
+    [Arguments("env.KEY = \"\\uDFFF\"")]
+    [Arguments("env.\"\\uD800\" = \"value\"")]
+    public async Task TomlUpdateRefusesInvalidUnicodeEscapes(string env)
+    {
+        using var temp = new TempDirectory();
+        Directory.CreateDirectory(temp.Combine(".codex"));
+        var target = Toml(temp);
+        var original = "[mcp_servers.revit-model-mcp]\ncommand = \"old\"\n" + env + "\n";
+        File.WriteAllText(target.ConfigPath, original);
+        Assert.Throws<McpConfigException>(() => new McpClientConfigurator(() => Now, Bundled).Update(target));
+        await Assert.That(File.ReadAllText(target.ConfigPath)).IsEqualTo(original);
+    }
+
+    [Test]
+    [Arguments("[mcp_servers.revit-model-mcp]\ncommand = \"old\"\n[mcp_servers.revit-model-mcp.\"e\\u006Ev\"]\n\"MY\\u005FKEY\" = \"value\"\n\"REVIT_MCP\\u005FHOST\" = \"ssh:old\"\n\"a\\\"b\\tc\" = \"q\"\n")]
+    [Arguments("[mcp_servers.\"revit\\u002Dmodel-mcp\"]\ncommand = \"old\"\n\"\\u0065nv\" = { \"MY\\u005FKEY\" = \"value\", \"REVIT_MCP\\u005FHOST\" = \"ssh:old\", \"a\\\"b\\tc\" = \"q\" }\n")]
+    public async Task TomlUpdateKeepsTheNamesOfEscapedKeys(string original)
+    {
+        using var temp = new TempDirectory();
+        Directory.CreateDirectory(temp.Combine(".codex"));
+        var target = Toml(temp);
+        File.WriteAllText(target.ConfigPath, original);
+        await Assert.That(new McpClientConfigurator(() => Now, Bundled).Update(target).Changed).IsTrue();
+        var text = File.ReadAllText(target.ConfigPath);
+        await Assert.That(text).Contains("\nMY_KEY = \"value\"\n");
+        await Assert.That(text).Contains("\n\"a\\\"b\\u0009c\" = \"q\"\n");
+        await Assert.That(text).Contains("\nREVIT_MCP_HOST = \"local\"\n");
+        await Assert.That(text).DoesNotContain("ssh:old");
+        await Assert.That(ConnectionCheck.Client(target, text, Bundled).Level).IsEqualTo(ConnectionCheckLevel.Ok);
+    }
+
+    [Test]
     public async Task TomlUpdateRefusesVariablesItCannotKeep()
     {
         using var temp = new TempDirectory();
