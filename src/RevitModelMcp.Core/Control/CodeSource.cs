@@ -47,6 +47,9 @@ public static class CodeSource
         }
     }
 
+    /// <summary>The limit for submitted code when the caller sets none.</summary>
+    public const int DefaultMaxSeconds = 600;
+
     public static bool CancellationRequested(bool requested, TimeSpan elapsed, int? maxSeconds) =>
         requested || maxSeconds.HasValue && elapsed.TotalSeconds >= maxSeconds.Value;
 

@@ -233,10 +233,10 @@ Script logs retain the first 2000 non-empty lines, up to 262,144 characters in t
 
 `revit_execute_code` accepts up to 200,000 C# characters. Submit either the body of `public static object Execute(ScriptContext ctx)` or a full compilation unit declaring `public static class Script` with that method. Method bodies have common `System` and Revit namespaces imported. `ScriptContext` provides `UiApplication`, `Application`, `UiDocument`, `Document`, `Log`, `ToMm` and `FromMm`. The target document follows the normal `document` resolution rules. Both supported transaction modes require a target document.
 
-`ctx.CancellationRequested` reports client cancellation or expiry of the optional `max_seconds` execution limit.
+`ctx.CancellationRequested` reports client cancellation or expiry of the `max_seconds` execution limit.
 `ctx.ThrowIfCancellationRequested()` throws on either condition; the managed run fails and rolls back its owned transactions and groups where possible.
 The failure reports elapsed seconds in the error and elapsed milliseconds in `data.elapsedMs`.
-There is no default execution limit.
+Without `max_seconds` the limit for `revit_execute_code` is 600 seconds. Set a larger value for longer work. Saved tools have no default limit.
 `timeout_seconds` only limits the client's wait; it does not stop Revit execution.
 Loops over many elements must call `ctx.ThrowIfCancellationRequested()` between elements, especially when calling `Document.Regenerate()` inside the loop.
 Cancellation never aborts the Revit thread and cannot interrupt a single blocking API call.
