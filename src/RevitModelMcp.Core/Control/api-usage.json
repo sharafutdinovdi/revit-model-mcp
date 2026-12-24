@@ -178,7 +178,7 @@
     ],
     "usageExamples": [
       {
-        "transaction": "read",
+        "transaction": "auto",
         "code": "return new FilteredElementCollector(ctx.Document)\n    .OfClass(typeof(Wall))\n    .WhereElementIsNotElementType()\n    .Cast<Wall>()\n    .Count(wall => wall.Width > ctx.FromMm(200));"
       }
     ]
