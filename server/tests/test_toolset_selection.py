@@ -175,7 +175,7 @@ def test_registration_updates_selection_without_a_revit_thread_reply(monkeypatch
         ) as (client, revit, _):
             assert len(await _listed(client)) == 97
             revit.enabled = ["read", "documents", "views-sheets", "export", "code"]
-            assert len(await _listed(client)) == 68
+            assert len(await _listed(client)) == 69
             response = await client.call_tool("revit_move", {})
             assert response.is_error
             assert "actions toolset is switched off" in response.content[0].text
