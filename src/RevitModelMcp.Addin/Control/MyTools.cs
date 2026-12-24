@@ -106,6 +106,7 @@ internal static class MyTools
             if (confirmation is not null)
             {
                 confirmation.Tool = definition;
+                confirmation.ScriptWarnings = compilation.ScriptWarnings;
                 return confirmation;
             }
         }
@@ -116,7 +117,12 @@ internal static class MyTools
                 throw new InvalidOperationException("The saved tool or its pack changed. Review it again.");
         });
         MyToolsRibbon.Refresh();
-        return new ActionResultData { Tool = definition, Summary = $"Saved {definition.Name} ({definition.Revision})." };
+        return new ActionResultData
+        {
+            Tool = definition,
+            Summary = $"Saved {definition.Name} ({definition.Revision}).",
+            ScriptWarnings = compilation.ScriptWarnings
+        };
     }
 
     private static void CheckSaveGate(CodeConsentMode expectedMode)

@@ -36,8 +36,7 @@ internal sealed class PackCatalogueBackend : IPackBridgeBackend
             boundary = check;
             if (Year(application) != year) throw new InvalidOperationException("The target Revit version changed. Review the pack again.");
             var result = lifecycle.Apply(plan, member => Compile(application, member));
-            PackRibbon.RequestRefresh();
-            return result with { RibbonRefresh = PackRibbon.Reconcile(application) ?? "refreshed" };
+            return result with { RibbonRefresh = PackRibbon.RefreshAll(application) ?? "refreshed" };
         });
     }
 

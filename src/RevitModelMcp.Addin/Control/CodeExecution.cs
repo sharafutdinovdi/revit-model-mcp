@@ -26,6 +26,8 @@ public sealed class ScriptContext
     [ThreadStatic] internal static ScriptContext? Current;
     private readonly List<IDisposable> _scopes = [];
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
+    // Captured because the delegate is thread-static and script tasks run on other threads. Cleared when the run ends.
+    private volatile Func<bool>? _clientCancellation = ResponseDelivery.CancellationRequested;
     internal int? MaxSeconds { get; init; }
     internal bool CooperativeCancellation { get; init; }
     internal bool TracksScopes { get; init; }
@@ -98,15 +100,20 @@ public sealed class ScriptContext
     public IReadOnlyDictionary<string, object> Args { get; internal set; } = new Dictionary<string, object>();
     /// <summary>Gets whether cancellation or the cooperative execution limit was requested.</summary>
     public bool CancellationRequested => CooperativeCancellation && CodeSource.CancellationRequested(
-        ResponseDelivery.CancellationRequested?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
+        _clientCancellation?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
     /// <summary>Throws when cancellation or the cooperative execution limit was requested.</summary>
     public void ThrowIfCancellationRequested()
     {
         if (!CooperativeCancellation) return;
         CodeSource.ThrowIfCancellationRequested(
-            ResponseDelivery.CancellationRequested?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
+            _clientCancellation?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
     }
-    /// <summary>Records nonempty message lines up to the execution limit of 2000 lines.</summary>
+    internal void EndClientCancellation() => _clientCancellation = null;
+    /// <summary>Times a named stage reported under profile: true; returns a no-op when profiling is off.</summary>
+    /// <param name="name">The stage name.</param>
+    /// <returns>A disposable that ends the stage.</returns>
+    public IDisposable Stage(string name) => ScriptExecutionGuard.Stage(name);
+    /// <summary>Records nonempty message lines up to the execution limit of 2000 lines and 262144 characters.</summary>
     /// <param name="message">The message to record.</param>
     public void Log(string message) => _log.Add(message);
     internal void ApplyLogTo(ActionResultData result) => _log.ApplyTo(result);
@@ -127,6 +134,7 @@ internal static class CodeExecution
         public byte[] Assembly { get; } = assembly;
         public byte[] Symbols { get; } = symbols;
         public System.Reflection.Assembly? Loaded { get; set; }
+        public List<ScriptWarning>? Warnings { get; set; }
     }
 
 #if !NETFRAMEWORK
@@ -137,10 +145,68 @@ internal static class CodeExecution
                 .FirstOrDefault(assembly => assembly.GetName().Name == assemblyName.Name
                     && !ScriptCompilerHost.IsCompilerAssembly(assembly));
     }
+
+    private static readonly FileStampCache<string> PlatformIdentities = new(path => AssemblyName.GetAssemblyName(path).FullName!);
 #endif
 
-    private static readonly BoundedLruCache<string, CompiledCode> Cache = new(32);
+    private static readonly BoundedCache<string, CompiledCode> Cache = new(32);
     [ThreadStatic] private static ActionCommandExecutor.ActionFailures? _currentFailures;
+    private static int _referenceVersion;
+
+    static CodeExecution() => AppDomain.CurrentDomain.AssemblyLoad += (_, loaded) =>
+    {
+        if (IsReference(loaded.LoadedAssembly)) Interlocked.Increment(ref _referenceVersion);
+    };
+
+    /// <summary>Changes when an assembly that scripts can reference is loaded.</summary>
+    internal static int ReferenceVersion => Volatile.Read(ref _referenceVersion);
+
+    private static bool IsReference(Assembly assembly) =>
+        !assembly.IsDynamic && !string.IsNullOrEmpty(assembly.Location) && !ScriptCompilerHost.IsCompilerAssembly(assembly);
+
+    /// <summary>The running Revit year, captured at startup because compile-only calls may run off the Revit thread.</summary>
+    internal static int? RevitYear { get; set; }
+
+    /// <summary>Compile-checks a script in memory: no emit, no assembly load, no cache, audit or consent state.</summary>
+    public static CompileCodeResult Check(ControlJobParseResult job)
+    {
+        var code = job.Code ?? throw new ArgumentException("code is required.");
+        var hash = CodeSource.CacheKey(code, job.CodeTransaction, RevitYear);
+        var source = CodeSource.BuildSource(code);
+        var references = GetReferences();
+        var compiled = ScriptCompilerHost.Check(source, "McpCheck_" + hash.Substring(0, 16), references,
+            typeof(ScriptContext).FullName!, out var errors, out var warnings, out var entryValid);
+        return new CompileCodeResult
+        {
+            Compiled = compiled,
+            EntryValid = entryValid,
+            RevitYear = RevitYear ?? 0,
+            CompilationHash = hash,
+            Errors = errors.Select(item => new CodeDiagnostic
+            {
+                Line = item.Line,
+                Column = item.Column,
+                Id = item.Id,
+                Message = item.Message,
+                NearMatches = item.NearMatches.Length == 0 ? null : item.NearMatches.Select(match => new ApiNearMatch
+                {
+                    Name = match.Name,
+                    Kind = match.Kind,
+                    Signature = match.Signature
+                }).ToList(),
+                Hint = item.NearMatches.Length == 0 && CodeSource.UnresolvedSymbol(item.Id, item.Symbol, item.Message) is string symbol
+                    ? CodeSource.LookupHint(symbol, item.Receiver) : null
+            }).ToList(),
+            Warnings = !job.IncludeWarnings ? null : warnings.Select(item => new CodeDiagnostic
+            {
+                Line = item.Line,
+                Column = item.Column,
+                Id = item.Id,
+                Message = item.Message
+            }).ToList(),
+            ScriptWarnings = job.IncludeWarnings ? AnalyzeWarnings(source, code, job.CodeTransaction, RevitYear, references) : null
+        };
+    }
 
     public static ActionResultData Execute(UIApplication application, Document? document, UIDocument? uiDocument,
         ActionJobContract action, ActionCommandExecutor.ActionFailures failures, string clientName, string? jobId,
@@ -151,7 +217,8 @@ internal static class CodeExecution
         var code = action.Code ?? throw new ArgumentException("code is required.");
         CodeSource.ValidateDisplayText(code);
         var command = processModels ? "process-models" : action.ToolName is null ? "execute-code" : "run-tool";
-        var consentMode = ConsentSession.Mode;
+        // compileOnly runs off the UI thread and must not read Revit or session state.
+        var consentMode = compileOnly ? default : ConsentSession.Mode;
         if (!compileOnly)
         {
             if (consentMode == CodeConsentMode.Ask && application.Application.IsJournalPlaying())
@@ -176,11 +243,18 @@ internal static class CodeExecution
         if (!compileOnly) WriteAudit(code, clientName, document?.Title, document?.PathName, action.TransactionMode, jobId);
         if (!compileOnly && action.ToolName is not null)
             PluginLog.Info(ToolSession.AuditText(action.ToolName, action.ToolRevision!, action.Args.Keys) + (ribbonSource ? "; source=ribbon" : "; source=mcp"));
-        var key = CodeSource.CacheKey(code, action.TransactionMode);
+        var key = CodeSource.CacheKey(code, action.TransactionMode, RevitYear);
+        result.CompilationHash = key;
+        var source = CodeSource.BuildSource(code);
+        string[]? references = null;
+        long compileMs = 0, executeMs = 0;
+        var finalizeWatch = new Stopwatch();
+        ScriptExecutionGuard.Scope? guard = null;
         if (!Cache.TryGet(key, out var compiled) || compileOnly)
         {
-            if (!ScriptCompilerHost.Compile(CodeSource.BuildSource(code), "McpScript_" + key.Substring(0, 16),
-                    action.TransactionMode, GetReferences(), compileOnly ? typeof(ScriptContext).FullName : null,
+            var compileWatch = Stopwatch.StartNew();
+            if (!ScriptCompilerHost.Compile(source, "McpScript_" + key.Substring(0, 16),
+                    action.TransactionMode, references = GetReferences(), compileOnly ? typeof(ScriptContext).FullName : null,
                     out var assemblyBytes, out var symbols, out var diagnostics, out var entryValid))
             {
                 result.CodeError = "compilation failed";
@@ -192,8 +266,8 @@ internal static class CodeExecution
                 });
                 result.Diagnostics = diagnostics.Select(item => new CodeDiagnostic
                 {
-                    Line = Math.Max(1, item.Line),
-                    Column = Math.Max(1, item.Column),
+                    Line = item.Line,
+                    Column = item.Column,
                     Id = item.Id,
                     Message = item.Message
                 }).ToList();
@@ -206,17 +280,18 @@ internal static class CodeExecution
                 result.Summary = "Tool was not saved: invalid Script.Execute signature.";
                 return result;
             }
-            compiled = new CompiledCode(assemblyBytes, symbols);
-            Cache.Set(key, compiled);
+            // A background check and a run can compile the same code at once. The first entry stays, because it may already be loaded.
+            compiled = Cache.GetOrAdd(key, new CompiledCode(assemblyBytes, symbols));
+            compileMs = compileWatch.ElapsedMilliseconds;
         }
 
+        var rollbackRequested = action.DryRun || action.ToolMode == "read" && action.ToolName is not null;
+        if (!ribbonSource || rollbackRequested)
+            compiled.Warnings ??= AnalyzeWarnings(source, code, action.TransactionMode, RevitYear, references ?? GetReferences());
+        if (!ribbonSource && compiled.Warnings is { Count: > 0 }) result.ScriptWarnings = compiled.Warnings;
         if (compileOnly) return result;
-        if (!ribbonSource)
-        {
-            var scriptWarnings = ApiGotchas.ScanScript(code, action.TransactionMode,
-                int.TryParse(application.Application.VersionNumber, out var revitYear) ? revitYear : null);
-            if (scriptWarnings.Count > 0) result.ScriptWarnings = scriptWarnings;
-        }
+        if (rollbackRequested && ApiGotchas.RollbackRefusal(compiled.Warnings!) is string rollbackRefusal)
+            throw new InvalidOperationException(rollbackRefusal);
         var context = new ScriptContext(application, uiDocument, document)
         {
             Args = action.Args,
@@ -233,7 +308,6 @@ internal static class CodeExecution
         var receipts = new Dictionary<Document, CodeDocumentReceipt>(identity);
         var groups = new Dictionary<Document, TransactionGroup>(identity);
         Transaction? transaction = null;
-        var rollbackRequested = action.DryRun || action.ToolMode == "read" && action.ToolName is not null;
         var failed = false;
         var counting = action.TransactionMode is "auto" or "group";
         var blastRadius = new BlastRadiusCounter();
@@ -304,13 +378,18 @@ internal static class CodeExecution
 
         void SetReturnValue(object? value)
         {
-            if (SkippedReadDiagnostics.Current is { Count: > 0 } diagnostics)
-                value = new { skipped = diagnostics.Items, skippedCount = diagnostics.Count, value };
-            var limited = CodeResultLimiter.Limit(value, ConvertSpecial);
+            var limited = CodeResultLimiter.Limit(value, ConvertSpecial, () => SkippedReadDiagnostics.Current);
             result.ReturnValue = limited.Value;
             result.ResultCompleteness = limited;
             if (limited.FullJson is not null)
                 result.ResultArtifact = Convert.ToBase64String(Encoding.UTF8.GetBytes(limited.FullJson));
+        }
+        void RequireFinishedScript()
+        {
+            if (cooperativeCancellation) context.ThrowIfCancellationRequested();
+            if (failures.Message is not null) throw new InvalidOperationException(failures.Message);
+            if (context.CloseOpenScopes() || action.TransactionMode == "group" && document!.IsModifiable)
+                throw new InvalidOperationException("The script left a transaction or edit scope open. Inspect documentReceipts for rollback outcomes.");
         }
         var previousFailures = _currentFailures;
         _currentFailures = failures;
@@ -379,7 +458,6 @@ internal static class CodeExecution
             if (method is null || method.ReturnType != typeof(object) ||
                 method.GetParameters() is not [{ ParameterType: var parameterType }] || parameterType != typeof(ScriptContext))
                 throw new InvalidOperationException("Script must declare public static object Execute(ScriptContext ctx).");
-            object? returned;
             try
             {
                 ScriptContext.Current = context;
@@ -391,18 +469,42 @@ internal static class CodeExecution
                 if (remainsVisibleAndBound?.Invoke() == false || action.ToolName is string name &&
                     ConsentSession.ExecutionBinding(MyTools.Store.Get(name), action.TransactionMode) != ConsentSession.ExecutionBinding(action))
                     throw new InvalidOperationException("The saved tool changed. Review it again before running.");
-                returned = method.Invoke(null, [context]);
+                guard = ScriptExecutionGuard.Enter(context.ThrowIfCancellationRequested, action.Profile);
+                var executeWatch = Stopwatch.StartNew();
+                try
+                {
+                    var returned = method.Invoke(null, [context]);
+                    RequireFinishedScript();
+                    // Reading the result runs script code: lazy sequences, property getters and ToString.
+                    SetReturnValue(returned);
+                }
+#if NETFRAMEWORK
+                catch (Exception exception) when (CodeSource.IsFailedInitializer(exception))
+                {
+                    // The runtime never reruns a failed type initializer, so the next run needs a fresh copy.
+                    compiled.Loaded = null;
+                    throw;
+                }
+#endif
+                finally
+                {
+                    executeMs = executeWatch.ElapsedMilliseconds;
+                    guard.Dispose();
+                }
             }
             catch (TargetInvocationException exception) when (exception.InnerException is not null)
             {
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(CodeSource.ScriptFailure(exception.InnerException)).Throw();
                 throw;
             }
-            if (cooperativeCancellation) context.ThrowIfCancellationRequested();
-            if (failures.Message is not null) throw new InvalidOperationException(failures.Message);
-            if (context.CloseOpenScopes() || action.TransactionMode == "group" && document!.IsModifiable)
-                throw new InvalidOperationException("The script left a transaction or edit scope open. Inspect documentReceipts for rollback outcomes.");
-            SetReturnValue(returned);
+            catch (AggregateException exception) when (!ReferenceEquals(CodeSource.ScriptFailure(exception), exception))
+            {
+                // Reading a lazy result runs script code outside the invocation, so its errors arrive without that wrapper.
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(CodeSource.ScriptFailure(exception)).Throw();
+                throw;
+            }
+            RequireFinishedScript();
+            finalizeWatch.Start();
             if (transaction is not null)
             {
                 // A preview inside the owned group commits first so DocumentChanged and commit-time failures
@@ -431,6 +533,8 @@ internal static class CodeExecution
         }
         catch (Exception exception)
         {
+            // Rollback counts too. After a failed commit the watch is already running.
+            finalizeWatch.Start();
             failed = true;
             try
             {
@@ -463,7 +567,12 @@ internal static class CodeExecution
         }
         finally
         {
+            finalizeWatch.Stop();
+            context.EndClientCancellation();
             context.ApplyLogTo(result);
+            if (action.Profile)
+                result.Profile = guard?.BuildProfile(compileMs, executeMs, finalizeWatch.ElapsedMilliseconds)
+                    ?? new ScriptProfileData { CompileMs = compileMs, ExecuteMs = executeMs, FinalizeMs = finalizeWatch.ElapsedMilliseconds };
             if (result.ResultCompleteness is null && SkippedReadDiagnostics.Current is { Count: > 0 })
                 SetReturnValue(null);
             SkippedReadDiagnostics.Current = previousDiagnostics;
@@ -546,8 +655,34 @@ internal static class CodeExecution
     }
 
     private static IEnumerable<Assembly> GetBoundAssemblies() =>
-        new[] { typeof(ScriptContext).Assembly, typeof(Document).Assembly, typeof(UIApplication).Assembly,
+        new[] { typeof(ScriptContext).Assembly, typeof(ScriptExecutionGuard).Assembly, typeof(Document).Assembly, typeof(UIApplication).Assembly,
             typeof(Enumerable).Assembly, typeof(Nice3point.Revit.Extensions.FilteredElementCollectorExtensions).Assembly }.Distinct();
+
+    /// <summary>Semantic gotcha warnings plus text-scan context rules. A failed analysis falls back to the text scan.</summary>
+    private static List<ScriptWarning> AnalyzeWarnings(string source, string code, string transactionMode, int? revitYear, string[] references)
+    {
+        try
+        {
+            var semantic = ScriptCompilerHost.AnalyzeGotchas(source, transactionMode, revitYear ?? 0, references)
+                .Select(item => new ScriptWarning
+                {
+                    RuleId = item.RuleId,
+                    Member = item.Member,
+                    Message = item.Message,
+                    Line = item.Line,
+                    Severity = item.Severity,
+                    Category = item.Category,
+                    Confidence = item.Confidence,
+                    SuggestedFix = item.SuggestedFix
+                });
+            return ApiGotchas.MergeWarnings(semantic, code, transactionMode, revitYear);
+        }
+        catch (Exception exception)
+        {
+            PluginLog.Warn("Semantic gotcha analysis failed; using the text scan. " + exception.Message);
+            return ApiGotchas.ScanScript(code, transactionMode, revitYear);
+        }
+    }
 
     private static string[] GetReferences()
     {
@@ -556,13 +691,12 @@ internal static class CodeExecution
         CodeSource.AssemblyReference Describe(Assembly assembly) => new(assembly.FullName!, assembly.Location,
             assembly.GetType(extensionType.FullName!) is not null);
         var references = AppDomain.CurrentDomain.GetAssemblies()
-            .Where(assembly => !assembly.IsDynamic && !string.IsNullOrEmpty(assembly.Location)
-                && !ScriptCompilerHost.IsCompilerAssembly(assembly))
+            .Where(IsReference)
             .Select(Describe).ToList();
 #if !NETFRAMEWORK
-        references.AddRange(((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty)
-            .Split(Path.PathSeparator).Where(File.Exists)
-            .Select(path => new CodeSource.AssemblyReference(AssemblyName.GetAssemblyName(path).FullName!, path)));
+        foreach (var path in ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty).Split(Path.PathSeparator))
+            if (PlatformIdentities.TryGet(path, out var identity))
+                references.Add(new CodeSource.AssemblyReference(identity, path));
 #endif
         return CodeSource.SelectReferences(references, bound.Select(Describe).ToList())
             .Select(reference => reference.Location).ToArray();

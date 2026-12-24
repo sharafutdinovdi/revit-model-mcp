@@ -19,7 +19,7 @@ internal static class CodeReviews
             if (result.CodeError is not null)
                 throw new InvalidOperationException(string.Join("\n", result.Diagnostics?.Select(item => $"{item.Line}:{item.Column} {item.Id} {item.Message}") ?? [result.CodeError]));
             return new ConsentReview($"Save tool {definition.Name}",
-                $"{text}\nClient: {job.ClientName} (reported by the AI app, not verified)\nSchema:\n{definition.Parameters}",
+                $"{text}\nClient: {job.ClientName} (reported by the AI app, not verified){ApiGotchas.ReviewText(result.ScriptWarnings)}\nSchema:\n{definition.Parameters}",
                 definition.Code, "Save tool", binding);
         }
         if (job.Command == "run-tool") MyTools.PrepareRun(action);
@@ -36,6 +36,7 @@ internal static class CodeReviews
         var details = $"Client: {clientName} (reported by the AI app, not verified)\nTarget model: {document?.Title ?? "No model"}\nTransaction: {action.TransactionMode}";
         if (action.ToolRevision is not null) details += $"\nRevision: {action.ToolRevision}";
         if (action.MaxSeconds is int maxSeconds) details += $"\nTime limit: {maxSeconds} seconds";
+        if (action.Profile) details += "\nProfile: on";
         if (action.DryRun || action.ToolMode == "read") details += "\nRevit rolls back model changes. File, process, network, and explicit save effects are not rolled back.";
         if (inputDigests is not null) details += "\nInput SHA-256 digests:\n" + inputDigests;
         if (elementIds is not null) details += "\nElement inputs:\n" + elementIds;

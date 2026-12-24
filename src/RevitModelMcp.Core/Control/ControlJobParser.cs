@@ -16,6 +16,7 @@ public enum ControlJobKind
     ModelHealth,
     ModelSnapshot,
     ApiLookup,
+    CompileCode,
     LinksStatus,
     SharedCoordinates,
     ParameterFillCheck,
@@ -66,6 +67,9 @@ public sealed class ControlJobParseResult
     public string ClientId { get; internal set; } = "unknown";
     public string ClientName { get; internal set; } = "unknown";
     public ApiLookupRequest? ApiLookup { get; internal set; }
+    public string? Code { get; internal set; }
+    public string CodeTransaction { get; internal set; } = "auto";
+    public bool IncludeWarnings { get; internal set; } = true;
     public string? View { get; internal set; }
     public string? ViewType { get; internal set; }
     public string? NameContains { get; internal set; }
@@ -187,6 +191,7 @@ public sealed class ControlJobParseResult
             "model-health" => Create(ControlJobKind.ModelHealth, command),
             "model-snapshot" => ParseModelSnapshot(job),
             "api-lookup" => ParseApiLookup(job),
+            "compile-code" => ParseCompileCode(job),
             "links-status" => Create(ControlJobKind.LinksStatus, command),
             "shared-coordinates" => Create(ControlJobKind.SharedCoordinates, command),
             "parameter-fill-check" => ParseParameterFill(job),
@@ -246,6 +251,29 @@ public sealed class ControlJobParseResult
             return Invalid(command, "offset must be zero or greater.");
         var result = Create(ControlJobKind.ApiLookup, command);
         result.ApiLookup = new ApiLookupRequest(query, kind, limit, job.IncludeInherited ?? false, job.IncludeObsolete ?? true, offset);
+        return result;
+    }
+
+    private static ControlJobParseResult ParseCompileCode(ControlJobContract job)
+    {
+        const string command = "compile-code";
+        if (job.Code is not { Length: > 0 and <= 200000 })
+            return Invalid(command, "code must contain 1 to 200000 characters.");
+        var transaction = job.Transaction ?? "auto";
+        if (transaction is not ("auto" or "group" or "read" or "none"))
+            return Invalid(command, "transaction must be auto, group, read or none.");
+        try
+        {
+            CodeSource.ValidateDisplayText(job.Code);
+        }
+        catch (InvalidDataException exception)
+        {
+            return Invalid(command, exception.Message);
+        }
+        var result = Create(ControlJobKind.CompileCode, command);
+        result.Code = job.Code;
+        result.CodeTransaction = transaction;
+        result.IncludeWarnings = job.IncludeWarnings ?? true;
         return result;
     }
 
