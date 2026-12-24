@@ -617,13 +617,22 @@ internal sealed class ToolStore
         while (true)
         {
             try { return new FileStream(Path.Combine(_directory, ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (IOException exception) when (IsLockConflict(exception))
             {
                 if (timer.ElapsedMilliseconds >= waitMilliseconds) return null;
                 Thread.Sleep(25);
             }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // The original message contains the path.
+                throw new InvalidOperationException($"My tools store cannot be opened. Check its folder permissions. ({exception.GetType().Name})");
+            }
         }
     }
+
+    // ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION, then EWOULDBLOCK on Linux and macOS.
+    private static bool IsLockConflict(IOException exception) =>
+        exception.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021) or 11 or 35;
 
     /// <summary>Returns false when the legacy store stays locked.</summary>
     private bool EnsureMigrated(int waitMilliseconds)

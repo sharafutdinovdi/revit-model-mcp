@@ -443,6 +443,23 @@ public sealed class PackStoreTests
     }
 
     [Test]
+    public async Task RibbonReadReportsAPermanentAccessErrorInsteadOfABusyStore()
+    {
+        using var fixture = new StoreFixture();
+        fixture.Tools.Save(Definition("loose_tool"));
+        var path = Path.Combine(fixture.Tools.DirectoryPath, ".lock");
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        try
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => ToolStoreSnapshot.TryRead(fixture.Tools));
+            await Assert.That(error.Message).DoesNotContain("busy");
+            await Assert.That(error.Message).DoesNotContain(fixture.Tools.DirectoryPath);
+        }
+        finally { File.SetAttributes(path, FileAttributes.Normal); }
+        await Assert.That(ToolStoreSnapshot.TryRead(fixture.Tools)).IsNotNull();
+    }
+
+    [Test]
     public async Task RibbonReadDoesNotMigrateWhileTheLegacyStoreIsBusy()
     {
         using var fixture = new StoreFixture();
