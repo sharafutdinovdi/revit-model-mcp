@@ -93,7 +93,7 @@ def main(argv: list[str]) -> int:
     home = args.home or Path(os.environ.get("REVIT_MCP_HOME") or Path.home())
     # An explicit --home names a whole other profile, so this user's CODEX_HOME does not apply to it.
     codex = None if args.home else os.environ.get("CODEX_HOME")
-    codex_home = Path(codex) if codex else None
+    codex_home = Path(codex) if codex and codex.strip() else None
     if args.client == "all":
         clients = [name for name in CLIENTS if _client_folders(home, name, codex_home)[1].is_dir()]
         if not clients:

@@ -58,9 +58,11 @@ def test_codex_home_replaces_the_profile_folder(tmp_path, monkeypatch, client):
     assert not any((home / ".codex").iterdir())
 
 
-def test_empty_codex_home_and_explicit_home_use_the_profile_folder(tmp_path, monkeypatch):
+@pytest.mark.parametrize("empty", ["", "   "])
+def test_empty_codex_home_and_explicit_home_use_the_profile_folder(tmp_path, monkeypatch, empty):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("REVIT_MCP_HOME", str(tmp_path / "a"))
-    monkeypatch.setenv("CODEX_HOME", "")
+    monkeypatch.setenv("CODEX_HOME", empty)
     assert main(["--client", "codex"]) == 0
     assert skill_path(tmp_path / "a", "codex").is_file()
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
