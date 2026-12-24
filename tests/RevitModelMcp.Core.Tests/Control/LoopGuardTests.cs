@@ -474,7 +474,9 @@ public static class Script
         {
             Profile = new ScriptProfileData
             {
-                CompileMs = 1, ExecuteMs = 2, FinalizeMs = 3,
+                CompileMs = 1,
+                ExecuteMs = 2,
+                FinalizeMs = 3,
                 Loops = [new ScriptLoopProfile { Line = 4, Iterations = 5 }],
                 Stages = [new ScriptStageProfile { Name = "s", ElapsedMs = 6 }]
             }

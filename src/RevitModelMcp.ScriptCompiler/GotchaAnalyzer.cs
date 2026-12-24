@@ -46,11 +46,11 @@ internal static class GotchaAnalyzer
         var rules = (Rule[])new DataContractJsonSerializer(typeof(Rule[])).ReadObject(stream)!;
         var index = new Dictionary<string, List<Rule>>(StringComparer.Ordinal);
         foreach (var rule in rules)
-        foreach (var member in rule.Members)
-        {
-            if (!index.TryGetValue(member, out var list)) index[member] = list = [];
-            list.Add(rule);
-        }
+            foreach (var member in rule.Members)
+            {
+                if (!index.TryGetValue(member, out var list)) index[member] = list = [];
+                list.Add(rule);
+            }
         return index;
     }
 
