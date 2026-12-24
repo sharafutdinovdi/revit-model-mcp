@@ -39,6 +39,9 @@ public sealed class ScriptProfileData
 public static class ScriptExecutionGuard
 {
     public const int CheckIntervalMs = 50;
+
+    /// <summary>How long loops in cleanup code may still run after a cancellation. Shared by all cleanup of one run.</summary>
+    public const int CleanupGraceMs = 5000;
     public const int MaxStageNames = 100;
     public const int MaxStageNameLength = 100;
 
@@ -47,6 +50,9 @@ public static class ScriptExecutionGuard
 
     /// <summary>Carries the scope into tasks the script starts. A task that outlives the script keeps its own closed scope.</summary>
     private static readonly AsyncLocal<Scope?> Flow = new(change => _current = change.CurrentValue);
+
+    /// <summary>Nesting depth of cleanup code. It flows into helpers, awaited code and tasks that the cleanup starts.</summary>
+    private static readonly AsyncLocal<int> Cleanup = new();
 
     private static readonly IDisposable NoOp = new NoOpDisposable();
 
@@ -67,6 +73,12 @@ public static class ScriptExecutionGuard
         if (scope.ProfileEnabled) scope.RecordLoop(line);
         scope.CheckIfDue();
     }
+
+    /// <summary>Compiled into the start of every finally block and Dispose method.</summary>
+    public static void EnterCleanup() => Cleanup.Value++;
+
+    /// <summary>Compiled into the end of every finally block and Dispose method.</summary>
+    public static void LeaveCleanup() => Cleanup.Value--;
 
     /// <summary>Checks for cancellation outside compiled loops, such as while a lazy result is read.</summary>
     internal static void Check() => _current?.CheckIfDue();
@@ -104,6 +116,7 @@ public static class ScriptExecutionGuard
         private volatile Action? _check;
         private volatile ExceptionDispatchInfo? _cancellation;
         private int _lastCheck;
+        private int _cancelledAt;
         // Set until the first check passes and again after a check throws, so the hot path tests one flag.
         private volatile bool _checkNow = true;
 
@@ -131,15 +144,21 @@ public static class ScriptExecutionGuard
             // Throw only where the script or a task can catch it. On a raw thread, in a queued work item, or in a callback that runs
             // on the script thread after the script ended, the exception would end Revit. The compiler refuses async void.
             if (Task.CurrentId is null && (_check is null || Environment.CurrentManagedThreadId != _ownerThread)) return;
-            _cancellation?.Throw();
+            if (_cancellation is { } cancellation)
+            {
+                if (Cleanup.Value > 0 && unchecked((uint)(now - _cancelledAt)) < CleanupGraceMs) return;
+                cancellation.Throw();
+            }
             try
             {
                 _check?.Invoke();
             }
             catch (Exception exception)
             {
+                _cancelledAt = now;
                 _cancellation = ExceptionDispatchInfo.Capture(exception);
                 _checkNow = true;
+                if (Cleanup.Value > 0) return;
                 throw;
             }
             _lastCheck = now;
