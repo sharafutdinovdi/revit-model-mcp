@@ -375,7 +375,7 @@ public partial class ActivityPaneView : UserControl
             }
             if (command == ElementCommand.Isolate && ActionCommandExecutor.ReadOnlyMode)
             {
-                Notify(row, PaneText.ReadOnly);
+                Notify(row, PaneText.ReadOnlyNotice);
                 return;
             }
             var document = uiDocument.Document;
@@ -458,7 +458,7 @@ public partial class ActivityPaneView : UserControl
     {
         if (ActionCommandExecutor.ReadOnlyMode)
         {
-            AppDialog.Show(PaneText.Caption, PaneText.ReadOnly);
+            AppDialog.Show(PaneText.Caption, PaneText.ReadOnlyNotice);
             return;
         }
         ActivityHost.Dispatch(application =>

@@ -19,7 +19,7 @@ public static class PaneText
     public const string UndoneTag = "undone";
     public const string FailedTag = "failed";
     public const string ReadOnly = "Read-only: agents cannot change the model";
-    public const string ReadOnly = "Read-only mode is on.";
+    public const string ReadOnlyNotice = "Read-only mode is on.";
     public const string NoActiveDocument = "No active Revit document.";
     public const string EmptyTitle = "Everything agents do in the model shows up here.";
     public const string EmptyHint = "For example, ask: \"compare grids with the architectural link\".";
