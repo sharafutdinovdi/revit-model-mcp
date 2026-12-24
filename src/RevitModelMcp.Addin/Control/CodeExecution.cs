@@ -503,6 +503,12 @@ internal static class CodeExecution
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(CodeSource.ScriptFailure(exception.InnerException)).Throw();
                 throw;
             }
+            catch (AggregateException exception) when (!ReferenceEquals(CodeSource.ScriptFailure(exception), exception))
+            {
+                // Reading a lazy result runs script code outside the invocation, so its errors arrive without that wrapper.
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(CodeSource.ScriptFailure(exception)).Throw();
+                throw;
+            }
             RequireFinishedScript();
             finalizeWatch.Start();
             if (transaction is not null)
