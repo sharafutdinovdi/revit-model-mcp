@@ -57,6 +57,24 @@ public sealed class CompileStatusCacheTests
     }
 
     [Test]
+    public async Task StaleFailureStaysKnownUntilANewCheckCompletes()
+    {
+        var version = 0;
+        var cache = new CompileStatusCache(4, () => version);
+        var key = ("rev", "auto", 2026);
+        await Assert.That(cache.LastError(key)).IsNull();
+        await cache.GetOrCompileAsync(key, () => "missing type");
+
+        version++;
+        await Assert.That(cache.TryGet(key, out _)).IsFalse();
+        await Assert.That(cache.LastError(key)).IsEqualTo("missing type");
+        string? duringCheck = null;
+        await cache.GetOrCompileAsync(key, () => { duringCheck = cache.LastError(key); return null; });
+        await Assert.That(duringCheck).IsEqualTo("missing type");
+        await Assert.That(cache.LastError(key)).IsNull();
+    }
+
+    [Test]
     public async Task CallerThatJoinsACompileFromBeforeAnAssemblyLoadGetsAFreshResult()
     {
         var version = 0;

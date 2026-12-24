@@ -160,7 +160,7 @@ public partial class CatalogueWindow : Window
         (row.Tool!.Revision, row.Presentation.TransactionMode, _revitYear);
 
     private string? BuildError(ToolRow row) =>
-        row.Pack is not null && CompileCache.TryGet(BuildKey(row), out var error) ? error : null;
+        row.Pack is null ? null : CompileCache.LastError(BuildKey(row));
 
     private async Task CheckPackToolsAsync(CancellationToken ct)
     {

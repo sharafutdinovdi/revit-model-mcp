@@ -16,6 +16,10 @@ public sealed class CompileStatusCache(int capacity, Func<int>? referenceVersion
         return found;
     }
 
+    /// <summary>The last known failure, also one that an assembly load made stale, or null. It stays until a new check completes.</summary>
+    public string? LastError((string Revision, string TransactionMode, int RevitYear) key) =>
+        _results.TryGet(key, out var result) ? result.Error : null;
+
     public void Set((string Revision, string TransactionMode, int RevitYear) key, string? error) => _results.Set(key, (error, CurrentVersion()));
 
     private int CurrentVersion() => referenceVersion?.Invoke() ?? 0;
