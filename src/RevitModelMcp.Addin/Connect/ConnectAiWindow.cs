@@ -220,11 +220,16 @@ internal sealed class ConnectAiWindow : Window
     private UIElement NetworkRow(McpClientTarget target)
     {
         var details = Heading(ClientIconKey(target.Id), BimAccent.Slate, target.DisplayName, ConnectText.NetworkFolder, "BadgeNeutral", false);
-        var check = new Button { Content = ConnectText.CheckNetwork, MinWidth = 80, Padding = new Thickness(10, 3, 10, 3), VerticalAlignment = VerticalAlignment.Center };
-        check.Click += async (_, _) => await CheckNetworkAsync(target);
-        var line = Line(details, check);
+        var line = Line(details, CheckNetworkButton(target));
         ((FrameworkElement)line).ToolTip = target.ConfigPath;
         return line;
+    }
+
+    private Button CheckNetworkButton(McpClientTarget target)
+    {
+        var check = new Button { Content = ConnectText.CheckNetwork, MinWidth = 80, Padding = new Thickness(10, 3, 10, 3), VerticalAlignment = VerticalAlignment.Center };
+        check.Click += async (_, _) => await CheckNetworkAsync(target);
+        return check;
     }
 
     private async Task CheckNetworkAsync(McpClientTarget target)
@@ -244,6 +249,9 @@ internal sealed class ConnectAiWindow : Window
         var target = status.Target;
         var details = Heading(ClientIconKey(target.Id), ClientIconAccent(status.State), target.DisplayName,
             ConnectText.State(status.State), BadgeStyle(status.State), status.State == McpClientState.NotInstalled);
+        // The share may only be offline, so the check can be repeated.
+        if (status.State is McpClientState.NotInstalled or McpClientState.Unreadable && IsNetwork(target))
+            return WithTip(Line(details, CheckNetworkButton(target)), status, target);
         var configured = status.State is McpClientState.Configured or McpClientState.ConfiguredDifferentCommand;
         var button = new Button
         {
