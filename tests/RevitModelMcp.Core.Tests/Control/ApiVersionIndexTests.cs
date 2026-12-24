@@ -149,7 +149,7 @@ public sealed class ApiVersionIndexTests
         {
             public class ElementId { public ElementId(long id) { } public long Value => 0; }
             public class Element { public ElementId Id => null; public string Name { get; set; } }
-            public class Floor : Element { }
+            public class Floor : Element { public object GetSlabShapeEditor() => null; }
             public class Document { public Element GetElement(ElementId id) => null; }
             public class Wall : Element { }
             public class Curve { public object Intersect(Curve curve, CurveIntersectResultOption option) => null; }
@@ -246,6 +246,17 @@ public sealed class ApiVersionIndexTests
     public async Task Evaluate_ChecksNamesTheCompilerSkippedAfterAnError(string code, int runningYear, int year, string expected)
     {
         await Assert.That(EvaluateIn(runningYear, code, year).Years.Single().Metadata).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments("return nameof(Floor.GetSlabShapeEditor);", "missing")]
+    [Arguments("return nameof(Document.GetElement);", "supported")]
+    [Arguments("return nameof(string.Join) + nameof(Local); void Local() { }", "supported")]
+    public async Task Evaluate_ChecksAMethodGroupInNameof(string code, string expected)
+    {
+        var result = Evaluate(code, 2022, 2026);
+        await Assert.That(result.Years.Select(year => (year.Metadata, year.Compilation)).ToArray())
+            .IsEquivalentTo(new[] { (expected, "not_checked"), ("supported", "passed") });
     }
 
     [Test]

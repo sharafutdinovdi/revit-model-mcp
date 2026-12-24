@@ -203,7 +203,9 @@ internal static class ScriptCompilation
             var line = tree.GetLineSpan(node.Span).StartLinePosition.Line - firstLine + 1;
             var info = model.GetSymbolInfo(node);
             var symbol = info.Symbol;
-            if (symbol is null && (hasErrors || info.CandidateReason == CandidateReason.LateBound) && Unbound(node, info, model) is { } name)
+            // A method group in nameof compiles without choosing an overload.
+            if (symbol is null && (hasErrors || info.CandidateReason is CandidateReason.LateBound or CandidateReason.MemberGroup) &&
+                Unbound(node, info, model) is { } name)
                 unbound.Add((line, name.Name, name.HasReceiver, name.Owner, name.OwnerName));
             if (symbol is IMethodSymbol { AssociatedSymbol: { } owner }) symbol = owner;
             if (symbol is not (INamedTypeSymbol or IMethodSymbol or IPropertySymbol or IFieldSymbol or IEventSymbol) ||

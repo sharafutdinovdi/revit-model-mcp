@@ -59,6 +59,7 @@ class Query:
     path: str
     arity: int | None
     parameters: list[str] | None
+    returns: list[str] | None
 
 
 @lru_cache(maxsize=1)
@@ -100,7 +101,7 @@ def lookup(
             result["status"] = "unknown"
             if parsed.kind in ("", "T") and _is_namespace(parsed, types):
                 raise ValueError("This is a namespace. Give a type or member, or add both years.")
-            if overloads := _resolve(Query(parsed.kind, parsed.path, None, None), types):
+            if overloads := _resolve(Query(parsed.kind, parsed.path, None, None, None), types):
                 result["otherOverloads"] = [_symbol(*item[:2]) for item in overloads[:20]]
         items = [_describe(types, *item) for item in found]
     else:
@@ -113,7 +114,7 @@ def lookup(
                 status = _effective(types[type_name].entry, types[owner].entry, entry)
                 if status[from_year - FIRST_YEAR] != "-" or status[to_year - FIRST_YEAR] != "-":
                     declared |= {f"T:{type_name}", f"T:{owner}"}
-            named = parsed.parameters is None and parsed.arity is None
+            named = parsed.parameters is None and parsed.arity is None and parsed.returns is None
             if not declared and not (named and _is_known(parsed, types)):
                 result["status"] = "unknown"
             items = [
@@ -143,6 +144,8 @@ def _parse(query: str, types: dict[str, ApiType]) -> Query:
     kind = ""
     if match := re.match(r"([TPMFE]):", text):
         kind, text = match[1], text[2:]
+    # A conversion operator ends with ~ReturnType, the only part that tells its overloads apart.
+    text, _, returned = text.partition("~")
     name, bracket, rest = text.partition("(")
     parameters = _tokens(rest.rpartition(")")[0] or rest.rstrip(")")) if bracket else None
     if bracket and not parameters:
@@ -164,7 +167,7 @@ def _parse(query: str, types: dict[str, ApiType]) -> Query:
         name = f"{head}.#ctor"
     elif bracket and _types_named(name, types):
         name += ".#ctor"
-    return Query(kind, name, arity, parameters)
+    return Query(kind, name, arity, parameters, _tokens(returned) or None)
 
 
 def _tokens(parameters: str) -> list[str]:
@@ -174,8 +177,8 @@ def _tokens(parameters: str) -> list[str]:
     return [KEYWORDS.get(token, token) for token in re.findall(r"[\w.`]+|[^\w.`]", text)]
 
 
-def _same_parameters(member: str, wanted: list[str]) -> bool:
-    actual = _tokens(member.partition("(")[2].rpartition(")")[0])
+def _same_types(written: str, wanted: list[str]) -> bool:
+    actual = _tokens(written)
     return len(actual) == len(wanted) and all(
         have == want or have.endswith("." + want) for have, want in zip(actual, wanted, strict=True)
     )
@@ -183,7 +186,8 @@ def _same_parameters(member: str, wanted: list[str]) -> bool:
 
 def _resolve(query: Query, types: dict[str, ApiType]) -> list[tuple[str, str, str]]:
     """Return (type, member key, declaring type) for every match. A type has an empty member key."""
-    if query.kind in ("", "T") and query.parameters is None and query.arity is None:
+    signature = (query.arity, query.parameters, query.returns)
+    if query.kind in ("", "T") and signature == (None, None, None):
         if named := _types_named(query.path, types):
             return [(name, "", name) for name in named]
     if query.kind == "T":
@@ -202,7 +206,11 @@ def _resolve(query: Query, types: dict[str, ApiType]) -> list[tuple[str, str, st
             if _member_name(member) == wanted
             and query.kind in ("", member[0])
             and (query.arity is None or f"``{query.arity}" in member.partition("(")[0])
-            and (query.parameters is None or _same_parameters(member, query.parameters))
+            and (
+                query.parameters is None
+                or _same_types(member.partition("(")[2].rpartition(")")[0], query.parameters)
+            )
+            and (query.returns is None or _same_types(member.partition("~")[2], query.returns))
         ]
         if found:
             return found

@@ -157,6 +157,17 @@ def test_new_never_falls_back_to_a_member(query):
     assert (result["status"], result["items"]) == ("unknown", [])
 
 
+@pytest.mark.parametrize("years", [{}, {"from_year": 2022, "to_year": 2027}])
+@pytest.mark.parametrize(
+    ("returned", "status"),
+    [("", "found"), ("~Autodesk.Revit.DB.XYZ", "found"), ("~XYZ", "found")]
+    + [("~Autodesk.Revit.DB.ElementId", "unknown")],
+)
+def test_conversion_operator_is_matched_by_its_return_type(returned, status, years):
+    cloud = "Autodesk.Revit.DB.PointClouds.CloudPoint"
+    assert call(query=f"M:{cloud}.op_Implicit({cloud}){returned}", **years)["status"] == status
+
+
 def test_known_name_without_changes_differs_from_an_unknown_name():
     same = call(query="Wall.Name", from_year=2022, to_year=2027)
     assert (same["status"], same["total"]) == ("found", 0)
