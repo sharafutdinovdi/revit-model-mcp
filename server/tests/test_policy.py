@@ -223,6 +223,7 @@ def test_server_only_tools_enforce_policy(tmp_path, monkeypatch):
                 "revit_build_report",
                 "revit_issue_register",
                 "revit_list_instances",
+                "revit_api_versions",
                 "revit_cancel_job",
                 "revit_document_info",
             ]
@@ -244,6 +245,7 @@ def test_server_only_tools_enforce_policy(tmp_path, monkeypatch):
             "issues": [],
         },
         "revit_list_instances": {},
+        "revit_api_versions": {"query": "ElementId"},
         "revit_cancel_job": {"job_id": "x"},
         "revit_document_info": {},
     }

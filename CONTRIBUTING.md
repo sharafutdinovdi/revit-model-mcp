@@ -165,6 +165,11 @@ The same tests compare `docs/tool-manifest.json` with the registry and check the
 After changing tools, also run `cd server && uv run python ../build/tool_manifest.py`; see [Tool manifest](docs/tool-manifest.md).
 A committed snapshot of every tool input schema (`server/tests/golden/tools.schema.json`: names, parameters, types, defaults and required) fails the Python tests when a schema changes.
 For a deliberate change, run `cd server && UPDATE_TOOL_SCHEMAS=1 uv run --with pytest --with hypothesis --with lxml==6.1.3 pytest tests/test_tool_schemas.py` and commit the snapshot diff, so reviewers see the change.
+`server/revit_model_mcp/data/revit_api_versions.txt.gz` is the generated index of Revit API names for 2022-2027.
+To update it, restore the newest Revit reference packages for each year, then run `dotnet run --project build/ApiVersionIndex` from the repository root.
+Add `-- --check` to compare the committed file with the package versions it records.
+CI does not run this command, because it needs reference packages for all six years; the Core tests validate the format of the file.
+Curated replacement hints are in `build/ApiVersionIndex/replacement-hints.json`. Write them in your own words and do not copy Autodesk documentation.
 A threaded fake HTTP server covers health, authentication, busy responses, job polling and PNG download.
 Core tests cover parsing, serialization, formatting, units and query processing.
 These tests do not require a live Revit model.

@@ -4,7 +4,7 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 96 tools, about 29,070 tokens.
+The default tool list contains 97 tools, about 29,404 tokens.
 The `core,read` selection contains 32 tools, about 8,883 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 
@@ -53,7 +53,7 @@ For example, creating model geometry requires `cad-mep`; editing elements is not
 | `cad-mep` | `revit_link_cad`, `revit_walls_from_cad`, `revit_create_wall`, `revit_create_mep_run` |
 | `export` | `revit_export`, `revit_export_nwc`, `revit_nwc_settings_check`, `revit_issue_register` |
 | `batch` | `revit_batch_start`, `revit_batch_status`, `revit_batch_cancel`, `revit_batch_fetch`, `revit_build_report`, `revit_audit_report`, `revit_process_models` |
-| `code` | `revit_execute_code`, `revit_api_lookup`, `revit_compile_code`, `revit_save_tool`, `revit_get_tool`, `revit_run_tool`, `revit_test_tool`, `revit_delete_tool` |
+| `code` | `revit_execute_code`, `revit_api_lookup`, `revit_compile_code`, `revit_api_versions`, `revit_save_tool`, `revit_get_tool`, `revit_run_tool`, `revit_test_tool`, `revit_delete_tool` |
 
 ### Tool list size
 
@@ -78,24 +78,24 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 | `cad-mep` | 4 | 5,612 | 1,403 |
 | `export` | 4 | 7,083 | 1,770 |
 | `batch` | 7 | 8,136 | 2,034 |
-| `code` | 8 | 11,350 | 2,837 |
-| `all` (default) | 96 | 116,280 | 29,070 |
+| `code` | 9 | 12,686 | 3,171 |
+| `all` (default) | 97 | 117,616 | 29,404 |
 | `core,read` | 32 | 35,535 | 8,883 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 96 | 116,280 | 29,070 | 116,444 |
+| `all` | 97 | 117,616 | 29,404 | 117,781 |
 | `core,read` | 32 | 35,535 | 8,883 | 35,635 |
 | `preset:audit` | 38 | 40,414 | 10,103 | 40,520 |
 | `preset:edit` | 69 | 75,807 | 18,951 | 75,944 |
-| `preset:families` | 47 | 56,154 | 14,038 | 56,269 |
+| `preset:families` | 48 | 57,490 | 14,372 | 57,606 |
 | `preset:sheets` | 64 | 72,080 | 18,020 | 72,212 |
-| `preset:batch` | 53 | 62,811 | 15,702 | 62,932 |
+| `preset:batch` | 54 | 64,147 | 16,036 | 64,269 |
 | `coordinator` | 52 | 59,535 | 14,883 | 59,655 |
 | `sheets` | 64 | 72,080 | 18,020 | 72,212 |
-| `code-first` | 29 | 29,123 | 7,280 | 29,220 |
+| `code-first` | 30 | 30,459 | 7,614 | 30,557 |
 
 The preset measurements include always-listed controls in both distributions.
 Store adds native consent without changing the discovery schemas.
@@ -179,8 +179,9 @@ Neither section opens worksets, checks out elements, synchronizes, nor starts a 
 | `revit_shared_coordinates` | None | Read base/survey points, sites and link transforms in mm and degrees. Refused for family documents. |
 | `revit_family_audit` | `families=null`, `detail="summary"`, `timeout_seconds=600` | Summary returns parameter counts and up to 20 unused parameter names, shared status, and purge candidates. `detail="full"` returns all parameter metadata with group IDs and `groupName` labels. `["*"]` audits the first 200 editable families sorted by name; `data.skipped` lists each remaining name and reason, with `skippedCount`. |
 | `revit_parameter_fill_check` | `categories`, `parameters`, `level=null`, `workset=null`, `view=null`, `sample_limit=20`, `include_types=true` | Count filled, empty and missing values; sample unitless element IDs. |
-| `revit_api_lookup` | `query`, `kind="search"`, `limit=25`, `offset=0`, `include_inherited=false`, `include_obsolete=true`, `document=null`, `process_id=null` | Look up public types and members in the running Revit API, and describe `ScriptContext`, the `ctx` object passed to scripts. Natural-language queries are ranked; results report `total`, `offset`, `limit` and `nextOffset`, a miss returns up to five `nearMatches`, and members with known silent pitfalls carry `gotchas`. |
-| `revit_compile_code` | `code`, `transaction="auto"`, `include_warnings=true`, `document=null`, `process_id=null` | Compile-check a script against the running Revit without running or loading it. It never runs code, so it stays available while the read-only lock is on and while machine policy sets `ExecuteCode=off`. `compiled` is true when the script has no errors and a valid entry point. Also returns `entryValid`, `revitYear`, `compilationHash` (the same value `revit_execute_code` returns for the same code, transaction and Revit year) and `errors` with line and column in the submitted source. Unresolved names (`CS1061`, `CS0117`, `CS0246`) carry `nearMatches`, or a `hint` with the `revit_api_lookup` call to make. `include_warnings=false` omits compiler `warnings` and API `scriptWarnings`. |
+| `revit_api_lookup` | `query`, `kind="search"`, `limit=25`, `offset=0`, `include_inherited=false`, `include_obsolete=true`, `detail=null`, `document=null`, `process_id=null` | Look up public types and members in the running Revit API, and describe `ScriptContext`, the `ctx` object passed to scripts. Natural-language queries are ranked; results report `total`, `offset`, `limit` and `nextOffset`, a miss returns up to five `nearMatches`, and members with known silent pitfalls carry `gotchas`. `kind="type"` and `kind="member"` also return remarks, exceptions, ways to create a type, similar members, related types and curated transaction hints; `detail="summary"` leaves them out, and `detail="full"` adds them to a search. See [Look up the API first](actions.md#look-up-the-api-first). |
+| `revit_compile_code` | `code`, `transaction="auto"`, `include_warnings=true`, `target_years=null`, `document=null`, `process_id=null` | Compile-check a script against the running Revit without running or loading it. It never runs code, so it stays available while the read-only lock is on and while machine policy sets `ExecuteCode=off`. `compiled` is true when the script has no errors and a valid entry point. Also returns `entryValid`, `revitYear`, `compilationHash` (the same value `revit_execute_code` returns for the same code, transaction and Revit year) and `errors` with line and column in the submitted source. Unresolved names (`CS1061`, `CS0117`, `CS0246`) carry `nearMatches`, or a `hint` with the `revit_api_lookup` call to make. `include_warnings=false` omits compiler `warnings` and API `scriptWarnings`. `target_years` takes a list of years from 2022 to 2027 and adds `compatibility`; see [Revit API versions](#revit-api-versions). |
+| `revit_api_versions` | `query=null`, `from_year=null`, `to_year=null`, `limit=25`, `offset=0`; no timeout or document arguments | Show which Revit years have an API type or member, or list the differences between two years. The server answers from a bundled index, so Revit can be closed; see [Revit API versions](#revit-api-versions). |
 | `revit_model_snapshot` | `parameter_rules=null`, `document=null`, `process_id=null` | Read a schema version 1 project snapshot for batch audits. |
 | `revit_batch_start` | `paths=null`, `folder=null`, `recursive=false`, `parameter_rules=null`, `years=null`, `open_timeout_minutes=null` | Start persistent read-only collection; see [batch collection](batch.md). |
 | `revit_batch_status` | `run_id` | Read persisted run and model status. |
@@ -453,6 +454,33 @@ Failure and dialog handlers are removed when execution ends, including exception
 The default `auto` mode keeps an outer transaction open; Revit refuses `EditFamily` and the family-document `LoadFamily` overloads when their target is modifiable.
 Reloading an edited family into its source project requires `LoadFamily(Document, IFamilyLoadOptions)`; the overload without conflict options rejects that workflow.
 See the [execution contract](actions.md#execute-c-code) for confirmation, per-document receipts, rollback and document ownership.
+
+## Revit API versions
+
+`revit_api_versions` and `target_years` use an index of public type and member names in the Revit 2022-2027 reference assemblies.
+The index ships with the server and the add-in, so both work offline.
+
+- `query` alone returns one item per match. `metadata` gives `supported`, `obsolete` or `missing` for each year. `introduced`, `obsoleteSince` and `removedIn` summarize it; `introduced` is null for a member that is already in 2022. In the other two, 2022 can also mean an earlier release.
+- `from_year` and `to_year` list the differences between two years with `counts` for the whole result. Breaking changes come first. `query` narrows the list to a namespace, type or member. A member also returns the change of its type.
+- A query can be a simple name (`ElementId`), a member (`ElementId.Value`), all constructors (`ElementId()`), one overload (`ElementId.ElementId(long)`) or a documentation ID (`P:Autodesk.Revit.DB.ElementId.Value`). Names are case-sensitive.
+- `status` is `unknown` when no indexed year has the name. An unknown name is never reported as supported. When only the parameters differ, `otherOverloads` lists the known ones.
+- `replacementHint` is a short curated hint. Most changed members have none.
+
+`revit_compile_code` with `target_years` returns `compatibility.years` with three separate levels:
+
+| Field | Meaning |
+| --- | --- |
+| `metadata` | `supported`, `obsolete` or `missing` for the Revit API names the script uses. `unknown` means that some errors or names could not be checked. |
+| `compilation` | `passed` or `failed` for the running Revit year, otherwise `not_checked`. |
+| `runtime` | Always `not_checked`. |
+
+`compatibility.issues` lists each affected symbol once, with its first line, `existsIn`, `missingIn`, `obsoleteIn` and `replacementHint`.
+`existsIn` covers all indexed years; the other lists cover the requested years.
+`unresolved` marks a name that the running Revit could not resolve, so the match is by name only. Without `existsIn`, the name could not be matched at all, for example because it follows another error, and the year is `unknown` at best.
+`signatureChanges` lists the return type and accessors from each year on. When a year differs from the running one, its `metadata` is `unknown`, because the script was bound to the running signature. A missing name still gives `missing`.
+`otherOverloadsIn` lists years where the exact overload is missing but another one has the same name, so the call may still compile there.
+Types inferred by `var` are not checked.
+Matching metadata does not prove that a script compiles or behaves the same in another year.
 
 ## My tools
 

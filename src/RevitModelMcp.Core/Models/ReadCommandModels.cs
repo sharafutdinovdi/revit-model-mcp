@@ -798,6 +798,63 @@ public sealed record CompileCodeResult
     [DataMember(Name = "errors")] public List<Control.CodeDiagnostic> Errors { get; init; } = [];
     [DataMember(Name = "warnings", EmitDefaultValue = false)] public List<Control.CodeDiagnostic>? Warnings { get; init; }
     [DataMember(Name = "scriptWarnings", EmitDefaultValue = false)] public List<Control.ScriptWarning>? ScriptWarnings { get; init; }
+    [DataMember(Name = "compatibility", EmitDefaultValue = false)] public CodeCompatibility? Compatibility { get; init; }
+}
+
+/// <summary>What is known about a script in each requested Revit year.</summary>
+[DataContract]
+public sealed record CodeCompatibility
+{
+    [DataMember(Name = "years")] public List<YearCompatibility> Years { get; init; } = [];
+    [DataMember(Name = "checkedSymbols")] public int CheckedSymbols { get; init; }
+    [DataMember(Name = "issues")] public List<ApiCompatibilityIssue> Issues { get; init; } = [];
+    [DataMember(Name = "issuesTruncated", EmitDefaultValue = false)] public bool IssuesTruncated { get; init; }
+}
+
+/// <summary>Three independent levels. A supported level never implies the next one.</summary>
+[DataContract]
+public sealed record YearCompatibility
+{
+    [DataMember(Name = "year")] public int Year { get; init; }
+
+    /// <summary>supported, obsolete, missing, or unknown when some names could not be matched to the index.</summary>
+    [DataMember(Name = "metadata")] public string Metadata { get; init; } = string.Empty;
+
+    /// <summary>passed or failed for the running Revit year, otherwise not_checked.</summary>
+    [DataMember(Name = "compilation")] public string Compilation { get; init; } = string.Empty;
+    [DataMember(Name = "runtime")] public string Runtime { get; init; } = string.Empty;
+}
+
+/// <summary>One Revit API symbol that is not plainly supported in every requested year.</summary>
+[DataContract]
+public sealed record ApiCompatibilityIssue
+{
+    [DataMember(Name = "symbol")] public string Symbol { get; init; } = string.Empty;
+    [DataMember(Name = "line")] public int Line { get; init; }
+
+    /// <summary>True when the running Revit could not resolve the name and it was matched by spelling only.</summary>
+    [DataMember(Name = "unresolved", EmitDefaultValue = false)] public bool Unresolved { get; init; }
+
+    /// <summary>True when the name is in no indexed year.</summary>
+    [DataMember(Name = "unknown", EmitDefaultValue = false)] public bool Unknown { get; init; }
+
+    /// <summary>Every indexed year that has the symbol. The other lists cover the requested years only.</summary>
+    [DataMember(Name = "existsIn", EmitDefaultValue = false)] public List<int>? ExistsIn { get; init; }
+    [DataMember(Name = "missingIn", EmitDefaultValue = false)] public List<int>? MissingIn { get; init; }
+    [DataMember(Name = "obsoleteIn", EmitDefaultValue = false)] public List<int>? ObsoleteIn { get; init; }
+
+    /// <summary>Years without this overload that have another one of the same name, so the call can still compile there.</summary>
+    [DataMember(Name = "otherOverloadsIn", EmitDefaultValue = false)] public List<int>? OtherOverloadsIn { get; init; }
+    [DataMember(Name = "signatureChanges", EmitDefaultValue = false)] public List<ApiSignatureChange>? SignatureChanges { get; init; }
+    [DataMember(Name = "replacementHint", EmitDefaultValue = false)] public string? ReplacementHint { get; init; }
+}
+
+/// <summary>Return type and accessors of a member from one Revit year on.</summary>
+[DataContract]
+public sealed record ApiSignatureChange
+{
+    [DataMember(Name = "year")] public int Year { get; init; }
+    [DataMember(Name = "signature")] public string Signature { get; init; } = string.Empty;
 }
 
 /// <summary>Compact suggestion returned when a lookup has no matches.</summary>
@@ -820,8 +877,75 @@ public sealed record ApiGotchaInfo
     [DataMember(Name = "suggestedFix", EmitDefaultValue = false)] public string? SuggestedFix { get; init; }
 }
 
+/// <summary>One exception listed in the XML documentation of a member.</summary>
 [DataContract]
-public sealed record ApiTypeInfo
+public sealed record ApiExceptionInfo
+{
+    [DataMember(Name = "type")] public string Type { get; init; } = string.Empty;
+    [DataMember(Name = "description", EmitDefaultValue = false)] public string? Description { get; init; }
+}
+
+/// <summary>Ways to obtain an instance of a type, as compact signatures.</summary>
+[DataContract]
+public sealed record ApiCreationInfo
+{
+    [DataMember(Name = "constructors", EmitDefaultValue = false)] public List<string>? Constructors { get; init; }
+    [DataMember(Name = "staticFactories", EmitDefaultValue = false)] public List<string>? StaticFactories { get; init; }
+    [DataMember(Name = "instanceFactories", EmitDefaultValue = false)] public List<string>? InstanceFactories { get; init; }
+    [DataMember(Name = "retrievalMethods", EmitDefaultValue = false)] public List<string>? RetrievalMethods { get; init; }
+}
+
+/// <summary>A type linked to a lookup entry. Relation is base, derived, return or parameter.</summary>
+[DataContract]
+public sealed record ApiRelatedType
+{
+    [DataMember(Name = "name")] public string Name { get; init; } = string.Empty;
+    [DataMember(Name = "relation")] public string Relation { get; init; } = string.Empty;
+}
+
+/// <summary>A script body for revit_execute_code or revit_compile_code and the transaction mode it needs.</summary>
+[DataContract]
+public sealed record ApiUsageExample
+{
+    [DataMember(Name = "transaction")] public string Transaction { get; init; } = string.Empty;
+    [DataMember(Name = "code")] public string Code { get; init; } = string.Empty;
+}
+
+/// <summary>Metadata shared by types and members. Full lookups fill it; compact lookups leave every field out.</summary>
+[DataContract]
+public abstract record ApiEntryInfo
+{
+    [DataMember(Name = "assembly", EmitDefaultValue = false)] public ApiAssemblyVersion? Assembly { get; init; }
+
+    /// <summary>Years that have the entry, from the version index. Null when the index does not know it.</summary>
+    [DataMember(Name = "availability", EmitDefaultValue = false)] public ApiAvailabilityInfo? Availability { get; init; }
+    [DataMember(Name = "remarks", EmitDefaultValue = false)] public string? Remarks { get; init; }
+    [DataMember(Name = "remarksTruncated", EmitDefaultValue = false)] public bool RemarksTruncated { get; init; }
+    [DataMember(Name = "exceptions", EmitDefaultValue = false)] public List<ApiExceptionInfo>? Exceptions { get; init; }
+    [DataMember(Name = "relatedTypes", EmitDefaultValue = false)] public List<ApiRelatedType>? RelatedTypes { get; init; }
+    [DataMember(Name = "transactionRequirements", EmitDefaultValue = false)] public List<string>? TransactionRequirements { get; init; }
+    [DataMember(Name = "transactionNote", EmitDefaultValue = false)] public string? TransactionNote { get; init; }
+    [DataMember(Name = "usageExamples", EmitDefaultValue = false)] public List<ApiUsageExample>? UsageExamples { get; init; }
+
+    /// <summary>Names of the lists in this entry that were cut at their limit.</summary>
+    [DataMember(Name = "truncatedLists", EmitDefaultValue = false)] public List<string>? TruncatedLists { get; init; }
+}
+
+/// <summary>Presence in Revit 2022-2027 by metadata only.</summary>
+[DataContract]
+public sealed record ApiAvailabilityInfo
+{
+    [DataMember(Name = "minYear")] public int MinYear { get; init; }
+    [DataMember(Name = "maxYear")] public int MaxYear { get; init; }
+    [DataMember(Name = "obsoleteSince", EmitDefaultValue = false)] public int? ObsoleteSince { get; init; }
+
+    /// <summary>Years between the first and the last one that do not have the entry.</summary>
+    [DataMember(Name = "missingYears", EmitDefaultValue = false)] public List<int>? MissingYears { get; init; }
+    [DataMember(Name = "replacementHint", EmitDefaultValue = false)] public string? ReplacementHint { get; init; }
+}
+
+[DataContract]
+public sealed record ApiTypeInfo : ApiEntryInfo
 {
     [DataMember(Name = "fullName")] public string FullName { get; init; } = string.Empty;
     [DataMember(Name = "kind")] public string Kind { get; init; } = string.Empty;
@@ -829,10 +953,11 @@ public sealed record ApiTypeInfo
     [DataMember(Name = "isObsolete")] public bool IsObsolete { get; init; }
     [DataMember(Name = "obsoleteMessage")] public string? ObsoleteMessage { get; init; }
     [DataMember(Name = "summary")] public string? Summary { get; init; }
+    [DataMember(Name = "creation", EmitDefaultValue = false)] public ApiCreationInfo? Creation { get; init; }
 }
 
 [DataContract]
-public sealed record ApiMemberInfo
+public sealed record ApiMemberInfo : ApiEntryInfo
 {
     [DataMember(Name = "declaringType")] public string DeclaringType { get; init; } = string.Empty;
     [DataMember(Name = "name")] public string Name { get; init; } = string.Empty;
@@ -845,6 +970,7 @@ public sealed record ApiMemberInfo
     [DataMember(Name = "obsoleteMessage")] public string? ObsoleteMessage { get; init; }
     [DataMember(Name = "summary")] public string? Summary { get; init; }
     [DataMember(Name = "gotchas", EmitDefaultValue = false)] public List<ApiGotchaInfo>? Gotchas { get; init; }
+    [DataMember(Name = "similarMembers", EmitDefaultValue = false)] public List<string>? SimilarMembers { get; init; }
 }
 
 [DataContract]

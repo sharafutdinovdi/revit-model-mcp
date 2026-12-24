@@ -8,6 +8,8 @@ namespace RevitModelMcp.Control;
 
 internal static class ScriptCompilation
 {
+    private const string SubmittedPath = "submitted.cs";
+
     internal static bool Compile(string source, string assemblyName, string transaction, string[] references,
         string? entryContextType, out byte[] assembly, out byte[] symbols,
         out (int Line, int Column, string Id, string Message)[] diagnostics, out bool entryValid)
@@ -70,12 +72,11 @@ internal static class ScriptCompilation
     /// <summary>One-based position in the submitted text. Anything in the generated wrapper maps to the last submitted line.</summary>
     private static (int Line, int Column) Position(Diagnostic diagnostic)
     {
-        const string submittedPath = "submitted.cs";
         var mapped = diagnostic.Location.GetMappedLineSpan();
-        if (mapped.Path != submittedPath && diagnostic.Location.SourceTree is { } tree)
+        if (mapped.Path != SubmittedPath && diagnostic.Location.SourceTree is { } tree)
         {
-            var region = tree.GetLineMappings().LastOrDefault(item => item.MappedSpan.Path == submittedPath);
-            if (region.MappedSpan.Path == submittedPath)
+            var region = tree.GetLineMappings().LastOrDefault(item => item.MappedSpan.Path == SubmittedPath);
+            if (region.MappedSpan.Path == SubmittedPath)
             {
                 var lines = tree.GetText().Lines;
                 var last = region.Span.End.Line;
@@ -111,6 +112,88 @@ internal static class ScriptCompilation
         var tree = compilation.SyntaxTrees[0];
         return GotchaAnalyzer.Analyze(tree, compilation.GetSemanticModel(tree), transaction, revitYear);
     }
+
+    /// <summary>
+    /// Lists each public Revit API symbol the submitted code uses, once, as a documentation ID with its first line, and each name
+    /// that did not bind. The compiler reports no error for a name on an erroneous expression, so diagnostics alone miss some.
+    /// </summary>
+    /// <returns>
+    /// For an unbound name: Owner is the full receiver type, and OwnerName is the written name of a receiver type that did not bind either.
+    /// HasReceiver is false for a name that stands alone.
+    /// </returns>
+    internal static ((int Line, string Key)[] Symbols, (int Line, string Name, bool HasReceiver, string? Owner, string? OwnerName)[] Unbound)
+        FindRevitSymbols(string source, string[] references)
+    {
+        var compilation = Create(source, "McpScriptSymbols", references.Select(path => MetadataReference.CreateFromFile(path)));
+        var tree = compilation.SyntaxTrees[0];
+        var model = compilation.GetSemanticModel(tree);
+        var hasErrors = model.GetDiagnostics().Any(item => item.Severity == DiagnosticSeverity.Error);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var found = new List<(int Line, string Key)>();
+        var unbound = new List<(int Line, string Name, bool HasReceiver, string? Owner, string? OwnerName)>();
+        foreach (var node in tree.GetRoot().DescendantNodes())
+        {
+            // A type inferred by var is not written in the script, so another year may infer another one.
+            if (node is not (ExpressionSyntax or ConstructorInitializerSyntax) || node is IdentifierNameSyntax { IsVar: true }) continue;
+            var position = tree.GetMappedLineSpan(node.Span);
+            if (position.Path != SubmittedPath) continue;
+            var line = position.StartLinePosition.Line + 1;
+            var info = model.GetSymbolInfo(node);
+            var symbol = info.Symbol;
+            if (symbol is null && (hasErrors || info.CandidateReason == CandidateReason.LateBound) && Unbound(node, info, model) is { } name)
+                unbound.Add((line, name.Name, name.HasReceiver, name.Owner, name.OwnerName));
+            if (symbol is IMethodSymbol { AssociatedSymbol: { } owner }) symbol = owner;
+            if (symbol is not (INamedTypeSymbol or IMethodSymbol or IPropertySymbol or IFieldSymbol or IEventSymbol) ||
+                symbol.DeclaredAccessibility != Accessibility.Public ||
+                (symbol as INamedTypeSymbol ?? symbol.ContainingType) is not { } type || !GotchaAnalyzer.IsRevitType(type) ||
+                symbol.OriginalDefinition.GetDocumentationCommentId() is not { } key || !seen.Add(key)) continue;
+            found.Add((line, key));
+        }
+        return (found.ToArray(), unbound.Distinct().ToArray());
+    }
+
+    private static (string Name, bool HasReceiver, string? Owner, string? OwnerName)? Unbound(SyntaxNode node, SymbolInfo info, SemanticModel model)
+    {
+        ITypeSymbol? type;
+        ExpressionSyntax? receiver = null;
+        string name;
+        switch (node)
+        {
+            case BaseObjectCreationExpressionSyntax creation:
+                name = "#ctor";
+                type = model.GetTypeInfo(creation).Type;
+                break;
+            case SimpleNameSyntax simple when simple.Identifier.ValueText is not ("_" or "nameof") &&
+                simple.Parent is not (NameEqualsSyntax or NameColonSyntax { Parent: ArgumentSyntax }):
+                name = simple.Identifier.ValueText;
+                if (simple.Parent is MemberAccessExpressionSyntax access && access.Name == simple) receiver = access.Expression;
+                else if (simple.Parent is QualifiedNameSyntax qualified && qualified.Right == simple) receiver = qualified.Left;
+                else if (simple.Parent is MemberBindingExpressionSyntax)
+                    receiver = simple.Ancestors().OfType<ConditionalAccessExpressionSyntax>().First(item => item.WhenNotNull.Span.Contains(simple.Span)).Expression;
+                else if (simple.Parent is AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax { Parent: BaseObjectCreationExpressionSyntax created } } assignment &&
+                         assignment.Left == simple) receiver = created;
+                else if (simple.Parent is NameColonSyntax) return (name, true, null, null);
+                if (receiver is not null && model.GetSymbolInfo(receiver).Symbol is INamespaceSymbol) receiver = null;
+                type = receiver is null ? null : model.GetTypeInfo(receiver).Type;
+                break;
+            default:
+                return null;
+        }
+        // Erroneous arguments leave the call unbound, but the candidates still name the type.
+        if (info.CandidateSymbols.FirstOrDefault()?.ContainingType is { } declaring) return (name, true, FullName(declaring), null);
+        var hasReceiver = receiver is not null || name == "#ctor";
+        if (type is not (null or IErrorTypeSymbol or IDynamicTypeSymbol)) return (name, hasReceiver, FullName(type), null);
+        var written = type is IErrorTypeSymbol { Name.Length: > 0 } ? type.Name : receiver switch
+        {
+            SimpleNameSyntax plain when model.GetSymbolInfo(plain).Symbol is null => plain.Identifier.ValueText,
+            MemberAccessExpressionSyntax { Name: var last } member when model.GetSymbolInfo(member.Expression).Symbol is INamespaceSymbol => last.Identifier.ValueText,
+            _ => null
+        };
+        return (name, hasReceiver, null, written);
+    }
+
+    private static string FullName(ITypeSymbol type) =>
+        type.OriginalDefinition.GetDocumentationCommentId() is { } key && key.StartsWith("T:", StringComparison.Ordinal) ? key.Substring(2) : type.ToDisplayString();
 
     /// <summary>The submitted source as written. Every diagnostic comes from this compilation.</summary>
     internal static CSharpCompilation Create(string source, string assemblyName, IEnumerable<MetadataReference> references) =>

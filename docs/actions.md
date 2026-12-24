@@ -179,7 +179,7 @@ Alignment uses one host-document transaction, with `dry_run` rolling it back aft
 
 `revit_api_lookup` returns public API metadata from the RevitAPI and RevitAPIUI assemblies loaded in the running Revit process.
 The agent calls it before writing C# for an unfamiliar type.
-Results describe the running version only; `assemblyVersions` identifies the loaded assemblies.
+Results describe the running version; `assemblyVersions` identifies the loaded assemblies. Only `availability` covers other Revit years.
 The tool is read-only and belongs to the `code` toolset.
 It works without an open document.
 
@@ -196,6 +196,28 @@ Ambiguous simple names return up to 20 `candidates` for a full-name retry.
 Signatures, parameters, and obsolete messages come from reflection without invoking API members.
 XML summaries are optional, contain the first sentence, and stop at 300 characters.
 Missing XML and type load failures appear in `skipped` and `skippedCount`.
+
+`detail` is `summary` or `full`.
+When it is omitted, `kind="search"` returns summaries, and `kind="type"` and `kind="member"` return full entries.
+Full entries add these fields; a field with no data is left out:
+
+| Field | Entry | Content |
+| --- | --- | --- |
+| `assembly` | both | `name` and `version` of the defining assembly |
+| `availability` | both | `minYear` and `maxYear` that have the entry within Revit 2022-2027, with `obsoleteSince`, `missingYears` between them and `replacementHint` when they apply; left out when the [version index](tools.md#revit-api-versions) does not know the entry |
+| `remarks` | both | XML remarks up to 1000 characters; `remarksTruncated` marks a cut |
+| `exceptions` | both | up to 10 `{type, description}` items from the XML documentation; a description stops at 300 characters |
+| `creation` | type | `constructors`, `staticFactories`, `instanceFactories` and `retrievalMethods`, up to 10 signatures each |
+| `similarMembers` | member | up to 5 overloads and members with a similar name that the response does not already contain |
+| `relatedTypes` | both | up to 10 `{name, relation}` items; `relation` is `base`, `derived`, `return` or `parameter` |
+| `transactionRequirements` | both | `required`, `forbidden`, `optional` or `subtransaction_ok`; `transactionNote` adds a condition |
+| `usageExamples` | both | `{transaction, code}` script bodies for `revit_execute_code`; overloads share one example, on the first of them |
+| `truncatedLists` | both | names of the lists above that were cut |
+
+`creation` lists a method only when its return type is the requested type.
+Factory methods start with a word such as `Create`, `New`, `Add` or `Duplicate`; retrieval methods start with `Get`, `Find`, `Lookup`, `Open` or `Pick` and can also return a collection of the type.
+`transactionRequirements` and `usageExamples` are curated for a small set of high-impact members.
+An entry without `transactionRequirements` is not curated: it does not mean that no transaction is needed.
 
 ### Execute C# code
 

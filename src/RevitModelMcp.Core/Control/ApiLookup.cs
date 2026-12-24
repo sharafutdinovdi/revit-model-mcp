@@ -1,20 +1,41 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml;
 using System.Xml.Linq;
 using RevitModelMcp.Core.Models;
 
 namespace RevitModelMcp.Core.Control;
 
 public sealed record ApiLookupRequest(string Query, string Kind = "search", int Limit = 25,
-    bool IncludeInherited = false, bool IncludeObsolete = true, int Offset = 0, int? RevitYear = null);
+    bool IncludeInherited = false, bool IncludeObsolete = true, int Offset = 0, int? RevitYear = null,
+    string? Detail = null)
+{
+    /// <summary>An omitted detail means compact search results and full exact lookups.</summary>
+    internal bool Full => (Detail ?? (Kind == "search" ? "summary" : "full")) == "full";
+}
 
-public static class ApiLookup
+public static partial class ApiLookup
 {
     private const int RelatedLimit = 5;
     private const int NearMatchLimit = 5;
-    private static readonly ConcurrentDictionary<Assembly, Lazy<Dictionary<string, string>?>> Documentation = new();
+    private const int RelatedTypeLimit = 10;
+    private const int CreationLimit = 10;
+    private const int ExceptionLimit = 10;
+    private const int SummaryLength = 300;
+    private const int RemarksLength = 1000;
+    private const int ExceptionLength = 300;
+    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
+    private static readonly Regex FirstSentence = new(@"^.*?[.!?](?=\s|$)", RegexOptions.Compiled);
+    private static readonly ConcurrentDictionary<Assembly, Lazy<Dictionary<string, DocumentationEntry>?>> Documentation = new();
+
+    /// <summary>Block elements of the documentation format; their text must not run into the text around them.</summary>
+    private static readonly HashSet<string> BlockElements = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "para", "p", "list", "listheader", "item", "term", "description", "ul", "ol", "li", "br", "h4", "code", "table", "tr", "td", "th"
+    };
 
     private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
     {
@@ -43,6 +64,8 @@ public static class ApiLookup
     private readonly record struct Hit(Type Type, MemberInfo? Member);
     private sealed record Term(string Word, string[] Synonyms);
     private sealed record NameIndex(HashSet<string> Tokens, string Lower);
+    private sealed record DocumentationEntry(string? Summary, string? Remarks, bool RemarksTruncated,
+        List<ApiExceptionInfo>? Exceptions, bool ExceptionsTruncated);
     private sealed record Ranked(Hit Hit, int Missing, int Score, string Name);
 
     public static ApiLookupResult Lookup(IReadOnlyList<Assembly> assemblies, ApiLookupRequest request,
@@ -56,29 +79,30 @@ public static class ApiLookup
         if (request.Kind is not ("type" or "member" or "search"))
             throw new ArgumentException("kind must be type, member, or search.", nameof(request));
         if (request.Limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(request));
+        if (request.Detail is not (null or "summary" or "full"))
+            throw new ArgumentException("detail must be summary or full.", nameof(request));
         if (request.Offset < 0) throw new ArgumentOutOfRangeException(nameof(request));
         var result = new ApiLookupResult { Offset = request.Offset, Limit = request.Limit };
         var types = new List<Type>();
-        var summaries = new Dictionary<Assembly, Dictionary<string, string>?>();
+        var indexes = new List<ApiAssemblyIndex>();
+        var documentation = new Dictionary<Assembly, Dictionary<string, DocumentationEntry>?>();
         foreach (var assembly in assemblies.Distinct())
         {
             var identity = assembly.GetName();
-            result.AssemblyVersions.Add(new ApiAssemblyVersion { Name = identity.Name ?? "", Version = identity.Version?.ToString() ?? "" });
-            try { types.AddRange(assembly.GetTypes().Where(type => type.IsVisible)); }
-            catch (ReflectionTypeLoadException exception)
-            {
-                types.AddRange(exception.Types.OfType<Type>().Where(type => type.IsVisible));
-                foreach (var failed in exception.Types.Where(type => type is null))
-                    result.Skipped.Add(new SkippedRead { What = identity.Name ?? "Assembly", Reason = "A type could not be loaded." });
-            }
+            result.AssemblyVersions.Add(AssemblyVersion(identity));
+            var index = ApiAssemblyIndex.For(assembly);
+            indexes.Add(index);
+            types.AddRange(index.Types);
+            for (var failed = 0; failed < index.MissingTypes; failed++)
+                result.Skipped.Add(new SkippedRead { What = identity.Name ?? "Assembly", Reason = "A type could not be loaded." });
             try
             {
-                summaries[assembly] = Documentation.GetOrAdd(assembly,
-                    item => new Lazy<Dictionary<string, string>?>(() => ReadDocumentation(xmlDocPathResolver(item)))).Value;
-                if (summaries[assembly] is null)
+                documentation[assembly] = Documentation.GetOrAdd(assembly,
+                    item => new Lazy<Dictionary<string, DocumentationEntry>?>(() => ReadDocumentation(xmlDocPathResolver(item)))).Value;
+                if (documentation[assembly] is null)
                     result.Skipped.Add(new SkippedRead { What = identity.Name ?? "Assembly", Reason = $"XML documentation not found next to {identity.Name}" });
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Xml.XmlException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException)
             {
                 result.Skipped.Add(new SkippedRead { What = identity.Name ?? "Assembly", Reason = "XML documentation could not be read." });
             }
@@ -142,7 +166,19 @@ public static class ApiLookup
         }
 
         result.Total = hits.Count;
-        foreach (var hit in hits.Skip(request.Offset).Take(request.Limit))
+        var page = hits.Skip(request.Offset).Take(request.Limit).ToList();
+        var shown = new HashSet<MemberInfo>(page.Select(hit => hit.Member).OfType<MemberInfo>());
+        var siblings = new Dictionary<Type, List<MemberInfo>>();
+        var exemplified = new HashSet<ApiUsageRule>();
+        HashSet<Type>? known = null;
+        if (request.Full && page.Any(hit => hit.Member is null))
+            foreach (var index in indexes.Where(index => index.Relations.UnreadableTypes > 0))
+                result.Skipped.Add(new SkippedRead
+                {
+                    What = index.Name,
+                    Reason = $"{index.Relations.UnreadableTypes} types could not be read, so creation and relatedTypes may be incomplete."
+                });
+        foreach (var hit in page)
         {
             if (hit.Member is null) result.Types.Add(TypeInfo(hit.Type));
             else result.Members.Add(MemberEntry(hit.Type, hit.Member));
@@ -239,7 +275,7 @@ public static class ApiLookup
         ApiTypeInfo TypeInfo(Type type)
         {
             var obsolete = Obsolete(type);
-            return new ApiTypeInfo
+            var info = new ApiTypeInfo
             {
                 FullName = type.FullName!,
                 Kind = TypeKind(type),
@@ -248,13 +284,17 @@ public static class ApiLookup
                 ObsoleteMessage = obsolete.Message,
                 Summary = Summary(type)
             };
+            if (!request.Full) return info;
+            var truncated = new List<string>();
+            return Describe(info with { Creation = Creation(type, indexes, request.IncludeObsolete, truncated) },
+                type, RelatedTypes(type, indexes, KnownTypes()), ApiUsage.ForType(type.Name, request.RevitYear), truncated);
         }
 
         ApiMemberInfo MemberEntry(Type type, MemberInfo member)
         {
             var obsolete = Obsolete(member);
             var signature = Signature(type, member, out var parameters, out var returnType, out var isStatic);
-            return new ApiMemberInfo
+            var info = new ApiMemberInfo
             {
                 DeclaringType = member.DeclaringType!.FullName!,
                 Name = member.Name,
@@ -269,13 +309,58 @@ public static class ApiLookup
                 Gotchas = ApiGotchas.ForMember(type.Name, member.Name, request.RevitYear)
                     ?? (member.DeclaringType != type ? ApiGotchas.ForMember(member.DeclaringType!.Name, member.Name, request.RevitYear) : null)
             };
+            if (!request.Full) return info;
+            var truncated = new List<string>();
+            if (!siblings.TryGetValue(type, out var candidates)) siblings[type] = candidates = Members(type).ToList();
+            return Describe(info with { SimilarMembers = SimilarMembers(type, member, candidates, shown, names, truncated) },
+                member, RelatedTypes(type, member, KnownTypes()), ApiUsage.ForMember(type, member, request.RevitYear), truncated);
         }
 
-        string? Summary(MemberInfo member)
+        HashSet<Type> KnownTypes() => known ??= [.. types];
+
+        T Describe<T>(T info, MemberInfo member, List<ApiRelatedType> related, ApiUsageRule? usage, List<string> truncated) where T : ApiEntryInfo
         {
-            return summaries.TryGetValue(member.Module.Assembly, out var map) && map is not null && map.TryGetValue(DocumentationId(member), out var summary) ? summary : null;
+            ApiEntryInfo entry = info;
+            var documented = Documented(member);
+            if (documented?.ExceptionsTruncated == true) truncated.Add("exceptions");
+            return (T)(entry with
+            {
+                Assembly = AssemblyVersion(member.Module.Assembly.GetName()),
+                Availability = Availability(member),
+                Remarks = documented?.Remarks,
+                RemarksTruncated = documented?.RemarksTruncated ?? false,
+                Exceptions = documented?.Exceptions,
+                RelatedTypes = Bound(related, RelatedTypeLimit, "relatedTypes", truncated),
+                TransactionRequirements = usage?.TransactionRequirements,
+                TransactionNote = usage?.TransactionNote,
+                // Overloads share a rule; its examples appear once per response.
+                UsageExamples = usage is not null && exemplified.Add(usage) ? usage.UsageExamples : null,
+                TruncatedLists = truncated.Count > 0 ? truncated : null
+            });
         }
+
+        // An inherited member is described by its declaring type, like the other fields. A name the index lacks gets no field.
+        static ApiAvailabilityInfo? Availability(MemberInfo member)
+        {
+            if (ApiVersionIndex.Find(DocumentationId(member)) is not { MinYear: int first, MaxYear: int last } item) return null;
+            var gaps = ApiVersionIndex.Years.Where(year => year > first && year < last && item.In(year) == ApiYearStatus.Missing).ToList();
+            return new ApiAvailabilityInfo
+            {
+                MinYear = first,
+                MaxYear = last,
+                ObsoleteSince = item.ObsoleteSince,
+                MissingYears = gaps.Count > 0 ? gaps : null,
+                ReplacementHint = item.ReplacementHint
+            };
+        }
+
+        DocumentationEntry? Documented(MemberInfo member) =>
+            documentation.TryGetValue(member.Module.Assembly, out var map) && map is not null && map.TryGetValue(DocumentationId(member), out var entry) ? entry : null;
+
+        string? Summary(MemberInfo member) => Documented(member)?.Summary;
     }
+
+    private static ApiAssemblyVersion AssemblyVersion(AssemblyName identity) => new() { Name = identity.Name ?? "", Version = identity.Version?.ToString() ?? "" };
 
     private static string TypeKind(Type type) => type.IsEnum ? "enum" : type.IsInterface ? "interface" : type.IsValueType ? "struct" : "class";
 
@@ -422,20 +507,85 @@ public static class ApiLookup
         return reference?.Length > 2 && reference[1] == ':' ? reference[2..] : reference;
     }
 
-    private static Dictionary<string, string>? ReadDocumentation(string? path)
+    private static Dictionary<string, DocumentationEntry>? ReadDocumentation(string? path)
     {
         if (path is null || !File.Exists(path)) return null;
-        var result = new Dictionary<string, string>();
-        foreach (var member in XDocument.Load(path).Descendants("member"))
+        var result = new Dictionary<string, DocumentationEntry>();
+        using var reader = XmlReader.Create(path, new XmlReaderSettings { IgnoreWhitespace = true, IgnoreComments = true });
+        while (!reader.EOF)
         {
+            if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "member")
+            {
+                reader.Read();
+                continue;
+            }
+            var member = (XElement)XNode.ReadFrom(reader);
             var name = (string?)member.Attribute("name");
-            var summary = member.Element("summary");
-            if (name is null || summary is null) continue;
-            var text = Regex.Replace(string.Concat(summary.DescendantNodes().Select(node => node is XText plain ? plain.Value : node is XElement element && element.Name.LocalName == "see" ? ReferenceText(element) : "")), @"\s+", " ").Trim();
-            var sentence = Regex.Match(text, @"^.*?[.!?](?=\s|$)");
-            if (sentence.Success) text = sentence.Value;
-            result[name] = text.Length > 300 ? text[..300] : text;
+            if (name is null) continue;
+            string? summary = null;
+            if (member.Element("summary") is XElement summaryElement)
+            {
+                summary = PlainText(summaryElement);
+                var sentence = FirstSentence.Match(summary);
+                if (sentence.Success) summary = sentence.Value;
+                if (summary.Length > SummaryLength) summary = summary[..SummaryLength];
+            }
+            var remarks = member.Element("remarks") is XElement remarksElement ? PlainText(remarksElement) : "";
+            var exceptions = ReadExceptions(member, out var exceptionsTruncated);
+            if (summary is null && remarks.Length == 0 && exceptions is null) continue;
+            result[name] = new DocumentationEntry(summary, remarks.Length == 0 ? null : Shorten(remarks, RemarksLength),
+                remarks.Length > RemarksLength, exceptions, exceptionsTruncated);
         }
         return result;
+    }
+
+    private static List<ApiExceptionInfo>? ReadExceptions(XElement member, out bool truncated)
+    {
+        truncated = false;
+        List<ApiExceptionInfo>? exceptions = null;
+        foreach (var element in member.Elements("exception"))
+        {
+            if (ReferenceText(element) is not { Length: > 0 } type) continue;
+            var description = PlainText(element);
+            if (exceptions?.Count == ExceptionLimit)
+            {
+                truncated = true;
+                break;
+            }
+            truncated |= description.Length > ExceptionLength;
+            var exception = new ApiExceptionInfo { Type = type, Description = description.Length == 0 ? null : Shorten(description, ExceptionLength) };
+            if (exceptions?.Contains(exception) != true) (exceptions ??= []).Add(exception);
+        }
+        return exceptions;
+    }
+
+    /// <summary>Cuts at a word boundary so the text stays readable.</summary>
+    private static string Shorten(string text, int length)
+    {
+        if (text.Length <= length) return text;
+        var space = text.LastIndexOf(' ', length);
+        return text[..(space > 0 ? space : length)];
+    }
+
+    private static string PlainText(XElement element)
+    {
+        var text = new StringBuilder();
+        Append(element);
+        return Whitespace.Replace(text.ToString(), " ").Trim();
+
+        void Append(XElement parent)
+        {
+            foreach (var node in parent.Nodes())
+            {
+                if (node is XText plain) text.Append(plain.Value);
+                if (node is not XElement child) continue;
+                var block = BlockElements.Contains(child.Name.LocalName);
+                if (block) text.Append(' ');
+                if (child.Name.LocalName is "see" or "seealso") text.Append(ReferenceText(child) ?? (string?)child.Attribute("langword"));
+                else if (child.Name.LocalName is "paramref" or "typeparamref") text.Append((string?)child.Attribute("name"));
+                Append(child);
+                if (block) text.Append(' ');
+            }
+        }
     }
 }
