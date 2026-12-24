@@ -161,6 +161,25 @@
       "networkAccess": "none"
     },
     {
+      "name": "revit_compile_code",
+      "description": "Compile-check C# for revit_execute_code against the running Revit without running it; works in read-only mode. Returns errors with line, column and nearMatches, warnings, entryValid and scriptWarnings. skippedCount counts omissions.",
+      "toolset": "code",
+      "access": "read_only",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "irreversible": false,
+      "confirmation": {
+        "required": "never"
+      },
+      "fileSystem": {
+        "access": "none"
+      },
+      "networkAccess": "none"
+    },
+    {
       "name": "revit_model_snapshot",
       "description": "Read schema-v1 project snapshots for batch audits; closed worksets can omit data. Quality counts: revit_model_health. skippedCount counts omissions.",
       "toolset": "read",
@@ -1536,7 +1555,7 @@
     },
     {
       "name": "revit_create_schedule",
-      "description": "Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order. filters keep rows; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back.",
+      "description": "Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order. filters keep rows; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. area_scheme_id (Areas category only) builds an area schedule for that area scheme; a wrong ID lists the available schemes. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back.",
       "toolset": "views-sheets",
       "access": "modifying",
       "annotations": {

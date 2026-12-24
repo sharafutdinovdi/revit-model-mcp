@@ -38,7 +38,7 @@ The add-in rereads both stores about every ten seconds, so a change applies with
 A policy that exists but cannot be trusted never means "no policy". If the add-in cannot read the registry key or `policy.json` (a read error, a file lock, a file that is empty or not valid JSON, a value of the wrong type, an unknown `ExecuteCode` or `UpdateMode` value, a number out of range, or a known name that appears twice), or if the file or its folder fails the [ownership check](#the-policy-folder), the whole policy turns into the fail-closed state:
 
 - `ReadOnly=1`: every action tool is refused.
-- `ExecuteCode=off`: `revit_execute_code`, saved tools through MCP and the ribbon, and code in `revit_process_models` are refused.
+- `ExecuteCode=off`: `revit_execute_code`, saved tools through MCP and the ribbon, and code in `revit_process_models` are refused. `revit_compile_code` stays available because it never runs code.
 - `UpdateMode=off`: no update request.
 - `HttpEnabled=0`: the HTTP listener stays off, whatever the settings file or `REVIT_MCP_HTTP_ENABLED` say.
 

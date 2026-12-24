@@ -10,17 +10,45 @@ public sealed class InstallerConnect
     private readonly Func<string, string, int, string?> _runCommand;
 
     public InstallerConnect(string appData, string localAppData, string home, McpServerSpec spec,
-        string? searchPath, Func<string, string, int, string?>? runCommand = null)
+        string? searchPath, Func<string, string, int, string?>? runCommand = null, string? codexHome = null)
     {
         _spec = spec;
         _configurator = new McpClientConfigurator(spec: spec);
         _runCommand = runCommand ?? RunCommand;
-        Targets = McpClientLocator.Discover(appData, localAppData, home)
-            .Where(target => Directory.Exists(target.InstallProbe)).ToArray();
+        Targets = McpClientLocator.Discover(appData, localAppData, home, codexHome)
+            .Where(target => !McpClientLocator.IsNetworkCodex(target, codexHome) && Directory.Exists(target.InstallProbe)).ToArray();
         ClaudeExecutable = (searchPath ?? "").Split(Path.PathSeparator)
-            .Where(folder => !string.IsNullOrWhiteSpace(folder))
-            .Select(folder => Path.Combine(folder.Trim().Trim('"'), "claude.exe"))
+            .Select(entry => LocalFolder(entry.Trim().Trim('"')))
+            .Where(folder => folder is not null)
+            .Select(folder => Path.Combine(folder!, "claude.exe"))
             .FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>
+    ///     The absolute folder of a PATH entry, or null for an empty, unusable or network one. A relative entry is on the
+    ///     network when the current folder is.
+    /// </summary>
+    internal static string? LocalFolder(string entry, Func<string, string>? fullPath = null, Func<string, DriveType>? driveType = null)
+    {
+        if (entry.Length == 0) return null;
+        try
+        {
+            if (!IsLocalFolder(entry, driveType)) return null;
+            var folder = (fullPath ?? Path.GetFullPath)(entry);
+            return IsLocalFolder(folder, driveType) ? folder : null;
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>False for UNC paths and mapped network drives. Looking there can block and contacts a server.</summary>
+    internal static bool IsLocalFolder(string folder, Func<string, DriveType>? driveType = null)
+    {
+        if (folder.Length < 2) return true;
+        if ((folder[0] is '\\' or '/') && (folder[1] is '\\' or '/')) return false;
+        return folder[1] != ':' || (driveType ?? (drive => new DriveInfo(drive).DriveType))(folder.Substring(0, 2)) != DriveType.Network;
     }
 
     public IReadOnlyList<McpClientTarget> Targets { get; }
@@ -36,7 +64,11 @@ public sealed class InstallerConnect
             var change = state == McpClientState.ConfiguredDifferentCommand
                 ? _configurator.Update(target)
                 : _configurator.Add(target);
-            return change.Changed ? "Connected. Restart the app." : "Already configured. Restart the app.";
+            if (!change.Changed)
+                return ConnectionCheck.Clients([target], _spec).All(result => result.Level == ConnectionCheckLevel.Ok)
+                    ? "Already configured. Restart the app."
+                    : "Already configured, but its settings differ. Check the entry in Connect AI app in Revit.";
+            return "Connected. Restart the app." + (change.BackupPath is null ? "" : $" Backup: {change.BackupPath}");
         }
         catch (McpConfigException exception)
         {

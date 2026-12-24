@@ -179,7 +179,7 @@ internal sealed class ConsentSession
     internal static CodeConsentBinding Binding(string command, ActionJobContract action, Document? document, string? inputs = null) =>
         new(command, action.Code ?? "", action.ToolArgs, action.TransactionMode, action.DryRun, action.MaxSeconds,
             document is null ? "none" : ReadCommandReader.DocumentId(document), action.ToolName, action.ToolRevision,
-            action.ToolName is null ? null : ExecutionBinding(action), inputs);
+            action.ToolName is null ? null : ExecutionBinding(action), inputs, action.Profile);
 
     internal static string? ExecutionRefusal(string command, JobOrigin origin)
     {
