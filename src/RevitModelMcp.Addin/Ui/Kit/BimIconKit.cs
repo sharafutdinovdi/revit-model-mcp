@@ -44,6 +44,12 @@ internal static class BimIconKit
         ["window-elem"] = ("M4 3 H20 V21 H4 Z M7 6 H17 V18 H7 Z M12 6 V18 M7 12 H17", "M8.5 10 L10.5 8 M13.5 16 L15.5 14"),
         ["report-doc"] = ("M5 3 H14 L19 8 V21 H5 Z M14 3 V8 H19 M8 17 H16", "M9 14 V12 M12 14 V10 M15 14 V11"),
         ["folder-out"] = ("M3 6 H9 L11 9 H20 V11 M3 6 V19 H19 V17", "M12 14 H22 M19 11 L22 14 L19 17"),
+        ["client-claude"] = ("M12 3 V21 M3 12 H21 M5.6 5.6 L18.4 18.4 M18.4 5.6 L5.6 18.4", "M12 9 L12 15 M9 12 L15 12"),
+        ["client-claude-code"] = ("M3 4 H21 V20 H3 Z M3 8 H21", "M7 12 L10 14.5 L7 17 M12 17 H17"),
+        ["client-cursor"] = ("M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z M4 7.5 L12 12 L20 7.5 M12 12 V21", "M12 12 L16 15"),
+        ["client-vscode"] = ("M16 3 L21 5.5 V18.5 L16 21 L7 13 L3 16 V8 L7 11 Z", "M16 3 V21 M7 11 L16 17"),
+        ["client-codex"] = ("M12 3 L19 7 V15 L12 19 L5 15 V7 Z", "M10 10 L8 12 L10 14 M14 10 L16 12 L14 14"),
+        ["client-opencode"] = ("M4 3 H20 V21 H4 Z", "M9 9 L9 15 H15 V9 Z"),
         ["compass-coord"] = ("M12 4 A8 8 0 1 0 12 20 A8 8 0 1 0 12 4 Z M12 2 V6 M12 18 V22 M2 12 H6 M18 12 H22", "M16 8 L14 14 L8 16 L10 10 Z")
     };
 

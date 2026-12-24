@@ -19,8 +19,16 @@ CLIENTS: dict[str, tuple[str, str]] = {
 }
 
 
-def skill_path(home: Path, client: str) -> Path:
-    return home / CLIENTS[client][1] / SKILL_NAME / "SKILL.md"
+def _client_folders(home: Path, client: str, codex_home: Path | None) -> tuple[Path, Path, Path]:
+    """Return the folder below which links are refused, the probed config folder and the skills root."""
+    if client == "codex" and codex_home:
+        return codex_home, codex_home, codex_home / "skills"
+    probe, skills = CLIENTS[client]
+    return home, home / probe, home / skills
+
+
+def skill_path(home: Path, client: str, codex_home: Path | None = None) -> Path:
+    return _client_folders(home, client, codex_home)[2] / SKILL_NAME / "SKILL.md"
 
 
 def _is_link(path: Path) -> bool:
@@ -43,12 +51,15 @@ def _check_no_links(home: Path, target: Path) -> None:
         current = current.parent
 
 
-def install_skill(home: Path, client: str, *, dry_run: bool, force: bool) -> str:
+def install_skill(
+    home: Path, client: str, *, dry_run: bool, force: bool, codex_home: Path | None = None
+) -> str:
     """Return a status line for one client; never overwrites a modified file without force."""
-    target = skill_path(home, client)
+    target = skill_path(home, client, codex_home)
+    root = _client_folders(home, client, codex_home)[0]
     content = SKILL_SOURCE.read_bytes()
     try:
-        _check_no_links(home, target)
+        _check_no_links(root, target)
         existing = target.read_bytes() if target.is_file() else None
         if existing == content:
             return f"{client}: up-to-date ({target})"
@@ -58,7 +69,7 @@ def install_skill(home: Path, client: str, *, dry_run: bool, force: bool) -> str
         if dry_run:
             return f"{client}: {verb} ({target})"
         target.parent.mkdir(parents=True, exist_ok=True)
-        _check_no_links(home, target)
+        _check_no_links(root, target)
         handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".SKILL-")
         try:
             with os.fdopen(handle, "wb") as stream:
@@ -80,8 +91,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--home", type=Path, default=None, help="Home folder (default: user home).")
     args = parser.parse_args(argv)
     home = args.home or Path(os.environ.get("REVIT_MCP_HOME") or Path.home())
+    # An explicit --home names a whole other profile, so this user's CODEX_HOME does not apply to it.
+    codex = None if args.home else os.environ.get("CODEX_HOME")
+    codex_home = Path(codex) if codex and codex.strip() else None
     if args.client == "all":
-        clients = [name for name, (probe, _) in CLIENTS.items() if (home / probe).is_dir()]
+        clients = [name for name in CLIENTS if _client_folders(home, name, codex_home)[1].is_dir()]
         if not clients:
             print(
                 "No supported AI client folders found. Run again with "
@@ -90,7 +104,10 @@ def main(argv: list[str]) -> int:
             return 0
     else:
         clients = [args.client]
-    results = [install_skill(home, c, dry_run=args.dry_run, force=args.force) for c in clients]
+    results = [
+        install_skill(home, c, dry_run=args.dry_run, force=args.force, codex_home=codex_home)
+        for c in clients
+    ]
     for line in results:
         print(line)
     return 1 if any(": failed" in line for line in results) else 0

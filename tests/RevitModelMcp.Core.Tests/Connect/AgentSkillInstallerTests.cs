@@ -18,6 +18,70 @@ public sealed class AgentSkillInstallerTests
     }
 
     [Test]
+    public async Task CodexHomeMovesOnlyTheCodexSkill()
+    {
+        using var home = new TempDirectory();
+        using var codex = new TempDirectory();
+        var installer = new AgentSkillInstaller(home.Path, codex.Path);
+        var expected = codex.Combine("skills", "revit-model-mcp", "SKILL.md");
+        await Assert.That(installer.SkillPath("codex")).IsEqualTo(expected);
+        await Assert.That(installer.SkillPath("cursor")).IsEqualTo(new AgentSkillInstaller(home.Path).SkillPath("cursor"));
+        await Assert.That(new AgentSkillInstaller(home.Path, "").SkillPath("codex")).IsEqualTo(home.Combine(".codex", "skills", "revit-model-mcp", "SKILL.md"));
+        await Assert.That(installer.Install("codex").Status).IsEqualTo(AgentSkillStatus.Installed);
+        await Assert.That(File.Exists(expected)).IsTrue();
+    }
+
+    [Test]
+    public async Task LinkedSkillFileBelowCodexHomeIsRejected()
+    {
+        using var home = new TempDirectory();
+        using var codex = new TempDirectory();
+        var installer = new AgentSkillInstaller(home.Path, codex.Path);
+        var outside = home.Combine("outside.md");
+        File.WriteAllText(outside, "x");
+        Directory.CreateDirectory(Path.GetDirectoryName(installer.SkillPath("codex"))!);
+        LinkOrSkip(() => File.CreateSymbolicLink(installer.SkillPath("codex"), outside));
+        await Assert.That(installer.Install("codex", force: true).Status).IsEqualTo(AgentSkillStatus.Failed);
+        await Assert.That(File.ReadAllText(outside)).IsEqualTo("x");
+    }
+
+    [Test]
+    public async Task RelativeCodexHomeUsesOneFolderForConfigurationAndSkill()
+    {
+        using var home = new TempDirectory();
+        // Relative to the working directory of the test, not to the profile.
+        var relative = "rmm-codex-" + Guid.NewGuid().ToString("N");
+        var absolute = Path.GetFullPath(relative);
+        var config = McpClientLocator.Discover("r", "l", home.Path, relative).Single(target => target.Id == "codex").ConfigPath;
+        await Assert.That(config).IsEqualTo(Path.Combine(absolute, "config.toml"));
+        await Assert.That(new AgentSkillInstaller(home.Path, relative).SkillPath("codex"))
+            .IsEqualTo(Path.Combine(absolute, "skills", "revit-model-mcp", "SKILL.md"));
+    }
+
+    [Test]
+    public async Task LinkBelowRelativeCodexHomeIsRejected()
+    {
+        using var home = new TempDirectory();
+        var relative = "rmm-codex-" + Guid.NewGuid().ToString("N");
+        var absolute = Path.GetFullPath(relative);
+        try
+        {
+            var installer = new AgentSkillInstaller(home.Path, relative);
+            Directory.CreateDirectory(absolute);
+            LinkOrSkip(() => Directory.CreateSymbolicLink(Path.Combine(absolute, "skills"), home.Path));
+            await Assert.That(installer.Install("codex").Status).IsEqualTo(AgentSkillStatus.Failed);
+            await Assert.That(Directory.EnumerateFileSystemEntries(home.Path)).IsEmpty();
+        }
+        finally { if (Directory.Exists(absolute)) Directory.Delete(absolute, true); }
+    }
+
+    private static void LinkOrSkip(Action createLink)
+    {
+        try { createLink(); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { Skip.Test("Symbolic links are unavailable."); }
+    }
+
+    [Test]
     public async Task InstallsBundledContentForEveryClientThenReportsUpToDate()
     {
         using var home = new TempDirectory();

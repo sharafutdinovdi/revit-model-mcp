@@ -373,6 +373,11 @@ public partial class ActivityPaneView : UserControl
                 Notify(row, PaneText.OpenDocumentToSelect);
                 return;
             }
+            if (command == ElementCommand.Isolate && ActionCommandExecutor.ReadOnlyMode)
+            {
+                Notify(row, PaneText.ReadOnlyNotice);
+                return;
+            }
             var document = uiDocument.Document;
             var elementIds = ids.Select(ActionCommandExecutor.CreateId).Where(id => document.GetElement(id) is not null).ToList();
             if (elementIds.Count == 0)
@@ -398,7 +403,7 @@ public partial class ActivityPaneView : UserControl
                         using (var transaction = new Autodesk.Revit.DB.Transaction(document, "Isolate MCP elements"))
                         {
                             transaction.Start();
-                            uiDocument.ActiveView.IsolateElementsTemporary(elementIds);
+                            DocumentActions.CurrentView(uiDocument)?.IsolateElementsTemporary(elementIds);
                             transaction.Commit();
                         }
                         break;
@@ -453,7 +458,7 @@ public partial class ActivityPaneView : UserControl
     {
         if (ActionCommandExecutor.ReadOnlyMode)
         {
-            AppDialog.Show(PaneText.Caption, PaneText.ReadOnlyUndo);
+            AppDialog.Show(PaneText.Caption, PaneText.ReadOnlyNotice);
             return;
         }
         ActivityHost.Dispatch(application =>
