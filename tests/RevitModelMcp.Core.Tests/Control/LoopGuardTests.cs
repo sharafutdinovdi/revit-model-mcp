@@ -126,6 +126,59 @@ public static class Script
         await Assert.That(script.Length).IsEqualTo(100);
     }
 
+    // The work loop runs until the check throws at 100 ms on a clock that moves 10 ms per tick. Cleanup appends one 'c' per iteration.
+    private static (OperationCanceledException? Cancelled, int Cleaned) RunCleanup(string body, string members = "")
+    {
+        var script = new StringBuilder();
+        var now = 0;
+        var cancelled = Cancelled("public static class Script { " + members +
+            " public static object Execute(System.Text.StringBuilder ctx) { " + body + " return null; } }",
+            () => { if (now >= 100) throw new OperationCanceledException(); }, script, () => now += 10);
+        return (cancelled, script.ToString().Count(character => character == 'c'));
+    }
+
+    private const string CleanLoop = "for (var i = 0; i < 20; i++) ctx.Append('c'); ";
+
+    [Test]
+    [Arguments("try { while (true) { } } finally { " + CleanLoop + "}", "")]
+    [Arguments("try { while (true) { } } finally { Clean(ctx); }", "static void Clean(System.Text.StringBuilder ctx) { " + CleanLoop + "}")]
+    [Arguments("try { while (true) { } } finally { try { } finally { } " + CleanLoop + "}", "")]
+    [Arguments("try { while (true) { } } finally { System.Threading.Tasks.Task.Run(() => { " + CleanLoop + "}).Wait(); }", "")]
+    [Arguments("using (new Owner { ctx = ctx }) { while (true) { } }",
+        "class Owner : System.IDisposable { public System.Text.StringBuilder ctx; public void Dispose() { " + CleanLoop + "} }")]
+    [Arguments("Work(ctx).GetAwaiter().GetResult();", "static async System.Threading.Tasks.Task Work(System.Text.StringBuilder ctx) { " +
+        "try { while (true) { } } finally { await System.Threading.Tasks.Task.Yield(); " + CleanLoop + "} }")]
+    public async Task FiniteCleanupCompletesAfterACancellation(string body, string members)
+    {
+        var (cancelled, cleaned) = RunCleanup(body, members);
+        await Assert.That(cancelled).IsNotNull();
+        await Assert.That(cleaned).IsEqualTo(20);
+    }
+
+    [Test]
+    public async Task EndlessCleanupIsStoppedAfterTheGracePeriod()
+    {
+        var (cancelled, cleaned) = RunCleanup("try { while (true) { } } finally { while (true) ctx.Append('c'); }");
+        await Assert.That(cancelled).IsNotNull();
+        await Assert.That(cleaned).IsEqualTo(ScriptExecutionGuard.CleanupGraceMs / 10 - 1);
+    }
+
+    [Test]
+    public async Task CancellationDuringCleanupStopsTheNextOrdinaryLoop()
+    {
+        var (cancelled, cleaned) = RunCleanup("try { } finally { " + CleanLoop + "} while (true) ctx.Append('c');");
+        await Assert.That(cancelled).IsNotNull();
+        await Assert.That(cleaned).IsEqualTo(20);
+    }
+
+    [Test]
+    public async Task LoopInACatchBlockStaysStopped()
+    {
+        var (cancelled, cleaned) = RunCleanup("try { while (true) { } } catch (System.OperationCanceledException) { " + CleanLoop + "}");
+        await Assert.That(cancelled).IsNotNull();
+        await Assert.That(cleaned).IsEqualTo(0);
+    }
+
     [Test]
     public async Task SwallowedCancellationStillStopsTheOuterLoop()
     {

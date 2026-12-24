@@ -237,7 +237,8 @@ internal static class CodeExecution
         result.CompilationHash = key;
         var source = CodeSource.BuildSource(code);
         string[]? references = null;
-        long compileMs = 0, executeMs = 0, finalizeMs = 0;
+        long compileMs = 0, executeMs = 0;
+        var finalizeWatch = new Stopwatch();
         ScriptExecutionGuard.Scope? guard = null;
         if (!Cache.TryGet(key, out var compiled) || compileOnly)
         {
@@ -480,7 +481,7 @@ internal static class CodeExecution
                 throw;
             }
             RequireFinishedScript();
-            var finalizeWatch = Stopwatch.StartNew();
+            finalizeWatch.Start();
             if (transaction is not null)
             {
                 // A preview inside the owned group commits first so DocumentChanged and commit-time failures
@@ -506,10 +507,11 @@ internal static class CodeExecution
                     if (owned.Key.Equals(document)) result.UndoName = undoName;
                 }
             }
-            finalizeMs = finalizeWatch.ElapsedMilliseconds;
         }
         catch (Exception exception)
         {
+            // Rollback counts too. After a failed commit the watch is already running.
+            finalizeWatch.Start();
             failed = true;
             try
             {
@@ -544,11 +546,12 @@ internal static class CodeExecution
         }
         finally
         {
+            finalizeWatch.Stop();
             context.EndClientCancellation();
             context.ApplyLogTo(result);
             if (action.Profile)
-                result.Profile = guard?.BuildProfile(compileMs, executeMs, finalizeMs)
-                    ?? new ScriptProfileData { CompileMs = compileMs, ExecuteMs = executeMs, FinalizeMs = finalizeMs };
+                result.Profile = guard?.BuildProfile(compileMs, executeMs, finalizeWatch.ElapsedMilliseconds)
+                    ?? new ScriptProfileData { CompileMs = compileMs, ExecuteMs = executeMs, FinalizeMs = finalizeWatch.ElapsedMilliseconds };
             if (result.ResultCompleteness is null && SkippedReadDiagnostics.Current is { Count: > 0 })
                 SetReturnValue(null);
             SkippedReadDiagnostics.Current = previousDiagnostics;

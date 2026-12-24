@@ -243,7 +243,8 @@ Loops over many elements must call `ctx.ThrowIfCancellationRequested()` between 
 Cancellation never aborts the Revit thread and cannot interrupt a single blocking API call.
 Every `for`, `foreach`, `while` and `do` loop in a script is compiled with a loop guard, so a runaway loop stops without a manual `ctx.ThrowIfCancellationRequested()`.
 Every loop iteration can stop the script. The guard checks cancellation and `max_seconds` on the first iteration and then at most every 50 ms.
-After a check stops the script, every later loop iteration stops it again, even if the script catches the exception.
+After a check stops the script, every later loop iteration stops it again, even if the script catches the exception. Loops in `catch` blocks are stopped too.
+Cleanup is the exception: loops in a `finally` block may run for up to 5 seconds after the cancellation, shared by all cleanup of the run, and are then stopped too. The same applies to helper methods the block calls, and to a script's own `Dispose` and `DisposeAsync` methods with a `{ }` body, however they are called. A `Dispose` written with `=>` gets this only when a `finally` block calls it. `ctx.ThrowIfCancellationRequested()` always throws, so do not call it in cleanup.
 Loop guards keep source line numbers unchanged, and compile errors report the line and column of the submitted source. Loop guards cannot interrupt native Revit API calls, blocking external I/O, recursion without a loop, or loops built with `goto`.
 LINQ operators and `List.ForEach` lambdas are not loops and are not guarded.
 Loops in tasks the script starts are guarded while the script runs. `loops` counts only iterations on the script's own thread.
@@ -251,7 +252,7 @@ Scripts with an `async void` method, local function or lambda are refused before
 Raw threads, `ThreadPool.QueueUserWorkItem` and code after an `await` that resumes on another thread are not guarded, because an exception there could end Revit. Use `Task.Run` and wait for the task.
 A task that outlives the script is not stopped by a later cancellation; wait for every task before returning.
 Guards stay active while the return value is read, so a returned lazy sequence stops too. The runner then checks cancellation and open transactions again before it commits.
-With `profile=true`, `data.profile` reports `compileMs` (0 on a cache hit), `executeMs`, `finalizeMs`, `loops` (iteration count per loop source line) and `stages`; wrap a section in `using (ctx.Stage("name")) { ... }` to time it.
+With `profile=true`, `data.profile` reports `compileMs` (0 on a cache hit), `executeMs`, `finalizeMs` (commit or rollback, also when the run fails), `loops` (iteration count per loop source line) and `stages`; wrap a section in `using (ctx.Stage("name")) { ... }` to time it.
 Stages with the same name are reported once with `count` and total `elapsedMs`. Names are cut to 100 characters, and stage runs beyond 100 distinct names are counted in `stagesOmitted`.
 The runner also checks before invocation and after the script returns.
 Running scripts and tagging jobs accept cancellation through `revit_cancel_job(job_id=...)` from the AI app.
