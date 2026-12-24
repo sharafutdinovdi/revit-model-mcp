@@ -193,6 +193,14 @@ public sealed class CompileCodeTests
     }
 
     [Test]
+    public async Task Check_SuggestsAPrivateMemberOnlyWhereItIsAccessible()
+    {
+        var errors = Check("public class Example { private int Value; public int Read() => new Example().Vaule; }\n" +
+            "public static class Script { public static object Execute(ScriptContext ctx) => new Example().Vaule; }").Errors;
+        await Assert.That(string.Join(" ", errors.OrderBy(item => item.Line).Select(item => $"{item.Line}:{item.Id}:{item.NearMatches.Length}"))).IsEqualTo("1:CS1061:1 2:CS1061:0");
+    }
+
+    [Test]
     public async Task Check_ResolvesAtMostFiveDistinctNames()
     {
         var names = new[] { "Titel", "Tilte", "Ttile", "Titl", "Tite", "Titla", "Titel" };

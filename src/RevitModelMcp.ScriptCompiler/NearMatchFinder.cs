@@ -33,7 +33,7 @@ internal sealed class NearMatchFinder(CSharpCompilation compilation)
 
     private readonly SyntaxTree _tree = compilation.SyntaxTrees[0];
     private readonly SemanticModel _model = compilation.GetSemanticModel(compilation.SyntaxTrees[0]);
-    private readonly Dictionary<(string? Receiver, bool IsStatic, string Name), (string Name, string Kind, string? Signature)[]> _lookups = [];
+    private readonly Dictionary<(string? Receiver, bool IsStatic, string Name, int Scope), (string Name, string Kind, string? Signature)[]> _lookups = [];
     private List<INamedTypeSymbol>? _types;
     private long _stepsLeft = MaxSteps;
     private int _textLeft = MaxSuggestionText;
@@ -55,13 +55,15 @@ internal sealed class NearMatchFinder(CSharpCompilation compilation)
             if (receiver is null or IErrorTypeSymbol) return (null, []);
         }
         var receiverName = receiver?.ToDisplayString();
-        if (_lookups.TryGetValue((receiverName, isStatic, name), out var known)) return Bounded(receiverName, known);
+        // Which members are accessible depends on the type that holds the code.
+        var scope = node.Ancestors().OfType<BaseTypeDeclarationSyntax>().FirstOrDefault()?.SpanStart ?? -1;
+        if (_lookups.TryGetValue((receiverName, isStatic, name, scope), out var known)) return Bounded(receiverName, known);
         if (_lookups.Count >= MaxLookups) return Bounded(receiverName, []);
         var matches = receiver is null
             ? Rank(name, Types(), type => (type.ToDisplayString(), type.TypeKind.ToString().ToLowerInvariant(), null))
             : Rank(name, Members(receiver, isStatic, node.SpanStart), member =>
                 (member.ContainingType.ToDisplayString() + "." + member.Name, MemberKind(member), Shorten(member.ToDisplayString(SignatureFormat))));
-        _lookups.Add((receiverName, isStatic, name), matches);
+        _lookups.Add((receiverName, isStatic, name, scope), matches);
         return Bounded(receiverName, matches);
     }
 

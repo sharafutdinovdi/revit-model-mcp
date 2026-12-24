@@ -500,6 +500,15 @@ public static class Script
     }
 
     [Test]
+    public async Task FailedInitializerIsFoundInsideOtherErrors()
+    {
+        var failed = new TypeInitializationException("Script", new OperationCanceledException());
+        await Assert.That(CodeSource.IsFailedInitializer(new System.Reflection.TargetInvocationException(failed))).IsTrue();
+        await Assert.That(CodeSource.IsFailedInitializer(new AggregateException(new InvalidOperationException(), failed))).IsTrue();
+        await Assert.That(CodeSource.IsFailedInitializer(new System.Reflection.TargetInvocationException(new OperationCanceledException()))).IsFalse();
+    }
+
+    [Test]
     public async Task ReadingALazyResultStopsOnCancellation()
     {
         var read = 0;
