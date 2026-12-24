@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.IO;
+using System.Reflection.PortableExecutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,6 +11,8 @@ namespace RevitModelMcp.Control;
 internal static class ScriptCompilation
 {
     private const string SubmittedPath = "submitted.cs";
+    private static readonly ConcurrentDictionary<string, (DateTime Modified, long Length, MetadataReference Reference)> References =
+        new(StringComparer.Ordinal);
     private const string AsyncVoidMessage = "async void is not allowed in scripts: nothing can catch an error or a cancellation " +
         "inside it, so it could end Revit. Return Task (for a lambda, use Func<Task>) and wait for it.";
 
@@ -16,7 +20,7 @@ internal static class ScriptCompilation
         string? entryContextType, out byte[] assembly, out byte[] symbols,
         out (int Line, int Column, string Id, string Message)[] diagnostics, out bool entryValid)
     {
-        var submitted = Create(source, assemblyName, references.Select(path => MetadataReference.CreateFromFile(path)));
+        var submitted = Create(source, assemblyName, references.Select(GetReference));
         using var assemblyStream = new MemoryStream();
         using var symbolsStream = new MemoryStream();
         var refused = Refusals(submitted);
@@ -41,12 +45,39 @@ internal static class ScriptCompilation
         return true;
     }
 
+    private static MetadataReference GetReference(string path)
+    {
+        var file = new FileInfo(path);
+        if (!file.Exists) return MetadataReference.CreateFromFile(path);
+        if (References.TryGetValue(path, out var cached) && cached.Modified == file.LastWriteTimeUtc && cached.Length == file.Length)
+            return cached.Reference;
+        var reference = LoadReference(path);
+        // A replaced reference is not disposed because another compilation may still use it.
+        References[path] = (file.LastWriteTimeUtc, file.Length, reference);
+        return reference;
+    }
+
+    /// <summary>Keeps only the metadata in memory. The file is closed on return, so it can be updated.</summary>
+    private static MetadataReference LoadReference(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var module = ModuleMetadata.CreateFromStream(stream, PEStreamOptions.PrefetchMetadata);
+            if (module.GetModuleNames().IsEmpty) return AssemblyMetadata.Create(module).GetReference(filePath: path);
+            module.Dispose();
+        }
+        catch (BadImageFormatException) { }
+        // Roslyn resolves the other files of a multi-file assembly and reports damaged images as diagnostics.
+        return MetadataReference.CreateFromFile(path);
+    }
+
     /// <summary>Compiles in memory without emitting or loading an assembly. True means no errors and a valid entry point.</summary>
     internal static bool Check(string source, string assemblyName, string[] references, string entryContextType,
         out (int Line, int Column, string Id, string Message, string? Symbol, string? Receiver, (string Name, string Kind, string? Signature)[] NearMatches)[] errors,
         out (int Line, int Column, string Id, string Message)[] warnings, out bool entryValid)
     {
-        var compilation = Create(source, assemblyName, references.Select(path => MetadataReference.CreateFromFile(path)));
+        var compilation = Create(source, assemblyName, references.Select(GetReference));
         var all = compilation.GetDiagnostics();
         var finder = new NearMatchFinder(compilation);
         errors = all.Where(item => item.Severity == DiagnosticSeverity.Error).Concat(Refusals(compilation)).Select(item =>
@@ -136,7 +167,7 @@ internal static class ScriptCompilation
     internal static (int Line, string RuleId, string Member, string Severity, string Category, string Confidence, string Message, string SuggestedFix)[]
         AnalyzeGotchas(string source, string transaction, int revitYear, string[] references)
     {
-        var compilation = Create(source, "McpScriptAnalysis", references.Select(path => MetadataReference.CreateFromFile(path)));
+        var compilation = Create(source, "McpScriptAnalysis", references.Select(GetReference));
         var tree = compilation.SyntaxTrees[0];
         return GotchaAnalyzer.Analyze(tree, compilation.GetSemanticModel(tree), transaction, revitYear);
     }

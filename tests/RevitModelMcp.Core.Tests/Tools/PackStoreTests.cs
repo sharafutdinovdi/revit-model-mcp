@@ -245,7 +245,9 @@ public sealed class PackStoreTests
         await Assert.That(() => competing.Apply(second, _ => { })).Throws<InvalidOperationException>();
     }
 
+    // The store waits two seconds for its lock, which a busy test host can exceed.
     [Test]
+    [NotInParallel]
     public async Task PresentationSaveAndCatalogueRead_ShareTheStoreLock()
     {
         using var fixture = new StoreFixture();
@@ -375,7 +377,9 @@ public sealed class PackStoreTests
             await Assert.That(() => fixture.Tools.List()).Throws<InvalidOperationException>();
     }
 
+    // The store waits two seconds for its lock, which a busy test host can exceed.
     [Test]
+    [NotInParallel]
     public async Task Migration_ConcurrentNewReadersCopyOnlyApprovedLooseDataOnce()
     {
         using var fixture = new StoreFixture();
@@ -416,6 +420,91 @@ public sealed class PackStoreTests
         var pinned = new PackLifecycle(fixture.Tools, "2.2.0", 2026, () => null, pins);
         await Assert.That(pinned.ReviewInstall(pack).Review.PublisherTrust).IsEqualTo("pinned");
         await Assert.That(() => pinned.ReviewInstall(Pack("1.0.1", [Share("demo_tool")], pack.Pack.Id))).Throws<ArgumentException>();
+    }
+
+    [Test]
+    public async Task SnapshotMatchesSeparateReadsOfToolsPacksAndPresentations()
+    {
+        using var fixture = new StoreFixture();
+        fixture.Tools.Save(Definition("loose_tool"));
+        fixture.Lifecycle.Apply(fixture.Lifecycle.ReviewInstall(Pack("1.0.0", [Share("demo_tool"), Share("other_tool")])), _ => { });
+        var presentations = new ToolPresentationStore(fixture.Tools.PresentationDirectory);
+        presentations.Save("loose_tool", ToolPresentationStore.Defaults("loose_tool", "Renamed") with { Order = 7 });
+        presentations.Save("other_tool", presentations.Get("other_tool", null) with { Label = "Changed" });
+        Directory.CreateDirectory(Path.Combine(fixture.Tools.DirectoryPath, "broken_tool"));
+        Directory.CreateDirectory(Path.Combine(fixture.Tools.DirectoryPath, "Not a tool name"));
+
+        var snapshot = ToolStoreSnapshot.Read(fixture.Tools);
+        var tools = fixture.Tools.List(out var invalid);
+
+        await Assert.That(snapshot.Tools.Select(tool => tool.ApprovalBinding())).IsEquivalentTo(tools.Select(tool => tool.ApprovalBinding()));
+        foreach (var tool in tools)
+            await Assert.That(snapshot[tool.Name].Presentation).IsEqualTo(presentations.Get(tool.Name, null));
+        await Assert.That(snapshot.Invalid.Select(entry => entry.Tool)).IsEquivalentTo(invalid);
+        await Assert.That(snapshot.Packs.Single().Members.Select(member => member.Disposition)).IsEquivalentTo(["managed", "modified"]);
+
+        var ribbon = ToolStoreSnapshot.TryRead(fixture.Tools)!;
+        await Assert.That(ribbon["demo_tool"].Definition.ApprovalBinding()).IsEqualTo(snapshot["demo_tool"].Definition.ApprovalBinding());
+        await Assert.That(ribbon["loose_tool"].Presentation.Label).IsEqualTo("Renamed");
+    }
+
+    [Test]
+    public async Task RibbonReadDoesNotWaitWhileAnotherProcessHoldsTheStore()
+    {
+        using var fixture = new StoreFixture();
+        fixture.Tools.Save(Definition("loose_tool"));
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        using (new FileStream(Path.Combine(fixture.Tools.DirectoryPath, ".lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await Assert.That(ToolStoreSnapshot.TryRead(fixture.Tools)).IsNull();
+            await Assert.That(timer.ElapsedMilliseconds).IsLessThan(1500);
+            await Assert.That(() => ToolStoreSnapshot.Read(fixture.Tools)).Throws<InvalidOperationException>();
+        }
+        await Assert.That(ToolStoreSnapshot.TryRead(fixture.Tools)!.Tools.Single().Name).IsEqualTo("loose_tool");
+    }
+
+    [Test]
+    public async Task RibbonReadReportsAPermanentAccessErrorInsteadOfABusyStore()
+    {
+        using var fixture = new StoreFixture();
+        fixture.Tools.Save(Definition("loose_tool"));
+        var path = Path.Combine(fixture.Tools.DirectoryPath, ".lock");
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        try
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => ToolStoreSnapshot.TryRead(fixture.Tools));
+            await Assert.That(error.Message).DoesNotContain("busy");
+            await Assert.That(error.Message).DoesNotContain(fixture.Tools.DirectoryPath);
+        }
+        finally { File.SetAttributes(path, FileAttributes.Normal); }
+        await Assert.That(ToolStoreSnapshot.TryRead(fixture.Tools)).IsNotNull();
+    }
+
+    [Test]
+    public async Task RibbonReadDoesNotMigrateWhileTheLegacyStoreIsBusy()
+    {
+        using var fixture = new StoreFixture();
+        var legacy = new ToolStore(Path.Combine(fixture.Root, "tools"));
+        legacy.Save(Definition("old_tool"));
+        var store = new ToolStore(fixture.Tools.DirectoryPath, legacy.DirectoryPath, Path.Combine(fixture.Root, "tool-presentation"));
+        using (new FileStream(Path.Combine(legacy.DirectoryPath, ".lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            await Assert.That(ToolStoreSnapshot.TryRead(store)).IsNull();
+        await Assert.That(ToolStoreSnapshot.TryRead(store)!.Tools.Single().Name).IsEqualTo("old_tool");
+    }
+
+    [Test]
+    public async Task SnapshotKeepsSavedToolsWhenAPackSnapshotIsDamaged()
+    {
+        using var fixture = new StoreFixture();
+        var pack = Pack("1.0.0", [Share("demo_tool")]);
+        fixture.Tools.Save(Definition("loose_tool"));
+        fixture.Lifecycle.Apply(fixture.Lifecycle.ReviewInstall(pack), _ => { });
+        File.AppendAllText(Path.Combine(fixture.Tools.DirectoryPath, PackStore.SnapshotFile(pack.Pack.Id)), " ");
+
+        var snapshot = ToolStoreSnapshot.Read(fixture.Tools);
+
+        await Assert.That(snapshot.Tools.Select(tool => tool.Name)).IsEquivalentTo(["demo_tool", "loose_tool"]);
+        await Assert.That(() => snapshot.Packs).Throws<InvalidOperationException>();
     }
 
     private static string ReadRegistry(StoreFixture fixture) => File.ReadAllText(Path.Combine(fixture.Tools.DirectoryPath, PackStore.RegistryFile));
