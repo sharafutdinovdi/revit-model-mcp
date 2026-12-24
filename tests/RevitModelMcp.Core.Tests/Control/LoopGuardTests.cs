@@ -368,6 +368,31 @@ public static class Script
     }
 
     [Test]
+    public async Task CallbackAfterACancelledScriptIsNotStopped()
+    {
+        var stopped = false;
+        Exception? late = null;
+        // A raw thread, because the test itself runs inside a task.
+        var thread = new Thread(() =>
+        {
+            ExecutionContext? captured;
+            using (ScriptExecutionGuard.Enter(() => throw new OperationCanceledException(), false))
+            {
+                captured = ExecutionContext.Capture();
+                try { ScriptExecutionGuard.Tick(1); }
+                catch (OperationCanceledException) { stopped = true; }
+            }
+            // A UI message loop runs a posted callback on the same thread with the script's execution context.
+            try { ExecutionContext.Run(captured!, _ => ScriptExecutionGuard.Tick(1), null); }
+            catch (OperationCanceledException exception) { late = exception; }
+        });
+        thread.Start();
+        thread.Join();
+        await Assert.That(stopped).IsTrue();
+        await Assert.That(late).IsNull();
+    }
+
+    [Test]
     public async Task TaskThatOutlivesItsScriptNeverUsesALaterScope()
     {
         using var release = new ManualResetEventSlim();
