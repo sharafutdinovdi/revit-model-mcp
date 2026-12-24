@@ -67,7 +67,7 @@ public sealed class ApiUsageTests
         await Assert.That(ApiUsage.All.SelectMany(rule => rule.TransactionRequirements ?? [])
             .Except(["required", "forbidden", "optional", "subtransaction_ok"])).IsEmpty();
         await Assert.That(ApiUsage.All.SelectMany(rule => rule.UsageExamples ?? []).Select(example => example.Transaction)
-            .Except(["auto", "group", "read"])).IsEmpty();
+            .Except(["auto", "group"])).IsEmpty();
     }
 
     [Test]
