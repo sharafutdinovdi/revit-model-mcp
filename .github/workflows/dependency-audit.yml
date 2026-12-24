@@ -83,7 +83,9 @@ jobs:
         working-directory: server
         run: uv export --frozen --no-dev --no-emit-project --format requirements-txt --output-file "$RUNNER_TEMP/runtime-requirements.txt"
       - name: Scan the locked Python dependencies for known vulnerabilities
-        run: uvx pip-audit==2.10.1 --requirement "$RUNNER_TEMP/runtime-requirements.txt" --no-deps --disable-pip --strict
+        # CVE-2026-137940 affects PIL.ImageMath only. The server never imports it, and no fixed Pillow release exists yet.
+        # Remove the exception when a fixed version is published.
+        run: uvx pip-audit==2.10.1 --requirement "$RUNNER_TEMP/runtime-requirements.txt" --no-deps --disable-pip --strict --ignore-vuln CVE-2026-137940
 
   npm:
     runs-on: ubuntu-latest
