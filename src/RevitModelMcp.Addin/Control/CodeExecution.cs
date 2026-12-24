@@ -137,10 +137,24 @@ internal static class CodeExecution
                 .FirstOrDefault(assembly => assembly.GetName().Name == assemblyName.Name
                     && !ScriptCompilerHost.IsCompilerAssembly(assembly));
     }
+
+    private static readonly FileStampCache<string> PlatformIdentities = new(path => AssemblyName.GetAssemblyName(path).FullName!);
 #endif
 
-    private static readonly BoundedLruCache<string, CompiledCode> Cache = new(32);
+    private static readonly BoundedCache<string, CompiledCode> Cache = new(32);
     [ThreadStatic] private static ActionCommandExecutor.ActionFailures? _currentFailures;
+    private static int _referenceVersion;
+
+    static CodeExecution() => AppDomain.CurrentDomain.AssemblyLoad += (_, loaded) =>
+    {
+        if (IsReference(loaded.LoadedAssembly)) Interlocked.Increment(ref _referenceVersion);
+    };
+
+    /// <summary>Changes when an assembly that scripts can reference is loaded.</summary>
+    internal static int ReferenceVersion => Volatile.Read(ref _referenceVersion);
+
+    private static bool IsReference(Assembly assembly) =>
+        !assembly.IsDynamic && !string.IsNullOrEmpty(assembly.Location) && !ScriptCompilerHost.IsCompilerAssembly(assembly);
 
     public static ActionResultData Execute(UIApplication application, Document? document, UIDocument? uiDocument,
         ActionJobContract action, ActionCommandExecutor.ActionFailures failures, string clientName, string? jobId,
@@ -151,7 +165,8 @@ internal static class CodeExecution
         var code = action.Code ?? throw new ArgumentException("code is required.");
         CodeSource.ValidateDisplayText(code);
         var command = processModels ? "process-models" : action.ToolName is null ? "execute-code" : "run-tool";
-        var consentMode = ConsentSession.Mode;
+        // compileOnly runs off the UI thread and must not read Revit or session state.
+        var consentMode = compileOnly ? default : ConsentSession.Mode;
         if (!compileOnly)
         {
             if (consentMode == CodeConsentMode.Ask && application.Application.IsJournalPlaying())
@@ -206,8 +221,8 @@ internal static class CodeExecution
                 result.Summary = "Tool was not saved: invalid Script.Execute signature.";
                 return result;
             }
-            compiled = new CompiledCode(assemblyBytes, symbols);
-            Cache.Set(key, compiled);
+            // A background check and a run can compile the same code at once. The first entry stays, because it may already be loaded.
+            compiled = Cache.GetOrAdd(key, new CompiledCode(assemblyBytes, symbols));
         }
 
         if (compileOnly) return result;
@@ -556,13 +571,12 @@ internal static class CodeExecution
         CodeSource.AssemblyReference Describe(Assembly assembly) => new(assembly.FullName!, assembly.Location,
             assembly.GetType(extensionType.FullName!) is not null);
         var references = AppDomain.CurrentDomain.GetAssemblies()
-            .Where(assembly => !assembly.IsDynamic && !string.IsNullOrEmpty(assembly.Location)
-                && !ScriptCompilerHost.IsCompilerAssembly(assembly))
+            .Where(IsReference)
             .Select(Describe).ToList();
 #if !NETFRAMEWORK
-        references.AddRange(((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty)
-            .Split(Path.PathSeparator).Where(File.Exists)
-            .Select(path => new CodeSource.AssemblyReference(AssemblyName.GetAssemblyName(path).FullName!, path)));
+        foreach (var path in ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty).Split(Path.PathSeparator))
+            if (PlatformIdentities.TryGet(path, out var identity))
+                references.Add(new CodeSource.AssemblyReference(identity, path));
 #endif
         return CodeSource.SelectReferences(references, bound.Select(Describe).ToList())
             .Select(reference => reference.Location).ToArray();

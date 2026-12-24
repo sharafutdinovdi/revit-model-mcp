@@ -21,7 +21,9 @@ public sealed class MyToolsCommand : ExternalCommand
         new WindowInteropHelper(window).Owner = Application.MainWindowHandle;
         try
         {
-            window.ShowDialog();
+            MyToolsRibbon.Held = true;
+            try { window.ShowDialog(); }
+            finally { MyToolsRibbon.Held = false; }
             if (window.ManagedToolToRun is { } managed)
                 RibbonToolRunner.Run(Application, managed.Name, expectedBinding: managed.Revision, expectedTransaction: managed.Transaction,
                     remainsVisibleAndBound: () => PackRibbon.IsCurrent(managed, requireVisible: false));
@@ -30,8 +32,7 @@ public sealed class MyToolsCommand : ExternalCommand
         }
         finally
         {
-            MyToolsRibbon.Refresh();
-            PackRibbon.Reconcile(Application);
+            PackRibbon.RequestRefresh();
         }
     }
 }
