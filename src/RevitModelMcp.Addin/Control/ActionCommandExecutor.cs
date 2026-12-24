@@ -127,7 +127,7 @@ internal static class ActionCommandExecutor
                 response = CommandResponse<ActionResultData>.Ok(job.Command, documentResult, stopwatch.ElapsedMilliseconds);
                 response.DialogsSuppressed = dialogsSuppressed;
                 response.WarningsDismissed = openWarningsDismissed;
-                response.ActiveView = application.ActiveUIDocument?.ActiveView?.Name ?? string.Empty;
+                response.ActiveView = DocumentActions.CurrentView(application.ActiveUIDocument)?.Name ?? string.Empty;
                 if (documentResult.NeedsConfirmation != true)
                     ActivityRecorder.RecordAction(job, null, documentResult, response, null);
                 responder.ActiveDocument = ReadCommandReader.ReadResponder(application).ActiveDocument;
@@ -285,7 +285,7 @@ internal static class ActionCommandExecutor
         }
         response.DialogsSuppressed = dialogsSuppressed;
         if (job.Command == "show") response.ViewOpened = viewOpened;
-        response.ActiveView = application.ActiveUIDocument?.ActiveView?.Name ?? string.Empty;
+        response.ActiveView = DocumentActions.CurrentView(application.ActiveUIDocument)?.Name ?? string.Empty;
         if (data?.NeedsConfirmation != true)
             ActivityRecorder.RecordAction(job,
                 job.Command == "execute-code" && job.Action?.TransactionMode == "none" ? null : document,
@@ -471,7 +471,7 @@ internal static class ActionCommandExecutor
     private static void WriteProcessResponse(UIApplication application, ControlJobParseResult job,
         DateTimeOffset startedAt, CommandResponse<ActionResultData> response)
     {
-        response.ActiveView = application.ActiveUIDocument?.ActiveView?.Name ?? string.Empty;
+        response.ActiveView = DocumentActions.CurrentView(application.ActiveUIDocument)?.Name ?? string.Empty;
         CommandResponseFileWriter.Create(startedAt.LocalDateTime, job.Command,
             ReadCommandReader.ReadResponder(application), job.CorrelationId).Write(response);
     }
@@ -1242,7 +1242,7 @@ internal static class ActionCommandExecutor
                 var poses = transform ? ids.Select(id => ActionVerifier.Pose(document.GetElement(id)!)).ToList() : null;
                 // Revit removes more elements at commit (empty groups, dimensions) than Delete returns.
                 var deletionSnapshot = command == "delete" && !action.DryRun ? SnapshotElementIds(document) : null;
-                var data = Mutate(document, command, action, ids, preflight);
+                var data = Mutate(document, uiDocument, command, action, ids, preflight);
                 // Move previews process commit-time failures inside a group that is rolled back.
                 if (command == "move")
                 {
@@ -1525,7 +1525,7 @@ internal static class ActionCommandExecutor
         response.Error = error;
         response.DialogsSuppressed = [];
         if (command == "show") response.ViewOpened = false;
-        response.ActiveView = application.ActiveUIDocument?.ActiveView?.Name ?? string.Empty;
+        response.ActiveView = DocumentActions.CurrentView(application.ActiveUIDocument)?.Name ?? string.Empty;
         CommandResponseFileWriter.Create(startedAt.LocalDateTime, command,
             ReadCommandReader.ReadResponder(application), correlationId).Write(response);
     }
@@ -1535,30 +1535,54 @@ internal static class ActionCommandExecutor
     {
         var document = uiDocument.Document;
         var openIds = uiDocument.GetOpenUIViews().Select(view => view.ViewId).ToHashSet();
+        var elements = ids.Select(document.GetElement).ToList();
+        var areaBoundaryCategory = new ElementId(BuiltInCategory.OST_AreaSchemeLines);
+        bool NeedsAreaPlan(Element element) => element is Area || element.Category?.Id == areaBoundaryCategory;
+        static long IdOrUnknown(ElementId? id) => id is null ? -1 : RevitValueReader.GetId(id);
+        var areas = elements.Where(NeedsAreaPlan)
+            .Select(element => (IdOrUnknown((element as Area)?.AreaScheme?.Id), IdOrUnknown(element.LevelId)))
+            .Distinct().ToList();
+        var requiresAreaPlan = areas.Count > 0;
         using var collector = document.CollectElements().OfClass<View>();
         var views = collector.Cast<View>()
-            .Where(view => !view.IsTemplate && (view is View3D { IsPerspective: false } ||
-                view is ViewPlan && view.ViewType == ViewType.FloorPlan))
-            .ToList();
-        var elements = ids.Select(document.GetElement).ToList();
+            .Where(view => !view.IsTemplate && (requiresAreaPlan
+                ? view is ViewPlan { ViewType: ViewType.AreaPlan } areaPlan && ShowViewPolicy.AreaPlanMatches(
+                    IdOrUnknown(areaPlan.AreaScheme?.Id), IdOrUnknown(areaPlan.GenLevel?.Id), areas)
+                : view is View3D { IsPerspective: false } || view is ViewPlan && view.ViewType == ViewType.FloorPlan))
+            .ToDictionary(view => RevitValueReader.GetId(view.Id));
         var elementCorners = new List<XYZ>();
-        foreach (var element in elements)
+        var viewBoundElements = new List<Element>();
+        void AddCorners(List<XYZ> corners, BoundingBoxXYZ bounds)
         {
-            var bounds = element.get_BoundingBox(null)
-                ?? throw new InvalidOperationException($"Element {RevitValueReader.GetId(element.Id)} has no model bounds to show.");
             foreach (var horizontal in new[] { bounds.Min.X, bounds.Max.X })
                 foreach (var vertical in new[] { bounds.Min.Y, bounds.Max.Y })
                     foreach (var depth in new[] { bounds.Min.Z, bounds.Max.Z })
-                        elementCorners.Add(bounds.Transform.OfPoint(new XYZ(horizontal, vertical, depth)));
+                        corners.Add(bounds.Transform.OfPoint(new XYZ(horizontal, vertical, depth)));
+        }
+        foreach (var element in elements)
+        {
+            if (element.get_BoundingBox(null) is { } bounds) AddCorners(elementCorners, bounds);
+            else if (NeedsAreaPlan(element)) viewBoundElements.Add(element);
+            else throw new InvalidOperationException($"Element {RevitValueReader.GetId(element.Id)} has no model bounds to show.");
         }
         bool ContainsBounds(View view)
         {
             var threeDimensional = view as View3D;
             var cropped = threeDimensional is not null ? threeDimensional.IsSectionBoxActive : view.CropBoxActive;
             if (!cropped) return true;
+            var corners = elementCorners;
+            if (viewBoundElements.Count > 0)
+            {
+                corners = [.. elementCorners];
+                foreach (var element in viewBoundElements)
+                {
+                    if (element.get_BoundingBox(view) is not { } bounds) return false;
+                    AddCorners(corners, bounds);
+                }
+            }
             using var crop = threeDimensional is not null ? threeDimensional.GetSectionBox() : view.CropBox;
             var inverse = crop.Transform.Inverse;
-            return elementCorners.All(corner =>
+            return corners.All(corner =>
             {
                 var point = inverse.OfPoint(corner);
                 return point.X >= crop.Min.X && point.X <= crop.Max.X &&
@@ -1566,13 +1590,14 @@ internal static class ActionCommandExecutor
                     (threeDimensional is null || point.Z >= crop.Min.Z && point.Z <= crop.Max.Z);
             });
         }
-        var candidates = views.Select(view => new ShowViewCandidate(
+        var candidates = views.Values.Select(view => new ShowViewCandidate(
             RevitValueReader.GetId(view.Id),
-            view is ViewPlan plan ? RevitValueReader.GetId(plan.GenLevel.Id) : null,
+            view is ViewPlan plan ? IdOrUnknown(plan.GenLevel?.Id) : null,
             view.ViewType == ViewType.FloorPlan, view is View3D, view.IsTemplate,
-            false, view.Id == uiDocument.ActiveView.Id, openIds.Contains(view.Id), ContainsBounds(view),
+            false, view.Id == DocumentActions.CurrentView(uiDocument)?.Id, openIds.Contains(view.Id), ContainsBounds(view),
             view is View3D threeDimensional ? threeDimensional.IsSectionBoxActive : view.CropBoxActive,
-            view is View3D && view.Name.Equals("{3D}", StringComparison.OrdinalIgnoreCase)));
+            view is View3D && view.Name.Equals("{3D}", StringComparison.OrdinalIgnoreCase),
+            view.ViewType == ViewType.AreaPlan));
         var levels = elements.Select(element => RevitValueReader.GetId(element.LevelId)).ToList();
         using var idFilter = new ElementIdSetFilter(ids);
         bool CanShow(View view)
@@ -1580,14 +1605,14 @@ internal static class ActionCommandExecutor
             using var visible = document.CollectElements(view.Id).WherePasses(idFilter);
             return visible.GetElementCount() == ids.Count && elements.All(element => !element.IsHidden(view));
         }
-        foreach (var choice in ShowViewPolicy.Rank(candidates, levels))
+        foreach (var choice in ShowViewPolicy.Rank(candidates, levels, requiresAreaPlan))
         {
-            var target = views.Single(view => RevitValueReader.GetId(view.Id) == choice.Id);
+            var target = views[choice.Id];
             if (!CanShow(target)) continue;
             if (!choice.IsActive) DocumentActions.SetActiveView(uiDocument, target);
             return !choice.IsOpen;
         }
-        throw new InvalidOperationException("No existing floor plan or orthographic 3D view can show all requested elements. Create an uncropped 3D view with revit_create_view (kind='3d'), then retry.");
+        throw new InvalidOperationException(ShowViewPolicy.NoViewMessage(requiresAreaPlan));
     }
 
     private static void CaptureViewSheetAfter(Document document, string command, ActionJobContract action, ActionResultData result)
@@ -1624,16 +1649,17 @@ internal static class ActionCommandExecutor
         }
     }
 
-    private static ActionResultData Mutate(Document document, string command, ActionJobContract action, List<ElementId> ids, PreflightState? preflight)
+    private static ActionResultData Mutate(Document document, UIDocument? uiDocument, string command, ActionJobContract action, List<ElementId> ids, PreflightState? preflight)
     {
+        var activeView = DocumentActions.CurrentView(uiDocument) ?? document.ActiveView;
         switch (command)
         {
             case "isolate":
-                if (action.Reset) document.ActiveView.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
-                else document.ActiveView.IsolateElementsTemporary(ids);
+                if (action.Reset) activeView.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+                else activeView.IsolateElementsTemporary(ids);
                 return new ActionResultData { Count = ids.Count };
             case "override-graphics":
-                return ActionMutations.OverrideGraphics(document, action, ids);
+                return ActionMutations.OverrideGraphics(document, activeView, action, ids);
             case "move":
                 return ActionMutations.Move(document, action, ids);
             case "rotate":
@@ -1664,7 +1690,7 @@ internal static class ActionCommandExecutor
             case "create-mep-run":
                 return ActionMutations.CreateMepRun(document, action);
             case "link-cad":
-                return ActionMutations.LinkCad(document, action);
+                return ActionMutations.LinkCad(document, activeView, action);
             case "walls-from-cad":
                 return ActionMutations.WallsFromCad(document, action, preflight);
             case "set-parameter":
