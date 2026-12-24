@@ -194,7 +194,9 @@ public static class ActionJobParser
                 action.Code = job.Code;
                 if (action.Code is not null) CodeSource.ValidateDisplayText(action.Code);
                 action.TransactionMode = job.Transaction ?? "auto";
-                action.MaxSeconds = job.MaxSeconds;
+                // A saved tool has no max_seconds argument, so a default limit there could not be raised.
+                action.MaxSeconds = job.MaxSeconds ?? (command == "execute-code" ? CodeSource.DefaultMaxSeconds : null);
+                action.Profile = job.Profile ?? false;
                 Require(action.MaxSeconds is null or >= 1, "max_seconds must be positive.");
                 Require(action.TransactionMode is "auto" or "group" or "none", "transaction must be auto, group or none.");
                 Require(action.TransactionMode != "none", CodeExecutionPolicy.TransactionNoneRefusal);
@@ -907,6 +909,7 @@ public sealed class ActionJobContract
     public string? Code { get; set; }
     public string TransactionMode { get; set; } = "auto";
     public int? MaxSeconds { get; set; }
+    public bool Profile { get; set; }
     public string? Document { get; set; }
     public string? DocumentPath { get; set; }
     public string Mode { get; set; } = "detached";
@@ -1659,6 +1662,8 @@ public sealed partial class ControlJobContract
     [DataMember(Name = "code")] public string? Code { get; set; }
     [DataMember(Name = "transaction")] public string? Transaction { get; set; }
     [DataMember(Name = "maxSeconds")] public int? MaxSeconds { get; set; }
+    [DataMember(Name = "profile")] public bool? Profile { get; set; }
+    [DataMember(Name = "includeWarnings")] public bool? IncludeWarnings { get; set; }
     [DataMember(Name = "document")] public string? Document { get; set; }
     [DataMember(Name = "mode")] public string? Mode { get; set; }
     [DataMember(Name = "worksets")] public string? Worksets { get; set; }
@@ -1940,6 +1945,11 @@ public sealed record ScriptWarning
     [DataMember(Name = "ruleId")] public string RuleId { get; init; } = string.Empty;
     [DataMember(Name = "member")] public string Member { get; init; } = string.Empty;
     [DataMember(Name = "message")] public string Message { get; init; } = string.Empty;
+    [DataMember(Name = "line", EmitDefaultValue = false)] public int? Line { get; init; }
+    [DataMember(Name = "severity", EmitDefaultValue = false)] public string? Severity { get; init; }
+    [DataMember(Name = "category", EmitDefaultValue = false)] public string? Category { get; init; }
+    [DataMember(Name = "confidence", EmitDefaultValue = false)] public string? Confidence { get; init; }
+    [DataMember(Name = "suggestedFix", EmitDefaultValue = false)] public string? SuggestedFix { get; init; }
 }
 
 [DataContract]
@@ -2129,7 +2139,9 @@ public sealed class ActionResultData
     [DataMember(Name = "unjoinedReasons", EmitDefaultValue = false)] public Dictionary<string, int>? UnjoinedReasons { get; set; }
     [DataMember(Name = "unpairedLines", EmitDefaultValue = false)] public int? UnpairedLines { get; set; }
     [DataMember(Name = "skippedShortSegments", EmitDefaultValue = false)] public int? SkippedShortSegments { get; set; }
+    [DataMember(Name = "compilationHash", EmitDefaultValue = false)] public string? CompilationHash { get; set; }
     [DataMember(Name = "scriptWarnings", EmitDefaultValue = false)] public List<ScriptWarning>? ScriptWarnings { get; set; }
+    [DataMember(Name = "profile", EmitDefaultValue = false)] public ScriptProfileData? Profile { get; set; }
     [DataMember(Name = "blastRadius", EmitDefaultValue = false)] public BlastRadiusSummary? BlastRadius { get; set; }
     public void PublishBatchProgress(int total, string current, Action<string>? delivery)
     {

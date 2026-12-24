@@ -161,6 +161,25 @@
       "networkAccess": "none"
     },
     {
+      "name": "revit_compile_code",
+      "description": "Compile-check C# for revit_execute_code against the running Revit without running it; works in read-only mode. Returns errors with line, column and nearMatches, warnings, entryValid and scriptWarnings. skippedCount counts omissions.",
+      "toolset": "code",
+      "access": "read_only",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "irreversible": false,
+      "confirmation": {
+        "required": "never"
+      },
+      "fileSystem": {
+        "access": "none"
+      },
+      "networkAccess": "none"
+    },
+    {
       "name": "revit_model_snapshot",
       "description": "Read schema-v1 project snapshots for batch audits; closed worksets can omit data. Quality counts: revit_model_health. skippedCount counts omissions.",
       "toolset": "read",

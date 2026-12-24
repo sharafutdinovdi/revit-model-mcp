@@ -111,6 +111,7 @@ public static class ToolArguments
         DocumentConfirmationBinding.CodeArguments(action.Code!, action.TransactionMode) +
         $":dry_run={action.DryRun}" +
         (action.MaxSeconds.HasValue ? $":max_seconds={action.MaxSeconds.Value}" : "") +
+        (action.Profile ? ":profile=True" : "") +
         (action.ToolName is null ? "" : $":{action.ToolName}:{action.ToolRevision}:{action.ToolApprovalBinding}:{action.ToolArgs}");
 
     private static XElement Parse(string json, string field)

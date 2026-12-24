@@ -887,6 +887,7 @@ def addressed_tool(function):
         "revit_model_audit": "Audit the model against rules",
         "revit_model_snapshot": "Model Snapshot",
         "revit_api_lookup": "Look up Revit API types and members",
+        "revit_compile_code": "Compile-check C# code",
         "revit_links_status": "Links Status",
         "revit_shared_coordinates": "Shared Coordinates",
         "revit_parameter_fill_check": "Parameter Fill Check",
@@ -1087,6 +1088,30 @@ async def revit_api_lookup(
                 "includeInherited": include_inherited,
                 "includeObsolete": include_obsolete,
                 **({"offset": offset} if offset else {}),
+            },
+        ),
+        timeout_seconds,
+        document,
+    )
+
+
+@addressed_tool
+async def revit_compile_code(
+    code: Annotated[str, Field(min_length=1, max_length=200000)],
+    transaction: Literal["auto", "group", "read", "none"] = "auto",
+    include_warnings: bool = True,
+    timeout_seconds: TimeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
+    document: Document = None,
+) -> dict[str, Any]:
+    """Compile-check C# for revit_execute_code against the running Revit without running it; works in read-only mode. Returns errors with line, column and nearMatches, warnings, entryValid and scriptWarnings."""
+    return await _execute(
+        Job(
+            "compile-code",
+            {
+                "command": "compile-code",
+                "code": code,
+                "transaction": transaction,
+                **({} if include_warnings else {"includeWarnings": False}),
             },
         ),
         timeout_seconds,

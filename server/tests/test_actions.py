@@ -249,6 +249,9 @@ def test_execute_code_maps_arguments_and_respects_read_only():
     assert job.payload["maxSeconds"] is None
     asyncio.run(server.call_tool("revit_execute_code", {"code": "return 42;", "max_seconds": 2}))
     assert execute.await_args.args[0].payload["maxSeconds"] == 2
+    assert job.payload["profile"] is False
+    asyncio.run(server.call_tool("revit_execute_code", {"code": "return 42;", "profile": True}))
+    assert execute.await_args.args[0].payload["profile"] is True
 
     execute.reset_mock()
     result = asyncio.run(

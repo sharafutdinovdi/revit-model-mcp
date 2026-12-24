@@ -11,18 +11,118 @@ public sealed class ApiGotchasTests
     public async Task Registry_CoversTheKnownSilentPitfalls()
     {
         var members = ApiGotchas.All.SelectMany(rule => rule.Members).ToList();
-        await Assert.That(ApiGotchas.All.Count).IsBetween(10, 15);
+        await Assert.That(ApiGotchas.All.Count).IsEqualTo(15);
         await Assert.That(ApiGotchas.All.Select(rule => rule.RuleId).Distinct().Count()).IsEqualTo(ApiGotchas.All.Count);
         foreach (var member in new[]
         {
             "BindingMap.ReInsert", "DefinitionBindingMap.ReInsert", "InternalDefinition.SetAllowVaryBetweenGroups", "Document.Delete",
             "Document.LoadFamily", "Document.Save", "Document.SaveAs", "Document.Close", "FamilyManager.Set", "FamilyManager.NewType",
             "ElementTransformUtils.MoveElement", "ElementTransformUtils.RotateElement", "SubTransaction.Commit",
-            "TransactionGroup.Assimilate", "Document.Regenerate"
+            "TransactionGroup.Assimilate", "Document.Regenerate", "UIApplication.PostCommand"
         })
             await Assert.That(members).Contains(member);
         await Assert.That(ApiGotchas.ForMember("BindingMap", "ReInsert", null)!.Single().Message).Contains("VariesAcrossGroups");
         await Assert.That(ApiGotchas.ForMember("Wall", "Create", 2026)).IsNull();
+    }
+
+    [Test]
+    public async Task Registry_EveryRuleFollowsTheSchema()
+    {
+        foreach (var rule in ApiGotchas.All)
+        {
+            await Assert.That(string.IsNullOrWhiteSpace(rule.RuleId)).IsFalse();
+            await Assert.That(rule.Members.Length).IsGreaterThan(0);
+            foreach (var member in rule.Members)
+                await Assert.That(member.IndexOf('.') > 0 && member.IndexOf('.') < member.Length - 1).IsTrue();
+            await Assert.That(new[] { "warning", "info" }).Contains(rule.Severity);
+            await Assert.That(new[] { "high", "medium" }).Contains(rule.Confidence);
+            await Assert.That(string.IsNullOrWhiteSpace(rule.Category)).IsFalse();
+            await Assert.That(string.IsNullOrWhiteSpace(rule.Message)).IsFalse();
+            await Assert.That(string.IsNullOrWhiteSpace(rule.SuggestedFix)).IsFalse();
+        }
+        var semanticOnly = ApiGotchas.All.Where(rule => rule.Pattern is null).Select(rule => rule.RuleId).ToList();
+        await Assert.That(semanticOnly).Contains("collector-in-loop");
+        await Assert.That(semanticOnly).Contains("regenerate-in-loop");
+        await Assert.That(ApiGotchas.All.Single(rule => rule.RuleId == "collector-in-loop").Category).IsEqualTo("performance");
+    }
+
+    [Test]
+    public async Task ForMember_LooksUpByMemberAndFiltersByRevitYear()
+    {
+        await Assert.That(ApiGotchas.ForMember("ElementId", "IntegerValue", 2023)).IsNull();
+        var current = ApiGotchas.ForMember("ElementId", "IntegerValue", 2024)!.Single();
+        await Assert.That(current.RuleId).IsEqualTo("element-id-integer-value");
+        await Assert.That(current.Severity).IsEqualTo("warning");
+        await Assert.That(current.Category).IsEqualTo("version-compat");
+        await Assert.That(current.Confidence).IsEqualTo("high");
+        await Assert.That(current.SuggestedFix).Contains("ElementId.Value");
+        await Assert.That(ApiGotchas.ForMember("ElementId", "IntegerValue")!.Single().RuleId).IsEqualTo("element-id-integer-value");
+        await Assert.That(ApiGotchas.ForMember("elementid", "integervalue", 2026)!.Single().RuleId).IsEqualTo("element-id-integer-value");
+        await Assert.That(ApiGotchas.ForMember("FilteredElementCollector", ".ctor", 2026)!.Single().RuleId).IsEqualTo("collector-in-loop");
+        var regenerate = ApiGotchas.ForMember("Document", "Regenerate", 2026)!.Select(item => item.RuleId).ToList();
+        await Assert.That(regenerate).Contains("regenerate-before-geometry");
+        await Assert.That(regenerate).Contains("regenerate-in-loop");
+        await Assert.That(ApiGotchas.ForMember("Document", "Nothing", 2026)).IsNull();
+        var bounded = new ApiGotcha { RuleId = "bounded", MinRevitYear = 2022, MaxRevitYear = 2023 };
+        await Assert.That(bounded.AppliesTo(2021)).IsFalse();
+        await Assert.That(bounded.AppliesTo(2022)).IsTrue();
+        await Assert.That(bounded.AppliesTo(2023)).IsTrue();
+        await Assert.That(bounded.AppliesTo(2024)).IsFalse();
+        await Assert.That(bounded.AppliesTo(null)).IsTrue();
+    }
+
+    [Test]
+    public async Task ScanScript_ReportsLineAndRuleMetadata()
+    {
+        var warning = ApiGotchas.ScanScript("var a = 1;\n// doc.Delete(x);\nvar removed = doc.Delete(ids);", "auto", 2026).Single();
+        await Assert.That(warning.Line).IsEqualTo(3);
+        await Assert.That(warning.Severity).IsEqualTo("warning");
+        await Assert.That(warning.Category).IsEqualTo("api-behavior");
+        await Assert.That(warning.Confidence).IsEqualTo("high");
+        await Assert.That(warning.SuggestedFix).Contains("dry_run");
+    }
+
+    [Test]
+    public async Task RollbackRefusal_NamesOnlyTheDeferredCall()
+    {
+        var posted = ApiGotchas.ScanScript("doc.Delete(ids);\nctx.UiApplication.PostCommand(id);", "auto", 2026);
+        await Assert.That(ApiGotchas.RollbackRefusal(posted)!).Contains("UIApplication.PostCommand on line 2");
+        var other = ApiGotchas.ScanScript("doc.Delete(ids);\nvar ok = ctx.UiApplication.CanPostCommand(id);", "auto", 2026);
+        await Assert.That(other).IsNotEmpty();
+        await Assert.That(ApiGotchas.RollbackRefusal(other)).IsNull();
+    }
+
+    [Test]
+    public async Task MergeWarnings_AddsOnlyUnreportedContextRules()
+    {
+        const string code = "doc.Delete(ids);\nparameter.Set(1.5);\nvar box = wall.get_BoundingBox(null);";
+        var semantic = new[] { new ScriptWarning { RuleId = "delete-cascade", Member = "Document.Delete", Message = "m", Line = 1 } };
+        var merged = ApiGotchas.MergeWarnings(semantic, code, "auto", 2026);
+        await Assert.That(merged.Select(item => item.RuleId).ToList()).IsEquivalentTo(new[] { "delete-cascade", "regenerate-before-geometry" });
+        await Assert.That(merged[0]).IsSameReferenceAs(semantic[0]);
+        await Assert.That(ApiGotchas.MergeWarnings([], "doc.Regenerate(); var box = wall.get_BoundingBox(null);", "auto", 2026)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("var mgr = new MyManager();\nmgr.Set(\"a\", 1);", "family-manager-current-type")]
+    [Arguments("myFactory.NewFamilyInstance(1);", "symbol-activate")]
+    public async Task MergeWarnings_DropsTextMatchesTheSemanticPassRejected(string code, string ruleId)
+    {
+        await Assert.That(ApiGotchas.ScanScript(code, "auto", 2026).Select(item => item.RuleId)).Contains(ruleId);
+        await Assert.That(ApiGotchas.MergeWarnings([], code, "auto", 2026)).IsEmpty();
+    }
+
+    [Test]
+    public async Task ReviewText_ListsEachWarningWithItsLineAndRule()
+    {
+        var text = ApiGotchas.ReviewText(
+        [
+            new ScriptWarning { RuleId = "regenerate-in-loop", Member = "Document.Regenerate", Message = "Slow.", Line = 2 },
+            new ScriptWarning { RuleId = "delete-cascade", Member = "Document.Delete", Message = "Cascades." }
+        ]);
+        await Assert.That(text).IsEqualTo("\nAPI warnings:\n- Line 2: Document.Regenerate (regenerate-in-loop): Slow.\n- Document.Delete (delete-cascade): Cascades.");
+        await Assert.That(ApiGotchas.ReviewText([])).IsEqualTo("");
+        await Assert.That(ApiGotchas.ReviewText(null)).IsEqualTo("");
     }
 
     [Test]
