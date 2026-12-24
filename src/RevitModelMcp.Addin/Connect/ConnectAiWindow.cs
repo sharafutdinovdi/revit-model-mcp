@@ -170,19 +170,25 @@ internal sealed class ConnectAiWindow : Window
 
     private static UIElement Heading(string iconKey, BimAccent accent, string name, string? badge, string? badgeStyle, bool muted)
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        // A long name wraps, so the badge and the buttons are never cut off.
+        var panel = new Grid { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var icon = BimIconKit.CreateWpfIcon(iconKey, accent, 20);
         icon.Margin = new Thickness(0, 0, 10, 0);
         if (muted) icon.Opacity = 0.4;
         panel.Children.Add(icon);
-        var title = new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         title.SetResourceReference(TextBlock.ForegroundProperty, muted ? "Muted" : "TextHeading");
+        Grid.SetColumn(title, 1);
         panel.Children.Add(title);
         if (badge is not null)
         {
             var text = new TextBlock { Text = badge, VerticalAlignment = VerticalAlignment.Center };
             var border = new Border { Child = text, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             border.SetResourceReference(StyleProperty, badgeStyle!);
+            Grid.SetColumn(border, 2);
             panel.Children.Add(border);
         }
         return panel;
