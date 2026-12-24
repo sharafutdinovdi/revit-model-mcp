@@ -196,7 +196,8 @@ public static class ActionJobParser
                 action.Code = job.Code;
                 if (action.Code is not null) CodeSource.ValidateDisplayText(action.Code);
                 action.TransactionMode = job.Transaction ?? "auto";
-                action.MaxSeconds = job.MaxSeconds;
+                // A saved tool has no max_seconds argument, so a default limit there could not be raised.
+                action.MaxSeconds = job.MaxSeconds ?? (command == "execute-code" ? CodeSource.DefaultMaxSeconds : null);
                 action.Profile = job.Profile ?? false;
                 Require(action.MaxSeconds is null or >= 1, "max_seconds must be positive.");
                 Require(action.TransactionMode is "auto" or "group" or "none", "transaction must be auto, group or none.");
