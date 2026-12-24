@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import sys
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -131,11 +132,7 @@ def _normalize(raw: dict[str, Any]) -> dict[str, Any]:
             if value.strip():
                 result[name] = value.strip()
         else:  # LogRetentionDays
-            number = (
-                int(value)
-                if isinstance(value, str) and value.strip().lstrip("-").isdigit()
-                else value
-            )
+            number = int(value) if isinstance(value, str) and value.strip().isdecimal() else value
             if isinstance(number, bool) or not isinstance(number, int) or not 1 <= number <= 3650:
                 raise PolicyUnreadableError("LogRetentionDays: expected a number from 1 to 3650")
             result[name] = number
@@ -145,7 +142,10 @@ def _normalize(raw: dict[str, Any]) -> dict[str, Any]:
 def _file_values() -> dict[str, Any]:
     root = os.environ.get("PROGRAMDATA")
     if not root:
-        return {}
+        if sys.platform != "win32":
+            return {}
+        # MCP clients can start stdio servers with a reduced environment that drops PROGRAMDATA.
+        root = os.environ.get("SystemDrive", "C:") + "\\ProgramData"
     path = Path(root) / "RevitModelMcp" / "policy.json"
     try:
         text = path.read_text("utf-8-sig")
@@ -186,7 +186,14 @@ def load_policy() -> dict[str, Any]:
             logging.getLogger(__name__).warning(
                 "Organization policy could not be read, so the server is read-only: %s.", problem
             )
-        return fail_closed(problem)
+        closed = fail_closed(problem)
+        # Read-only does not stop tools that only read, so keep the registry's tool lists.
+        with suppress(PolicyUnreadableError):
+            registry_values = _normalize(_registry_values())
+            for name in ("ToolDeny", "ToolAllow"):
+                if name in registry_values:
+                    closed[name] = registry_values[name]
+        return closed
     _logged_problem = None
     names = tuple(merged.get(IGNORED_KEY, ()))
     if names != _logged_ignored:
