@@ -55,7 +55,8 @@ internal sealed class PackStore(ToolStore store)
         return bytes;
     }
 
-    internal PackCatalogEntry[] Catalogue()
+    /// <summary>Lists installed packs. Adds every readable member to <paramref name="saved"/> so the caller need not read it again.</summary>
+    internal PackCatalogEntry[] Catalogue(IDictionary<string, SavedTool>? saved = null)
     {
         using var storeLock = store.AcquireStoreLock();
         return ReadRegistry().Entries.Select(entry =>
@@ -64,6 +65,8 @@ internal sealed class PackStore(ToolStore store)
             return new PackCatalogEntry(installed.Exchange, entry.Members.Select(member =>
             {
                 var observed = Observe(member);
+                if (saved is not null && observed is { Definition: { } definition, Presentation: { } presentation })
+                    saved[member.FinalName] = new SavedTool(definition, presentation);
                 var disposition = observed.Matches ? "managed" : observed.Exists ? "modified" : "missing";
                 return new PackReviewMember(member.OriginalName, member.FinalName, observed.Exists && !observed.Matches,
                     disposition, observed.Exchange);
