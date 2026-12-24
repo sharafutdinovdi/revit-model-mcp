@@ -1250,6 +1250,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         confirm_token: str | None = None,
         timeout_seconds: Annotated[int, Field(ge=30, le=3600)] = 600,
         max_seconds: Annotated[int, Field(ge=1)] | None = None,
+        profile: bool = False,
     ) -> dict[str, Any]:
         """Run a C# body or public static Script.Execute(ScriptContext ctx). Body: statements only, no using directives or wrappers; System and Autodesk.Revit namespaces pre-imported. Buttons: revit_save_tool. docs/script-library.md describes helpers; revit_api_lookup resolves unfamiliar members. auto owns a Transaction; group permits script-owned scopes. All scopes must close; transaction="none" is refused. Needs confirm_token except dry_run (rollback)."""
         forced_auto = dry_run and transaction == "none"
@@ -1264,6 +1265,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
             confirmToken=confirm_token,
             timeout_seconds=timeout_seconds,
             maxSeconds=max_seconds,
+            profile=profile,
         )
         if forced_auto:
             response.setdefault("warnings", []).append("dry_run forced transaction=auto")
@@ -1868,10 +1870,11 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         filters: Annotated[list[ScheduleFilter], Field(max_length=20)] | None = None,
         sort: Annotated[list[ScheduleSort], Field(max_length=10)] | None = None,
         itemized: bool = True,
+        area_scheme_id: ElementId | None = None,
         dry_run: bool = False,
         document: Document = None,
     ) -> dict[str, Any]:
-        """Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order. filters keep rows; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back."""
+        """Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order. filters keep rows; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. area_scheme_id (Areas category only) builds an area schedule for that area scheme; a wrong ID lists the available schemes. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back."""
         return await send(
             "create-schedule",
             category=category,
@@ -1891,6 +1894,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
             itemized=itemized,
             dryRun=dry_run,
             document=document,
+            **({"areaSchemeId": area_scheme_id} if area_scheme_id is not None else {}),
         )
 
     @action

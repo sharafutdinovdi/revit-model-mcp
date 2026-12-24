@@ -47,6 +47,9 @@ public static class CodeSource
         }
     }
 
+    /// <summary>The limit for submitted code when the caller sets none.</summary>
+    public const int DefaultMaxSeconds = 600;
+
     public static bool CancellationRequested(bool requested, TimeSpan elapsed, int? maxSeconds) =>
         requested || maxSeconds.HasValue && elapsed.TotalSeconds >= maxSeconds.Value;
 
@@ -58,11 +61,53 @@ public static class CodeSource
             throw new OperationCanceledException($"Script exceeded max_seconds={maxSeconds.Value} after {elapsed.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture)} seconds.");
     }
 
-    public static string CacheKey(string code, string transaction)
+    /// <summary>Returns the cancellation behind a failed wait on script tasks, or the exception itself.</summary>
+    internal static Exception ScriptFailure(Exception exception) =>
+        exception is AggregateException waited && waited.Flatten().InnerExceptions is { Count: > 0 } causes &&
+        causes.All(cause => cause is OperationCanceledException) ? causes[0] : exception;
+
+    /// <summary>True when a static constructor or static field initializer failed. Such a type stays broken in its loaded assembly.</summary>
+    internal static bool IsFailedInitializer(Exception exception) =>
+        exception is TypeInitializationException ||
+        exception is AggregateException several && several.InnerExceptions.Any(IsFailedInitializer) ||
+        exception.InnerException is not null && IsFailedInitializer(exception.InnerException);
+
+    /// <summary>Part of every cache key. Change it when the compiler options or the source rewriting change.</summary>
+    public const string CompilerVersion = "2";
+
+    /// <summary>Identifies one build of a script. It is the cache key and the compilationHash that responses report.</summary>
+    public static string CacheKey(string code, string transaction, int? revitYear) => CodeHash(string.Join("\0",
+        CompilerVersion, (revitYear ?? 0).ToString(CultureInfo.InvariantCulture), transaction, code));
+
+    /// <summary>True for diagnostics whose unresolved name can be looked up in the Revit API.</summary>
+    public static bool HasNearMatches(string id) => id is "CS1061" or "CS0117" or "CS0246";
+
+    /// <summary>Extracts the unresolved type or member name for an API lookup, or null when none can be found.</summary>
+    public static string? UnresolvedSymbol(string id, string? spanText, string message)
     {
-        using var sha = SHA256.Create();
-        return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(transaction + "\0" + code)))
-            .Replace("-", "").ToLowerInvariant();
+        if (!HasNearMatches(id)) return null;
+        var name = LastIdentifier(spanText);
+        if (name is not null) return name;
+        var quoted = Regex.Matches(message ?? string.Empty, "'([^']+)'");
+        if (quoted.Count == 0) return null;
+        // CS0246 names the type first; CS1061 and CS0117 name the member last.
+        return LastIdentifier(quoted[id == "CS0246" ? 0 : quoted.Count - 1].Groups[1].Value);
+    }
+
+    /// <summary>Names the revit_api_lookup call that lists what an unresolved name could have been.</summary>
+    public static string LookupHint(string symbol, string? receiver) =>
+        receiver is not null && (receiver.StartsWith("Autodesk.Revit.", StringComparison.Ordinal) || receiver == "RevitModelMcp.Control.ScriptContext")
+            ? $"Call revit_api_lookup with query=\"{receiver}\", kind=\"member\" and include_inherited=true."
+            : $"Call revit_api_lookup with query=\"{symbol}\".";
+
+    private static string? LastIdentifier(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var generic = text!.IndexOf('<');
+        var plain = generic >= 0 ? text.Substring(0, generic) : text;
+        var name = plain.Substring(plain.LastIndexOf('.') + 1).Trim();
+        return name.Length > 0 && name.Length <= 200 && name.All(character => char.IsLetterOrDigit(character) || character == '_')
+            ? name : null;
     }
 
     public static string CodeHash(string code)
@@ -97,10 +142,13 @@ public sealed class CodeDiagnostic
     [DataMember(Name = "column")] public int Column { get; init; }
     [DataMember(Name = "id")] public string Id { get; init; } = string.Empty;
     [DataMember(Name = "message")] public string Message { get; init; } = string.Empty;
+    [DataMember(Name = "nearMatches", EmitDefaultValue = false)] public List<Models.ApiNearMatch>? NearMatches { get; init; }
+    [DataMember(Name = "hint", EmitDefaultValue = false)] public string? Hint { get; init; }
 }
 
 public static class CodeResultLimiter
 {
+    internal const int MaximumInlineSize = 262144;
     public static string ToJson(object? value)
     {
         var builder = new StringBuilder();
@@ -245,9 +293,17 @@ public static class CodeResultLimiter
         }
     }
 
-    public static CodeResult Limit(object? value, Func<object, object?> convertSpecial)
+    /// <param name="skippedReads">Read after the value is materialized, because a lazy value can skip reads while it is enumerated.</param>
+    public static CodeResult Limit(object? value, Func<object, object?> convertSpecial, Func<Models.SkippedReadDiagnostics?>? skippedReads = null)
     {
         var fullValue = Normalize(value, convertSpecial, [], 0);
+        if (skippedReads?.Invoke() is { Count: > 0 } diagnostics)
+            fullValue = new Dictionary<string, object?>
+            {
+                ["skipped"] = Normalize(diagnostics.Items, convertSpecial, [], 0),
+                ["skippedCount"] = diagnostics.Count,
+                ["value"] = fullValue
+            };
         var fullJson = ToJson(fullValue);
         var reasons = new HashSet<string>();
         var retained = 0;
@@ -258,7 +314,7 @@ public static class CodeResultLimiter
             total = 1;
             retained = 1;
         }
-        if (Encoding.UTF8.GetByteCount(ToJson(inline)) > 262144)
+        if (Encoding.UTF8.GetByteCount(ToJson(inline)) > MaximumInlineSize)
         {
             reasons.Add("inlineSize");
             inline = null;
@@ -292,6 +348,7 @@ public static class CodeResultLimiter
                 var result = new Dictionary<string, object?>();
                 foreach (DictionaryEntry entry in dictionary)
                 {
+                    ScriptExecutionGuard.Check();
                     var key = FormatKey(entry.Key);
                     if (result.ContainsKey(key))
                         throw new InvalidOperationException("Result dictionary keys collide after string conversion.");
@@ -302,7 +359,11 @@ public static class CodeResultLimiter
             if (value is IEnumerable sequence)
             {
                 var result = new List<object?>();
-                foreach (var item in sequence) result.Add(Normalize(item, convertSpecial, ancestors, depth + 1));
+                foreach (var item in sequence)
+                {
+                    ScriptExecutionGuard.Check();
+                    result.Add(Normalize(item, convertSpecial, ancestors, depth + 1));
+                }
                 return result;
             }
             var type = value.GetType();
@@ -370,35 +431,59 @@ public static class CodeResultLimiter
 public sealed class ScriptLog
 {
     public const int MaximumLines = 2000;
+    /// <summary>Same size as the inline return value limit.</summary>
+    public const int MaximumCharacters = CodeResultLimiter.MaximumInlineSize;
     private readonly List<string> _lines = [];
+    private int _characters;
+    private int _omittedCount;
 
-    public IReadOnlyList<string> Lines => _lines;
-    public int OmittedCount { get; private set; }
+    /// <summary>A copy of the kept lines, because script tasks can log at the same time.</summary>
+    public IReadOnlyList<string> Lines
+    {
+        get { lock (_lines) return _lines.ToArray(); }
+    }
+
+    public int OmittedCount
+    {
+        get { lock (_lines) return _omittedCount; }
+    }
 
     public void Add(string? message)
     {
         if (message is null) return;
-        var start = 0;
-        for (var index = 0; index <= message.Length; index++)
+        lock (_lines)
         {
-            if (index < message.Length && message[index] is not ('\r' or '\n')) continue;
-            if (index > start)
+            var start = 0;
+            for (var index = 0; index <= message.Length; index++)
             {
-                if (_lines.Count < MaximumLines) _lines.Add(message.Substring(start, index - start));
-                else OmittedCount++;
+                if (index < message.Length && message[index] is not ('\r' or '\n')) continue;
+                if (index > start)
+                {
+                    // After the first omitted line nothing more is kept, so the log stays a gap-free beginning.
+                    if (_omittedCount == 0 && _lines.Count < MaximumLines && index - start <= MaximumCharacters - _characters)
+                    {
+                        _lines.Add(message.Substring(start, index - start));
+                        _characters += index - start;
+                    }
+                    else _omittedCount++;
+                }
+                start = index + 1;
             }
-            start = index + 1;
         }
     }
 
     public void ApplyTo(ActionResultData result)
     {
-        result.Log = _lines.ToList();
-        result.LogOmittedCount = OmittedCount;
+        lock (_lines)
+        {
+            result.Log = _lines.ToList();
+            result.LogOmittedCount = _omittedCount;
+        }
     }
 
-    public static string TruncationReason(int omittedCount) =>
-        $"Script log truncated: {omittedCount} lines omitted after the first {MaximumLines}.";
+    public static string TruncationReason(int omittedCount, int retainedCount) =>
+        $"Script log truncated: {omittedCount} lines omitted after the first {retainedCount}" +
+        (retainedCount < MaximumLines ? $" (limit of {MaximumCharacters} characters)." : ".");
 }
 
 [DataContract]

@@ -45,7 +45,7 @@ public sealed class Application : ExternalApplication
         "set-parameter", "delete", "batch", "process-models", "export-nwc", "export", "edit-families",
         "align-link-datums", "open-document", "close-document", "save-document",
         "sync-document", "activate-document", "activate-view", "close-views", "new-document",
-        "list-sheets", "set-view-visibility", "remove-links", "execute-code", "save-tool", "list-tools", "get-tool", "run-tool", "delete-tool", "api-lookup", "undo-last",
+        "list-sheets", "set-view-visibility", "remove-links", "execute-code", "save-tool", "list-tools", "get-tool", "run-tool", "delete-tool", "api-lookup", "compile-code", "undo-last",
         "batch-supervisor-start", "batch-prepass", "batch-open", "batch-close", "model-snapshot"
     ];
     private readonly List<(RibbonButton Button, string Icon)> _ribbonButtons = [];
@@ -136,6 +136,7 @@ public sealed class Application : ExternalApplication
                 TimeSpan.FromSeconds(10));
             _jobWatcher.Start();
         }
+        CodeExecution.RevitYear = int.TryParse(Application.ControlledApplication.VersionNumber, out var revitYear) ? revitYear : null;
         Application.ViewActivated += OnViewActivated;
         Application.ControlledApplication.DocumentClosing += OnDocumentClosing;
         Application.ControlledApplication.DocumentClosed += OnDocumentListChanged;
@@ -530,9 +531,10 @@ public sealed class Application : ExternalApplication
     {
         // An accepted wake-up is not an execution receipt; Idling also services pending requests.
         if (sender is not UIApplication application) return;
-        Catalogue.PackRibbon.Reconcile(application);
+        // Requests go first, because a store read that starts here holds the store lock for a moment.
         if (_requestQueue?.HasPendingRequest == true)
             _eventHandler?.ExecuteFromIdling(application);
+        Catalogue.PackRibbon.Reconcile(application);
     }
 
     private void RequestExecution()
