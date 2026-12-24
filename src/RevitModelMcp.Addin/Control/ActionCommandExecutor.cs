@@ -177,7 +177,8 @@ internal static class ActionCommandExecutor
                     data = ConfirmationStore.Gate(job.Command,
                         document is null ? "none" : DocumentConfirmationBinding.Identity(document.PathName, document.Title),
                         ToolArguments.ExecutionBinding(action), "", action.ConfirmToken,
-                        action.ToolConfirmationText ?? $"Run C# code (SHA-256 {DocumentConfirmationBinding.CodeHash(action.Code!)[..12]}, {action.Code!.Length} characters, transaction {action.TransactionMode}) on '{document?.Title ?? "no document"}'. The code has full Revit API access and the user's file and network rights. Review it before confirming.",
+                        (action.ToolConfirmationText ?? $"Run C# code (SHA-256 {DocumentConfirmationBinding.CodeHash(action.Code!)[..12]}, {action.Code!.Length} characters, transaction {action.TransactionMode}) on '{document?.Title ?? "no document"}'. The code has full Revit API access and the user's file and network rights. Review it before confirming.") +
+                        (action.Profile ? " Profile: on." : ""),
                         action.ToolName is null ? "Needs confirmation to run C# code." : $"Needs confirmation to run {action.ToolName} ({action.ToolRevision}).",
                         "The confirmation state changed. Repeat the call without confirm_token to get a new one.");
                 if (!native && ribbonApproval is null && job.Command == "run-tool" && data is null)

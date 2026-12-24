@@ -120,7 +120,7 @@ Cancellation is refused while the workstation read-only lock is on.
 | `revit_create_sheet` | `number`, `name`, `title_block=null` | Create a sheet with a loaded title block. Sheet numbers must be unique. |
 | `revit_place_views_on_sheet` | `sheet`, `views` | Place views and schedules. Each item has `view` and optional paired `x_mm`, `y_mm` sheet coordinates. Missing positions lay out left to right with 20 mm gaps and row wrapping. Cannot run in a batch. |
 | `revit_tag_elements` | `view`, `categories=null`, `element_ids=null`, `leader=false`, `orientation="horizontal"`, `tag_type=null`, `skip_tagged=true`, `max_elements=500` | Tag elements in a view, chosen by category names or by element IDs (exactly one). Returns the created tag IDs in `createdElementIds`. Elements that already have a tag in the view are left alone unless `skip_tagged=false`. Inputs Revit cannot tag are listed in `skipped` with a reason, and the call fails when no tag is created. `tag_type` matches a tag type name, a family name or `Family: Type`; without it Revit uses the default tag type of each category. Room tags need a plan view and ignore `orientation`. Spaces and areas are not supported. Cannot run in a batch. |
-| `revit_create_schedule` | `category`, `fields`, `name=null`, `filters=null`, `sort=null`, `itemized=true` | Create a schedule for one category. `fields` are Revit UI field names in column order. `filters` are `{field, operator, value}` records; `operator` is `equal`, `not_equal`, `greater_than`, `greater_than_or_equal`, `less_than`, `less_than_or_equal`, `contains`, `not_contains`, `begins_with`, `not_begins_with`, `ends_with`, `not_ends_with`, `has_value` or `has_no_value` (the last two take no value). Numeric values use mm for lengths, m2 for areas and m3 for volumes. For fields that reference an element (Level, Phase), `value` is the element name; it is resolved to the element and filtered by its ID, and an unknown or ambiguous name is reported in `skipped`. `sort` records are `{field, descending=false, header=false, footer=false, blank_line=false}`; a header or footer groups rows. A field used only by a filter or sort is added hidden. Returns the schedule view ID in `viewId`, the resolved `fields`, `filtersApplied` and `sortApplied`. Names Revit does not know are listed in `skipped`, and the call fails when no field resolves. Cannot run in a batch. |
+| `revit_create_schedule` | `category`, `fields`, `name=null`, `filters=null`, `sort=null`, `itemized=true`, `area_scheme_id=null` | Create a schedule for one category. `fields` are Revit UI field names in column order. `filters` are `{field, operator, value}` records; `operator` is `equal`, `not_equal`, `greater_than`, `greater_than_or_equal`, `less_than`, `less_than_or_equal`, `contains`, `not_contains`, `begins_with`, `not_begins_with`, `ends_with`, `not_ends_with`, `has_value` or `has_no_value` (the last two take no value). Numeric values use mm for lengths, m2 for areas and m3 for volumes. For fields that reference an element (Level, Phase), `value` is the element name; it is resolved to the element and filtered by its ID, and an unknown or ambiguous name is reported in `skipped`. `sort` records are `{field, descending=false, header=false, footer=false, blank_line=false}`; a header or footer groups rows. A field used only by a filter or sort is added hidden. `area_scheme_id` creates the schedule for that area scheme. It is required for the Areas category and refused for any other. A missing ID or an ID that is not an area scheme is refused with the available schemes listed. Returns the schedule view ID in `viewId`, the resolved `fields`, `filtersApplied` and `sortApplied`. Names Revit does not know are listed in `skipped`, and the call fails when no field resolves. Cannot run in a batch. |
 | `revit_set_parameter` | `element_id`, `parameter`, `value`, optional `parameter_id` | Set exactly one instance or type parameter. Group members that Revit refuses to change fail with a clear message, including in dry runs. `parameter_id` is a `BuiltInParameter` enum name, shared parameter GUID or positive decimal `ParameterElement` ID. `parameter` remains required. Without an ID, names accept the localized Revit UI name, a `BuiltInParameter` enum name or a supported English alias. Multiple matches are refused with each candidate's ID, name, storage type, owner and kind. No name guessing occurs. Use a JSON string for String, integer for Integer or number for Double. Lengths use mm, areas m2, other doubles internal units. |
 | `revit_delete` | `element_ids`, `dry_run=false`, `confirm_token=null` | Delete nonempty IDs and their dependents. A real deletion of more than 500 elements, dependents included, needs a confirmation token. |
 | `revit_run_actions` | `steps`, `dry_run=false` | Execute 1-50 actions in one `MCP (<clientName>): ...` undo entry. |
@@ -131,7 +131,7 @@ Cancellation is refused while the workstation read-only lock is on.
 | `revit_align_link_datums` | All `revit_compare_link_datums` arguments, `create_missing=true`, `level_type=null`, `grid_type=null`, `include_pinned=false`, `create_plan_views=false`, `plan_view_type=null`, `dry_run=false`, `timeout_seconds=600` | Move same-name grids and levels to a linked model; optionally create missing datums and floor plans. Cannot be used in a batch. |
 | `revit_set_view_visibility` | `view`, `hide_categories=null`, `show_categories=null`, `category_classes=null`, `hide_categories_by_type=null`, `worksets=null`, `filters=null`, `template_mode=null`, `dry_run=false` | Change view category, class, workset and filter visibility. Cannot be used in a batch. |
 | `revit_remove_links` | `links` (names, IDs or `"*"`), `kinds=null` (`revit`, `cad` and `point_cloud`; `image` only when listed), `include_imported_cad=false`, `dry_run=false`, `confirm_token=null` | Remove selected link types and their instances. `dry_run` lists the links and dependent elements without deleting anything and leaves links loaded. A real removal needs a confirmation token. Cannot be used in a batch. |
-| `revit_execute_code` | `code`, `transaction="auto"`, `dry_run=false`, `confirm_token=null`, `timeout_seconds=600`, `max_seconds=null` | Compile and run C# on the Revit API thread. Every call except `dry_run` needs a confirmation token. Cannot be used in a batch. |
+| `revit_execute_code` | `code`, `transaction="auto"`, `dry_run=false`, `confirm_token=null`, `timeout_seconds=600`, `max_seconds=null`, `profile=false` | Compile and run C# on the Revit API thread. Every call except `dry_run` needs a confirmation token. Cannot be used in a batch. |
 | `revit_undo_last` | `document` | Undo the last MCP action through Revit's own undo command; refused unless it is still Revit's last undo entry. |
 
 `revit_tag_elements` refuses a resolved selection above `max_elements` before creating any tags, for previews and committed runs.
@@ -207,17 +207,30 @@ Code return values can be incomplete independently of transaction success.
 Truncation sets top-level `partial` and skipped diagnostics; `data.resultArtifact` identifies the full JSON file when publication succeeds.
 An artifact publication failure reports `complete:false` and a skipped reason; it does not undo a committed model change.
 Saved-tool runs use the same result limiter and artifact handling.
-Script logs retain the first 2000 non-empty lines; omitted lines appear in `logOmittedCount` beside `log`, including per-model code results in `revit_process_models`; successful results also set `partial`, `skipped` and `skippedCount`, and `resultCompleteness` describes only the return value.
+Script logs retain the first 2000 non-empty lines, up to 262,144 characters in total; omitted lines appear in `logOmittedCount` beside `log`, including per-model code results in `revit_process_models`; successful results also set `partial`, `skipped` and `skippedCount`, and `resultCompleteness` describes only the return value.
 
 `revit_execute_code` accepts up to 200,000 C# characters. Submit either the body of `public static object Execute(ScriptContext ctx)` or a full compilation unit declaring `public static class Script` with that method. Method bodies have common `System` and Revit namespaces imported. `ScriptContext` provides `UiApplication`, `Application`, `UiDocument`, `Document`, `Log`, `ToMm` and `FromMm`. The target document follows the normal `document` resolution rules. Both supported transaction modes require a target document.
 
-`ctx.CancellationRequested` reports client cancellation or expiry of the optional `max_seconds` execution limit.
+`ctx.CancellationRequested` reports client cancellation or expiry of the `max_seconds` execution limit.
 `ctx.ThrowIfCancellationRequested()` throws on either condition; the managed run fails and rolls back its owned transactions and groups where possible.
 The failure reports elapsed seconds in the error and elapsed milliseconds in `data.elapsedMs`.
-There is no default execution limit.
+Without `max_seconds` the limit for `revit_execute_code` is 600 seconds. Set a larger value for longer work. Saved tools have no default limit.
 `timeout_seconds` only limits the client's wait; it does not stop Revit execution.
 Loops over many elements must call `ctx.ThrowIfCancellationRequested()` between elements, especially when calling `Document.Regenerate()` inside the loop.
 Cancellation never aborts the Revit thread and cannot interrupt a single blocking API call.
+Every `for`, `foreach`, `while` and `do` loop in a script is compiled with a loop guard, so a runaway loop stops without a manual `ctx.ThrowIfCancellationRequested()`.
+Every loop iteration can stop the script. The guard checks cancellation and `max_seconds` on the first iteration and then at most every 50 ms.
+After a check stops the script, every later loop iteration stops it again, even if the script catches the exception. Loops in `catch` blocks are stopped too.
+Cleanup is the exception: loops in a `finally` block may run for up to 5 seconds after the cancellation, shared by all cleanup of the run, and are then stopped too. The same applies to helper methods the block calls, and to a script's own `Dispose` and `DisposeAsync` methods with a `{ }` body, however they are called. A `Dispose` written with `=>` gets this only when a `finally` block calls it. `ctx.ThrowIfCancellationRequested()` always throws, so do not call it in cleanup.
+Loop guards keep source line numbers unchanged, and compile errors report the line and column of the submitted source. Loop guards cannot interrupt native Revit API calls, blocking external I/O, recursion without a loop, or loops built with `goto`.
+LINQ operators and `List.ForEach` lambdas are not loops and are not guarded.
+Loops in tasks the script starts are guarded while the script runs. `loops` counts only iterations on the script's own thread.
+Scripts with an `async void` method, local function or lambda are refused before they run, with error `MCP0001` and its line; `revit_compile_code` reports the same error. This includes an async lambda assigned to `Action` or an event. Nothing can catch an exception or a cancellation there, so it could end Revit. Return `Task` or use `Func<Task>`, and wait for it.
+Raw threads, `ThreadPool.QueueUserWorkItem` and code after an `await` that resumes on another thread are not guarded, because an exception there could end Revit. Use `Task.Run` and wait for the task.
+A task that outlives the script is not stopped by a later cancellation; wait for every task before returning.
+Guards stay active while the return value is read, so a returned lazy sequence stops too. The runner then checks cancellation and open transactions again before it commits.
+With `profile=true`, `data.profile` reports `compileMs` (0 on a cache hit), `executeMs`, `finalizeMs` (commit or rollback, also when the run fails), `loops` (iteration count per loop source line) and `stages`; wrap a section in `using (ctx.Stage("name")) { ... }` to time it.
+Stages with the same name are reported once with `count` and total `elapsedMs`. Names are cut to 100 characters, and stage runs beyond 100 distinct names are counted in `stagesOmitted`.
 The runner also checks before invocation and after the script returns.
 Running scripts and tagging jobs accept cancellation through `revit_cancel_job(job_id=...)` from the AI app.
 The activity pane's Cancel link applies to queued jobs; the Revit UI thread cannot handle its click while a script or tagging job is running.
@@ -267,13 +280,17 @@ Empty sibling groups do not invalidate a confirmed commit in a changed document.
 Deleted elements have no readable category and count under `(no category)`.
 In `auto` mode a dry run or read-mode tool commits its transaction inside the owned group, so commit-time failures and the real counts are reported, then rolls the group back; the undo stack is left as it was.
 `scriptWarnings` lists known silent Revit API pitfalls found in the submitted source after comments and string literals are removed.
-The warnings are advisory and never block a run.
+The warnings are advisory and do not block a run, except `post-command-deferred` when the run must roll back.
+`revit_save_tool` returns the same warnings with its confirmation request and its final response, and the native review window lists them.
 
 Documents opened or created during execution have `openedByCall: true`.
 Dry runs, read-mode tools and failures close those documents without saving; a failed close has outcome `unknown`.
 Successful calls leave their lifecycle under script ownership and report `leftOpen` or `closed`.
 A document already closed by the script cannot be confirmed rolled back.
 Files explicitly saved or written by a script are not reverted.
+`UIApplication.PostCommand` queues a command that Revit runs after the script returns, so rollback cannot undo it.
+Dry runs and read-mode tools refuse a script that calls it before running it; other runs get a `post-command-deferred` warning.
+Calls made through reflection or `dynamic` cannot be detected and still run after the rollback.
 
 A successful call that changes only the target model creates one undo entry named `MCP (<client>): Execute code`.
 A script that changes nothing is rolled back: the result has `committed: false` and `rolledBack: true`, and no undo entry or `undoName`.
@@ -281,8 +298,8 @@ A script that changes nothing is rolled back: the result has `committed: false` 
 The `none` mode is refused by default.
 Every call except `dry_run` first returns `needsConfirmation`, a `confirmationText` with the SHA-256 prefix, length, transaction mode and target document, and a `confirmToken`, and does not run the code.
 Retry with identical arguments plus `confirm_token` after the user agrees.
-The token is bound to the code hash, the transaction mode and the target document.
-The response includes `returnValue`, up to 2,000 `log` lines, elapsed time, summary and any undo name or warning.
+The token is bound to the code hash, the transaction mode, the target document, `dry_run`, `max_seconds` and `profile`.
+The response includes `returnValue`, `compilationHash`, up to 2,000 `log` lines or 262,144 characters, elapsed time, summary and any undo name or warning.
 Return values have a depth limit of 6 and at most 5,000 collection items.
 Revit elements, IDs and XYZ points get compact JSON forms.
 Plain classes and anonymous types return public readable properties as JSON objects.

@@ -338,11 +338,14 @@ internal sealed class ControlChannel
                     _fileProgressWrite.Restart();
                 }
             };
+            // Script tasks can call this after _current moved on, so it must keep asking about its own job.
+            var cancelJobId = _current.JobId;
+            var cancelClientId = _current.ClientId;
             ResponseDelivery.CancellationRequested = () =>
             {
-                if (File.Exists(Path.Combine(_channelDirectory, "jobs", $"{_current.JobId}.cancel")))
-                    _scheduler.Cancel(_current.JobId, _current.ClientId, true);
-                return _scheduler.IsCancellationRequested(_current.JobId);
+                if (File.Exists(Path.Combine(_channelDirectory, "jobs", $"{cancelJobId}.cancel")))
+                    _scheduler.Cancel(cancelJobId, cancelClientId, true);
+                return _scheduler.IsCancellationRequested(cancelJobId);
             };
             var dialogDelivery = ResponseDelivery.Current;
             var dialogCommand = _current.Command;

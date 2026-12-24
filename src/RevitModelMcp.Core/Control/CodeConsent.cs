@@ -9,12 +9,12 @@ internal enum JobOrigin { Pipe, File, Http, Ribbon }
 
 internal sealed record CodeConsentBinding(string Command, string Source, string Arguments, string Transaction,
     bool DryRun, int? MaxSeconds, string Target, string? Name = null, string? Revision = null,
-    string? Definition = null, string? Inputs = null)
+    string? Definition = null, string? Inputs = null, bool Profile = false)
 {
     internal string Fingerprint() => CodeSource.CodeHash(string.Concat(
         Field(Command), Field(Source), Field(Arguments), Field(Transaction), Field(DryRun ? "1" : "0"),
         Field(MaxSeconds?.ToString(CultureInfo.InvariantCulture)), Field(Target), Field(Name), Field(Revision),
-        Field(Definition), Field(Inputs)));
+        Field(Definition), Field(Inputs), Profile ? Field("profile") : ""));
 
     private static string Field(string? value) => value is null ? "-:" :
         value.Length.ToString(CultureInfo.InvariantCulture) + ":" + value;

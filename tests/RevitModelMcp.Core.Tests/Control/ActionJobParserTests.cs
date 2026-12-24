@@ -587,10 +587,10 @@ public sealed class ActionJobParserTests
         await Assert.That(CodeSource.IsCompilationUnit(full)).IsTrue();
         await Assert.That(body.Contains("#line 1 \"submitted.cs\"\nreturn ctx.Document?.Title;")).IsTrue();
         await Assert.That(full.Contains("#line 1 \"submitted.cs\"\npublic static class Script")).IsTrue();
-        await Assert.That(CodeSource.CacheKey("return 1;", "auto"))
-            .IsNotEqualTo(CodeSource.CacheKey("return 1;", "none"));
-        await Assert.That(CodeSource.CacheKey("return 1;", "auto"))
-            .IsEqualTo(CodeSource.CacheKey("return 1;", "auto"));
+        await Assert.That(CodeSource.CacheKey("return 1;", "auto", 2026))
+            .IsNotEqualTo(CodeSource.CacheKey("return 1;", "none", 2026));
+        await Assert.That(CodeSource.CacheKey("return 1;", "auto", 2026))
+            .IsEqualTo(CodeSource.CacheKey("return 1;", "auto", 2026));
         await Assert.That(CodeSource.FirstLine("\n  return 1;\n")).IsEqualTo("return 1;");
     }
 

@@ -1,107 +1,167 @@
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Text.RegularExpressions;
 using RevitModelMcp.Core.Models;
 
 namespace RevitModelMcp.Core.Control;
 
-/// <summary>One silent Revit API pitfall. Members use the simple "Type.Member" form.</summary>
-public sealed record ApiGotcha(string RuleId, string[] Members, string Message, string Pattern,
-    string? Unless = null, string? TransactionMode = null, int? MinRevitYear = null, int? MaxRevitYear = null)
+/// <summary>One Revit API pitfall loaded from gotchas.json. Members use the simple "Type.Member" form.</summary>
+[DataContract]
+public sealed record ApiGotcha
 {
+    [DataMember(Name = "ruleId")] public string RuleId { get; init; } = string.Empty;
+    [DataMember(Name = "members")] public string[] Members { get; init; } = [];
+    [DataMember(Name = "severity")] public string Severity { get; init; } = string.Empty;
+    [DataMember(Name = "category")] public string Category { get; init; } = string.Empty;
+    [DataMember(Name = "confidence")] public string Confidence { get; init; } = string.Empty;
+    [DataMember(Name = "message")] public string Message { get; init; } = string.Empty;
+    [DataMember(Name = "suggestedFix")] public string SuggestedFix { get; init; } = string.Empty;
+    [DataMember(Name = "minRevitYear", EmitDefaultValue = false)] public int? MinRevitYear { get; init; }
+    [DataMember(Name = "maxRevitYear", EmitDefaultValue = false)] public int? MaxRevitYear { get; init; }
+
+    /// <summary>Text fallback pattern; semantic-only rules have none.</summary>
+    [DataMember(Name = "pattern", EmitDefaultValue = false)] public string? Pattern { get; init; }
+
+    [DataMember(Name = "unless", EmitDefaultValue = false)] public string? Unless { get; init; }
+    [DataMember(Name = "transactionMode", EmitDefaultValue = false)] public string? TransactionMode { get; init; }
+
     public bool AppliesTo(int? revitYear) =>
         revitYear is not int year || (MinRevitYear is null || year >= MinRevitYear) && (MaxRevitYear is null || year <= MaxRevitYear);
 }
 
 /// <summary>
-/// Built-in registry of high-impact Revit API pitfalls that fail silently or surprise script authors.
-/// Lookup results and script scans only report them; nothing here blocks execution.
+/// Registry of high-impact Revit API pitfalls that fail silently or surprise script authors, loaded from gotchas.json.
+/// Lookup results and script scans only report them. The one exception is <see cref="RollbackRefusal" />.
 /// </summary>
 public static class ApiGotchas
 {
+    private const string ResourceName = "RevitModelMcp.Core.Control.gotchas.json";
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
 
-    public static IReadOnlyList<ApiGotcha> All { get; } =
-    [
-        new("binding-reinsert", ["BindingMap.ReInsert", "DefinitionBindingMap.ReInsert"],
-            "ReInsert silently resets VariesAcrossGroups and can clear or unify per-group-instance values. Check InternalDefinition.VariesAcrossGroups first, and back up and restore group values or toggle it on purpose.",
-            @"\.\s*ReInsert\s*\("),
-        new("vary-between-groups", ["InternalDefinition.SetAllowVaryBetweenGroups"],
-            "Switching from true to false silently overwrites differing values across group instances, and some parameter types do not support it.",
-            @"\.\s*SetAllowVaryBetweenGroups\s*\("),
-        new("delete-cascade", ["Document.Delete"],
-            "Delete cascades to dependent elements such as hosted elements, dimensions, tags and constraints. Run with dry_run and inspect the returned IDs and blastRadius.",
-            @"(?<!\b(?:File|Directory)\s*)\.\s*Delete\s*\("),
-        new("document-io-in-transaction", ["Document.LoadFamily", "Document.Save", "Document.SaveAs", "Document.Close"],
-            "LoadFamily, Save, SaveAs and Close cannot run inside an open transaction. Use transaction=\"group\" or the dedicated document tools.",
-            @"\.\s*LoadFamily\s*\(|\b\w*[Dd]oc\w*\s*\.\s*(?:SaveAs|Save|Close)\s*\(", TransactionMode: "auto"),
-        new("family-manager-current-type", ["FamilyManager.Set", "FamilyManager.NewType"],
-            "FamilyManager.Set needs an active CurrentType. Create or select a type before setting parameter values.",
-            @"\b(?i:\w*familymanager|fm|mgr)\s*\.\s*(?:Set|NewType)\s*\(", Unless: @"\bCurrentType\b"),
-        new("transform-pinned-or-grouped", ["ElementTransformUtils.MoveElement", "ElementTransformUtils.MoveElements", "ElementTransformUtils.RotateElement", "ElementTransformUtils.RotateElements"],
-            "Pinned elements and group members fail to move or break group consistency. Check Pinned and GroupId first.",
-            @"\bElementTransformUtils\s*\.\s*(?:Move|Rotate)Elements?\s*\("),
-        new("nested-scopes", ["SubTransaction.Commit", "TransactionGroup.Assimilate"],
-            "Keep SubTransaction and TransactionGroup nesting balanced, and roll back instead of committing partial state on failure.",
-            @"\bnew\s+(?:SubTransaction|TransactionGroup)\b|\.\s*Assimilate\s*\("),
-        new("regenerate-before-geometry", ["Document.Regenerate"],
-            "Call Document.Regenerate before reading geometry or bounding boxes changed earlier in the same transaction.",
-            @"\bget_(?:BoundingBox|Geometry)\s*\(|\.\s*BoundingBox\s*\[", Unless: @"\.\s*Regenerate\s*\("),
-        new("parameter-internal-units", ["Parameter.Set"],
-            "Parameter.Set(double) expects internal units (feet, radians). Convert with UnitUtils.ConvertToInternalUnits.",
-            @"\.\s*Set\s*\(\s*-?\d+\.\d*\s*[dD]?\s*\)"),
-        new("lookup-parameter-name", ["Element.LookupParameter"],
-            "LookupParameter returns the first parameter with that name, depends on the UI language and returns null when missing. Prefer BuiltInParameter or a shared parameter GUID, and check for null.",
-            @"\.\s*LookupParameter\s*\("),
-        new("symbol-activate", ["ItemFactoryBase.NewFamilyInstance", "Document.NewFamilyInstance"],
-            "An inactive FamilySymbol places with missing geometry. Call FamilySymbol.Activate before placing instances.",
-            @"\.\s*NewFamilyInstance\s*\(", Unless: @"\.\s*Activate\s*\("),
-        new("element-id-integer-value", ["ElementId.IntegerValue"],
-            "ElementId.IntegerValue is deprecated from Revit 2024 and can overflow. Use ElementId.Value.",
-            @"\.\s*IntegerValue\b", MinRevitYear: 2024),
-    ];
+    public static IReadOnlyList<ApiGotcha> All { get; } = Load();
 
-    private static readonly Dictionary<ApiGotcha, (Regex Pattern, Regex? Unless)> Compiled = All.ToDictionary(
-        rule => rule,
-        rule => (new Regex(rule.Pattern, RegexOptions.CultureInvariant, MatchTimeout),
-            rule.Unless is null ? null : new Regex(rule.Unless, RegexOptions.CultureInvariant, MatchTimeout)));
+    private static readonly Dictionary<string, IReadOnlyList<ApiGotcha>> ByMember = IndexByMember();
+
+    private static readonly (ApiGotcha Rule, Regex Pattern, Regex? Unless)[] Scannable = All
+        .Where(rule => !string.IsNullOrEmpty(rule.Pattern))
+        .Select(rule => (rule, new Regex(rule.Pattern!, RegexOptions.CultureInvariant, MatchTimeout),
+            rule.Unless is null ? null : new Regex(rule.Unless, RegexOptions.CultureInvariant, MatchTimeout)))
+        .ToArray();
+
+    /// <summary>The only rule about a call that is missing, so no resolved symbol can report it.</summary>
+    private const string MissingCallRuleId = "regenerate-before-geometry";
+
+    /// <summary>The rule about a call that takes effect after the script returns, so no rollback covers it.</summary>
+    private const string DeferredCallRuleId = "post-command-deferred";
+
+    private static ApiGotcha[] Load()
+    {
+        using var resource = typeof(ApiGotchas).Assembly.GetManifestResourceStream(ResourceName)
+            ?? throw new InvalidOperationException("The API gotcha rule resource is missing.");
+        return (ApiGotcha[])new DataContractJsonSerializer(typeof(ApiGotcha[])).ReadObject(resource)!;
+    }
+
+    private static Dictionary<string, IReadOnlyList<ApiGotcha>> IndexByMember()
+    {
+        var index = new Dictionary<string, List<ApiGotcha>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rule in All)
+            foreach (var member in rule.Members)
+            {
+                if (!index.TryGetValue(member, out var rules)) index[member] = rules = [];
+                rules.Add(rule);
+            }
+        return index.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<ApiGotcha>)pair.Value, StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>Returns the pitfalls for one API member, or null when none apply.</summary>
-    public static List<ApiGotchaInfo>? ForMember(string typeName, string memberName, int? revitYear)
+    public static List<ApiGotchaInfo>? ForMember(string typeName, string memberName, int? revitYear = null)
     {
-        var key = typeName + "." + memberName;
+        if (!ByMember.TryGetValue(typeName + "." + memberName, out var rules)) return null;
         List<ApiGotchaInfo>? found = null;
-        foreach (var rule in All)
-            if (rule.AppliesTo(revitYear) && Array.IndexOf(rule.Members, key) >= 0)
-                (found ??= []).Add(new ApiGotchaInfo { RuleId = rule.RuleId, Message = rule.Message });
+        foreach (var rule in rules)
+            if (rule.AppliesTo(revitYear))
+                (found ??= []).Add(new ApiGotchaInfo
+                {
+                    RuleId = rule.RuleId,
+                    Message = rule.Message,
+                    Severity = rule.Severity,
+                    Category = rule.Category,
+                    Confidence = rule.Confidence,
+                    SuggestedFix = rule.SuggestedFix
+                });
         return found;
     }
 
     /// <summary>
     /// Scans script source for known pitfalls after removing comments and string literals.
+    /// Rules without a text pattern are semantic-only and are skipped here.
     /// The result is advisory: it never blocks or changes execution.
     /// </summary>
-    public static List<ScriptWarning> ScanScript(string code, string transactionMode, int? revitYear)
+    public static List<ScriptWarning> ScanScript(string code, string? transactionMode = null, int? revitYear = null)
     {
         var warnings = new List<ScriptWarning>();
         if (string.IsNullOrEmpty(code)) return warnings;
         var source = StripCommentsAndStrings(code);
-        foreach (var rule in All)
+        foreach (var (rule, pattern, unless) in Scannable)
         {
             if (!rule.AppliesTo(revitYear) || rule.TransactionMode is string mode && mode != transactionMode) continue;
-            var (pattern, unless) = Compiled[rule];
             try
             {
                 var match = pattern.Match(source);
                 if (!match.Success || unless?.IsMatch(source) == true) continue;
                 var member = rule.Members.FirstOrDefault(item =>
-                    Regex.IsMatch(match.Value, @"\b" + Regex.Escape(item[(item.LastIndexOf('.') + 1)..]) + @"\b")) ?? rule.Members[0];
-                warnings.Add(new ScriptWarning { RuleId = rule.RuleId, Member = member, Message = rule.Message });
+                    Regex.IsMatch(match.Value, @"\b" + Regex.Escape(item.Substring(item.LastIndexOf('.') + 1)) + @"\b")) ?? rule.Members[0];
+                warnings.Add(ToWarning(rule, member, LineOf(source, match.Index)));
             }
             catch (RegexMatchTimeoutException)
             {
             }
         }
         return warnings;
+    }
+
+    /// <summary>
+    /// Adds the missing-call rule from the text scan to the semantic warnings. Every other rule was already decided
+    /// from resolved symbols, so a text match for it would be a false positive.
+    /// </summary>
+    public static List<ScriptWarning> MergeWarnings(IEnumerable<ScriptWarning> semantic, string code, string? transactionMode, int? revitYear)
+    {
+        var merged = semantic.ToList();
+        merged.AddRange(ScanScript(code, transactionMode, revitYear).Where(warning => warning.RuleId == MissingCallRuleId));
+        return merged;
+    }
+
+    /// <summary>Explains why a script cannot start when its run must roll back, or returns null when it can.</summary>
+    public static string? RollbackRefusal(IEnumerable<ScriptWarning> warnings) =>
+        warnings.FirstOrDefault(warning => warning.RuleId == DeferredCallRuleId) is not { } deferred ? null
+            : $"The script did not run: {deferred.Member}{(deferred.Line is int line ? $" on line {line}" : "")} queues a command that Revit runs after the rollback, " +
+              "so a dry run or read-mode tool would still change Revit. Remove the call.";
+
+    /// <summary>Lists warnings as plain text for an approval window, or returns an empty string.</summary>
+    public static string ReviewText(IReadOnlyCollection<ScriptWarning>? warnings) => warnings is not { Count: > 0 } ? string.Empty
+        : "\nAPI warnings:" + string.Concat(warnings.Select(warning =>
+            "\n- " + (warning.Line is int line ? $"Line {line}: " : "") + $"{warning.Member} ({warning.RuleId}): {warning.Message}"));
+
+    /// <summary>Builds a warning for one rule; the semantic analyzer path supplies its own line and member.</summary>
+    public static ScriptWarning ToWarning(ApiGotcha rule, string member, int? line) => new()
+    {
+        RuleId = rule.RuleId,
+        Member = member,
+        Message = rule.Message,
+        Line = line,
+        Severity = rule.Severity,
+        Category = rule.Category,
+        Confidence = rule.Confidence,
+        SuggestedFix = rule.SuggestedFix
+    };
+
+    private static int LineOf(string source, int index)
+    {
+        var line = 1;
+        for (var position = 0; position < index; position++)
+            if (source[position] == '\n') line++;
+        return line;
     }
 
     /// <summary>Replaces comments, string and character literals with spaces, keeping line breaks.</summary>
