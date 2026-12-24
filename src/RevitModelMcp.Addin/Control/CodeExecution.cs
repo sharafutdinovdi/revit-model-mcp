@@ -536,6 +536,8 @@ internal static class CodeExecution
                 CodeFailure = CodeFailureKind.Execution
             });
             result.ExceptionType = exception.GetType().FullName;
+            if (CodeSource.IsCancellation(exception) || exception is Autodesk.Revit.Exceptions.OperationCanceledException)
+                result.Cancelled = true;
             result.StackTrace = (exception.StackTrace ?? string.Empty).Split(['\n'])
                 .Select(line => line.Trim()).Where(line => line.Contains("Script.Execute") || line.Contains("submitted.cs"))
                 .ToList();

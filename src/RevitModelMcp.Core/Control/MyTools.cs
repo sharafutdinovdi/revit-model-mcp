@@ -770,9 +770,10 @@ internal sealed class ToolSession
     public static string AuditText(string name, string revision, IEnumerable<string> argumentNames) =>
         $"Tool run: name={name}; revision={revision}; arg names={ToolJson.Serialize(argumentNames.ToArray())}";
 
-    public static string RunText(ToolDefinition tool, IReadOnlyDictionary<string, object> args)
+    public static string RunText(ToolDefinition tool, IReadOnlyDictionary<string, object> args, bool redactPaths = false)
     {
         var validated = CodeResultLimiter.ToJson(args);
+        if (redactPaths) validated = Serialization.CommandResponseJsonSerializer.RedactJson(validated);
         if (validated.Length > 300) validated = validated[..300];
         var replaced = string.IsNullOrEmpty(tool.ReplacedRevision) ? "no earlier revision" : "replaced " + tool.ReplacedRevision[..12];
         return $"Run {tool.Name}, mode {tool.Mode}, revision {tool.Revision[..12]}, saved {tool.Created}, {replaced}. Validated args: {validated}. C# has the user's file, network and Revit API rights.";

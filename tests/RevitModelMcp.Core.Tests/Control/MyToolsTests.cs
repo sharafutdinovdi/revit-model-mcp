@@ -750,6 +750,11 @@ public sealed class MyToolsTests
         var longText = ToolSession.RunText(tool, new Dictionary<string, object> { ["text"] = new string('x', 400) });
         var preview = longText.Split(["Validated args: "], StringSplitOptions.None)[1].Split([". C#"], StringSplitOptions.None)[0];
         await Assert.That(preview.Length).IsEqualTo(300);
+        var paths = new Dictionary<string, object> { ["file"] = @"C:\Clients, Inc\Secret\Tower.rvt" };
+        await Assert.That(ToolSession.RunText(tool, paths)).Contains("Clients");
+        var redactedText = ToolSession.RunText(tool, paths, redactPaths: true);
+        await Assert.That(redactedText).Contains("{\"file\":\"Tower.rvt\"}");
+        await Assert.That(redactedText).DoesNotContain("Clients");
         await Assert.That(ToolSession.CacheKey(tool.Revision)).IsEqualTo("tool:" + tool.Revision);
         var audit = ToolSession.AuditText(tool.Name, tool.Revision, args.Keys);
         await Assert.That(audit).Contains(tool.Name);

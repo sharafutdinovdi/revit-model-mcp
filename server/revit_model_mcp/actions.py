@@ -26,7 +26,7 @@ from revit_model_mcp.revit_channel import (
     select_instance,
     with_client_identity,
 )
-from revit_model_mcp.tool_tests import Cases, ToolTestRunner, decode_stored, stored_text
+from revit_model_mcp.tool_tests import Cases, ToolTestRunner, stored_text
 from revit_model_mcp.universal_jobs import common_payload
 
 ElementId = Annotated[int, Field(strict=True, gt=0, le=9223372036854775807)]
@@ -703,7 +703,7 @@ def redact_model_paths(value: Any) -> Any:
             return {
                 key: nested
                 if path in {("data", "tool"), ("data", "tools", "[]")}
-                and key in {"code", "parameters", "description"}
+                and key in {"code", "parameters", "description", "tests"}
                 else PureWindowsPath(nested).name
                 if key in {"documentPath", "path", "currentPath", "centralPath", "folder", "saved"}
                 and isinstance(nested, str)
@@ -786,6 +786,9 @@ async def _send_action(
     confirmation_processes: dict[str, int] | None = None,
     **payload,
 ) -> dict[str, Any]:
+    if command == "run-tool" and env_flag("REVIT_MCP_REDACT_PATHS", False):
+        # The add-in builds the confirmation text from the arguments.
+        payload["redactPaths"] = True
     try:
         selected, job, defer_document = await _select_target(
             host_provider,
@@ -1230,7 +1233,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
             result.setdefault("warnings", []).append(
                 "This add-in does not store test cases. Update the add-in to keep them."
             )
-        return decode_stored(result)
+        return result
 
     @action
     async def revit_list_tools() -> dict[str, Any]:
@@ -1250,7 +1253,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         name: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{2,47}$")],
     ) -> dict[str, Any]:
         """Return approved source and schema without execution."""
-        return decode_stored(await send("get-tool", name=name))
+        return await send("get-tool", name=name)
 
     @action
     async def revit_run_tool(

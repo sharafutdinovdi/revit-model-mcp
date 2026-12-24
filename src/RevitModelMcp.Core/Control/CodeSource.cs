@@ -66,6 +66,9 @@ public static class CodeSource
         exception is AggregateException waited && waited.Flatten().InnerExceptions is { Count: > 0 } causes &&
         causes.All(cause => cause is OperationCanceledException) ? causes[0] : exception;
 
+    /// <summary>True when a script stopped because it, or every task it waited for, was cancelled.</summary>
+    public static bool IsCancellation(Exception exception) => ScriptFailure(exception) is OperationCanceledException;
+
     /// <summary>Part of every cache key. Change it when the compiler options or the source rewriting change.</summary>
     public const string CompilerVersion = "2";
 

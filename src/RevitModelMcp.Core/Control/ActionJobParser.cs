@@ -36,6 +36,7 @@ public static class ActionJobParser
                 ToolParameters = job.ToolParameters,
                 ToolTests = job.ToolTests,
                 ToolBinding = job.ToolBinding,
+                RedactPaths = job.RedactPaths,
                 ToolArgs = job.ToolArgs ?? "{}",
                 ToolDescription = job.ToolDescription,
                 ToolMode = job.ToolMode ?? "action",
@@ -900,6 +901,7 @@ public sealed class ActionJobContract
     public string? ToolParameters { get; set; }
     public string? ToolTests { get; set; }
     public string? ToolBinding { get; set; }
+    public bool RedactPaths { get; set; }
     public string ToolArgs { get; set; } = "{}";
     public string? ToolDescription { get; set; }
     public string ToolMode { get; set; } = "action";
@@ -1660,6 +1662,7 @@ public sealed partial class ControlJobContract
     [DataMember(Name = "toolParameters")] public string? ToolParameters { get; set; }
     [DataMember(Name = "toolTests")] public string? ToolTests { get; set; }
     [DataMember(Name = "toolBinding")] public string? ToolBinding { get; set; }
+    [DataMember(Name = "redactPaths")] public bool RedactPaths { get; set; }
     [DataMember(Name = "toolArgs")] public string? ToolArgs { get; set; }
     [DataMember(Name = "toolDescription")] public string? ToolDescription { get; set; }
     [DataMember(Name = "toolMode")] public string? ToolMode { get; set; }

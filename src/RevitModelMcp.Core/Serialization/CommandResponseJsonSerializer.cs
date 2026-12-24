@@ -21,20 +21,118 @@ public static class CommandResponseJsonSerializer
             });
     }
 
+    private static readonly HashSet<string> ScriptCommands = ["execute-code", "run-tool", "compile-code"];
+
+    /// <summary>Redacts the first answer of code and tool commands too. Other commands are redacted only when they are stored.</summary>
+    public static string RedactForDelivery(string command, string json) =>
+        (ScriptCommands.Contains(command) || command is "get-tool" or "save-tool") &&
+        Environment.GetEnvironmentVariable("REVIT_MCP_REDACT_PATHS") == "1" ? RedactPaths(json) : json;
+
+    /// <summary>Redacts every string and key of one JSON value.</summary>
+    public static string RedactJson(string json)
+    {
+        var root = Load(json);
+        var changed = RedactKeys(root);
+        foreach (var element in Strings(root))
+        {
+            var redacted = RedactText(element.Value);
+            if (redacted == element.Value) continue;
+            element.Value = redacted;
+            changed = true;
+        }
+        return changed ? Save(root) : json;
+    }
+
+    /// <summary>Redacts a response. For script commands, redactedFields names the compared fields that lost their original text.</summary>
     public static string RedactPaths(string json)
     {
-        using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(json), System.Xml.XmlDictionaryReaderQuotas.Max);
-        var root = System.Xml.Linq.XElement.Load(reader);
+        var root = Load(json);
+        var data = root.Element("data");
+        var isScript = ScriptCommands.Contains((string?)root.Element("command") ?? "");
+        var fields = new List<string>();
         var tool = root.Element("data")?.Element("tool");
         var tools = root.Element("data")?.Element("tools");
-        foreach (var element in root.DescendantsAndSelf().Where(element => (string?)element.Attribute("type") == "string"))
+        if (isScript)
+        {
+            foreach (var field in new[] { root.Element("error"), data?.Element("returnValue"), data?.Element("errors") })
+            {
+                if (field is null) continue;
+                if (RedactKeys(field) | Strings(field).Any(element => RedactText(element.Value) != element.Value))
+                    fields.Add(field.Name.LocalName);
+            }
+        }
+        RedactKeys(root);
+        if (isScript && data?.Element("resultArtifact") is { } artifact && (string?)artifact.Attribute("type") == "string")
+        {
+            var original = artifact.Value;
+            try
+            {
+                artifact.Value = Convert.ToBase64String(Encoding.UTF8.GetBytes(
+                    RedactJson(Encoding.UTF8.GetString(Convert.FromBase64String(original)))));
+            }
+            catch (Exception exception) when (exception is FormatException or System.Xml.XmlException)
+            {
+                artifact.Value = string.Empty;
+            }
+            if (artifact.Value != original && !fields.Contains("returnValue")) fields.Add("returnValue");
+        }
+        foreach (var element in Strings(root))
         {
             var name = (string?)element.Attribute("item") ?? element.Name.LocalName;
             if (name is "code" or "parameters" or "description" &&
                 (tool is not null && element.Parent == tool || tools is not null && element.Parent?.Parent == tools)) continue;
-            element.Value = Regex.Replace(element.Value, @"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|RSN://)[^""'\r\n,;<>|]+",
-                path => Path.GetFileName(path.Value.Replace('\\', '/')));
+            element.Value = RedactText(element.Value);
         }
+        if (fields.Count > 0)
+        {
+            // A response is redacted again when it is stored, so earlier marks stay.
+            var marks = root.Element("redactedFields");
+            fields.AddRange(marks?.Elements().Select(item => item.Value) ?? []);
+            marks?.Remove();
+            root.Add(new System.Xml.Linq.XElement("redactedFields", new System.Xml.Linq.XAttribute("type", "array"),
+                fields.Distinct().Select(field => new System.Xml.Linq.XElement("item", new System.Xml.Linq.XAttribute("type", "string"), field))));
+        }
+        return Save(root);
+    }
+
+    private static System.Xml.Linq.XElement Load(string json)
+    {
+        using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(json), System.Xml.XmlDictionaryReaderQuotas.Max);
+        return System.Xml.Linq.XElement.Load(reader);
+    }
+
+    private static IEnumerable<System.Xml.Linq.XElement> Strings(System.Xml.Linq.XElement root) =>
+        root.DescendantsAndSelf().Where(element => (string?)element.Attribute("type") == "string").ToList();
+
+    /// <summary>JSON keys that are not XML names are stored in the item attribute.</summary>
+    private static bool RedactKeys(System.Xml.Linq.XElement root)
+    {
+        var changed = false;
+        foreach (var element in root.Descendants().Where(element => element.Attribute("item") is not null))
+        {
+            var key = element.Attribute("item")!;
+            var redacted = RedactText(key.Value);
+            if (redacted == key.Value) continue;
+            var unique = redacted;
+            for (var number = 2; element.Parent!.Elements().Any(other => other != element &&
+                     ((string?)other.Attribute("item") ?? other.Name.LocalName) == unique); number++)
+                unique = $"{redacted} ({number})";
+            key.Value = unique;
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static string RedactText(string text) =>
+        // A value that is one path can contain characters that end a path inside a sentence.
+        Regex.IsMatch(text, @"\A(?:[A-Za-z]:[\\/]|\\\\|RSN://)[^""\r\n<>|]+\z")
+            ? FileName(text)
+            : Regex.Replace(text, @"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|RSN://)[^""'\r\n,;<>|]+", path => FileName(path.Value));
+
+    private static string FileName(string path) => path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
+
+    private static string Save(System.Xml.Linq.XElement root)
+    {
         foreach (var element in root.DescendantsAndSelf().Where(element => (string?)element.Attribute("type") == "null"))
             element.RemoveNodes();
         using var output = new MemoryStream();

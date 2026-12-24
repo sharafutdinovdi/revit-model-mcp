@@ -293,6 +293,7 @@ Stored cases are limited to 64 KB.
 With `REVIT_MCP_REDACT_PATHS=1` on the AI-side server, stored cases run with their original paths and are shown redacted.
 When path redaction on the Revit workstation changes the stored cases, they do not run. Pass `cases` instead.
 Do not save redacted cases back, because that replaces the stored paths.
+Assertions compare the original text. When the Revit workstation already redacted that text, the assertion is `uncertain`.
 
 Exported files and packs keep the cases, and the fingerprint covers them.
 Older versions still run saved tools that have cases, but they drop the cases when they save a new revision.

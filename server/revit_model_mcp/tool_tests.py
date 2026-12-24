@@ -11,7 +11,7 @@ import json
 import re
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from time import monotonic
 from typing import Annotated, Any, Literal
 
@@ -27,6 +27,7 @@ MAX_STORED_BYTES = 65536
 MAX_PENDING_RUNS = 20
 MAX_ERRORS = 10
 MAX_SKIPPED = 20
+LOST_TEXT = "Path redaction on the Revit workstation changed the text to compare."
 PASSED, FAILED, UNCERTAIN = "passed", "failed", "uncertain"
 NEEDS_CONFIRMATION = "needs_confirmation"
 REFUSALS = {"read_only", POLICY_BLOCKED}
@@ -38,6 +39,7 @@ WORKSHARED_WARNING = (
     "This model is workshared. Rolled-back edits can leave elements borrowed. "
     "Relinquish or synchronize, or test a detached copy."
 )
+_PATH_VALUE = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\|RSN://)")
 _SCRIPT_LINE = re.compile(r"submitted\.cs:\D*(\d+)")
 _PATH_STEP = re.compile(r"\.([A-Za-z_][\w-]*)|\[(\d+)\]|\['([^']+)'\]")
 _XML_INVALID = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
@@ -227,9 +229,12 @@ def _same(expected: Any, actual: Any) -> bool:
 
 
 def _redact(value: Any) -> Any:
-    from revit_model_mcp.actions import redact_model_paths
+    from revit_model_mcp.actions import env_flag, redact_model_paths
 
     if isinstance(value, str):
+        if _PATH_VALUE.match(value) and env_flag("REVIT_MCP_REDACT_PATHS", False):
+            # The pattern for paths inside sentences stops at characters that a path can contain.
+            return PureWindowsPath(value).name
         return redact_model_paths({"error": value})["error"]
     if isinstance(value, dict):
         redacted: dict[Any, Any] = {}
@@ -246,10 +251,11 @@ def _redact(value: Any) -> Any:
     return value
 
 
-def _hidden_match(expected: Any, actual: Any) -> bool:
-    """True when path redaction removed the text that would decide the comparison."""
-    redacted = _redact(expected)
-    return redacted != expected and _same(redacted, _redact(actual))
+def _has_text(value: Any) -> bool:
+    """True when path redaction could have changed the value. Keys are text too."""
+    if isinstance(value, list):
+        return any(map(_has_text, value))
+    return isinstance(value, str) or (isinstance(value, dict) and bool(value))
 
 
 @dataclass
@@ -273,15 +279,14 @@ class _Case:
         self.blocked = True
         self.miss(assertion, reason)
 
-    def check_text(self, text: str) -> None:
+    def check_text(self, text: str, lost: bool) -> None:
         needle = self.case.expect.error_contains
-        if needle is None or needle in text:
+        if needle is None:
             return
-        redacted = _redact(needle)
-        if redacted != needle and redacted in text:
-            self.miss("error_contains", "Path redaction hides the text to compare.")
+        if lost:
+            self.miss("error_contains", LOST_TEXT)
         else:
-            self.check("error_contains", needle, text, False)
+            self.check("error_contains", needle, text, needle in text)
 
     def finish(self) -> dict[str, Any]:
         status = (
@@ -323,7 +328,6 @@ class _Run:
     results: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     stop_reason: str | None = None
-    full_results: list[Any] = field(default_factory=list)
 
     def warn(self, text: str) -> None:
         if text not in self.warnings:
@@ -441,7 +445,7 @@ class ToolTestRunner:
                 raise ToolError("args require a saved tool. Inline code takes no arguments.")
             run = _Run(request, code, parse_cases(cases), document=document, process_id=process_id)
             return await self._target(run)
-        response = await self._send("get-tool", name=name, process_id=process_id)
+        response, originals = await self._capture("get-tool", name=name, process_id=process_id)
         if response.get("success") is not True:
             return response
         data = response.get("data") or {}
@@ -449,7 +453,7 @@ class ToolTestRunner:
         if not isinstance(tool, dict) or not isinstance(tool.get("code"), str):
             raise ToolError("The saved tool response has no source.")
         if cases is None:
-            stored = tool.get("tests")
+            stored = originals.get("tests")
             if not stored:
                 raise ToolError(f"{name} has no stored test cases. Pass cases, or save them first.")
             if not isinstance(stored, str) or not _is_original(stored, data.get("testsHash")):
@@ -497,14 +501,21 @@ class ToolTestRunner:
             self._pending.pop(next(iter(self._pending)))
         return {**response, "data": {**run.data(NEEDS_CONFIRMATION), **response["data"]}}
 
+    async def _capture(self, command: str, **arguments) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Send one command. Return its response and the original text from before path redaction."""
+        from revit_model_mcp.artifact_download import originals
+
+        received: dict[str, Any] = {}
+        reset = originals.set(received)
+        try:
+            return await self._send(command, **arguments), received
+        finally:
+            originals.reset(reset)
+
     async def _command(self, run: _Run, command: str, timeout_seconds: int, **payload):
         """Send one command and return its response or an uncertain-outcome message."""
-        from revit_model_mcp.artifact_download import full_results
-
-        run.full_results = []
-        receiver = full_results.set(run.full_results)
         try:
-            response = await self._send(
+            response, originals = await self._capture(
                 command,
                 document=None if command == "jobs" else run.document,
                 process_id=run.process_id,
@@ -516,15 +527,13 @@ class ToolTestRunner:
             if not run.results and not run.compiled and not timed_out:
                 raise
             return {"success": False, "error": str(error)}
-        finally:
-            full_results.reset(receiver)
         if run.process_id is None:
             process_id = response.get("processId") or (response.get("responder") or {}).get(
                 "processId"
             )
             if isinstance(process_id, int) and process_id > 0:
                 run.process_id = process_id
-        return response
+        return _with_originals(response, originals)
 
     async def _compile(self, run: _Run, transaction: str, timeout_seconds: int):
         if transaction in run.compiled:
@@ -613,7 +622,7 @@ class ToolTestRunner:
             # Argument validation refuses the call before the script and its transaction exist.
             state.report["error"] = {"message": error}
             state.check("success", expect.expects_success, False, not expect.expects_success)
-            state.check_text(error)
+            state.check_text(error, _lost(response, "error"))
             if expect.max_seconds is not None:
                 state.miss("max_seconds", "The script did not run.")
             return
@@ -664,12 +673,10 @@ class ToolTestRunner:
         ):
             state.block("compiled", "The source changed between the compile check and the run.")
         if not succeeded and (
-            data.get("executionStarted") is not True
-            or "OperationCanceled" in str(data.get("exceptionType"))
+            data.get("executionStarted") is not True or data.get("cancelled") is True
         ):
             state.block("success", error or "The response does not prove that the script ran.")
             return
-        response = _with_full_result(response, run.full_results)
         complete = _check_complete(state, response)
 
         state.check(
@@ -677,7 +684,7 @@ class ToolTestRunner:
         )
         if not succeeded:
             if not expect.expects_success:
-                state.check_text(error)
+                state.check_text(error, _lost(response, "error"))
         if expect.max_seconds is not None:
             if not _is_number(execute_ms):
                 state.miss("max_seconds", "The response has no execution time.")
@@ -692,28 +699,37 @@ class ToolTestRunner:
                 _check_result(state, response)
 
 
-def _with_full_result(response: dict[str, Any], full_results: list[Any]) -> dict[str, Any]:
-    """Replace a truncated return value by the full one and drop the notice about it."""
-    data = response["data"]
-    if not full_results or not (data.get("resultCompleteness") or {}).get("truncated"):
+def _with_originals(response: dict[str, Any], originals: dict[str, Any]) -> dict[str, Any]:
+    """Restore the text from before path redaction. A full result also replaces a truncated one."""
+    data = response.get("data")
+    if not isinstance(data, dict):
+        return {**response, "error": originals["error"]} if "error" in originals else response
+    data = {
+        **data,
+        **{key: originals[key] for key in ("returnValue", "errors") if key in originals},
+    }
+    response = {**response, "data": data}
+    if "error" in originals:
+        response["error"] = originals["error"]
+    if "fullResult" not in originals:
         return response
+    data["returnValue"] = originals["fullResult"]
+    data.pop("resultCompleteness", None)
+    listed = response.get("skipped") or []
     skipped = [
         item
-        for item in response.get("skipped") or []
+        for item in listed
         if not isinstance(item, dict) or item.get("what") not in {"returnValue", "resultArtifact"}
     ]
-    dropped = len(response.get("skipped") or []) - len(skipped)
+    dropped = len(listed) - len(skipped)
     count = max((response.get("skippedCount") or 0) - dropped, len(skipped))
-    return {
-        **response,
-        "partial": count > 0,
-        "skipped": skipped,
-        "skippedCount": count,
-        "data": {
-            **{key: value for key, value in data.items() if key != "resultCompleteness"},
-            "returnValue": full_results[-1],
-        },
-    }
+    response.update(partial=count > 0, skipped=skipped, skippedCount=count)
+    return response
+
+
+def _lost(response: dict[str, Any], field: str) -> bool:
+    """True when the Revit workstation redacted the field, so its original text is gone."""
+    return field in (response.get("redactedFields") or [])
 
 
 def _check_complete(state: _Case, response: dict[str, Any]) -> bool:
@@ -764,7 +780,8 @@ def _check_compilation(state: _Case, response: dict[str, Any]) -> bool:
     expect = state.case.expect
     state.check("compiled", expect.expects_compiled, compiled, compiled == expect.expects_compiled)
     if not compiled and not expect.expects_compiled:
-        state.check_text("\n".join(f"{item.get('id')}: {item.get('message')}" for item in errors))
+        text = "\n".join(f"{item.get('id')}: {item.get('message')}" for item in errors)
+        state.check_text(text, _lost(response, "errors"))
     if expect.max_script_warnings is not None:
         if isinstance(warnings, list):
             state.check(
@@ -794,6 +811,7 @@ def _check_result(state: _Case, response: dict[str, Any]) -> None:
     if not (expected := state.case.expect.result):
         return
     data = response["data"]
+    lost = _lost(response, "returnValue")
     for item in expected:
         assertion = f"result {item.path}"
         if "returnValue" not in data:
@@ -808,14 +826,14 @@ def _check_result(state: _Case, response: dict[str, Any]) -> None:
             if not found:
                 break
             actual = actual[step]
-        if not found:
+        if lost and (not found or _has_text(actual)):
+            state.miss(assertion, LOST_TEXT)
+        elif not found:
             state.failed.append(
                 {"assertion": assertion, "expected": item.equals, "actual": None, "missing": True}
             )
         elif item.tolerance is not None and _is_number(actual):
             state.check(assertion, item.equals, actual, abs(actual - item.equals) <= item.tolerance)
-        elif not _same(item.equals, actual) and _hidden_match(item.equals, actual):
-            state.miss(assertion, "Path redaction hides the text to compare.")
         else:
             state.check(assertion, item.equals, actual, _same(item.equals, actual))
 

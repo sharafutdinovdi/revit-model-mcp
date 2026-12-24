@@ -13,7 +13,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from test_actions import action_server
 
 from revit_model_mcp import tool_tests
-from revit_model_mcp.artifact_download import complete_code_result
+from revit_model_mcp.artifact_download import finish_response
 from revit_model_mcp.revit_channel import ResponseTimeoutError, RevitChannelError
 
 CODE = 'return new { count = 2, name = "A" };'
@@ -108,8 +108,7 @@ class Suite:
         if isinstance(response, Exception):
             raise ToolError(str(response)) from response
         response = copy.deepcopy(response)
-        complete_code_result(response)
-        return response
+        return finish_response(response)
 
     def call(self, tool="revit_test_tool", **arguments):
         response = asyncio.run(self.server.call_tool(tool, arguments))
@@ -278,7 +277,12 @@ def without(field):
             "success",
         ),
         (
-            ran(False, "Cancelled", exceptionType="System.OperationCanceledException"),
+            ran(
+                False,
+                "Cancelled",
+                exceptionType="System.Threading.Tasks.TaskCanceledException",
+                cancelled=True,
+            ),
             {"success": False},
             "success",
         ),
@@ -720,8 +724,73 @@ def test_comparison_hidden_by_redaction_is_uncertain(monkeypatch):
         "name": "case",
         "expect": {"error_contains": r"C:\Clients\Secret\Tower.rvt"},
     }
-    response = ran(False, "Cannot open Tower.rvt")
+    response = {**ran(False, "Cannot open Tower.rvt"), "redactedFields": ["error"]}
     assert only(Suite(response).inline(case))["status"] == "uncertain"
+
+
+@pytest.mark.parametrize("workstation", [False, True])
+def test_redacted_text_never_passes_as_the_original(monkeypatch, workstation):
+    monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
+    secret = r"C:\Secret\Tower.rvt"
+    shown = "Tower.rvt" if workstation else secret
+    marks = ["returnValue", "error", "errors"] if workstation else []
+    errors = [{"line": 1, "id": "CS1", "message": f"open {shown}"}]
+
+    def run(expect, response=None, compile_response=None):
+        suite = Suite(response, compile_response=compile_response)
+        report = suite.inline({"name": "case", "expect": expect})
+        assert "Secret" not in json.dumps(report)
+        return only(report)["status"]
+
+    def value(result):
+        return {**ran(returnValue=result), "redactedFields": marks}
+
+    wrong = "uncertain" if workstation else "failed"
+    whole = {"result": [{"path": "$", "equals": "Tower.rvt"}]}
+    nested = {"result": [{"path": "$.path", "equals": "Tower.rvt"}]}
+    assert run(whole, value(shown)) == wrong
+    assert run(nested, value({"path": shown})) == wrong
+    # A number cannot lose text, so it still decides the case.
+    assert run({"result": [{"path": "$.n", "equals": 1}]}, value({"n": 1, "p": shown})) == "passed"
+    text = {"error_contains": "open Tower.rvt"}
+    assert run(text, {**ran(False, f"open {shown}"), "redactedFields": marks}) == wrong
+    refused = {**compiled(compiled=False, errors=errors), "redactedFields": marks}
+    assert run({"compiled": False, **text}, compile_response=refused) == wrong
+
+
+def test_paths_with_separators_stay_out_of_the_report(monkeypatch):
+    monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
+    values = [r"C:\Clients (old)\Tower.rvt", "RSN://server/Clients/Tower.rvt"]
+    case = {"name": "case", "expect": {"result": [{"path": "$", "equals": "other"}]}}
+    report = Suite(truncated(values)).inline(case)
+    assert only(report)["failedAssertions"][0]["actual"] == ["Tower.rvt", "Tower.rvt"]
+
+
+def test_run_tool_asks_the_add_in_for_a_redacted_confirmation(monkeypatch):
+    suite = Suite()
+    suite.call(name="count_tool", cases=[{"name": "case"}])
+    suite.call("revit_run_tool", name="count_tool", args={})
+    monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
+    suite.call(name="count_tool", cases=[{"name": "case"}])
+    suite.call("revit_run_tool", name="count_tool", args={})
+    assert [run.get("redactPaths") for run in suite.sent("run-tool")] == [None, None, True, True]
+
+
+@pytest.mark.parametrize("command", ["get-tool", "save-tool"])
+def test_replayed_tool_response_hides_the_paths_of_stored_cases(monkeypatch, command):
+    from revit_model_mcp import server
+
+    monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
+    text = json.dumps([{"name": "case", "args": {"file": r"C:\Clients\Tower.rvt"}}])
+
+    async def execute(*_args):
+        tool = {"name": "count_tool", "tests": text}
+        return {"success": True, "command": command, "data": {"tool": tool}}
+
+    monkeypatch.setattr(server.channel, "execute", execute)
+    response = asyncio.run(server.revit_jobs(job_id="f" * 32))
+    assert response["data"]["tool"]["tests"][0]["args"] == {"file": "Tower.rvt"}
+    assert "do not save" in response["warnings"][0]
 
 
 SAVE = {
@@ -735,7 +804,9 @@ SAVE = {
 def save(tool_tests_text=None, **arguments):
     server, execute, _ = action_server()
     tool = {"name": "count_tool", **({"tests": tool_tests_text} if tool_tests_text else {})}
-    execute.return_value = {"success": True, "data": {"tool": tool, "needsConfirmation": True}}
+    execute.return_value = finish_response(
+        {"success": True, "data": {"tool": tool, "needsConfirmation": True}}
+    )
     result = asyncio.run(server.call_tool("revit_save_tool", {**SAVE, **arguments}))
     text = result[0].text if isinstance(result, list) else result.content[0].text
     return execute.await_args.args[0].payload, json.loads(text)

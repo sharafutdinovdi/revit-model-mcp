@@ -295,6 +295,37 @@ public sealed class CommandResponseJsonSerializerTests
     }
 
     [Test]
+    public async Task RedactPaths_CoversTheFullResultAndNamesTheLostFields()
+    {
+        var full = Convert.ToBase64String(Encoding.UTF8.GetBytes(
+            """[{"file":"C:\\Clients, Inc\\Tower.rvt","C:\\Clients\\A.rvt":1,"D:\\Clients\\A.rvt":null}]"""));
+        var redacted = CommandResponseJsonSerializer.RedactPaths(
+            """{"command":"run-tool","error":"Cannot open C:\\Clients\\Tower.rvt","data":{"returnValue":null,"resultArtifact":"FULL"}}"""
+                .Replace("FULL", full));
+        redacted = CommandResponseJsonSerializer.RedactPaths(redacted);
+        using var json = JsonDocument.Parse(redacted);
+        await Assert.That(redacted).DoesNotContain("Clients");
+        var fields = json.RootElement.GetProperty("redactedFields").EnumerateArray().Select(item => item.GetString()!).ToArray();
+        await Assert.That(fields).IsEquivalentTo(new[] { "error", "returnValue" });
+        var artifact = Encoding.UTF8.GetString(Convert.FromBase64String(
+            json.RootElement.GetProperty("data").GetProperty("resultArtifact").GetString()!));
+        await Assert.That(artifact).IsEqualTo("""[{"file":"Tower.rvt","A.rvt":1,"A.rvt (2)":null}]""");
+    }
+
+    [Test]
+    [Arguments("""{"command":"run-tool","data":{"returnValue":{"path":"Tower.rvt"}}}""", false)]
+    [Arguments("""{"command":"run-tool","data":{"returnValue":{"path":"C:\\Clients\\Tower.rvt"}}}""", true)]
+    [Arguments("""{"command":"run-tool","data":{"returnValue":{"C:\\Clients\\Tower.rvt":1}}}""", true)]
+    [Arguments("""{"command":"ping","data":{"returnValue":{"path":"C:\\Clients\\Tower.rvt"}}}""", false)]
+    public async Task RedactPaths_MarksOnlyChangedScriptResults(string response, bool marked)
+    {
+        var redacted = CommandResponseJsonSerializer.RedactPaths(response);
+        using var json = JsonDocument.Parse(redacted);
+        await Assert.That(json.RootElement.TryGetProperty("redactedFields", out _)).IsEqualTo(marked);
+        await Assert.That(redacted).DoesNotContain("Clients");
+    }
+
+    [Test]
     public async Task FamilyAudit_SerializesAllSkippedFamilies()
     {
         var data = new FamilyAuditData

@@ -23,7 +23,8 @@ internal static class MyTools
         tool.RequireBinding(action.ToolBinding);
         if (tool.PackTransaction is not null) action.TransactionMode = tool.PackTransaction;
         action.Args = ToolArguments.Validate(tool.Parameters, action.ToolArgs);
-        action.ToolConfirmationText = ToolSession.RunText(tool, action.Args);
+        action.ToolConfirmationText = ToolSession.RunText(tool, action.Args,
+            action.RedactPaths || Environment.GetEnvironmentVariable("REVIT_MCP_REDACT_PATHS") == "1");
         action.ToolName = tool.Name;
         action.ToolRevision = tool.Revision;
         action.ToolMode = tool.Mode;
