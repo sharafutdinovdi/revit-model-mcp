@@ -132,11 +132,7 @@ def _normalize(raw: dict[str, Any]) -> dict[str, Any]:
             if value.strip():
                 result[name] = value.strip()
         else:  # LogRetentionDays
-            number = (
-                int(value)
-                if isinstance(value, str) and value.strip().lstrip("-").isdigit()
-                else value
-            )
+            number = int(value) if isinstance(value, str) and value.strip().isdecimal() else value
             if isinstance(number, bool) or not isinstance(number, int) or not 1 <= number <= 3650:
                 raise PolicyUnreadableError("LogRetentionDays: expected a number from 1 to 3650")
             result[name] = number
@@ -191,10 +187,12 @@ def load_policy() -> dict[str, Any]:
                 "Organization policy could not be read, so the server is read-only: %s.", problem
             )
         closed = fail_closed(problem)
-        # Read-only does not stop tools that only read, so keep the registry's explicit denials.
+        # Read-only does not stop tools that only read, so keep the registry's tool lists.
         with suppress(PolicyUnreadableError):
-            if denied := _normalize(_registry_values()).get("ToolDeny"):
-                closed["ToolDeny"] = denied
+            registry_values = _normalize(_registry_values())
+            for name in ("ToolDeny", "ToolAllow"):
+                if name in registry_values:
+                    closed[name] = registry_values[name]
         return closed
     _logged_problem = None
     names = tuple(merged.get(IGNORED_KEY, ()))

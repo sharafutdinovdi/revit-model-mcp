@@ -149,6 +149,27 @@ def test_unreadable_file_keeps_registry_denials(tmp_path, monkeypatch):
     assert policy.policy_refusal("revit_batch_fetch").startswith(policy.POLICY_REFUSAL_PREFIX)
 
 
+def test_unreadable_file_keeps_the_registry_allow_list(tmp_path, monkeypatch):
+    folder = tmp_path / "RevitModelMcp"
+    folder.mkdir()
+    (folder / "policy.json").write_text("{nope", encoding="utf-8")
+    monkeypatch.setenv("PROGRAMDATA", str(tmp_path))
+    monkeypatch.setattr(policy, "_registry_values", lambda: {"ToolAllow": ["revit_list_views"]})
+    assert policy.policy_read_only() is True
+    assert policy.policy_refusal("revit_list_views") is None
+    assert policy.policy_refusal("revit_build_report").startswith(policy.POLICY_REFUSAL_PREFIX)
+
+
+@pytest.mark.parametrize("text", ["{}", "{nope"])
+def test_malformed_registry_number_fails_closed(tmp_path, monkeypatch, text):
+    folder = tmp_path / "RevitModelMcp"
+    folder.mkdir()
+    (folder / "policy.json").write_text(text, encoding="utf-8")
+    monkeypatch.setenv("PROGRAMDATA", str(tmp_path))
+    monkeypatch.setattr(policy, "_registry_values", lambda: {"LogRetentionDays": "--1"})
+    assert policy.policy_read_only() is True
+
+
 def test_unreadable_registry_fails_closed(tmp_path, monkeypatch):
     monkeypatch.setenv("PROGRAMDATA", str(tmp_path))
 
