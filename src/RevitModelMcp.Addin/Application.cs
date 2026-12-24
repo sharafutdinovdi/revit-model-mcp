@@ -71,18 +71,17 @@ public sealed class Application : ExternalApplication
     internal static bool LocalChannelListening => _instance is not null &&
         (_instance._pipeChannel?.PipeName is not null || _instance._controlChannel.FileChannelEnabled);
 
-    private static volatile string? _duplicateManifestWarning;
-    /// <summary>Null until the background scan finds more than one manifest.</summary>
-    internal static string? DuplicateManifestWarning => _duplicateManifestWarning;
+    /// <summary>The background scan for duplicate manifests. Null until Revit starts the add-in.</summary>
+    internal static Task<AddinManifestReport>? ManifestCheck { get; private set; }
 
-    private static void CheckManifests(string revitYear)
+    private static AddinManifestReport CheckManifests(string revitYear)
     {
         var report = AddinManifestDiagnostic.Check(revitYear, AddinManifestDiagnostic.DefaultSearchRoots(revitYear,
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)));
-        _duplicateManifestWarning = report.Warning;
         if (AddinManifestDiagnostic.LogMessage(report, Environment.GetEnvironmentVariable("REVIT_MCP_REDACT_PATHS") == "1") is { } message)
             PluginLog.Warn(message);
+        return report;
     }
 
     public override void OnStartup()
@@ -99,7 +98,7 @@ public sealed class Application : ExternalApplication
         PluginLog.Info($"RevitModelMcp started. LogPath='{PluginLog.FilePath}'.");
         var revitYear = Application.ControlledApplication.VersionNumber;
         // AppData can be redirected to a slow network share, so startup does not wait for this scan.
-        _ = Task.Run(() => CheckManifests(revitYear));
+        ManifestCheck = Task.Run(() => CheckManifests(revitYear));
         var (fileChannelEnabled, fileChannelWarning) = Output.ChannelDirectory.InitializeChannel();
         _fileChannelWarning = fileChannelWarning;
         if (fileChannelWarning is not null)

@@ -23,15 +23,25 @@ public partial class AboutWindow : Window
         VersionText.Text = $"Version: {Core.Help.VersionText.Format(version)}";
         RevitText.Text = $"Revit: {revitYear}";
         ChannelText.Text = $"Update channel: {PolicyProvider.Channel.ToString().ToLowerInvariant()}";
-        if (RevitModelMcp.Application.DuplicateManifestWarning is string manifestWarning)
-        {
-            ManifestWarningText.Text = manifestWarning;
-            ManifestWarningText.Visibility = System.Windows.Visibility.Visible;
-        }
+        Loaded += async (_, _) => await ShowManifestWarningAsync();
         DocumentationLink.NavigateUri = new Uri(HelpLinks.Documentation);
         SourceLink.NavigateUri = new Uri(HelpLinks.Source);
         PrivacyLink.NavigateUri = new Uri(HelpLinks.Privacy);
         SupportLink.NavigateUri = new Uri(HelpLinks.Support);
+    }
+
+    private async Task ShowManifestWarningAsync()
+    {
+        if (RevitModelMcp.Application.ManifestCheck is not { } check) return;
+        try
+        {
+            // The scan can still run when AppData is on a slow network share.
+            var report = await check;
+            if (!IsLoaded || report.Warning is null) return;
+            ManifestWarningText.Text = report.Warning;
+            ManifestWarningText.Visibility = System.Windows.Visibility.Visible;
+        }
+        catch (Exception exception) { PluginLog.Warn($"Duplicate manifests could not be checked. {exception.GetType().Name}."); }
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs args)
