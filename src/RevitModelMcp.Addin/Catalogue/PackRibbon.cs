@@ -27,11 +27,17 @@ internal static class PackRibbon
     private static readonly Dictionary<int, Appearance> Appearances = new();
     private static PackRibbonPlan _plan = new();
     private static readonly StoreRefreshGate Gate = new();
+    private static readonly BackgroundStoreRead<ToolStoreSnapshot?> Reader = new(Gate, () => ToolStoreSnapshot.TryRead(MyTools.Store));
     private static FileSystemWatcher? _watcher;
     private static bool _needsRestart;
     private static bool _themeHooked;
 
-    internal static void RequestRefresh() => Gate.Request();
+    /// <summary>Requests a read after a change in this process, so a read that started before it is not shown.</summary>
+    internal static void RequestRefresh()
+    {
+        Reader.Outdate();
+        Gate.Request();
+    }
 
     internal static HashSet<string> ManagedNames(IEnumerable<PackCatalogEntry> catalogue) =>
         new(catalogue.SelectMany(pack => pack.Members).Where(member => member.Disposition == "managed").Select(member => member.FinalName), StringComparer.Ordinal);
@@ -79,23 +85,38 @@ internal static class PackRibbon
     internal static bool LayoutPending(string packId, bool compact) =>
         Panels.TryGetValue(packId, out var state) && state.Buttons.Count > 0 && state.IsCompact != compact;
 
-    /// <summary>Updates the pack panels and the My tools panel from one store read.</summary>
+    /// <summary>Updates the pack panels and the My tools panel at once, for an action that reports the result.</summary>
     internal static string? RefreshAll(UIApplication application)
     {
-        RequestRefresh();
-        return Reconcile(application);
+        // The background read holds the store lock.
+        Reader.Finish();
+        Gate.Request();
+        if (!Gate.TryBegin(DateTime.UtcNow)) return BusyMessage;
+        return Show(application, () =>
+        {
+            WatchStore();
+            return ToolStoreSnapshot.TryRead(MyTools.Store);
+        });
     }
 
-    /// <summary>Reads the store only when it changed, and never waits for its lock. While the store is busy the buttons stay as they are.</summary>
-    internal static string? Reconcile(UIApplication application)
+    /// <summary>Shows a finished background read, or starts one when the store changed. Never waits for the store.</summary>
+    internal static void Reconcile(UIApplication application)
     {
-        if (!Gate.TryBegin(DateTime.UtcNow)) return Gate.Busy ? BusyMessage : _needsRestart ? RestartMessage : null;
         try
         {
             // Watch before reading so a change made during the read is not lost.
-            WatchStore();
+            if (Reader.Poll(DateTime.UtcNow, WatchStore) is { } finished) Show(application, () => finished.GetAwaiter().GetResult());
+        }
+        catch (Exception exception) { Fail(exception); }
+    }
+
+    /// <summary>Applies one snapshot to both ribbons. While the store is busy the buttons stay as they are.</summary>
+    private static string? Show(UIApplication application, Func<ToolStoreSnapshot?> read)
+    {
+        try
+        {
             ToolStoreSnapshot? snapshot;
-            try { snapshot = ToolStoreSnapshot.TryRead(MyTools.Store); }
+            try { snapshot = read(); }
             catch (Exception exception)
             {
                 MyToolsRibbon.Hide(exception);
@@ -111,7 +132,7 @@ internal static class PackRibbon
             {
                 // The first read creates the store folder. Read again to cover the time before the watcher started.
                 WatchStore();
-                if (Gate.Watching) RequestRefresh();
+                if (Gate.Watching) Gate.Request();
             }
             var catalogue = snapshot.Packs;
             if (!_themeHooked) { PaneTheme.Changed += RequestRefresh; _themeHooked = true; }
@@ -198,20 +219,22 @@ internal static class PackRibbon
             _needsRestart = restart;
             return restart ? RestartMessage : null;
         }
-        catch (Exception exception)
+        catch (Exception exception) { return Fail(exception); }
+    }
+
+    private static string Fail(Exception exception)
+    {
+        Gate.ReadFailed();
+        Bindings.Clear();
+        foreach (var state in Panels.Values)
         {
-            Gate.ReadFailed();
-            Bindings.Clear();
-            foreach (var state in Panels.Values)
-            {
-                try { state.Panel.Enabled = false; state.Panel.Visible = false; }
-                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { }
-            }
-            if (!_needsRestart) PluginLog.Debug("Pack ribbon reconciliation failed.", exception);
-            if (!_needsRestart) ActivityRecorder.RecordSystemNotice(RestartMessage, failed: true);
-            _needsRestart = true;
-            return RestartMessage;
+            try { state.Panel.Enabled = false; state.Panel.Visible = false; }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException) { }
         }
+        if (!_needsRestart) PluginLog.Debug("Pack ribbon reconciliation failed.", exception);
+        if (!_needsRestart) ActivityRecorder.RecordSystemNotice(RestartMessage, failed: true);
+        _needsRestart = true;
+        return RestartMessage;
     }
 
     private const string BusyMessage = "Another Revit is using the tool store. The ribbon updates when it is free.";

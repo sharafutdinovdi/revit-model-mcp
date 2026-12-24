@@ -32,7 +32,7 @@ public sealed class MyToolsCommand : ExternalCommand
         }
         finally
         {
-            PackRibbon.RefreshAll(Application);
+            PackRibbon.RequestRefresh();
         }
     }
 }
