@@ -81,6 +81,10 @@
       "description": "Look up public Revit API types and members. The agent calls this before writing C# for an unfamiliar type. Results describe the running Revit's API version only. XML summaries are optional. skippedCount counts omissions."
     },
     {
+      "name": "revit_compile_code",
+      "description": "Compile-check C# for revit_execute_code against the running Revit without running it; works in read-only mode. Returns errors with line, column and nearMatches, warnings, entryValid and scriptWarnings. skippedCount counts omissions."
+    },
+    {
       "name": "revit_model_snapshot",
       "description": "Read schema-v1 project snapshots for batch audits; closed worksets can omit data. Quality counts: revit_model_health. skippedCount counts omissions."
     },
