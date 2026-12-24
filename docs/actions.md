@@ -205,7 +205,7 @@ Full entries add these fields; a field with no data is left out:
 | Field | Entry | Content |
 | --- | --- | --- |
 | `assembly` | both | `name` and `version` of the defining assembly |
-| `availability` | both | `minYear` and `maxYear` that have the entry within Revit 2022-2027, with `obsoleteSince`, `missingYears` between them and `replacementHint` when they apply; left out when the [version index](tools.md#revit-api-versions) does not know the entry |
+| `availability` | both | `minYear` and `maxYear` that have the entry within Revit 2022-2027, with `obsoleteSince`, `missingYears` between them and `replacementHint` when they apply; left out when the [version index](tools.md#revit-api-versions) does not know the entry; an unreadable index adds a `skipped` note |
 | `remarks` | both | XML remarks up to 1000 characters; `remarksTruncated` marks a cut |
 | `exceptions` | both | up to 10 `{type, description}` items from the XML documentation; a description stops at 300 characters |
 | `creation` | type | `constructors`, `staticFactories`, `instanceFactories` and `retrievalMethods`, up to 10 signatures each |

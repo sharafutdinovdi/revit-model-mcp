@@ -137,7 +137,8 @@ def lookup(
 
 
 def _parse(query: str, types: dict[str, ApiType]) -> Query:
-    text = re.sub(r"\b(?:ref|out|in)\s+([^,)]+)", r"\1@", re.sub(r"^\s*new\s", "", query))
+    text, constructor = re.subn(r"^\s*new\s", "", query)
+    text = re.sub(r"\b(?:ref|out|in)\s+([^,)]+)", r"\1@", text)
     text = "".join(text.split())
     kind = ""
     if match := re.match(r"([TPMFE]):", text):
@@ -153,13 +154,16 @@ def _parse(query: str, types: dict[str, ApiType]) -> Query:
     elif match := re.search(r"<([^<>]*)>$", name):
         arity, name = match[1].count(",") + 1, name[: match.start()]
     name = name.replace("+", ".").replace("..ctor", ".#ctor").strip(".")
+    if not name:
+        raise ValueError("query must name a Revit API type or member.")
     head, _, last = name.rpartition(".")
-    if head and last == head.rpartition(".")[2]:
+    if constructor:
+        # Always a constructor, so an unknown type never falls back to a member of that name.
+        name = f"{name.removesuffix('.#ctor')}.#ctor"
+    elif head and last == head.rpartition(".")[2]:
         name = f"{head}.#ctor"
     elif bracket and _types_named(name, types):
         name += ".#ctor"
-    if not name:
-        raise ValueError("query must name a Revit API type or member.")
     return Query(kind, name, arity, parameters)
 
 

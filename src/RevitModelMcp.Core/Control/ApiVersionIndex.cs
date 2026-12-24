@@ -85,8 +85,14 @@ public static class ApiVersionIndex
 
     private const string ResourceName = "RevitModelMcp.Core.Control.revit_api_versions.txt.gz";
     private const string TypeLine = "\nT:";
+    private const string Damaged = "The Revit API version index is damaged.";
 
-    private static readonly Lazy<Dictionary<string, string>> Types = new(Load);
+    private static readonly Lazy<Dictionary<string, string>> Types = new(() =>
+    {
+        using var resource = typeof(ApiVersionIndex).Assembly.GetManifestResourceStream(ResourceName)
+            ?? throw new InvalidDataException("The Revit API version index resource is missing.");
+        return Load(resource);
+    });
 
     public static IReadOnlyList<int> Years { get; } = Enumerable.Range(FirstYear, LastYear - FirstYear + 1).ToArray();
 
@@ -100,6 +106,7 @@ public static class ApiVersionIndex
     /// <c>M:Autodesk.Revit.DB.ElementId.#ctor(System.Int64)</c>, <c>M:Autodesk.Revit.DB.ExtensibleStorage.Entity.Get``1(System.String)</c>.
     /// A member inherited by the named type is found too. Use the property key for an accessor such as get_Parameter.
     /// </param>
+    /// <exception cref="InvalidDataException">The index is missing or damaged.</exception>
     public static ApiAvailability? Find(string memberKey)
     {
         if (memberKey is null || memberKey.Length < 3 || memberKey[1] != ':') return null;
@@ -113,36 +120,54 @@ public static class ApiVersionIndex
     }
 
     /// <summary>
-    /// Matches a name the compiler could not resolve. All overloads count as one, so a year supports the name when any overload exists.
+    /// Matches names the compiler could not resolve. It remembers answers, misses included, and reads each type once, so one script
+    /// with thousands of bad names stays cheap. Create one per script; it is not thread-safe.
     /// </summary>
-    /// <param name="typeName">Full name of the receiver type, or null to match type names.</param>
-    /// <param name="name">Simple member or type name.</param>
-    public static ApiAvailability? FindByName(string? typeName, string name)
+    internal sealed class NameLookup
     {
-        List<ApiAvailability> found;
-        if (typeName is null)
+        private readonly Dictionary<(string? TypeName, string Name), ApiAvailability?> _answers = [];
+        private readonly Dictionary<string, ILookup<string, string>> _members = new(StringComparer.Ordinal);
+        private ILookup<string, string>? _types;
+
+        /// <summary>All overloads count as one, so a year supports the name when any overload exists.</summary>
+        /// <param name="typeName">Full name of the receiver type, or null to match type names.</param>
+        /// <param name="name">Simple member or type name.</param>
+        internal ApiAvailability? Find(string? typeName, string name)
         {
-            var suffix = "." + name;
-            found = Types.Value.Keys.Where(key => key.EndsWith(suffix, StringComparison.Ordinal)).Select(key => Find("T:" + key)!).ToList();
+            if (!_answers.TryGetValue((typeName, name), out var answer))
+                _answers[(typeName, name)] = answer = Search(typeName, name);
+            return answer;
         }
-        else
+
+        private ApiAvailability? Search(string? typeName, string name)
         {
-            found = [];
-            for (var current = new Queue<string>([typeName]); current.Count > 0;)
+            var found = new List<ApiAvailability>();
+            if (typeName is null)
             {
-                if (!Types.Value.TryGetValue(current.Dequeue(), out var block)) continue;
-                foreach (var line in block.Split('\n').Skip(1))
-                    if (SimpleName(line) == name && Find(line.Substring(0, 2) + typeName + "." + line.Split('\t')[0].Substring(2)) is { } match)
-                        found.Add(match);
-                foreach (var item in Bases(FirstLine(block))) current.Enqueue(item);
+                _types ??= Types.Value.Keys.ToLookup(key => key.Substring(key.LastIndexOf('.') + 1), StringComparer.Ordinal);
+                found.AddRange(_types[name].Select(key => ApiVersionIndex.Find("T:" + key)!));
             }
+            else
+            {
+                for (var current = new Queue<string>([typeName]); current.Count > 0;)
+                {
+                    var declaring = current.Dequeue();
+                    if (!Types.Value.TryGetValue(declaring, out var block)) continue;
+                    if (!_members.TryGetValue(declaring, out var members))
+                        _members[declaring] = members = block.Split('\n').Skip(1).ToLookup(SimpleName, StringComparer.Ordinal);
+                    foreach (var line in members[name])
+                        if (ApiVersionIndex.Find(line.Substring(0, 2) + typeName + "." + line.Split('\t')[0].Substring(2)) is { } match)
+                            found.Add(match);
+                    foreach (var item in Bases(FirstLine(block))) current.Enqueue(item);
+                }
+            }
+            if (found.Count < 2) return found.FirstOrDefault();
+            var statuses = Years.Select(year => found.Any(item => item.In(year) == ApiYearStatus.Supported) ? ApiYearStatus.Supported
+                : found.Any(item => item.In(year) == ApiYearStatus.Obsolete) ? ApiYearStatus.Obsolete : ApiYearStatus.Missing).ToArray();
+            return new ApiAvailability(typeName is null ? name : typeName + "." + name, statuses,
+                found.Select(item => item.ReplacementHint).FirstOrDefault(hint => hint is not null),
+                found.Select(item => item.SignatureChanges).FirstOrDefault(changes => changes.Count > 0) ?? []);
         }
-        if (found.Count < 2) return found.FirstOrDefault();
-        var statuses = Years.Select(year => found.Any(item => item.In(year) == ApiYearStatus.Supported) ? ApiYearStatus.Supported
-            : found.Any(item => item.In(year) == ApiYearStatus.Obsolete) ? ApiYearStatus.Obsolete : ApiYearStatus.Missing).ToArray();
-        return new ApiAvailability(typeName is null ? name : typeName + "." + name, statuses,
-            found.Select(item => item.ReplacementHint).FirstOrDefault(hint => hint is not null),
-            found.Select(item => item.SignatureChanges).FirstOrDefault(changes => changes.Count > 0) ?? []);
     }
 
     /// <summary>Member name in a line such as <c>M:Get``1(System.String)</c>, without arity and parameters.</summary>
@@ -205,12 +230,32 @@ public static class ApiVersionIndex
     private static string[] Bases(string[] type) => type[3].Length == 0 ? [] : type[3].Split(';');
 
     /// <summary>Type name to its lines. The first line describes the type and the others its members.</summary>
-    private static Dictionary<string, string> Load()
+    internal static Dictionary<string, string> Load(Stream compressed)
     {
-        using var resource = typeof(ApiVersionIndex).Assembly.GetManifestResourceStream(ResourceName)
-            ?? throw new InvalidOperationException("The Revit API version index resource is missing.");
-        using var reader = new StreamReader(new GZipStream(resource, CompressionMode.Decompress), Encoding.UTF8);
-        return reader.ReadToEnd().TrimEnd('\n').Split([TypeLine], StringSplitOptions.None).Skip(1)
-            .ToDictionary(block => block.Substring(0, block.IndexOf('\t')), StringComparer.Ordinal);
+        using var packed = new MemoryStream();
+        compressed.CopyTo(packed);
+        packed.Position = 0;
+        using var unpacked = new MemoryStream();
+        try
+        {
+            using var gzip = new GZipStream(packed, CompressionMode.Decompress, true);
+            gzip.CopyTo(unpacked);
+        }
+        catch (IOException exception)
+        {
+            throw new InvalidDataException(Damaged, exception);
+        }
+        // Some runtimes end a cut stream without an error. The last four bytes hold the unpacked size.
+        if (packed.Length < 4 || BitConverter.ToInt32(packed.GetBuffer(), (int)packed.Length - 4) != unpacked.Length)
+            throw new InvalidDataException(Damaged);
+        var types = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var block in Encoding.UTF8.GetString(unpacked.GetBuffer(), 0, (int)unpacked.Length).TrimEnd('\n')
+                     .Split([TypeLine], StringSplitOptions.None).Skip(1))
+        {
+            var type = FirstLine(block);
+            if (type[1].Length != Years.Count || types.ContainsKey(type[0])) throw new InvalidDataException(Damaged);
+            types.Add(type[0], block);
+        }
+        return types.Count > 0 ? types : throw new InvalidDataException(Damaged);
     }
 }

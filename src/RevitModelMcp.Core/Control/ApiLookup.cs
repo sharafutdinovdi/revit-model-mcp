@@ -69,7 +69,11 @@ public static partial class ApiLookup
     private sealed record Ranked(Hit Hit, int Missing, int Score, string Name);
 
     public static ApiLookupResult Lookup(IReadOnlyList<Assembly> assemblies, ApiLookupRequest request,
-        Func<Assembly, string?> xmlDocPathResolver, IReadOnlyList<Type>? extraTypes = null)
+        Func<Assembly, string?> xmlDocPathResolver, IReadOnlyList<Type>? extraTypes = null) =>
+        Lookup(assemblies, request, xmlDocPathResolver, extraTypes, ApiVersionIndex.Find);
+
+    internal static ApiLookupResult Lookup(IReadOnlyList<Assembly> assemblies, ApiLookupRequest request,
+        Func<Assembly, string?> xmlDocPathResolver, IReadOnlyList<Type>? extraTypes, Func<string, ApiAvailability?> findAvailability)
     {
         if (assemblies is null) throw new ArgumentNullException(nameof(assemblies));
         if (request is null) throw new ArgumentNullException(nameof(request));
@@ -170,6 +174,7 @@ public static partial class ApiLookup
         var shown = new HashSet<MemberInfo>(page.Select(hit => hit.Member).OfType<MemberInfo>());
         var siblings = new Dictionary<Type, List<MemberInfo>>();
         var exemplified = new HashSet<ApiUsageRule>();
+        var indexReadable = true;
         HashSet<Type>? known = null;
         if (request.Full && page.Any(hit => hit.Member is null))
             foreach (var index in indexes.Where(index => index.Relations.UnreadableTypes > 0))
@@ -340,9 +345,19 @@ public static partial class ApiLookup
         }
 
         // An inherited member is described by its declaring type, like the other fields. A name the index lacks gets no field.
-        static ApiAvailabilityInfo? Availability(MemberInfo member)
+        ApiAvailabilityInfo? Availability(MemberInfo member)
         {
-            if (ApiVersionIndex.Find(DocumentationId(member)) is not { MinYear: int first, MaxYear: int last } item) return null;
+            ApiAvailability? found = null;
+            try
+            {
+                if (indexReadable) found = findAvailability(DocumentationId(member));
+            }
+            catch (InvalidDataException)
+            {
+                indexReadable = false;
+                result.Skipped.Add(new SkippedRead { What = "availability", Reason = "The Revit API version index could not be read." });
+            }
+            if (found is not { MinYear: int first, MaxYear: int last } item) return null;
             var gaps = ApiVersionIndex.Years.Where(year => year > first && year < last && item.In(year) == ApiYearStatus.Missing).ToList();
             return new ApiAvailabilityInfo
             {

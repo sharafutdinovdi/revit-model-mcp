@@ -151,6 +151,12 @@ def test_empty_brackets_ask_for_a_constructor():
     assert all(".ElementId.#ctor" in symbol for symbol in symbols)
 
 
+@pytest.mark.parametrize("query", ["new ElementId.Value()", "new ElementId.Value", "new Value()"])
+def test_new_never_falls_back_to_a_member(query):
+    result = call(query=query)
+    assert (result["status"], result["items"]) == ("unknown", [])
+
+
 def test_known_name_without_changes_differs_from_an_unknown_name():
     same = call(query="Wall.Name", from_year=2022, to_year=2027)
     assert (same["status"], same["total"]) == ("found", 0)
