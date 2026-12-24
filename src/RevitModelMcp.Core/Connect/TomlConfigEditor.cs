@@ -30,37 +30,12 @@ public static class TomlConfigEditor
         if (status.State != McpClientState.Configured) return status;
         var scan = Scan(text);
         var environment = new Dictionary<string, string>();
-        foreach (var section in scan.Sections)
+        foreach (var (path, source) in Entries(scan))
         {
-            var header = scan.Lines[section.HeaderLine].Text.TrimStart();
-            var position = 1;
-            TryParseKeyPath(header, ref position, out var path, ']');
-            for (var index = section.HeaderLine + 1; index < section.EndLine; index++)
-            {
-                var line = scan.Lines[index].Text.Trim();
-                if (line.Length == 0 || line[0] == '#') continue;
-                if (section.PathLength == 2)
-                {
-                    if (TryKeyValue(line, "command", out _)) continue;
-                    if (TryKeyValue(line, "args", out var arguments))
-                    {
-                        var state = new ValueState();
-                        ScanValue(arguments, 0, state);
-                        while ((state.Depth > 0 || state.Multiline is not null) && ++index < section.EndLine)
-                            ScanValue(scan.Lines[index].Text, 0, state);
-                        continue;
-                    }
-                    return status with { State = McpClientState.ConfiguredDifferentCommand };
-                }
-                var keyPosition = 0;
-                if (path.Count != 3 || path[2] != "env" ||
-                    !TryParseKeyPath(line, ref keyPosition, out var key, '=') || key.Count != 1)
-                    return status with { State = McpClientState.ConfiguredDifferentCommand };
-                var value = ReadString(line.Substring(keyPosition).TrimStart());
-                if (value is null || environment.ContainsKey(key[0]))
-                    return status with { State = McpClientState.ConfiguredDifferentCommand };
-                environment.Add(key[0], value);
-            }
+            if (path is ["command"] or ["args"]) continue;
+            if (path.Count != 2 || path[0] != "env" || ReadString(source.TrimStart()) is not string value || environment.ContainsKey(path[1]))
+                return status with { State = McpClientState.ConfiguredDifferentCommand };
+            environment.Add(path[1], value);
         }
         return environment.Keys.Count(McpServerSpec.IsCheckedEnv) == McpServerSpec.Env.Count &&
             McpServerSpec.Env.All(pair => environment.TryGetValue(pair.Key, out var value) && value == pair.Value)
@@ -232,8 +207,21 @@ public static class TomlConfigEditor
     /// <exception cref="McpConfigException">The variables use a layout that cannot be kept.</exception>
     internal static IReadOnlyList<string> UserEnv(string text)
     {
-        var scan = Require(text);
         var kept = new List<string>();
+        foreach (var (path, value) in Entries(Require(text)))
+        {
+            if (path[0] != "env") continue;
+            if (path.Count == 1) KeepInlineEnv(value, kept);
+            else if (path.Count == 2) KeepEnv(path[1], value, kept);
+            else throw EnvLayoutError();
+        }
+        return kept;
+    }
+
+    /// <summary>The settings of the entry, each with its key path below the entry and its complete value, which can span lines.</summary>
+    private static List<(List<string> Path, string Value)> Entries(ScanResult scan)
+    {
+        var entries = new List<(List<string> Path, string Value)>();
         foreach (var section in scan.Sections)
         {
             var headerPosition = 1;
@@ -252,14 +240,10 @@ public static class TomlConfigEditor
                     value.Append(scan.Lines[index - 1].Eol).Append(scan.Lines[index].Text);
                     ScanValue(scan.Lines[index].Text, 0, state);
                 }
-                List<string> path = [.. table.Skip(2), .. key];
-                if (path[0] != "env") continue;
-                if (path.Count == 1) KeepInlineEnv(value.ToString(), kept);
-                else if (path.Count == 2) KeepEnv(path[1], value.ToString(), kept);
-                else throw EnvLayoutError();
+                entries.Add(([.. table.Skip(2), .. key], value.ToString()));
             }
         }
-        return kept;
+        return entries;
     }
 
     private static void KeepInlineEnv(string table, List<string> kept)

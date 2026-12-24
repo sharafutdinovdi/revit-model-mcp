@@ -141,6 +141,19 @@ public sealed class ConnectionCheckTests
     }
 
     [Test]
+    [Arguments("MY_KEY = \"\"\"\nfirst\nREVIT_MCP_HOST = 'x'\n\"\"\"\n", ConnectionCheckLevel.Ok)]
+    [Arguments("MY_KEY = '''\nfirst\n'''\n", ConnectionCheckLevel.Ok)]
+    [Arguments("MY_KEY = \"\"\"\nfirst\n\"\"\"\nREVIT_MCP_SSH_MUX = '0'\n", ConnectionCheckLevel.Warning)]
+    [Arguments("MY_KEY = \"\"\"\nfirst\n\"\"\"\nMY_KEY = 'x'\n", ConnectionCheckLevel.Warning)]
+    [Arguments("MY_KEY = [\n'a'\n]\n", ConnectionCheckLevel.Warning)]
+    public async Task TomlReadsCompleteMultilineEnvironmentValues(string lines, ConnectionCheckLevel expected) =>
+        await Assert.That(ConnectionCheck.Client(ConnectTestSupport.Codex, TomlConfigEditor.Add(string.Empty)! + lines, McpServerSpec.Uvx).Level).IsEqualTo(expected);
+
+    [Test]
+    public async Task TomlReportsAnInvalidLineInsteadOfThrowing() =>
+        await Assert.That(ConnectionCheck.Client(ConnectTestSupport.Codex, TomlConfigEditor.Add(string.Empty)! + "garbage\n", McpServerSpec.Uvx).Level).IsNotEqualTo(ConnectionCheckLevel.Ok);
+
+    [Test]
     public async Task VersionIgnoresBuildMetadataButNotReleaseOrPrerelease()
     {
         await Assert.That(ConnectionCheck.VersionsMatch("2.0.0+sha", "2.0.0")).IsTrue();
