@@ -4,6 +4,7 @@ namespace RevitModelMcp.Core.Control;
 /// A failure counts only while <paramref name="referenceVersion"/> stays the same, because a newly loaded assembly can fix it.</summary>
 public sealed class CompileStatusCache(int capacity, Func<int>? referenceVersion = null)
 {
+    private const int MaxChecks = 3;
     private readonly BoundedCache<(string Revision, string TransactionMode, int RevitYear), (string? Error, int ReferenceVersion)> _results = new(capacity);
     private readonly Dictionary<(string Revision, string TransactionMode, int RevitYear), Task<string?>> _running = [];
 
@@ -19,8 +20,21 @@ public sealed class CompileStatusCache(int capacity, Func<int>? referenceVersion
 
     private int CurrentVersion() => referenceVersion?.Invoke() ?? 0;
 
-    /// <summary>Compiles on the thread pool and stores the result. Overlapping calls for one key share one compile.</summary>
-    public Task<string?> GetOrCompileAsync((string Revision, string TransactionMode, int RevitYear) key, Func<string?> compile)
+    /// <summary>Compiles on the thread pool and stores the result. Overlapping calls for one key share one compile.
+    /// A failure that an assembly load made stale is checked again, at most <see cref="MaxChecks"/> times in all.</summary>
+    public async Task<string?> GetOrCompileAsync((string Revision, string TransactionMode, int RevitYear) key, Func<string?> compile)
+    {
+        for (var check = 1; ; check++)
+        {
+            var error = await CompileOnceAsync(key, compile);
+            if (error is null) return null;
+            // Another caller may already have stored a newer result.
+            if (TryGet(key, out var current)) return current;
+            if (check == MaxChecks) return error;
+        }
+    }
+
+    private Task<string?> CompileOnceAsync((string Revision, string TransactionMode, int RevitYear) key, Func<string?> compile)
     {
         lock (_running)
         {

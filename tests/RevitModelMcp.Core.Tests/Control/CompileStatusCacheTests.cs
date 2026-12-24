@@ -57,6 +57,44 @@ public sealed class CompileStatusCacheTests
     }
 
     [Test]
+    public async Task CallerThatJoinsACompileFromBeforeAnAssemblyLoadGetsAFreshResult()
+    {
+        var version = 0;
+        var cache = new CompileStatusCache(4, () => Volatile.Read(ref version));
+        var key = ("rev", "auto", 2026);
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        string? Compile()
+        {
+            var loaded = Volatile.Read(ref version) > 0;
+            started.Set();
+            release.Wait(TimeSpan.FromSeconds(30));
+            return loaded ? null : "missing type";
+        }
+
+        var closedWindow = cache.GetOrCompileAsync(key, Compile);
+        started.Wait(TimeSpan.FromSeconds(30));
+        Interlocked.Increment(ref version);
+        var reopenedWindow = cache.GetOrCompileAsync(key, Compile);
+        release.Set();
+
+        await Assert.That(await reopenedWindow).IsNull();
+        await Assert.That(cache.TryGet(key, out var error)).IsTrue();
+        await Assert.That(error).IsNull();
+        await Assert.That(await closedWindow).IsNull();
+    }
+
+    [Test]
+    public async Task ChecksStopWhenEveryCompileLoadsAnAssembly()
+    {
+        var version = 0;
+        var compiles = 0;
+        var cache = new CompileStatusCache(4, () => version);
+        await Assert.That(await cache.GetOrCompileAsync(("rev", "auto", 2026), () => { version++; compiles++; return "missing type"; })).IsEqualTo("missing type");
+        await Assert.That(compiles).IsEqualTo(3);
+    }
+
+    [Test]
     public async Task FailureIsStaleWhenAnAssemblyLoadsDuringTheCompile()
     {
         var version = 0;
