@@ -481,6 +481,14 @@ internal static class CodeExecution
                     // Reading the result runs script code: lazy sequences, property getters and ToString.
                     SetReturnValue(returned);
                 }
+#if NETFRAMEWORK
+                catch (Exception exception) when (CodeSource.IsFailedInitializer(exception))
+                {
+                    // The runtime never reruns a failed type initializer, so the next run needs a fresh copy.
+                    compiled.Loaded = null;
+                    throw;
+                }
+#endif
                 finally
                 {
                     executeMs = executeWatch.ElapsedMilliseconds;

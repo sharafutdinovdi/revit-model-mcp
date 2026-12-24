@@ -66,6 +66,12 @@ public static class CodeSource
         exception is AggregateException waited && waited.Flatten().InnerExceptions is { Count: > 0 } causes &&
         causes.All(cause => cause is OperationCanceledException) ? causes[0] : exception;
 
+    /// <summary>True when a static constructor or static field initializer failed. Such a type stays broken in its loaded assembly.</summary>
+    internal static bool IsFailedInitializer(Exception exception) =>
+        exception is TypeInitializationException ||
+        exception is AggregateException several && several.InnerExceptions.Any(IsFailedInitializer) ||
+        exception.InnerException is not null && IsFailedInitializer(exception.InnerException);
+
     /// <summary>Part of every cache key. Change it when the compiler options or the source rewriting change.</summary>
     public const string CompilerVersion = "2";
 
