@@ -530,9 +530,10 @@ public sealed class Application : ExternalApplication
     {
         // An accepted wake-up is not an execution receipt; Idling also services pending requests.
         if (sender is not UIApplication application) return;
-        Catalogue.PackRibbon.Reconcile(application);
+        // Requests go first, because a store read that starts here holds the store lock for a moment.
         if (_requestQueue?.HasPendingRequest == true)
             _eventHandler?.ExecuteFromIdling(application);
+        Catalogue.PackRibbon.Reconcile(application);
     }
 
     private void RequestExecution()
