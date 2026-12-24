@@ -4,7 +4,7 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 95 tools, about 28,178 tokens.
+The default tool list contains 95 tools, about 28,242 tokens.
 The `core,read` selection contains 32 tools, about 8,830 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 
@@ -79,22 +79,22 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 | `export` | 4 | 7,083 | 1,770 |
 | `batch` | 7 | 8,136 | 2,034 |
 | `code` | 7 | 7,785 | 1,946 |
-| `all` (default) | 95 | 112,715 | 28,178 |
+| `all` (default) | 95 | 112,968 | 28,242 |
 | `core,read` | 32 | 35,323 | 8,830 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 95 | 112,715 | 28,178 | 112,878 |
+| `all` | 95 | 112,968 | 28,242 | 113,131 |
 | `core,read` | 32 | 35,323 | 8,830 | 35,423 |
 | `preset:audit` | 38 | 40,202 | 10,050 | 40,308 |
-| `preset:edit` | 69 | 75,595 | 18,898 | 75,732 |
+| `preset:edit` | 69 | 75,848 | 18,962 | 75,985 |
 | `preset:families` | 46 | 52,589 | 13,147 | 52,703 |
-| `preset:sheets` | 64 | 71,868 | 17,967 | 72,000 |
+| `preset:sheets` | 64 | 72,121 | 18,030 | 72,253 |
 | `preset:batch` | 52 | 59,246 | 14,811 | 59,366 |
 | `coordinator` | 52 | 59,323 | 14,830 | 59,443 |
-| `sheets` | 64 | 71,868 | 17,967 | 72,000 |
+| `sheets` | 64 | 72,121 | 18,030 | 72,253 |
 | `code-first` | 28 | 25,558 | 6,389 | 25,654 |
 
 The preset measurements include always-listed controls in both distributions.
