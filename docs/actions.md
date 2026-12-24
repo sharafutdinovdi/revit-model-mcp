@@ -98,7 +98,7 @@ Cancellation is refused while the workstation read-only lock is on.
 | --- | --- | --- |
 | `revit_cancel_job` | `job_id`, `document=null`, `process_id=null` | Request cancellation. Process-models stops before the next model; completed models remain committed. Scripts and tagging stop at a cancellation check or on return, then roll back. Poll `revit_jobs` for the final result. |
 | `revit_select` | `element_ids` | Select IDs; `[]` clears selection. Return `count`, the current selection size after the call. |
-| `revit_show` | `element_ids`, `select=true` | Frame nonempty IDs in an explicitly selected level plan or orthographic 3D view; return `activeView`, `viewOpened`, `elapsedMs` and `count`. With `select=false`, `count` reports the requested element count. |
+| `revit_show` | `element_ids`, `select=true` | Frame nonempty IDs in an explicitly selected level plan or orthographic 3D view, or in an area plan for areas and area boundaries; return `activeView`, `viewOpened`, `elapsedMs` and `count`. With `select=false`, `count` reports the requested element count. |
 | `revit_override_graphics` | `element_ids`, `color="#FF0000"`, `views="active"`, `halftone_others=false`, `line_weight=null`, `fill=true`, `transparency=0`, `reset=false` | Highlight visible elements in the active view, all eligible model views or named views. Reset restores graphics saved in the current Revit session. Returns `viewsTouched` and `elementsPerView`. |
 | `revit_isolate` | `element_ids`, `reset=false` | Temporarily isolate IDs; `element_ids=[]` with `reset=true` clears hide/isolate. |
 | `revit_move` | `element_ids`, `dx_mm`, `dy_mm`, `dz_mm=0` | Move by model-axis offsets in mm. Group members that Revit refuses to change are skipped; see [Group members](#group-members-in-dry-runs-and-real-runs). Pinned, hosted and constrained elements that do not move are skipped too; see [Elements that cannot move](#elements-that-move-rotate-or-mirror-cannot-change). |
@@ -625,12 +625,13 @@ Batches accept 1-50 steps; `select` and `isolate` are allowed, while `show`, nes
 `revit_show` ranks non-template floor plans for the common element level before existing orthographic 3D views.
 Plans whose crop excludes any requested element are skipped before visibility evaluation.
 Uncropped plans take priority, followed by the active plan and then an already open plan.
-Ceiling, structural and area plans are excluded.
+Ceiling and structural plans are excluded.
+Areas and area boundaries are visible only in area plans, so a request that contains them uses area plans only. Plans of another known area scheme or level are skipped.
 Each candidate must contain every requested element; incompatible phase or visibility settings cause the next candidate to be evaluated.
-When no plan qualifies, the default `{3D}` view takes priority over other eligible 3D views.
-Mixed or missing element levels require a 3D view.
+For other elements, when no plan qualifies, the default `{3D}` view takes priority over other eligible 3D views.
+Mixed or missing element levels then require a 3D view. Areas and area boundaries never use the 3D fallback.
 Section boxes remain unchanged; 3D views whose section boxes exclude requested elements are skipped.
-If no existing view qualifies, the error suggests creating an uncropped view with `revit_create_view` and `kind="3d"`.
+If no existing view qualifies, the error suggests creating an uncropped view with `revit_create_view` and `kind="3d"`, or an area plan in Revit for areas and area boundaries.
 Showing elements never creates a view or changes model settings.
 The handler activates the chosen view without an open transaction and frames the element bounds with `UIView.ZoomAndCenterRectangle`.
 It does not call `ShowElements`, zoom to the entire model or wait for activation or repaint events.
@@ -725,7 +726,7 @@ After a timeout, inspect the model before retrying an action; the previous call 
 
 ## Document lifecycle
 
-`revit_documents` is a read tool that lists all documents in one Revit process, including background documents. Each row reports `title`, `path`, `isActive`, `isFamilyDocument`, `isWorkshared`, `isDetached`, `isModified`, `openedByMcp` and `centralPath` when available. It works even when no document is active.
+`revit_documents` is a read tool that lists all documents in one Revit process, including background documents. Each row reports `documentId` (the `doc:` ID that the `document` argument accepts; absent for linked documents), `title`, `path`, `isActive`, `isFamilyDocument`, `isWorkshared`, `isDetached`, `isModified`, `openedByMcp` and `centralPath` when available. It works even when no document is active.
 
 `revit_ui_state` is a read tool with only optional `process_id`. It returns `activeDocument`, `activeView`, `openViews`, `selection` and `documents`. The selection count covers all selected elements; `elements` contains the first 500 with ID, category and name. Paths follow the existing redaction rules.
 
