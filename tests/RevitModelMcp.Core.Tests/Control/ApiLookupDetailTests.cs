@@ -188,6 +188,35 @@ namespace RevitModelMcp.Core.Tests.Control
         }
 
         [Test]
+        [Arguments("cut")]
+        [Arguments("garbled")]
+        [Arguments("empty")]
+        public async Task DamagedVersionIndex_LeavesTheOtherFieldsIntact(string damage)
+        {
+            await using var resource = typeof(ApiVersionIndex).Assembly.GetManifestResourceStream("RevitModelMcp.Core.Control.revit_api_versions.txt.gz")!;
+            using var copy = new MemoryStream();
+            await resource.CopyToAsync(copy);
+            var bytes = copy.ToArray();
+            if (damage == "cut") bytes = bytes[..(bytes.Length / 2)];
+            else if (damage == "empty") bytes = [];
+            else Array.Fill(bytes, (byte)0xFF, 1000, 1000);
+            ApiAvailability? Find(string key) => ApiVersionIndex.Load(new MemoryStream(bytes)).ContainsKey(key) ? ApiVersionIndex.Find(key) : null;
+
+            foreach (var kind in new[] { "type", "member" })
+            {
+                var request = new ApiLookupRequest(typeof(Beam).FullName!, kind);
+                var expected = ApiLookup.Lookup([Bench], request, _ => null);
+                var result = ApiLookup.Lookup([Bench], request, _ => null, null, Find);
+                await Assert.That(result.Total).IsGreaterThan(0);
+                await Assert.That(result.Types.Select(type => type.FullName).SequenceEqual(expected.Types.Select(type => type.FullName))).IsTrue();
+                await Assert.That(result.Members.Select(member => member.Signature).SequenceEqual(expected.Members.Select(member => member.Signature))).IsTrue();
+                await Assert.That(result.Types.All(type => type.Availability is null) && result.Members.All(member => member.Availability is null)).IsTrue();
+                await Assert.That(result.Skipped.Count(item => item.What == "availability")).IsEqualTo(1);
+                await Assert.That(result.SkippedCount).IsEqualTo(expected.SkippedCount + 1);
+            }
+        }
+
+        [Test]
         public async Task CuratedHints_AppearOnKnownMembersOnly()
         {
             var assemblies = RevitReferences.Load(2027);

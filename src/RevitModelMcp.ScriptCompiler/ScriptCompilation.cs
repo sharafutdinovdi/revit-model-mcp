@@ -131,13 +131,17 @@ internal static class ScriptCompilation
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var found = new List<(int Line, string Key)>();
         var unbound = new List<(int Line, string Name, bool HasReceiver, string? Owner, string? OwnerName)>();
+        // Submitted code starts after the first marker, which the wrapper writes. A #line directive in the code moves mapped
+        // positions only, so it cannot hide a symbol here. Only closing brackets follow the code.
+        const string marker = "\n#line 1 \"" + SubmittedPath + "\"\n";
+        var start = source.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
+        var firstLine = tree.GetText().Lines.GetLinePosition(start).Line;
         foreach (var node in tree.GetRoot().DescendantNodes())
         {
             // A type inferred by var is not written in the script, so another year may infer another one.
             if (node is not (ExpressionSyntax or ConstructorInitializerSyntax) || node is IdentifierNameSyntax { IsVar: true }) continue;
-            var position = tree.GetMappedLineSpan(node.Span);
-            if (position.Path != SubmittedPath) continue;
-            var line = position.StartLinePosition.Line + 1;
+            if (node.SpanStart < start) continue;
+            var line = tree.GetLineSpan(node.Span).StartLinePosition.Line - firstLine + 1;
             var info = model.GetSymbolInfo(node);
             var symbol = info.Symbol;
             if (symbol is null && (hasErrors || info.CandidateReason == CandidateReason.LateBound) && Unbound(node, info, model) is { } name)

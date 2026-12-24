@@ -83,13 +83,44 @@ public sealed class ApiVersionIndexTests
     }
 
     [Test]
-    public async Task FindByName_CountsAllOverloadsAsOneName()
+    public async Task NameLookup_CountsAllOverloadsAsOneName()
     {
-        await Assert.That(Years(ApiVersionIndex.FindByName(Db + "Curve", "Intersect")!)).IsEqualTo("++++++");
-        await Assert.That(Years(ApiVersionIndex.FindByName(Db + "Wall", "Name")!)).IsEqualTo("++++++");
-        await Assert.That(ApiVersionIndex.FindByName(null, "BuiltInParameterGroup")!.Key).IsEqualTo("T:" + Db + "BuiltInParameterGroup");
-        await Assert.That(ApiVersionIndex.FindByName(Db + "ElementId", "Valeu")).IsNull();
-        await Assert.That(ApiVersionIndex.FindByName(null, "Zyxwvut")).IsNull();
+        var lookup = new ApiVersionIndex.NameLookup();
+        await Assert.That(Years(lookup.Find(Db + "Curve", "Intersect")!)).IsEqualTo("++++++");
+        await Assert.That(Years(lookup.Find(Db + "Wall", "Name")!)).IsEqualTo("++++++");
+        await Assert.That(lookup.Find(null, "BuiltInParameterGroup")!.Key).IsEqualTo("T:" + Db + "BuiltInParameterGroup");
+        await Assert.That(lookup.Find(Db + "ElementId", "Valeu")).IsNull();
+        await Assert.That(lookup.Find(null, "Zyxwvut")).IsNull();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Evaluate_ReadsALargeEnumOnceForManyUnknownNames(bool distinct)
+    {
+        const string owner = Db + "BuiltInParameter";
+        var names = Enumerable.Range(1, 2000).Select(line => (Line: line, Name: distinct ? "BAD" + line : "BAD")).ToArray();
+        var errors = names.Select(item => (item.Line, "CS0117", (string?)item.Name, (string?)owner)).ToArray();
+        var unbound = names.Select(item => (item.Line, item.Name, true, (string?)owner, (string?)null)).ToArray();
+        await Assert.That(ApiVersionIndex.Find("T:" + owner)).IsNotNull();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = ApiCompatibility.Evaluate([2022], 2026, false, ([], unbound), errors);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        await Assert.That(result.Years[0].Metadata).IsEqualTo("unknown");
+        // Splitting the enum for every name takes more than a gigabyte.
+        await Assert.That(allocated).IsLessThan(50_000_000);
+    }
+
+    [Test]
+    [Arguments("#line 1 \"generated.cs\"\nreturn ctx.Element.Id.Value;")]
+    [Arguments("#line hidden\nreturn ctx.Element.Id.Value;")]
+    [Arguments("#line default\nreturn ctx.Element.Id.Value;")]
+    [Arguments("#line 900 \"submitted.cs\"\nreturn ctx.Element.Id.Value;")]
+    public async Task Evaluate_ChecksCodeBehindALineDirective(string code)
+    {
+        var result = Evaluate(code, 2022);
+        await Assert.That(result.Years[0].Metadata).IsEqualTo("missing");
+        await Assert.That((result.Issues.Single().Symbol, result.Issues.Single().Line)).IsEqualTo(("P:" + Db + "ElementId.Value", 2));
     }
 
     [Test]
