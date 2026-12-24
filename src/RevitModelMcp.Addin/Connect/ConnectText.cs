@@ -43,6 +43,9 @@ internal static class ConnectText
     public const string ConfiguredDifferentCommand = "Configured (custom command)";
     public const string Unreadable = "Config unreadable";
     public const string Installed = "Installed";
+    public const string NetworkFolder = "Network folder, not checked";
+    public const string CheckNetwork = "Check";
+    public const string Checking = "Checking the network folder...";
     public const string Connected = "Connected";
 
     public static string State(McpClientState state) => state switch

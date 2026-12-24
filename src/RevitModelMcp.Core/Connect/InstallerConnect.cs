@@ -16,7 +16,7 @@ public sealed class InstallerConnect
         _configurator = new McpClientConfigurator(spec: spec);
         _runCommand = runCommand ?? RunCommand;
         Targets = McpClientLocator.Discover(appData, localAppData, home, codexHome)
-            .Where(target => Directory.Exists(target.InstallProbe)).ToArray();
+            .Where(target => !McpClientLocator.IsNetworkCodex(target, codexHome) && Directory.Exists(target.InstallProbe)).ToArray();
         ClaudeExecutable = (searchPath ?? "").Split(Path.PathSeparator)
             .Select(folder => folder.Trim().Trim('"'))
             .Where(folder => folder.Length > 0 && IsLocalFolder(folder))

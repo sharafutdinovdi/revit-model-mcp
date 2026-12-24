@@ -40,6 +40,8 @@ internal sealed class ConnectAiWindow : Window
     private UIElement? _claudeCodeRow;
     private readonly Border _claudeCodeHeading = new();
     private readonly Button _claudeCodeConnect = new() { Content = ConnectText.Add, MinWidth = 80, Padding = new Thickness(10, 3, 10, 3), VerticalAlignment = VerticalAlignment.Center };
+    // A Codex network folder is contacted only after the user asks, and never on the Revit thread.
+    private readonly Dictionary<McpClientTarget, McpClientStatus> _networkStatuses = [];
     private readonly CancellationTokenSource _checkLifetime = new();
     // Only the operation that started last may change the message and the focus.
     private int _operation;
@@ -131,8 +133,9 @@ internal sealed class ConnectAiWindow : Window
     {
         _rows.Children.Clear();
         if (_spec is null || _configurator is null) return;
-        var statuses = _targets.Select(_configurator.Inspect).ToList();
+        var statuses = _targets.Where(target => !IsNetwork(target)).Select(_configurator.Inspect).Concat(_networkStatuses.Values).ToList();
         foreach (var status in statuses.Where(status => status.State != McpClientState.NotInstalled)) _rows.Children.Add(Row(status));
+        foreach (var target in _targets.Where(target => IsNetwork(target) && !_networkStatuses.ContainsKey(target))) _rows.Children.Add(NetworkRow(target));
         _rows.Children.Add(_claudeCodeRow ??= ClaudeCodeRow());
         foreach (var status in statuses.Where(status => status.State == McpClientState.NotInstalled)) _rows.Children.Add(Row(status));
     }
@@ -212,6 +215,30 @@ internal sealed class ConnectAiWindow : Window
         _ => "BadgeNeutral"
     };
 
+    private static bool IsNetwork(McpClientTarget target) => McpClientLocator.IsNetworkCodex(target, McpClientLocator.CodexHome);
+
+    private UIElement NetworkRow(McpClientTarget target)
+    {
+        var details = Heading(ClientIconKey(target.Id), BimAccent.Slate, target.DisplayName, ConnectText.NetworkFolder, "BadgeNeutral", false);
+        var check = new Button { Content = ConnectText.CheckNetwork, MinWidth = 80, Padding = new Thickness(10, 3, 10, 3), VerticalAlignment = VerticalAlignment.Center };
+        check.Click += async (_, _) => await CheckNetworkAsync(target);
+        var line = Line(details, check);
+        ((FrameworkElement)line).ToolTip = target.ConfigPath;
+        return line;
+    }
+
+    private async Task CheckNetworkAsync(McpClientTarget target)
+    {
+        var operation = ++_operation;
+        _message.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
+        _message.Text = ConnectText.Checking;
+        _rows.IsEnabled = _check.IsEnabled = false;
+        try { _networkStatuses[target] = await Task.Run(() => _configurator!.Inspect(target)); }
+        finally { _rows.IsEnabled = _check.IsEnabled = true; }
+        if (operation == _operation) _message.Text = string.Empty;
+        Refresh();
+    }
+
     private UIElement Row(McpClientStatus status)
     {
         var target = status.Target;
@@ -226,7 +253,7 @@ internal sealed class ConnectAiWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             IsEnabled = status.State is McpClientState.NotConfigured or McpClientState.Configured or McpClientState.ConfiguredDifferentCommand
         };
-        button.Click += (_, _) => Apply(target, configured ? Change.Remove : Change.Add);
+        button.Click += async (_, _) => await ApplyAsync(target, configured ? Change.Remove : Change.Add);
         if (status.State != McpClientState.ConfiguredDifferentCommand) return WithTip(Line(details, button), status, target);
         var update = new Button
         {
@@ -236,7 +263,7 @@ internal sealed class ConnectAiWindow : Window
             Margin = new Thickness(0, 0, 8, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
-        update.Click += (_, _) => Apply(target, Change.Update);
+        update.Click += async (_, _) => await ApplyAsync(target, Change.Update);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         buttons.Children.Add(update);
         buttons.Children.Add(button);
@@ -333,7 +360,7 @@ internal sealed class ConnectAiWindow : Window
             if (!result.StartsWith("Failed", StringComparison.Ordinal))
             {
                 ShowClaudeCodeState(McpClientState.Configured);
-                result += SkillNote("claude");
+                if (_installSkill.IsChecked == true) result += SkillNote("claude");
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
@@ -348,9 +375,8 @@ internal sealed class ConnectAiWindow : Window
         _message.Text = result;
     }
 
-    private string SkillNote(string client)
+    private static string SkillNote(string client)
     {
-        if (_installSkill.IsChecked != true) return string.Empty;
         var skill = new AgentSkillInstaller(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), McpClientLocator.CodexHome).Install(client);
         PluginLog.Info($"Connect AI app: agent skill for '{client}'. Status={skill.Status}.");
         return " " + AgentSkillInstaller.Describe(skill);
@@ -378,37 +404,63 @@ internal sealed class ConnectAiWindow : Window
 
     private enum Change { Add, Update, Remove }
 
-    private void Apply(McpClientTarget target, Change kind)
+    private async Task ApplyAsync(McpClientTarget target, Change kind)
     {
         if (_configurator is null) return;
-        _operation++;
+        var operation = ++_operation;
+        var skillClient = kind != Change.Remove && _installSkill.IsChecked == true ? SkillClient(target.Id) : null;
+        string message;
+        var failed = false;
         try
         {
-            var change = kind switch
+            if (IsNetwork(target))
             {
-                Change.Add => _configurator.Add(target),
-                Change.Update => _configurator.Update(target),
-                _ => _configurator.Remove(target)
-            };
-            _message.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
-            _message.Text = !change.Changed
-                ? ConnectText.Unchanged(target.DisplayName)
-                : kind switch
+                _message.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
+                _message.Text = ConnectText.Checking;
+                _rows.IsEnabled = _check.IsEnabled = false;
+                try
                 {
-                    Change.Add => ConnectText.Added(target.DisplayName, change.BackupPath),
-                    Change.Update => ConnectText.Updated(target.DisplayName, change.BackupPath),
-                    _ => ConnectText.Removed(target.DisplayName, change.BackupPath)
-                };
-            if (kind != Change.Remove && SkillClient(target.Id) is { } skillClient) _message.Text += SkillNote(skillClient);
-            PluginLog.Info($"Connect AI app: {kind.ToString().ToLowerInvariant()} for '{target.Id}'. Changed={change.Changed}.");
+                    message = await Task.Run(() => Write(_configurator, target, kind, skillClient));
+                    _networkStatuses[target] = await Task.Run(() => _configurator.Inspect(target));
+                }
+                finally { _rows.IsEnabled = _check.IsEnabled = true; }
+            }
+            else message = Write(_configurator, target, kind, skillClient);
         }
         catch (McpConfigException exception)
         {
-            _message.SetResourceReference(TextBlock.ForegroundProperty, "Error");
-            _message.Text = ConnectText.Failed(target.DisplayName, exception.Message);
+            failed = true;
+            message = ConnectText.Failed(target.DisplayName, exception.Message);
             PluginLog.Warn($"Connect AI app failed for '{target.Id}'.");
         }
+        if (operation == _operation)
+        {
+            _message.SetResourceReference(TextBlock.ForegroundProperty, failed ? "Error" : "TextBody");
+            _message.Text = message;
+        }
         Refresh();
+    }
+
+    /// <summary>Changes the settings of one app and returns the message to show. Touches no controls, so it can run on any thread.</summary>
+    private static string Write(McpClientConfigurator configurator, McpClientTarget target, Change kind, string? skillClient)
+    {
+        var change = kind switch
+        {
+            Change.Add => configurator.Add(target),
+            Change.Update => configurator.Update(target),
+            _ => configurator.Remove(target)
+        };
+        var message = !change.Changed
+            ? ConnectText.Unchanged(target.DisplayName)
+            : kind switch
+            {
+                Change.Add => ConnectText.Added(target.DisplayName, change.BackupPath),
+                Change.Update => ConnectText.Updated(target.DisplayName, change.BackupPath),
+                _ => ConnectText.Removed(target.DisplayName, change.BackupPath)
+            };
+        if (skillClient is not null) message += SkillNote(skillClient);
+        PluginLog.Info($"Connect AI app: {kind.ToString().ToLowerInvariant()} for '{target.Id}'. Changed={change.Changed}.");
+        return message;
     }
 
     /// <summary>Copies on its own STA thread because WPF blocks the calling thread for seconds while the clipboard is busy.</summary>

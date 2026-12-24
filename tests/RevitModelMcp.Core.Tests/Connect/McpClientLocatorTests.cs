@@ -38,6 +38,19 @@ public sealed class McpClientLocatorTests
     }
 
     [Test]
+    public async Task NetworkCodexHomeIsNotProbedAutomatically()
+    {
+        var targets = McpClientLocator.Discover("r", "l", "h", @"\\server\share\codex");
+        await Assert.That(targets.Where(target => McpClientLocator.IsNetworkCodex(target, @"\\server\share\codex")).Select(target => target.Id)).IsEquivalentTo(["codex"]);
+        await Assert.That(targets.Any(target => McpClientLocator.IsNetworkCodex(target, null))).IsFalse();
+        if (OperatingSystem.IsWindows()) return;
+        using var temp = new TempDirectory();
+        // Unix resolves a doubled leading separator to the local folder, so only the path check can reject it.
+        var installer = new InstallerConnect(temp.Combine("r"), temp.Combine("l"), temp.Combine("h"), McpServerSpec.Uvx, null, codexHome: "/" + temp.Path);
+        await Assert.That(installer.Targets).IsEmpty();
+    }
+
+    [Test]
     public async Task AddsTheMicrosoftStorePackageOnlyWhenItExists()
     {
         using var temp = new TempDirectory();

@@ -32,7 +32,7 @@ The `REVIT_MCP_UPDATE_FEED` environment variable redirects the check to another 
 Per-user installs download the SingleUser MSI and its SHA256 checksum from the release assets when an update is available. Per-machine installs only show a notice.
 
 The Autodesk App Store build (the `store` channel) never checks GitHub and ships without the updater. Its bundled server never contacts PyPI. Updates arrive through the Autodesk App Store. Managed builds (the `managed` channel) likewise make no update requests.
-The **Connect AI app** button writes a local MCP client configuration entry on the workstation. It makes no network request and skips network folders on `PATH` when it looks for Claude Code.
+The **Connect AI app** button writes a local MCP client configuration entry on the workstation. It makes no network request and skips network folders on `PATH` when it looks for Claude Code. If `CODEX_HOME` points to a network folder, the window contacts that folder only after you press a button.
 
 The Python server checks for a newer package once every 24 hours.
 It looks up the package page on `pypi.org` and refreshes the cached package with `uvx`, which downloads from PyPI and its package hosting service.

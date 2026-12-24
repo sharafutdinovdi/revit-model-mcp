@@ -40,6 +40,10 @@ public static class McpClientLocator
     /// <summary>The value of <c>CODEX_HOME</c>, which moves the Codex settings and skills.</summary>
     public static string? CodexHome => Environment.GetEnvironmentVariable("CODEX_HOME");
 
+    /// <summary>True when Codex was moved to a network folder. Looking there can block and contacts a server, so detection skips it.</summary>
+    internal static bool IsNetworkCodex(McpClientTarget target, string? codexHome) =>
+        target.Id == "codex" && !string.IsNullOrEmpty(codexHome) && !InstallerConnect.IsLocalFolder(codexHome!);
+
     internal static string CodexFolder(string home, string? codexHome) =>
         string.IsNullOrEmpty(codexHome) ? Path.Combine(home, ".codex") : codexHome!;
 
