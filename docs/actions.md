@@ -228,14 +228,14 @@ Code return values can be incomplete independently of transaction success.
 Truncation sets top-level `partial` and skipped diagnostics; `data.resultArtifact` identifies the full JSON file when publication succeeds.
 An artifact publication failure reports `complete:false` and a skipped reason; it does not undo a committed model change.
 Saved-tool runs use the same result limiter and artifact handling.
-Script logs retain the first 2000 non-empty lines; omitted lines appear in `logOmittedCount` beside `log`, including per-model code results in `revit_process_models`; successful results also set `partial`, `skipped` and `skippedCount`, and `resultCompleteness` describes only the return value.
+Script logs retain the first 2000 non-empty lines, up to 262,144 characters in total; omitted lines appear in `logOmittedCount` beside `log`, including per-model code results in `revit_process_models`; successful results also set `partial`, `skipped` and `skippedCount`, and `resultCompleteness` describes only the return value.
 
 `revit_execute_code` accepts up to 200,000 C# characters. Submit either the body of `public static object Execute(ScriptContext ctx)` or a full compilation unit declaring `public static class Script` with that method. Method bodies have common `System` and Revit namespaces imported. `ScriptContext` provides `UiApplication`, `Application`, `UiDocument`, `Document`, `Log`, `ToMm` and `FromMm`. The target document follows the normal `document` resolution rules. Both supported transaction modes require a target document.
 
-`ctx.CancellationRequested` reports client cancellation or expiry of the optional `max_seconds` execution limit.
+`ctx.CancellationRequested` reports client cancellation or expiry of the `max_seconds` execution limit.
 `ctx.ThrowIfCancellationRequested()` throws on either condition; the managed run fails and rolls back its owned transactions and groups where possible.
 The failure reports elapsed seconds in the error and elapsed milliseconds in `data.elapsedMs`.
-There is no default execution limit.
+Without `max_seconds` the limit for `revit_execute_code` is 600 seconds. Set a larger value for longer work. Saved tools have no default limit.
 `timeout_seconds` only limits the client's wait; it does not stop Revit execution.
 Loops over many elements must call `ctx.ThrowIfCancellationRequested()` between elements, especially when calling `Document.Regenerate()` inside the loop.
 Cancellation never aborts the Revit thread and cannot interrupt a single blocking API call.
@@ -244,7 +244,12 @@ Every loop iteration can stop the script. The guard checks cancellation and `max
 After a check stops the script, every later loop iteration stops it again, even if the script catches the exception.
 Loop guards keep source line numbers unchanged, and compile errors report the line and column of the submitted source. Loop guards cannot interrupt native Revit API calls, blocking external I/O, recursion without a loop, or loops built with `goto`.
 LINQ operators and `List.ForEach` lambdas are not loops and are not guarded.
+Loops in tasks the script starts are guarded while the script runs. `loops` counts only iterations on the script's own thread.
+Raw threads, `ThreadPool.QueueUserWorkItem` and code after an `await` that resumes on another thread are not guarded, because an exception there could end Revit. Use `Task.Run` and wait for the task.
+A task that outlives the script is not stopped by a later cancellation; wait for every task before returning.
+Guards stay active while the return value is read, so a returned lazy sequence stops too. The runner then checks cancellation and open transactions again before it commits.
 With `profile=true`, `data.profile` reports `compileMs` (0 on a cache hit), `executeMs`, `finalizeMs`, `loops` (iteration count per loop source line) and `stages`; wrap a section in `using (ctx.Stage("name")) { ... }` to time it.
+Stages with the same name are reported once with `count` and total `elapsedMs`. Names are cut to 100 characters, and stage runs beyond 100 distinct names are counted in `stagesOmitted`.
 The runner also checks before invocation and after the script returns.
 Running scripts and tagging jobs accept cancellation through `revit_cancel_job(job_id=...)` from the AI app.
 The activity pane's Cancel link applies to queued jobs; the Revit UI thread cannot handle its click while a script or tagging job is running.
@@ -294,7 +299,7 @@ Empty sibling groups do not invalidate a confirmed commit in a changed document.
 Deleted elements have no readable category and count under `(no category)`.
 In `auto` mode a dry run or read-mode tool commits its transaction inside the owned group, so commit-time failures and the real counts are reported, then rolls the group back; the undo stack is left as it was.
 `scriptWarnings` lists known silent Revit API pitfalls found in the submitted source after comments and string literals are removed.
-The warnings are advisory and never block a run.
+The warnings are advisory and do not block a run, except `post-command-deferred` when the run must roll back.
 `revit_save_tool` returns the same warnings with its confirmation request and its final response, and the native review window lists them.
 
 Documents opened or created during execution have `openedByCall: true`.
@@ -302,6 +307,9 @@ Dry runs, read-mode tools and failures close those documents without saving; a f
 Successful calls leave their lifecycle under script ownership and report `leftOpen` or `closed`.
 A document already closed by the script cannot be confirmed rolled back.
 Files explicitly saved or written by a script are not reverted.
+`UIApplication.PostCommand` queues a command that Revit runs after the script returns, so rollback cannot undo it.
+Dry runs and read-mode tools refuse a script that calls it before running it; other runs get a `post-command-deferred` warning.
+Calls made through reflection or `dynamic` cannot be detected and still run after the rollback.
 
 A successful call that changes only the target model creates one undo entry named `MCP (<client>): Execute code`.
 A script that changes nothing is rolled back: the result has `committed: false` and `rolledBack: true`, and no undo entry or `undoName`.
@@ -309,8 +317,8 @@ A script that changes nothing is rolled back: the result has `committed: false` 
 The `none` mode is refused by default.
 Every call except `dry_run` first returns `needsConfirmation`, a `confirmationText` with the SHA-256 prefix, length, transaction mode and target document, and a `confirmToken`, and does not run the code.
 Retry with identical arguments plus `confirm_token` after the user agrees.
-The token is bound to the code hash, the transaction mode and the target document.
-The response includes `returnValue`, `compilationHash`, up to 2,000 `log` lines, elapsed time, summary and any undo name or warning.
+The token is bound to the code hash, the transaction mode, the target document, `dry_run`, `max_seconds` and `profile`.
+The response includes `returnValue`, `compilationHash`, up to 2,000 `log` lines or 262,144 characters, elapsed time, summary and any undo name or warning.
 Return values have a depth limit of 6 and at most 5,000 collection items.
 Revit elements, IDs and XYZ points get compact JSON forms.
 Plain classes and anonymous types return public readable properties as JSON objects.

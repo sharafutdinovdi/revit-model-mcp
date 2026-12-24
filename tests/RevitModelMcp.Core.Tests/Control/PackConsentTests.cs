@@ -137,9 +137,12 @@ public sealed class PackConsentTests
             binding with { Command = "execute-code" }, binding with { Source = "return 1;" }, binding with { Arguments = "{\"x\":1}" },
             binding with { Transaction = "group" }, binding with { DryRun = false }, binding with { MaxSeconds = 4 },
             binding with { Target = "doc:other" }, binding with { Name = "another" }, binding with { Revision = "updated" },
-            binding with { Definition = "changed" }, binding with { Inputs = "other hash" }
+            binding with { Definition = "changed" }, binding with { Inputs = "other hash" }, binding with { Profile = true }
         };
         await Assert.That(changed.All(candidate => candidate.Fingerprint() != binding.Fingerprint())).IsTrue();
+        // Approvals without profiling keep the fingerprint they had before profile was bound.
+        await Assert.That(binding.Fingerprint()).IsEqualTo(CodeSource.CodeHash(
+            "8:run-tool12:return null;2:{}4:auto1:11:28:doc:test4:tool8:revision10:definition4:hash"));
     }
 
     [Test]

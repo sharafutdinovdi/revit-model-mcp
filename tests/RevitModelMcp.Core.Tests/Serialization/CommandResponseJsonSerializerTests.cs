@@ -466,6 +466,44 @@ public sealed class CommandResponseJsonSerializerTests
     }
 
     [Test]
+    [Arguments("execute-code")]
+    [Arguments("run-tool")]
+    public async Task ExecuteCode_TruncationDoesNotMarkAFailedRunPartial(string command)
+    {
+        var response = CommandResponse<ActionResultData>.Fail(command, "Script cancelled.", 5);
+        response.Data = new ActionResultData { ResultCompleteness = CodeResultLimiter.Limit(Enumerable.Range(0, 6000), value => value) };
+        var read = ResultEnvelope.TryReadFlags(CommandResponseJsonSerializer.Serialize(response), out var success, out var partial);
+        await Assert.That((read, success, partial)).IsEqualTo((true, false, false));
+    }
+
+    [Test]
+    public async Task CodeResult_ReportsReadsSkippedWhileALazyValueIsRead()
+    {
+        var diagnostics = new SkippedReadDiagnostics();
+        IEnumerable<int> Lazy()
+        {
+            yield return 1;
+            diagnostics.Add("element 7", new InvalidOperationException("unreadable"));
+            yield return 2;
+        }
+        var limited = CodeResultLimiter.Limit(Lazy(), value => value, () => diagnostics);
+        using var json = JsonDocument.Parse(CodeResultLimiter.ToJson(limited.Value));
+        await Assert.That(json.RootElement.GetProperty("skippedCount").GetInt32()).IsEqualTo(1);
+        await Assert.That(json.RootElement.GetProperty("skipped")[0].GetProperty("What").GetString()).IsEqualTo("element 7");
+        await Assert.That(json.RootElement.GetProperty("value").GetArrayLength()).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task ScriptLog_CountsEveryLineLoggedInParallel()
+    {
+        var log = new ScriptLog();
+        Parallel.For(0, 50_000, _ => log.Add("line"));
+        await Assert.That(log.Lines.Count).IsEqualTo(2000);
+        await Assert.That(log.Lines.All(line => line == "line")).IsTrue();
+        await Assert.That(log.OmittedCount).IsEqualTo(48_000);
+    }
+
+    [Test]
     [Arguments("execute-code", 2000)]
     [Arguments("execute-code", 2001)]
     [Arguments("run-tool", 2000)]
@@ -534,6 +572,25 @@ public sealed class CommandResponseJsonSerializerTests
     }
 
     [Test]
+    public async Task ScriptLog_StopsAtTheCharacterLimit()
+    {
+        var log = new ScriptLog();
+        var line = new string('x', 100_000);
+        for (var index = 0; index < 4; index++) log.Add(line);
+        log.Add("short");
+        var data = new ActionResultData();
+        log.ApplyTo(data);
+        using var json = JsonDocument.Parse(CommandResponseJsonSerializer.Serialize(
+            CommandResponse<ActionResultData>.Ok("execute-code", data, 5)));
+
+        await Assert.That(log.Lines.Count).IsEqualTo(2);
+        await Assert.That(data.LogOmittedCount).IsEqualTo(3);
+        await Assert.That(json.RootElement.GetProperty("partial").GetBoolean()).IsTrue();
+        await Assert.That(json.RootElement.GetProperty("skipped")[0].GetProperty("reason").GetString())
+            .IsEqualTo("Script log truncated: 3 lines omitted after the first 2 (limit of 262144 characters).");
+    }
+
+    [Test]
     public async Task ScriptLog_CombinesReturnTruncationWithoutDuplicatingDiagnostics()
     {
         var log = new ScriptLog();
@@ -589,7 +646,7 @@ public sealed class CommandResponseJsonSerializerTests
         {
             ReturnValue = 1,
             ReturnValueMarker = "marker",
-            Log = ["retained"],
+            Log = Enumerable.Repeat("retained", ScriptLog.MaximumLines).ToList(),
             LogOmittedCount = omittedCount
         };
         var response = CommandResponse<ActionResultData>.Ok("process-models", new ActionResultData

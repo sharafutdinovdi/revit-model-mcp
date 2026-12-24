@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.Loader;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
@@ -196,6 +198,81 @@ public sealed class CompileCodeTests
         var names = new[] { "Titel", "Tilte", "Ttile", "Titl", "Tite", "Titla", "Titel" };
         var errors = Check(string.Join("\n", names.Select(name => $"ctx.Log(ctx.Document.{name});")).Replace("ctx.Log(", "Console.WriteLine(") + "\nreturn null;").Errors;
         await Assert.That(errors.Select(item => item.NearMatches.Length > 0).ToArray().SequenceEqual([true, true, true, true, true, false, true])).IsTrue();
+    }
+
+    [Test]
+    [Arguments(128, 10, true)]
+    [Arguments(129, 10, false)]
+    [Arguments(120, 3000, false)]
+    public async Task Check_SkipsSuggestionsThatCostTooMuch(int nameLength, int members, bool suggested)
+    {
+        string Name(int index) => "N" + new string('x', nameLength - 6) + index.ToString("D5");
+        var code = "public class Wide { " + string.Concat(Enumerable.Range(0, members).Select(index => $"public int {Name(index)}; ")) +
+            "}\npublic static class Script { public static object Execute(ScriptContext ctx) => new Wide()." + Name(99999) + "; }";
+        var error = Check(code).Errors.Single();
+        await Assert.That(error.Id).IsEqualTo("CS1061");
+        await Assert.That(error.NearMatches.Length > 0).IsEqualTo(suggested);
+    }
+
+    [Test]
+    public async Task Check_BoundsRepeatedSuggestionText()
+    {
+        var code = "public class Wide { public int Count(int " + new string('p', 50_000) + ") => 1; }\n" +
+            "public static class Script { public static object Execute(ScriptContext ctx) { " +
+            string.Concat(Enumerable.Repeat("new Wide().Cuont(1); ", 2000)) + "return null; } }";
+        var errors = Check(code).Errors;
+        await Assert.That(errors.Length).IsEqualTo(2000);
+        await Assert.That(errors[0].NearMatches[0].Signature!.Length).IsEqualTo(500);
+        await Assert.That(errors[1].NearMatches.Length).IsEqualTo(1);
+        await Assert.That(errors[^1].NearMatches).IsEmpty();
+        await Assert.That(errors.SelectMany(error => error.NearMatches).Sum(match => match.Name.Length + match.Kind.Length + match.Signature!.Length))
+            .IsLessThanOrEqualTo(100_000);
+    }
+
+    [Test]
+    [Arguments("public static class Script { public static object Execute(ref ScriptContext ctx) => 1; }", false)]
+    [Arguments("public static class Script { public static object Execute(in ScriptContext ctx) => 1; }", false)]
+    [Arguments("public static class Script { public static object Execute<T>(ScriptContext ctx) => 1; }", false)]
+    [Arguments("public static class Script { static object value; public static ref object Execute(ScriptContext ctx) => ref value; }", false)]
+    [Arguments("public static class Script<T> { public static object Execute(ScriptContext ctx) => 1; }", false)]
+    [Arguments("public class Outer { public static class Script { public static object Execute(ScriptContext ctx) => 1; } }", false)]
+    [Arguments("public static class Script { public static object Execute(ScriptContext ctx) => 1; public static object Execute(int value) => 1; }", false)]
+    [Arguments("public static class Script { public static object Execute(ScriptContext ctx) => 1; private static object Execute(int value) => 1; }", true)]
+    [Arguments("public static class Script { public static object Execute(ScriptContext ctx) => 1; }\npublic class Outer { public static class Script { } }", true)]
+    [Arguments("public static class Script { public static dynamic Execute(ScriptContext ctx) => 1; }", true)]
+    [Arguments("#nullable enable\npublic static class Script { public static object? Execute(ScriptContext? ctx) => 1; }", true)]
+    public async Task Check_EntryRulesMatchTheRunner(string code, bool expected)
+    {
+        var result = Check(code);
+        await Assert.That(result.Errors).IsEmpty();
+        await Assert.That(result.EntryValid).IsEqualTo(expected);
+        await Assert.That(ScriptCompilerHost.Compile(CodeSource.BuildSource(code), "McpScript_Entry", "none", References.Value,
+            "RevitModelMcp.Control.ScriptContext", out var assembly, out _, out _, out var entryValid)).IsTrue();
+        await Assert.That(entryValid).IsEqualTo(expected);
+        await Assert.That(RunnerAccepts(assembly)).IsEqualTo(expected);
+    }
+
+    /// <summary>The reflection rules the script runner applies before it calls Execute.</summary>
+    private static bool RunnerAccepts(byte[] assembly)
+    {
+        var context = new AssemblyLoadContext("EntryTest", isCollectible: true);
+        context.Resolving += (_, name) => References.Value.Where(path => Path.GetFileNameWithoutExtension(path).StartsWith("compile-code-stubs-", StringComparison.Ordinal))
+            .Select(path => name.Name == "CompileCodeStubs" ? context.LoadFromStream(new MemoryStream(File.ReadAllBytes(path))) : null).Single();
+        try
+        {
+            var method = context.LoadFromStream(new MemoryStream(assembly)).GetTypes()
+                .SingleOrDefault(type => type.Name == "Script" && type.IsPublic)?.GetMethod("Execute", BindingFlags.Public | BindingFlags.Static);
+            return method is { ContainsGenericParameters: false } && method.ReturnType == typeof(object) &&
+                method.GetParameters() is [{ ParameterType: { IsByRef: false, FullName: "RevitModelMcp.Control.ScriptContext" } }];
+        }
+        catch (AmbiguousMatchException)
+        {
+            return false;
+        }
+        finally
+        {
+            context.Unload();
+        }
     }
 
     [Test]

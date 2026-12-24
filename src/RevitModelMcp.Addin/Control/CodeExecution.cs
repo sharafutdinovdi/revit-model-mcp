@@ -26,6 +26,8 @@ public sealed class ScriptContext
     [ThreadStatic] internal static ScriptContext? Current;
     private readonly List<IDisposable> _scopes = [];
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
+    // Captured because the delegate is thread-static and script tasks run on other threads. Cleared when the run ends.
+    private volatile Func<bool>? _clientCancellation = ResponseDelivery.CancellationRequested;
     internal int? MaxSeconds { get; init; }
     internal bool CooperativeCancellation { get; init; }
     internal bool TracksScopes { get; init; }
@@ -98,19 +100,20 @@ public sealed class ScriptContext
     public IReadOnlyDictionary<string, object> Args { get; internal set; } = new Dictionary<string, object>();
     /// <summary>Gets whether cancellation or the cooperative execution limit was requested.</summary>
     public bool CancellationRequested => CooperativeCancellation && CodeSource.CancellationRequested(
-        ResponseDelivery.CancellationRequested?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
+        _clientCancellation?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
     /// <summary>Throws when cancellation or the cooperative execution limit was requested.</summary>
     public void ThrowIfCancellationRequested()
     {
         if (!CooperativeCancellation) return;
         CodeSource.ThrowIfCancellationRequested(
-            ResponseDelivery.CancellationRequested?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
+            _clientCancellation?.Invoke() == true, _stopwatch.Elapsed, MaxSeconds);
     }
+    internal void EndClientCancellation() => _clientCancellation = null;
     /// <summary>Times a named stage reported under profile: true; returns a no-op when profiling is off.</summary>
     /// <param name="name">The stage name.</param>
     /// <returns>A disposable that ends the stage.</returns>
     public IDisposable Stage(string name) => ScriptExecutionGuard.Stage(name);
-    /// <summary>Records nonempty message lines up to the execution limit of 2000 lines.</summary>
+    /// <summary>Records nonempty message lines up to the execution limit of 2000 lines and 262144 characters.</summary>
     /// <param name="message">The message to record.</param>
     public void Log(string message) => _log.Add(message);
     internal void ApplyLogTo(ActionResultData result) => _log.ApplyTo(result);
@@ -266,12 +269,13 @@ internal static class CodeExecution
             compileMs = compileWatch.ElapsedMilliseconds;
         }
 
-        if (!ribbonSource)
-        {
+        var rollbackRequested = action.DryRun || action.ToolMode == "read" && action.ToolName is not null;
+        if (!ribbonSource || rollbackRequested)
             compiled.Warnings ??= AnalyzeWarnings(source, code, action.TransactionMode, RevitYear, references ?? GetReferences());
-            if (compiled.Warnings.Count > 0) result.ScriptWarnings = compiled.Warnings;
-        }
+        if (!ribbonSource && compiled.Warnings is { Count: > 0 }) result.ScriptWarnings = compiled.Warnings;
         if (compileOnly) return result;
+        if (rollbackRequested && ApiGotchas.RollbackRefusal(compiled.Warnings!) is string rollbackRefusal)
+            throw new InvalidOperationException(rollbackRefusal);
         var context = new ScriptContext(application, uiDocument, document)
         {
             Args = action.Args,
@@ -288,7 +292,6 @@ internal static class CodeExecution
         var receipts = new Dictionary<Document, CodeDocumentReceipt>(identity);
         var groups = new Dictionary<Document, TransactionGroup>(identity);
         Transaction? transaction = null;
-        var rollbackRequested = action.DryRun || action.ToolMode == "read" && action.ToolName is not null;
         var failed = false;
         var counting = action.TransactionMode is "auto" or "group";
         var blastRadius = new BlastRadiusCounter();
@@ -359,13 +362,18 @@ internal static class CodeExecution
 
         void SetReturnValue(object? value)
         {
-            if (SkippedReadDiagnostics.Current is { Count: > 0 } diagnostics)
-                value = new { skipped = diagnostics.Items, skippedCount = diagnostics.Count, value };
-            var limited = CodeResultLimiter.Limit(value, ConvertSpecial);
+            var limited = CodeResultLimiter.Limit(value, ConvertSpecial, () => SkippedReadDiagnostics.Current);
             result.ReturnValue = limited.Value;
             result.ResultCompleteness = limited;
             if (limited.FullJson is not null)
                 result.ResultArtifact = Convert.ToBase64String(Encoding.UTF8.GetBytes(limited.FullJson));
+        }
+        void RequireFinishedScript()
+        {
+            if (cooperativeCancellation) context.ThrowIfCancellationRequested();
+            if (failures.Message is not null) throw new InvalidOperationException(failures.Message);
+            if (context.CloseOpenScopes() || action.TransactionMode == "group" && document!.IsModifiable)
+                throw new InvalidOperationException("The script left a transaction or edit scope open. Inspect documentReceipts for rollback outcomes.");
         }
         var previousFailures = _currentFailures;
         _currentFailures = failures;
@@ -434,7 +442,6 @@ internal static class CodeExecution
             if (method is null || method.ReturnType != typeof(object) ||
                 method.GetParameters() is not [{ ParameterType: var parameterType }] || parameterType != typeof(ScriptContext))
                 throw new InvalidOperationException("Script must declare public static object Execute(ScriptContext ctx).");
-            object? returned;
             try
             {
                 ScriptContext.Current = context;
@@ -450,7 +457,10 @@ internal static class CodeExecution
                 var executeWatch = Stopwatch.StartNew();
                 try
                 {
-                    returned = method.Invoke(null, [context]);
+                    var returned = method.Invoke(null, [context]);
+                    RequireFinishedScript();
+                    // Reading the result runs script code: lazy sequences, property getters and ToString.
+                    SetReturnValue(returned);
                 }
                 finally
                 {
@@ -460,14 +470,10 @@ internal static class CodeExecution
             }
             catch (TargetInvocationException exception) when (exception.InnerException is not null)
             {
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(CodeSource.ScriptFailure(exception.InnerException)).Throw();
                 throw;
             }
-            if (cooperativeCancellation) context.ThrowIfCancellationRequested();
-            if (failures.Message is not null) throw new InvalidOperationException(failures.Message);
-            if (context.CloseOpenScopes() || action.TransactionMode == "group" && document!.IsModifiable)
-                throw new InvalidOperationException("The script left a transaction or edit scope open. Inspect documentReceipts for rollback outcomes.");
-            SetReturnValue(returned);
+            RequireFinishedScript();
             var finalizeWatch = Stopwatch.StartNew();
             if (transaction is not null)
             {
@@ -530,6 +536,7 @@ internal static class CodeExecution
         }
         finally
         {
+            context.EndClientCancellation();
             context.ApplyLogTo(result);
             if (action.Profile)
                 result.Profile = guard?.BuildProfile(compileMs, executeMs, finalizeMs)
@@ -619,7 +626,7 @@ internal static class CodeExecution
         new[] { typeof(ScriptContext).Assembly, typeof(ScriptExecutionGuard).Assembly, typeof(Document).Assembly, typeof(UIApplication).Assembly,
             typeof(Enumerable).Assembly, typeof(Nice3point.Revit.Extensions.FilteredElementCollectorExtensions).Assembly }.Distinct();
 
-    /// <summary>Semantic gotcha warnings plus text-scan context rules. Advisory only: a failed analysis falls back to the text scan.</summary>
+    /// <summary>Semantic gotcha warnings plus text-scan context rules. A failed analysis falls back to the text scan.</summary>
     private static List<ScriptWarning> AnalyzeWarnings(string source, string code, string transactionMode, int? revitYear, string[] references)
     {
         try

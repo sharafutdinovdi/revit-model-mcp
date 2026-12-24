@@ -32,7 +32,7 @@ public sealed record ApiGotcha
 
 /// <summary>
 /// Registry of high-impact Revit API pitfalls that fail silently or surprise script authors, loaded from gotchas.json.
-/// Lookup results and script scans only report them; nothing here blocks execution.
+/// Lookup results and script scans only report them. The one exception is <see cref="RollbackRefusal" />.
 /// </summary>
 public static class ApiGotchas
 {
@@ -51,6 +51,9 @@ public static class ApiGotchas
 
     /// <summary>The only rule about a call that is missing, so no resolved symbol can report it.</summary>
     private const string MissingCallRuleId = "regenerate-before-geometry";
+
+    /// <summary>The rule about a call that takes effect after the script returns, so no rollback covers it.</summary>
+    private const string DeferredCallRuleId = "post-command-deferred";
 
     private static ApiGotcha[] Load()
     {
@@ -128,6 +131,12 @@ public static class ApiGotchas
         merged.AddRange(ScanScript(code, transactionMode, revitYear).Where(warning => warning.RuleId == MissingCallRuleId));
         return merged;
     }
+
+    /// <summary>Explains why a script cannot start when its run must roll back, or returns null when it can.</summary>
+    public static string? RollbackRefusal(IEnumerable<ScriptWarning> warnings) =>
+        warnings.FirstOrDefault(warning => warning.RuleId == DeferredCallRuleId) is not { } deferred ? null
+            : $"The script did not run: {deferred.Member}{(deferred.Line is int line ? $" on line {line}" : "")} queues a command that Revit runs after the rollback, " +
+              "so a dry run or read-mode tool would still change Revit. Remove the call.";
 
     /// <summary>Lists warnings as plain text for an approval window, or returns an empty string.</summary>
     public static string ReviewText(IReadOnlyCollection<ScriptWarning>? warnings) => warnings is not { Count: > 0 } ? string.Empty

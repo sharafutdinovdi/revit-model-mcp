@@ -17,6 +17,10 @@ public sealed class ScriptStageProfile
 {
     [DataMember(Name = "name")] public string Name { get; set; } = string.Empty;
     [DataMember(Name = "elapsedMs")] public long ElapsedMs { get; set; }
+    [DataMember(Name = "count")] public long Count { get; set; }
+
+    /// <summary>Unrounded total, so many short stages still add up.</summary>
+    internal long ElapsedTicks { get; set; }
 }
 
 [DataContract]
@@ -27,14 +31,22 @@ public sealed class ScriptProfileData
     [DataMember(Name = "finalizeMs")] public long FinalizeMs { get; set; }
     [DataMember(Name = "loops", EmitDefaultValue = false)] public List<ScriptLoopProfile>? Loops { get; set; }
     [DataMember(Name = "stages", EmitDefaultValue = false)] public List<ScriptStageProfile>? Stages { get; set; }
+    /// <summary>Stage runs left out because the limit on distinct names was reached.</summary>
+    [DataMember(Name = "stagesOmitted", EmitDefaultValue = false)] public long StagesOmitted { get; set; }
 }
 
 /// <summary>Cooperative cancellation and profiling hooks injected into script loops at compile time.</summary>
 public static class ScriptExecutionGuard
 {
     public const int CheckIntervalMs = 50;
+    public const int MaxStageNames = 100;
+    public const int MaxStageNameLength = 100;
 
+    /// <summary>Mirrors <see cref="Flow" /> on every thread, so the hot path reads one thread-static field.</summary>
     [ThreadStatic] private static Scope? _current;
+
+    /// <summary>Carries the scope into tasks the script starts. A task that outlives the script keeps its own closed scope.</summary>
+    private static readonly AsyncLocal<Scope?> Flow = new(change => _current = change.CurrentValue);
 
     private static readonly IDisposable NoOp = new NoOpDisposable();
 
@@ -43,7 +55,7 @@ public static class ScriptExecutionGuard
     internal static Scope Enter(Action? checkCancellation, bool profileEnabled, Func<int>? clock)
     {
         var scope = new Scope(checkCancellation, profileEnabled, clock, _current);
-        _current = scope;
+        Flow.Value = scope;
         return scope;
     }
 
@@ -55,6 +67,9 @@ public static class ScriptExecutionGuard
         if (scope.ProfileEnabled) scope.RecordLoop(line);
         scope.CheckIfDue();
     }
+
+    /// <summary>Checks for cancellation outside compiled loops, such as while a lazy result is read.</summary>
+    internal static void Check() => _current?.CheckIfDue();
 
     public static IDisposable Stage(string name)
     {
@@ -72,22 +87,25 @@ public static class ScriptExecutionGuard
 
     private sealed class StageTimer(Scope scope, string name) : IDisposable
     {
-        private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
+        private readonly long _started = Stopwatch.GetTimestamp();
 
-        public void Dispose() => scope.AddStage(new ScriptStageProfile { Name = name, ElapsedMs = _stopwatch.ElapsedMilliseconds });
+        public void Dispose() => scope.AddStage(name, Stopwatch.GetTimestamp() - _started);
     }
 
     public sealed class Scope : IDisposable
     {
-        private readonly Action? _check;
+        private readonly int _ownerThread = Environment.CurrentManagedThreadId;
         private readonly Func<int>? _clock;
         private readonly Scope? _previous;
         private readonly Dictionary<int, long> _loops = [];
         private readonly List<ScriptStageProfile> _stages = [];
-        private ExceptionDispatchInfo? _cancellation;
+        private long _stagesOmitted;
+        // Null once the scope is closed, so a task that outlives the script no longer checks.
+        private volatile Action? _check;
+        private volatile ExceptionDispatchInfo? _cancellation;
         private int _lastCheck;
         // Set until the first check passes and again after a check throws, so the hot path tests one flag.
-        private bool _checkNow = true;
+        private volatile bool _checkNow = true;
 
         internal Scope(Action? check, bool profileEnabled, Func<int>? clock, Scope? previous)
         {
@@ -110,6 +128,8 @@ public static class ScriptExecutionGuard
         [MethodImpl(MethodImplOptions.NoInlining)]
         private void CheckCancellation(int now)
         {
+            // Only a task hands its exception to a waiter. On a raw thread or queued work item it would end Revit.
+            if (Environment.CurrentManagedThreadId != _ownerThread && Task.CurrentId is null) return;
             _cancellation?.Throw();
             try
             {
@@ -122,27 +142,64 @@ public static class ScriptExecutionGuard
                 throw;
             }
             _lastCheck = now;
-            _checkNow = false;
+            _checkNow = _cancellation is not null;
         }
 
+        /// <summary>Counts one iteration on the script thread. Iterations on other threads are not counted.</summary>
         public void RecordLoop(int line)
         {
+            if (Environment.CurrentManagedThreadId != _ownerThread) return;
             _loops.TryGetValue(line, out var count);
             _loops[line] = count + 1;
         }
 
-        public void AddStage(ScriptStageProfile stage) => _stages.Add(stage);
-
-        public ScriptProfileData BuildProfile(long compileMs, long executeMs, long finalizeMs) => new()
+        /// <summary>Adds one run to the total of its stage. Names are cut to the length limit before they are compared.</summary>
+        internal void AddStage(string? name, long elapsedTicks)
         {
-            CompileMs = compileMs,
-            ExecuteMs = executeMs,
-            FinalizeMs = finalizeMs,
-            Loops = _loops.Count == 0 ? null
-                : _loops.OrderBy(item => item.Key).Select(item => new ScriptLoopProfile { Line = item.Key, Iterations = item.Value }).ToList(),
-            Stages = _stages.Count == 0 ? null : [.. _stages]
-        };
+            name ??= string.Empty;
+            if (name.Length > MaxStageNameLength)
+                name = name.Substring(0, char.IsHighSurrogate(name[MaxStageNameLength - 1]) ? MaxStageNameLength - 1 : MaxStageNameLength);
+            lock (_stages)
+            {
+                var stage = _stages.Find(item => item.Name == name);
+                if (stage is null)
+                {
+                    if (_stages.Count == MaxStageNames)
+                    {
+                        _stagesOmitted++;
+                        return;
+                    }
+                    _stages.Add(stage = new ScriptStageProfile { Name = name });
+                }
+                stage.Count++;
+                stage.ElapsedTicks += elapsedTicks;
+            }
+        }
 
-        public void Dispose() => _current = _previous;
+        public ScriptProfileData BuildProfile(long compileMs, long executeMs, long finalizeMs)
+        {
+            lock (_stages)
+                return new()
+                {
+                    CompileMs = compileMs,
+                    ExecuteMs = executeMs,
+                    FinalizeMs = finalizeMs,
+                    Loops = _loops.Count == 0 ? null
+                        : _loops.OrderBy(item => item.Key).Select(item => new ScriptLoopProfile { Line = item.Key, Iterations = item.Value }).ToList(),
+                    Stages = _stages.Count == 0 ? null : _stages.Select(item => new ScriptStageProfile
+                    {
+                        Name = item.Name,
+                        Count = item.Count,
+                        ElapsedMs = (long)(item.ElapsedTicks * 1000.0 / Stopwatch.Frequency)
+                    }).ToList(),
+                    StagesOmitted = _stagesOmitted
+                };
+        }
+
+        public void Dispose()
+        {
+            _check = null;
+            Flow.Value = _previous;
+        }
     }
 }
