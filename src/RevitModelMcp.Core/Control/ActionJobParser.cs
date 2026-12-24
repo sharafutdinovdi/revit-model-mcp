@@ -177,6 +177,7 @@ public static class ActionJobParser
                 ScheduleFilters = job.ScheduleFilters,
                 ScheduleSort = job.ScheduleSort,
                 Itemized = job.Itemized ?? true,
+                AreaSchemeId = job.AreaSchemeId,
                 PointsMm = job.PointsMm,
                 SystemType = job.SystemType,
                 WidthMm = job.WidthMm,
@@ -370,6 +371,7 @@ public static class ActionJobParser
                 Require(!string.IsNullOrWhiteSpace(action.Category), "category is required.");
                 Require(action.ScheduleFields is { Count: > 0 and <= 100 } && ValidNames(action.ScheduleFields), "fields must contain 1 to 100 names.");
                 Require(ValidOptional(action.Name), "name must not be blank.");
+                Require(action.AreaSchemeId is null or > 0, "area_scheme_id must be a positive ID.");
                 var scheduleFilters = action.ScheduleFilters ?? [];
                 Require(scheduleFilters.Count <= 20 && scheduleFilters.All(filter => filter is not null && !string.IsNullOrWhiteSpace(filter.Field) &&
                     ScheduleFilterOperators.IsKnown(filter.Operator) &&
@@ -1025,6 +1027,7 @@ public sealed class ActionJobContract
     public List<ScheduleFilterContract>? ScheduleFilters { get; set; }
     public List<ScheduleSortContract>? ScheduleSort { get; set; }
     public bool Itemized { get; set; } = true;
+    public long? AreaSchemeId { get; set; }
     public List<List<double>>? PointsMm { get; set; }
     public string? SystemType { get; set; }
     public double? WidthMm { get; set; }
@@ -1755,6 +1758,7 @@ public sealed partial class ControlJobContract
     [DataMember(Name = "scheduleFilters")] public List<ScheduleFilterContract>? ScheduleFilters { get; set; }
     [DataMember(Name = "scheduleSort")] public List<ScheduleSortContract>? ScheduleSort { get; set; }
     [DataMember(Name = "itemized")] public bool? Itemized { get; set; }
+    [DataMember(Name = "areaSchemeId")] public long? AreaSchemeId { get; set; }
     [DataMember(Name = "pointsMm")] public List<List<double>>? PointsMm { get; set; }
     [DataMember(Name = "systemType")] public string? SystemType { get; set; }
     [DataMember(Name = "widthMm")] public double? WidthMm { get; set; }

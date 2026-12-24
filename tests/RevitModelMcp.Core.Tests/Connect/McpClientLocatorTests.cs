@@ -23,6 +23,34 @@ public sealed class McpClientLocatorTests
     }
 
     [Test]
+    public async Task CodexHomeMovesOnlyTheCodexConfiguration()
+    {
+        using var temp = new TempDirectory();
+        var moved = McpClientLocator.Discover("r", "l", "h", temp.Path);
+        var codex = moved.Single(target => target.Id == "codex");
+        await Assert.That(codex.InstallProbe).IsEqualTo(temp.Path);
+        await Assert.That(codex.ConfigPath).IsEqualTo(temp.Combine("config.toml"));
+        var usual = McpClientLocator.Discover("r", "l", "h", "");
+        await Assert.That(usual.Single(target => target.Id == "codex").ConfigPath).IsEqualTo(Path.Combine("h", ".codex", "config.toml"));
+        await Assert.That(moved.Where(target => target.Id != "codex")).IsEquivalentTo(usual.Where(target => target.Id != "codex"));
+        var installer = new InstallerConnect(temp.Combine("r"), temp.Combine("l"), temp.Combine("h"), McpServerSpec.Uvx, null, codexHome: temp.Path);
+        await Assert.That(installer.Targets.Single().ConfigPath).IsEqualTo(temp.Combine("config.toml"));
+    }
+
+    [Test]
+    public async Task NetworkCodexHomeIsNotProbedAutomatically()
+    {
+        var targets = McpClientLocator.Discover("r", "l", "h", @"\\server\share\codex");
+        await Assert.That(targets.Where(target => McpClientLocator.IsNetworkCodex(target, @"\\server\share\codex")).Select(target => target.Id)).IsEquivalentTo(["codex"]);
+        await Assert.That(targets.Any(target => McpClientLocator.IsNetworkCodex(target, null))).IsFalse();
+        if (OperatingSystem.IsWindows()) return;
+        using var temp = new TempDirectory();
+        // Unix resolves a doubled leading separator to the local folder, so only the path check can reject it.
+        var installer = new InstallerConnect(temp.Combine("r"), temp.Combine("l"), temp.Combine("h"), McpServerSpec.Uvx, null, codexHome: "/" + temp.Path);
+        await Assert.That(installer.Targets).IsEmpty();
+    }
+
+    [Test]
     public async Task AddsTheMicrosoftStorePackageOnlyWhenItExists()
     {
         using var temp = new TempDirectory();

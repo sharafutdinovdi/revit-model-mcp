@@ -36,7 +36,7 @@ public static class JsonConfigEditor
         if (target.Format == McpConfigFormat.OpenCode) return CheckOpenCode(target, text, entry, status);
         var environment = Find(entry, "env");
         var matches = environment is { Kind: NodeKind.Object } &&
-            environment.Value.Members!.Count == McpServerSpec.Env.Count &&
+            environment.Value.Members!.Count(member => McpServerSpec.IsCheckedEnv(member.Key)) == McpServerSpec.Env.Count &&
             McpServerSpec.Env.All(pair => Find(environment.Value, pair.Key) is Node value && ReadString(text, value) == pair.Value);
         var transport = Find(entry, "type");
         if (target.IncludeType || transport is not null)
@@ -49,7 +49,7 @@ public static class JsonConfigEditor
     {
         var environment = Find(entry, "environment");
         var matches = environment is { Kind: NodeKind.Object } &&
-            environment.Value.Members!.Count == McpServerSpec.Env.Count &&
+            environment.Value.Members!.Count(member => McpServerSpec.IsCheckedEnv(member.Key)) == McpServerSpec.Env.Count &&
             McpServerSpec.Env.All(pair => Find(environment.Value, pair.Key) is Node value && ReadString(text, value) == pair.Value);
         matches &= Find(entry, "type") is Node type && ReadString(text, type) == "local";
         matches &= Find(entry, "enabled") is Node enabled && text.Substring(enabled.Start, enabled.End - enabled.Start) == "true";
@@ -78,7 +78,7 @@ public static class JsonConfigEditor
 
     /// <summary>The entry inside its root object, ready to copy into a configuration by hand.</summary>
     public static string Snippet(McpClientTarget target, McpServerSpec spec) =>
-        "{\n  " + RootMember(target, spec, "  ", "  ", "\n") + "\n}";
+        "{\n  " + RootMember(target, spec, "  ", "  ", "\n", []) + "\n}";
 
     private static bool StartsSpec(McpClientTarget target, string text, Node entry, McpServerSpec spec)
     {
@@ -120,20 +120,34 @@ public static class JsonConfigEditor
 
     /// <summary>Returns the text with the entry added, or null when it is already there.</summary>
     /// <exception cref="McpConfigException">The text is not a usable configuration.</exception>
-    public static string? Add(McpClientTarget target, string text, McpServerSpec? spec = null)
+    public static string? Add(McpClientTarget target, string text, McpServerSpec? spec = null) => Add(target, text, spec, []);
+
+    /// <param name="userEnv">Members from <see cref="UserEnv" /> to keep in the new entry.</param>
+    internal static string? Add(McpClientTarget target, string text, McpServerSpec? spec, IReadOnlyList<string> userEnv)
     {
         spec ??= McpServerSpec.Uvx;
         var newline = text.Contains("\r\n") ? "\r\n" : "\n";
         if (string.IsNullOrWhiteSpace(text))
-            return "{" + newline + "  " + RootMember(target, spec, "  ", "  ", newline) + newline + "}" + newline;
+            return "{" + newline + "  " + RootMember(target, spec, "  ", "  ", newline, userEnv) + newline + "}" + newline;
         var root = ParseObject(text);
         var unit = IndentUnit(text, root);
         var servers = Find(root, target.RootKey);
         if (servers is null)
-            return InsertMember(text, root, indent => RootMember(target, spec, unit, indent, newline), unit, newline, 0);
+            return InsertMember(text, root, indent => RootMember(target, spec, unit, indent, newline, userEnv), unit, newline, 0);
         if (servers.Value.Kind != NodeKind.Object) throw new McpConfigException($"\"{target.RootKey}\" is not an object.");
         if (Find(servers.Value, McpServerSpec.Name) is not null) return null;
-        return InsertMember(text, servers.Value, indent => Entry(target, spec, unit, indent, newline), unit, newline, 1);
+        return InsertMember(text, servers.Value, indent => Entry(target, spec, unit, indent, newline, userEnv), unit, newline, 1);
+    }
+
+    /// <summary>The environment members of the entry that the add-in does not set, as written in the file.</summary>
+    internal static IReadOnlyList<string> UserEnv(McpClientTarget target, string text)
+    {
+        if (Find(ParseObject(text), target.RootKey) is not { Kind: NodeKind.Object } servers ||
+            Find(servers, McpServerSpec.Name) is not { Kind: NodeKind.Object } entry ||
+            Find(entry, target.Format == McpConfigFormat.OpenCode ? "environment" : "env") is not { Kind: NodeKind.Object } environment)
+            return [];
+        return environment.Members!.Where(member => !McpServerSpec.OwnsEnv(member.Key))
+            .Select(member => text.Substring(member.Start, member.End - member.Start)).ToList();
     }
 
     /// <summary>Returns the text with the entry removed, or null when it is not there.</summary>
@@ -267,27 +281,27 @@ public static class JsonConfigEditor
     private static string Repeat(string unit, int count) =>
         count <= 0 ? string.Empty : new StringBuilder().Insert(0, unit, count).ToString();
 
-    private static string RootMember(McpClientTarget target, McpServerSpec spec, string unit, string indent, string newline) =>
-        Quote(target.RootKey) + ": {" + newline + indent + unit + Entry(target, spec, unit, indent + unit, newline) + newline +
+    private static string RootMember(McpClientTarget target, McpServerSpec spec, string unit, string indent, string newline, IReadOnlyList<string> userEnv) =>
+        Quote(target.RootKey) + ": {" + newline + indent + unit + Entry(target, spec, unit, indent + unit, newline, userEnv) + newline +
         indent + "}";
 
     /// <summary>Renders the entry for a line that starts at <paramref name="indent" />.</summary>
-    private static string Entry(McpClientTarget target, McpServerSpec spec, string unit, string indent, string newline)
+    private static string Entry(McpClientTarget target, McpServerSpec spec, string unit, string indent, string newline, IReadOnlyList<string> userEnv)
     {
         var inner = indent + unit;
         var envInner = inner + unit;
+        var env = "{" + newline +
+                  string.Join("," + newline, McpServerSpec.Env.Select(pair => Member(pair.Key, Quote(pair.Value))).Concat(userEnv).Select(member => envInner + member)) +
+                  newline + inner + "}";
         var properties = new List<string>();
         if (target.Format == McpConfigFormat.OpenCode)
         {
             var parts = new[] { spec.Command }.Concat(spec.Args);
-            var environment = "{" + newline +
-                string.Join("," + newline, McpServerSpec.Env.Select(pair => envInner + Member(pair.Key, Quote(pair.Value)))) +
-                newline + inner + "}";
             string[] members =
             [
                 Member("type", Quote("local")),
                 Member("command", "[" + string.Join(", ", parts.Select(Quote)) + "]"),
-                Member("environment", environment),
+                Member("environment", env),
                 Member("enabled", "true")
             ];
             return Quote(McpServerSpec.Name) + ": {" + newline +
@@ -296,9 +310,6 @@ public static class JsonConfigEditor
         if (target.IncludeType) properties.Add(Member("type", Quote("stdio")));
         properties.Add(Member("command", Quote(spec.Command)));
         properties.Add(Member("args", "[" + string.Join(", ", spec.Args.Select(Quote)) + "]"));
-        var env = "{" + newline +
-                  string.Join("," + newline, McpServerSpec.Env.Select(pair => envInner + Member(pair.Key, Quote(pair.Value)))) +
-                  newline + inner + "}";
         properties.Add(Member("env", env));
         return Quote(McpServerSpec.Name) + ": {" + newline +
                string.Join("," + newline, properties.Select(property => inner + property)) + newline + indent + "}";

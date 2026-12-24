@@ -374,7 +374,7 @@
     },
     {
       "name": "revit_create_schedule",
-      "description": "Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order. filters keep rows; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back."
+      "description": "Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order. filters keep rows; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. area_scheme_id (Areas category only) builds an area schedule for that area scheme; a wrong ID lists the available schemes. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back."
     },
     {
       "name": "revit_set_parameter",
