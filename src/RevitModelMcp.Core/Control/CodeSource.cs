@@ -69,6 +69,12 @@ public static class CodeSource
     /// <summary>True when a script stopped because it, or every task it waited for, was cancelled.</summary>
     public static bool IsCancellation(Exception exception) => ScriptFailure(exception) is OperationCanceledException;
 
+    /// <summary>True when a static constructor or static field initializer failed. Such a type stays broken in its loaded assembly.</summary>
+    internal static bool IsFailedInitializer(Exception exception) =>
+        exception is TypeInitializationException ||
+        exception is AggregateException several && several.InnerExceptions.Any(IsFailedInitializer) ||
+        exception.InnerException is not null && IsFailedInitializer(exception.InnerException);
+
     /// <summary>Part of every cache key. Change it when the compiler options or the source rewriting change.</summary>
     public const string CompilerVersion = "2";
 
