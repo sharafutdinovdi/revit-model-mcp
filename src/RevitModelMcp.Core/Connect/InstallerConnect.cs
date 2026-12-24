@@ -18,10 +18,29 @@ public sealed class InstallerConnect
         Targets = McpClientLocator.Discover(appData, localAppData, home, codexHome)
             .Where(target => !McpClientLocator.IsNetworkCodex(target, codexHome) && Directory.Exists(target.InstallProbe)).ToArray();
         ClaudeExecutable = (searchPath ?? "").Split(Path.PathSeparator)
-            .Select(folder => folder.Trim().Trim('"'))
-            .Where(folder => folder.Length > 0 && IsLocalFolder(folder))
-            .Select(folder => Path.Combine(folder, "claude.exe"))
+            .Select(entry => LocalFolder(entry.Trim().Trim('"')))
+            .Where(folder => folder is not null)
+            .Select(folder => Path.Combine(folder!, "claude.exe"))
             .FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>
+    ///     The absolute folder of a PATH entry, or null for an empty, unusable or network one. A relative entry is on the
+    ///     network when the current folder is.
+    /// </summary>
+    internal static string? LocalFolder(string entry, Func<string, string>? fullPath = null, Func<string, DriveType>? driveType = null)
+    {
+        if (entry.Length == 0) return null;
+        try
+        {
+            if (!IsLocalFolder(entry, driveType)) return null;
+            var folder = (fullPath ?? Path.GetFullPath)(entry);
+            return IsLocalFolder(folder, driveType) ? folder : null;
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
     }
 
     /// <summary>False for UNC paths and mapped network drives. Looking there can block and contacts a server.</summary>

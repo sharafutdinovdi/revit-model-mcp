@@ -104,6 +104,24 @@ public sealed class InstallerConnectTests
         await Assert.That(InstallerConnect.IsLocalFolder(folder, drive => drive == "N:" ? DriveType.Network : DriveType.Fixed)).IsEqualTo(expected);
 
     [Test]
+    [Arguments(".", @"N:\work", null)]
+    [Arguments(".", @"\\server\share", null)]
+    [Arguments(@"N:\tools", @"C:\unused", null)]
+    [Arguments("", @"C:\work", null)]
+    [Arguments("bin", @"C:\work\bin", @"C:\work\bin")]
+    public async Task PathEntryIsClassifiedByItsAbsoluteFolder(string entry, string absolute, string? expected) =>
+        await Assert.That(InstallerConnect.LocalFolder(entry, _ => absolute, drive => drive == "N:" ? DriveType.Network : DriveType.Fixed)).IsEqualTo(expected);
+
+    [Test]
+    public async Task UnusablePathEntryDoesNotStopTheLookup()
+    {
+        using var temp = new TempDirectory();
+        File.WriteAllText(temp.Combine("claude.exe"), "");
+        var path = "bad\0entry" + Path.PathSeparator + temp.Path;
+        await Assert.That(new InstallerConnect(temp.Path, temp.Path, temp.Path, Server, path).ClaudeExecutable).IsEqualTo(temp.Combine("claude.exe"));
+    }
+
+    [Test]
     public async Task ClaudeCodeOnlyInANetworkFolderIsNotDetected()
     {
         if (OperatingSystem.IsWindows()) return;
