@@ -33,6 +33,7 @@ public sealed class AgentSkillInstaller(string home, string? codexHome = null)
     public static IReadOnlyList<string> Clients { get; } = ["claude", "codex", "cursor", "antigravity", "vscode"];
 
     private const string SkillName = "revit-model-mcp";
+    private readonly string _codexFolder = McpClientLocator.CodexFolder(home, codexHome);
 
     /// <summary>The bundled skill bytes.</summary>
     public static byte[] Content()
@@ -50,13 +51,13 @@ public sealed class AgentSkillInstaller(string home, string? codexHome = null)
         var parts = client switch
         {
             "claude" => new[] { ".claude", "skills" },
-            "codex" => [McpClientLocator.CodexFolder(home, codexHome), "skills"],
+            "codex" => ["skills"],
             "cursor" => [".cursor", "skills"],
             "antigravity" => [".gemini", "antigravity", "skills"],
             "vscode" => [".copilot", "skills"],
             _ => throw new ArgumentException("Unknown client: " + client, nameof(client))
         };
-        return Path.Combine([home, .. parts, SkillName, "SKILL.md"]);
+        return Path.Combine([client == "codex" ? _codexFolder : home, .. parts, SkillName, "SKILL.md"]);
     }
 
     /// <summary>Installs the skill for one client. Never overwrites a modified file unless forced; never follows links.</summary>
@@ -96,7 +97,7 @@ public sealed class AgentSkillInstaller(string home, string? codexHome = null)
 
     private void RejectLinks(string client, string target)
     {
-        var root = Path.GetFullPath(client == "codex" && !string.IsNullOrEmpty(codexHome) ? codexHome! : home).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = Path.GetFullPath(client == "codex" && !string.IsNullOrEmpty(codexHome) ? _codexFolder : home).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var current = Path.GetFullPath(target);
         while (current.Length > root.Length && current.StartsWith(root, StringComparison.OrdinalIgnoreCase))
         {

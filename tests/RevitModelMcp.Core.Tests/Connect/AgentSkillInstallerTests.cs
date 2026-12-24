@@ -38,6 +38,28 @@ public sealed class AgentSkillInstallerTests
     }
 
     [Test]
+    public async Task RelativeCodexHomeUsesOneFolderForConfigurationSkillAndLinkCheck()
+    {
+        using var home = new TempDirectory();
+        // Relative to the working directory of the test, not to the profile.
+        var relative = "rmm-codex-" + Guid.NewGuid().ToString("N");
+        var absolute = Path.GetFullPath(relative);
+        try
+        {
+            var installer = new AgentSkillInstaller(home.Path, relative);
+            var config = McpClientLocator.Discover("r", "l", home.Path, relative).Single(target => target.Id == "codex").ConfigPath;
+            await Assert.That(config).IsEqualTo(Path.Combine(absolute, "config.toml"));
+            await Assert.That(installer.SkillPath("codex")).IsEqualTo(Path.Combine(absolute, "skills", "revit-model-mcp", "SKILL.md"));
+            Directory.CreateDirectory(absolute);
+            try { Directory.CreateSymbolicLink(Path.Combine(absolute, "skills"), home.Path); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return; }
+            await Assert.That(installer.Install("codex").Status).IsEqualTo(AgentSkillStatus.Failed);
+            await Assert.That(Directory.EnumerateFileSystemEntries(home.Path)).IsEmpty();
+        }
+        finally { if (Directory.Exists(absolute)) Directory.Delete(absolute, true); }
+    }
+
+    [Test]
     public async Task InstallsBundledContentForEveryClientThenReportsUpToDate()
     {
         using var home = new TempDirectory();

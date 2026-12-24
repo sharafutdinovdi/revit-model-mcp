@@ -37,15 +37,24 @@ public static class McpClientLocator
         return targets;
     }
 
-    /// <summary>The value of <c>CODEX_HOME</c>, which moves the Codex settings and skills.</summary>
-    public static string? CodexHome => Environment.GetEnvironmentVariable("CODEX_HOME");
+    /// <summary>The absolute path in <c>CODEX_HOME</c>, which moves the Codex settings and skills. Resolved once, because
+    /// file dialogs change the working directory of Revit. Null when the variable is not set or is not a usable path.</summary>
+    public static string? CodexHome { get; } = ReadCodexHome();
+
+    private static string? ReadCodexHome()
+    {
+        var value = Environment.GetEnvironmentVariable("CODEX_HOME");
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        try { return Path.GetFullPath(value!); }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
 
     /// <summary>True when Codex was moved to a network folder. Looking there can block and contacts a server, so detection skips it.</summary>
     internal static bool IsNetworkCodex(McpClientTarget target, string? codexHome) =>
         target.Id == "codex" && !string.IsNullOrEmpty(codexHome) && !InstallerConnect.IsLocalFolder(codexHome!);
 
     internal static string CodexFolder(string home, string? codexHome) =>
-        string.IsNullOrEmpty(codexHome) ? Path.Combine(home, ".codex") : codexHome!;
+        string.IsNullOrEmpty(codexHome) ? Path.Combine(home, ".codex") : Path.GetFullPath(codexHome!);
 
     private static IEnumerable<string> StorePackages(string localAppData)
     {
