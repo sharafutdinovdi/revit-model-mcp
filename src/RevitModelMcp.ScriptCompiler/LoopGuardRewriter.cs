@@ -4,7 +4,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace RevitModelMcp.Control;
 
-/// <summary>Injects a single-line cancellation and profiling tick at the start of every loop body without moving any line.</summary>
+/// <summary>
+/// Injects a single-line cancellation and profiling tick at the start of every loop body, and marks finally blocks and Dispose
+/// methods as cleanup, without moving any line.
+/// </summary>
 internal sealed class LoopGuardRewriter : CSharpSyntaxRewriter
 {
     public override SyntaxNode? VisitForStatement(ForStatementSyntax node)
@@ -41,6 +44,25 @@ internal sealed class LoopGuardRewriter : CSharpSyntaxRewriter
         var visited = (DoStatementSyntax)base.VisitDoStatement(node)!;
         return visited.WithStatement(Guard(visited.Statement, line));
     }
+
+    public override SyntaxNode? VisitFinallyClause(FinallyClauseSyntax node)
+    {
+        var visited = (FinallyClauseSyntax)base.VisitFinallyClause(node)!;
+        return visited.WithBlock(Cleanup(visited.Block));
+    }
+
+    // A using statement calls Dispose from a finally block that has no syntax of its own.
+    public override SyntaxNode? VisitMethodDeclaration(MethodDeclarationSyntax node)
+    {
+        var visited = (MethodDeclarationSyntax)base.VisitMethodDeclaration(node)!;
+        return node.Identifier.ValueText is "Dispose" or "DisposeAsync" && visited.Body is { } body
+            ? visited.WithBody(Cleanup(body)) : visited;
+    }
+
+    private static BlockSyntax Cleanup(BlockSyntax body) => SyntaxFactory.Block(
+        SyntaxFactory.ParseStatement("global::RevitModelMcp.Core.Control.ScriptExecutionGuard.EnterCleanup(); "),
+        SyntaxFactory.TryStatement(body, default, SyntaxFactory.FinallyClause(SyntaxFactory.Block(
+            SyntaxFactory.ParseStatement("global::RevitModelMcp.Core.Control.ScriptExecutionGuard.LeaveCleanup(); ")))));
 
     private static int Line(SyntaxNode node) => node.GetLocation().GetMappedLineSpan().StartLinePosition.Line + 1;
 
