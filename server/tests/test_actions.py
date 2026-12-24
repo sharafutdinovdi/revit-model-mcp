@@ -1804,10 +1804,12 @@ def test_create_schedule_mapping_and_validation():
                 ],
                 "sort": [{"field": "Level", "header": True}, {"field": "Mark", "descending": True}],
                 "itemized": False,
+                "area_scheme_id": 77,
             },
         )
     )
     payload = execute.await_args.args[0].payload
+    assert payload["areaSchemeId"] == 77
     assert payload["command"] == "create-schedule"
     assert payload["category"] == "Doors"
     assert payload["scheduleFields"] == ["Mark", "Level"]
@@ -1848,6 +1850,8 @@ def test_create_schedule_mapping_and_validation():
             "filters": [{"field": "Mark", "operator": "like", "value": "x"}],
         },
         {"category": "", "fields": ["Mark"]},
+        {"category": "Areas", "fields": ["Name"], "area_scheme_id": 0},
+        {"category": "Areas", "fields": ["Name"], "area_scheme_id": "x"},
     ):
         with pytest.raises(Exception):
             asyncio.run(server.call_tool("revit_create_schedule", invalid))

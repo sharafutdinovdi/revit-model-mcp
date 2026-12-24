@@ -4,7 +4,7 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 95 tools, about 28,178 tokens.
+The default tool list contains 95 tools, about 28,242 tokens.
 The `core,read` selection contains 32 tools, about 8,830 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 

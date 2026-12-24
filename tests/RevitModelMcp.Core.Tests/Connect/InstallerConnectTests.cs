@@ -52,7 +52,9 @@ public sealed class InstallerConnectTests
         var codex = connection.Targets.Single();
         new McpClientConfigurator().Add(codex);
         var original = File.ReadAllText(codex.ConfigPath);
-        await Assert.That(connection.Connect(codex)).StartsWith("Connected.");
+        var message = connection.Connect(codex);
+        await Assert.That(message).StartsWith("Connected.");
+        await Assert.That(message).Contains(Directory.GetFiles(temp.Combine(".codex"), "*.bak").Single());
         await Assert.That(new McpClientConfigurator(spec: Server).Inspect(codex).State).IsEqualTo(McpClientState.Configured);
         await Assert.That(File.ReadAllText(Directory.GetFiles(temp.Combine(".codex"), "*.bak").Single())).IsEqualTo(original);
     }
@@ -88,6 +90,59 @@ public sealed class InstallerConnectTests
         await Assert.That(connection.ClaudeExecutable).IsEqualTo(executable);
         await Assert.That(connection.ConnectClaudeCode()).StartsWith("Connected for this user.");
         await Assert.That(calls).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments(@"\\server\share\bin", false)]
+    [Arguments("//server/share/bin", false)]
+    [Arguments(@"N:\tools", false)]
+    [Arguments(@"C:\tools", true)]
+    [Arguments("bin", true)]
+    [Arguments("/usr/bin", true)]
+    [Arguments(".", true)]
+    public async Task DetectionSkipsNetworkFolders(string folder, bool expected) =>
+        await Assert.That(InstallerConnect.IsLocalFolder(folder, drive => drive == "N:" ? DriveType.Network : DriveType.Fixed)).IsEqualTo(expected);
+
+    [Test]
+    [Arguments(".", @"N:\work", null)]
+    [Arguments(".", @"\\server\share", null)]
+    [Arguments(@"N:\tools", @"C:\unused", null)]
+    [Arguments("", @"C:\work", null)]
+    [Arguments("bin", @"C:\work\bin", @"C:\work\bin")]
+    public async Task PathEntryIsClassifiedByItsAbsoluteFolder(string entry, string absolute, string? expected) =>
+        await Assert.That(InstallerConnect.LocalFolder(entry, _ => absolute, drive => drive == "N:" ? DriveType.Network : DriveType.Fixed)).IsEqualTo(expected);
+
+    [Test]
+    public async Task UnusablePathEntryDoesNotStopTheLookup()
+    {
+        using var temp = new TempDirectory();
+        File.WriteAllText(temp.Combine("claude.exe"), "");
+        var path = "bad\0entry" + Path.PathSeparator + temp.Path;
+        await Assert.That(new InstallerConnect(temp.Path, temp.Path, temp.Path, Server, path).ClaudeExecutable).IsEqualTo(temp.Combine("claude.exe"));
+    }
+
+    [Test]
+    [Arguments("REVIT_MCP_TOOLSETS", "Already configured. Restart the app.")]
+    [Arguments("REVIT_MCP_TRANSPORT", "Already configured, but its settings differ.")]
+    public async Task ExistingRegistrationReportsOnlyConflictingOptions(string option, string expected)
+    {
+        using var temp = new TempDirectory();
+        Directory.CreateDirectory(temp.Combine(".codex"));
+        var connection = new InstallerConnect(temp.Path, temp.Path, temp.Path, Server, null);
+        var codex = connection.Targets.Single();
+        connection.Connect(codex);
+        File.AppendAllText(codex.ConfigPath, option + " = 'x'\n");
+        await Assert.That(connection.Connect(codex)).StartsWith(expected);
+    }
+
+    [Test]
+    public async Task ClaudeCodeOnlyInANetworkFolderIsNotDetected()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var temp = new TempDirectory();
+        File.WriteAllText(temp.Combine("claude.exe"), "");
+        // Unix resolves a doubled leading separator to the local folder, so only the path check can reject it.
+        await Assert.That(new InstallerConnect(temp.Path, temp.Path, temp.Path, Server, "/" + temp.Path).ClaudeExecutable).IsNull();
     }
 
     [Test]

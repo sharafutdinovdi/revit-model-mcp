@@ -30,39 +30,14 @@ public static class TomlConfigEditor
         if (status.State != McpClientState.Configured) return status;
         var scan = Scan(text);
         var environment = new Dictionary<string, string>();
-        foreach (var section in scan.Sections)
+        foreach (var (path, source) in Entries(scan))
         {
-            var header = scan.Lines[section.HeaderLine].Text.TrimStart();
-            var position = 1;
-            TryParseKeyPath(header, ref position, out var path, ']');
-            for (var index = section.HeaderLine + 1; index < section.EndLine; index++)
-            {
-                var line = scan.Lines[index].Text.Trim();
-                if (line.Length == 0 || line[0] == '#') continue;
-                if (section.PathLength == 2)
-                {
-                    if (TryKeyValue(line, "command", out _)) continue;
-                    if (TryKeyValue(line, "args", out var arguments))
-                    {
-                        var state = new ValueState();
-                        ScanValue(arguments, 0, state);
-                        while ((state.Depth > 0 || state.Multiline is not null) && ++index < section.EndLine)
-                            ScanValue(scan.Lines[index].Text, 0, state);
-                        continue;
-                    }
-                    return status with { State = McpClientState.ConfiguredDifferentCommand };
-                }
-                var keyPosition = 0;
-                if (path.Count != 3 || path[2] != "env" ||
-                    !TryParseKeyPath(line, ref keyPosition, out var key, '=') || key.Count != 1)
-                    return status with { State = McpClientState.ConfiguredDifferentCommand };
-                var value = ReadString(line.Substring(keyPosition).TrimStart());
-                if (value is null || environment.ContainsKey(key[0]))
-                    return status with { State = McpClientState.ConfiguredDifferentCommand };
-                environment.Add(key[0], value);
-            }
+            if (path is ["command"] or ["args"]) continue;
+            if (path.Count != 2 || path[0] != "env" || ReadString(source.TrimStart()) is not string value || environment.ContainsKey(path[1]))
+                return status with { State = McpClientState.ConfiguredDifferentCommand };
+            environment.Add(path[1], value);
         }
-        return environment.Count == McpServerSpec.Env.Count &&
+        return environment.Keys.Count(McpServerSpec.IsCheckedEnv) == McpServerSpec.Env.Count &&
             McpServerSpec.Env.All(pair => environment.TryGetValue(pair.Key, out var value) && value == pair.Value)
             ? status : status with { State = McpClientState.ConfiguredDifferentCommand };
     }
@@ -185,8 +160,9 @@ public static class TomlConfigEditor
                 case 'u' or 'U':
                     var length = escape == 'u' ? 4 : 8;
                     if (cursor + length > text.Length ||
-                        !int.TryParse(text.Substring(cursor, length), System.Globalization.NumberStyles.HexNumber,
-                            System.Globalization.CultureInfo.InvariantCulture, out var code) || code > 0x10FFFF)
+                        !int.TryParse(text.Substring(cursor, length), System.Globalization.NumberStyles.AllowHexSpecifier,
+                            System.Globalization.CultureInfo.InvariantCulture, out var code) ||
+                        code is < 0 or > 0x10FFFF or >= 0xD800 and <= 0xDFFF)
                         return false;
                     builder.Append(char.ConvertFromUtf32(code));
                     cursor += length;
@@ -199,7 +175,10 @@ public static class TomlConfigEditor
 
     /// <summary>Returns the text with the entry appended, or null when it is already there.</summary>
     /// <exception cref="McpConfigException">The text is not a usable configuration.</exception>
-    public static string? Add(string text, McpServerSpec? spec = null)
+    public static string? Add(string text, McpServerSpec? spec = null) => Add(text, spec, []);
+
+    /// <param name="userEnv">Lines from <see cref="UserEnv" /> to keep in the new entry.</param>
+    internal static string? Add(string text, McpServerSpec? spec, IReadOnlyList<string> userEnv)
     {
         spec ??= McpServerSpec.Uvx;
         var newline = text.Contains("\r\n") ? "\r\n" : "\n";
@@ -220,8 +199,85 @@ public static class TomlConfigEditor
         builder.Append('[').Append(table).Append(".env]").Append(newline);
         foreach (var pair in McpServerSpec.Env)
             builder.Append(pair.Key).Append(" = ").Append(Quote(pair.Value)).Append(newline);
+        foreach (var line in userEnv) builder.Append(line).Append(newline);
         return builder.ToString();
     }
+
+    /// <summary>The environment variables of the entry that the add-in does not set, as lines for its <c>env</c> table.</summary>
+    /// <exception cref="McpConfigException">The variables use a layout that cannot be kept.</exception>
+    internal static IReadOnlyList<string> UserEnv(string text)
+    {
+        var kept = new List<string>();
+        foreach (var (path, value) in Entries(Require(text)))
+        {
+            if (path[0] != "env") continue;
+            if (path.Count == 1) KeepInlineEnv(value, kept);
+            else if (path.Count == 2) KeepEnv(path[1], value, kept);
+            else throw EnvLayoutError();
+        }
+        return kept;
+    }
+
+    /// <summary>The settings of the entry, each with its key path below the entry and its complete value, which can span lines.</summary>
+    private static List<(List<string> Path, string Value)> Entries(ScanResult scan)
+    {
+        var entries = new List<(List<string> Path, string Value)>();
+        foreach (var section in scan.Sections)
+        {
+            var headerPosition = 1;
+            TryParseKeyPath(scan.Lines[section.HeaderLine].Text.TrimStart(), ref headerPosition, out var table, ']');
+            for (var index = section.HeaderLine + 1; index < section.EndLine; index++)
+            {
+                var line = scan.Lines[index].Text.TrimStart();
+                if (line.Length == 0 || line[0] == '#') continue;
+                var position = 0;
+                TryParseKeyPath(line, ref position, out var key, '=');
+                var value = new StringBuilder(line.Substring(position));
+                var state = new ValueState();
+                ScanValue(line, position, state);
+                while ((state.Depth > 0 || state.Multiline is not null) && ++index < section.EndLine)
+                {
+                    value.Append(scan.Lines[index - 1].Eol).Append(scan.Lines[index].Text);
+                    ScanValue(scan.Lines[index].Text, 0, state);
+                }
+                entries.Add(([.. table.Skip(2), .. key], value.ToString()));
+            }
+        }
+        return entries;
+    }
+
+    private static void KeepInlineEnv(string table, List<string> kept)
+    {
+        var position = 0;
+        SkipSpaceAndComments(table, ref position);
+        if (position >= table.Length || table[position++] != '{') throw EnvLayoutError();
+        while (true)
+        {
+            SkipSpaceAndComments(table, ref position);
+            if (position < table.Length && table[position] == '}') return;
+            if (!TryParseKeyPath(table, ref position, out var key, '=') || key.Count != 1) throw EnvLayoutError();
+            SkipSpaceAndComments(table, ref position);
+            var start = position;
+            if (!TryReadString(table, ref position, out _)) throw EnvLayoutError();
+            KeepEnv(key[0], table.Substring(start, position - start), kept);
+            SkipSpaceAndComments(table, ref position);
+            if (position < table.Length && table[position] == ',') position++;
+        }
+    }
+
+    private static void KeepEnv(string key, string value, List<string> kept)
+    {
+        if (McpServerSpec.OwnsEnv(key)) return;
+        value = value.Trim();
+        // A broken escape would make the whole file unreadable for Codex.
+        if (value.StartsWith("\"", StringComparison.Ordinal) && !value.StartsWith("\"\"\"", StringComparison.Ordinal) && ReadString(value) is null)
+            throw EnvLayoutError();
+        var bare = key.All(character => character is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_' or '-');
+        kept.Add((bare && key.Length > 0 ? key : Quote(key)) + " = " + value);
+    }
+
+    private static McpConfigException EnvLayoutError() =>
+        new("The env settings of the revit-model-mcp entry use a layout the add-in does not edit.");
 
     /// <summary>Returns the text with the entry removed, or null when it is not there.</summary>
     /// <exception cref="McpConfigException">The text is not a usable configuration.</exception>
@@ -263,8 +319,17 @@ public static class TomlConfigEditor
 
     private static bool IsComment(string line) => line.TrimStart().StartsWith("#", StringComparison.Ordinal);
 
-    private static string Quote(string value) =>
-        "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    private static string Quote(string value)
+    {
+        var builder = new StringBuilder("\"");
+        foreach (var character in value)
+        {
+            if (character is '"' or '\\') builder.Append('\\').Append(character);
+            else if (character is < ' ' or '\u007F') builder.Append("\\u").Append(((int)character).ToString("X4", System.Globalization.CultureInfo.InvariantCulture));
+            else builder.Append(character);
+        }
+        return builder.Append('"').ToString();
+    }
 
     private readonly record struct Line(string Text, string Eol);
 
@@ -420,11 +485,7 @@ public static class TomlConfigEditor
             string part;
             if (text[position] is '"' or '\'')
             {
-                var quote = text[position];
-                var close = text.IndexOf(quote, position + 1);
-                if (close < 0) return false;
-                part = text.Substring(position + 1, close - position - 1);
-                position = close + 1;
+                if (!TryReadString(text, ref position, out part)) return false;
             }
             else
             {
