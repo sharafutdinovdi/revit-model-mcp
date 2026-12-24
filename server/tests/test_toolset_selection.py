@@ -141,7 +141,7 @@ def test_first_contact_without_a_selection_lists_all_tools(monkeypatch, ping_err
             initialized,
         ):
             assert initialized.instructions == "Original instructions."
-            assert len(await _listed(client)) == 96
+            assert len(await _listed(client)) == 97
             assert revit.notifications == []
 
     asyncio.run(check())
@@ -163,7 +163,7 @@ def test_selection_timeout_and_missing_field_keep_the_last_catalogue(monkeypatch
             assert revit.notifications == []
 
             revit.started = "second"
-            assert len(await _listed(client)) == 96
+            assert len(await _listed(client)) == 97
 
     asyncio.run(check())
 
@@ -173,7 +173,7 @@ def test_registration_updates_selection_without_a_revit_thread_reply(monkeypatch
         async with _connect(
             monkeypatch, enabled=list(TOOLSETS), ping_error=ResponseTimeoutError("Modal window.")
         ) as (client, revit, _):
-            assert len(await _listed(client)) == 96
+            assert len(await _listed(client)) == 97
             revit.enabled = ["read", "documents", "views-sheets", "export", "code"]
             assert len(await _listed(client)) == 68
             response = await client.call_tool("revit_move", {})

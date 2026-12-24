@@ -290,7 +290,7 @@ def test_every_tool_has_reviewed_access_annotations():
         "revit_isolate",
     }
     tools, live = registry()
-    assert len(tools) == 96
+    assert len(tools) == 97
     assert {tool["name"] for tool in live if tool["annotations"]["readOnlyHint"]} == read_only
     assert all(
         isinstance(tool["annotations"][hint], bool)
