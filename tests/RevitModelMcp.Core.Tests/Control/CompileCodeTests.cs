@@ -249,6 +249,14 @@ public sealed class CompileCodeTests
     }
 
     [Test]
+    public async Task Check_KeepsStaticAndInstanceSuggestionsApart()
+    {
+        var errors = Check("public class Example { public int Value; public static int Vaul; }\n" +
+            "public static class Script { public static object Execute(ScriptContext ctx) { var a = new Example().Vaule; return Example.Vaule; } }").Errors;
+        await Assert.That(errors.Select(error => error.NearMatches.Single().Name).ToArray().SequenceEqual(["Example.Value", "Example.Vaul"])).IsTrue();
+    }
+
+    [Test]
     public async Task Check_BoundsRepeatedSuggestionText()
     {
         var code = "public class Wide { public int Count(int " + new string('p', 50_000) + ") => 1; }\n" +
