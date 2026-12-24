@@ -66,11 +66,11 @@ public static class ApiGotchas
     {
         var index = new Dictionary<string, List<ApiGotcha>>(StringComparer.OrdinalIgnoreCase);
         foreach (var rule in All)
-        foreach (var member in rule.Members)
-        {
-            if (!index.TryGetValue(member, out var rules)) index[member] = rules = [];
-            rules.Add(rule);
-        }
+            foreach (var member in rule.Members)
+            {
+                if (!index.TryGetValue(member, out var rules)) index[member] = rules = [];
+                rules.Add(rule);
+            }
         return index.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<ApiGotcha>)pair.Value, StringComparer.OrdinalIgnoreCase);
     }
 
