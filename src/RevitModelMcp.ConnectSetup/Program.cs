@@ -19,7 +19,8 @@ internal static class Program
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                McpServerSpec.ForExecutable(server), Environment.GetEnvironmentVariable("PATH"));
+                McpServerSpec.ForExecutable(server), Environment.GetEnvironmentVariable("PATH"),
+                codexHome: McpClientLocator.CodexHome);
             Application.Run(new ConnectWindow(connection));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
