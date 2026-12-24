@@ -34,9 +34,10 @@ try
         {
             var submitted = ScriptCompilation.Create(CodeSource.BuildSource(tool.Code), "McpScript_" + tool.Name, references);
             var emitted = ScriptCompilation.Rewrite(submitted, tool.Transaction).Emit(Stream.Null);
-            if (emitted.Success) continue;
+            var refused = ScriptCompilation.Refusals(submitted);
+            if (emitted.Success && refused.Count == 0) continue;
             failed = true;
-            foreach (var diagnostic in ScriptCompilation.Errors(submitted, emitted))
+            foreach (var diagnostic in ScriptCompilation.Errors(submitted, emitted).Concat(refused))
                 Console.Error.WriteLine($"{configuration}: {pack.Pack.Id}/{tool.Name}: {diagnostic}");
         }
         Console.WriteLine($"{configuration}: verified pin {pack.Pack.Id} {pack.Fingerprint}; checked {pack.Tools.Length} scripts.");
