@@ -35,3 +35,5 @@ The ribbon read-only switch locks changes across Revit instances; chat unlock re
 - [Tested clients and validation limits](../tested-clients.md)
 - [macOS or a remote Windows workstation over SSH](../transport.md)
 - [Read-only, Undo, and privacy](safety.md)
+
+To make a short video of a Revit model instead of querying it, see [Make model videos with an AI agent](https://sharafutdinovdi.github.io/model-motion/guides/ai-agents/); it reads the saved RVT and does not need Revit.
