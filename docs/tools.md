@@ -95,7 +95,7 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 | `preset:batch` | 52 | 59,246 | 14,811 | 59,366 |
 | `coordinator` | 52 | 59,323 | 14,830 | 59,443 |
 | `sheets` | 64 | 72,121 | 18,030 | 72,253 |
-| `code-first` | 30 | 25,558 | 6,389 | 25,656 |
+| `code-first` | 28 | 25,558 | 6,389 | 25,654 |
 
 The preset measurements include always-listed controls in both distributions.
 Store adds native consent without changing the discovery schemas.
