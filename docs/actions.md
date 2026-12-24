@@ -611,8 +611,8 @@ Uncropped plans take priority, followed by the active plan and then an already o
 Ceiling and structural plans are excluded.
 Areas and area boundaries are visible only in area plans, so a request that contains them uses area plans only. Plans of another known area scheme or level are skipped.
 Each candidate must contain every requested element; incompatible phase or visibility settings cause the next candidate to be evaluated.
-When no plan qualifies, the default `{3D}` view takes priority over other eligible 3D views.
-Mixed or missing element levels require a 3D view.
+For other elements, when no plan qualifies, the default `{3D}` view takes priority over other eligible 3D views.
+Mixed or missing element levels then require a 3D view. Areas and area boundaries never use the 3D fallback.
 Section boxes remain unchanged; 3D views whose section boxes exclude requested elements are skipped.
 If no existing view qualifies, the error suggests creating an uncropped view with `revit_create_view` and `kind="3d"`, or an area plan in Revit for areas and area boundaries.
 Showing elements never creates a view or changes model settings.

@@ -73,7 +73,7 @@ Exit codes follow Windows Installer:
 
 Upgrades within the same scope run in place, also for the same version. Repair with `msiexec /fa <msi>`. Uninstall with `msiexec /x <msi> /qn`.
 
-A MultiUser upgrade removes the HTTP URL reservation that the installed version made. If you use HTTP, pass `HTTP_ENABLED=1` and your `HTTP_URL_PREFIX` again on every upgrade:
+A MultiUser upgrade removes the HTTP URL reservation that the installed version made. If you use HTTP with that reservation, pass `HTTP_ENABLED=1` and your `HTTP_URL_PREFIX` again on every upgrade. Leave out `HTTP_ENABLED=1` when the reservation is managed outside the installer, because the installation fails if the prefix already exists.
 
 ```bat
 msiexec /i RevitModelMcp-<version>-MultiUser.msi /qn /norestart ^

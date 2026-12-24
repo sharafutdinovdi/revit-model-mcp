@@ -373,6 +373,11 @@ public partial class ActivityPaneView : UserControl
                 Notify(row, PaneText.OpenDocumentToSelect);
                 return;
             }
+            if (command == ElementCommand.Isolate && ActionCommandExecutor.ReadOnlyMode)
+            {
+                Notify(row, PaneText.ReadOnly);
+                return;
+            }
             var document = uiDocument.Document;
             var elementIds = ids.Select(ActionCommandExecutor.CreateId).Where(id => document.GetElement(id) is not null).ToList();
             if (elementIds.Count == 0)
@@ -453,7 +458,7 @@ public partial class ActivityPaneView : UserControl
     {
         if (ActionCommandExecutor.ReadOnlyMode)
         {
-            AppDialog.Show(PaneText.Caption, PaneText.ReadOnlyUndo);
+            AppDialog.Show(PaneText.Caption, PaneText.ReadOnly);
             return;
         }
         ActivityHost.Dispatch(application =>
