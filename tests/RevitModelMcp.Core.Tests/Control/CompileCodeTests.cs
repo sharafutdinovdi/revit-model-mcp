@@ -215,6 +215,40 @@ public sealed class CompileCodeTests
     }
 
     [Test]
+    [Arguments("Action work = async () => { while (true) { } };\nSystem.Threading.Tasks.Task.Run(work).Wait(); return null;", 1)]
+    [Arguments("var x = 1;\nAction work = async delegate { await System.Threading.Tasks.Task.Yield(); }; work(); return x;", 2)]
+    [Arguments("void Helper() { while (true) { } }\nasync void Work() { Helper(); }\nWork(); return null;", 2)]
+    [Arguments("new List<int> { 1 }.ForEach(\nasync item => { await System.Threading.Tasks.Task.Yield(); }); return null;", 2)]
+    [Arguments("EventHandler handler = null;\nhandler += async (sender, args) => { Action nested = () => { while (true) { } }; nested(); }; return null;", 2)]
+    [Arguments("public static class Script {\npublic static object Execute(ScriptContext ctx) { Work(); return null; }\nstatic async void Work() { while (true) { } } }", 3)]
+    public async Task AsyncVoid_IsRefusedBeforeItCanRun(string code, int line)
+    {
+        var checkedCode = Check(code);
+        var compiled = ScriptCompilerHost.Compile(CodeSource.BuildSource(code), "McpScript_AsyncVoid", "none", References.Value, null,
+            out var assembly, out _, out var diagnostics, out _);
+        await Assert.That(checkedCode.Compiled).IsFalse();
+        await Assert.That(compiled).IsFalse();
+        await Assert.That(assembly).IsEmpty();
+        var error = diagnostics.Single();
+        await Assert.That((error.Id, error.Line)).IsEqualTo(("MCP0001", line));
+        await Assert.That(error.Message).Contains("async void");
+        var reported = checkedCode.Errors.Single();
+        await Assert.That((reported.Line, reported.Column, reported.Id, reported.Message)).IsEqualTo(error);
+    }
+
+    [Test]
+    [Arguments("System.Threading.Tasks.Task.Run(async () => { while (true) { await System.Threading.Tasks.Task.Yield(); } }).Wait(); return null;")]
+    [Arguments("Func<System.Threading.Tasks.Task> work = async () => { while (true) { } }; work().Wait(); return null;")]
+    [Arguments("async System.Threading.Tasks.Task Work() { await System.Threading.Tasks.Task.Yield(); } Work().Wait(); return null;")]
+    [Arguments("Action work = () => { while (true) { } }; System.Threading.Tasks.Task.Run(work).Wait(); return null;")]
+    public async Task AsyncTasksAndPlainLambdas_StillCompile(string code)
+    {
+        await Assert.That(Check(code).Compiled).IsTrue();
+        await Assert.That(ScriptCompilerHost.Compile(CodeSource.BuildSource(code), "McpScript_Async", "none", References.Value, null,
+            out _, out _, out _, out _)).IsTrue();
+    }
+
+    [Test]
     public async Task Check_BoundsRepeatedSuggestionText()
     {
         var code = "public class Wide { public int Count(int " + new string('p', 50_000) + ") => 1; }\n" +

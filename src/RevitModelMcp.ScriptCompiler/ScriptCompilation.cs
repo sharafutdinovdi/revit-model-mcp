@@ -8,6 +8,9 @@ namespace RevitModelMcp.Control;
 
 internal static class ScriptCompilation
 {
+    private const string AsyncVoidMessage = "async void is not allowed in scripts: nothing can catch an error or a cancellation " +
+        "inside it, so it could end Revit. Return Task (for a lambda, use Func<Task>) and wait for it.";
+
     internal static bool Compile(string source, string assemblyName, string transaction, string[] references,
         string? entryContextType, out byte[] assembly, out byte[] symbols,
         out (int Line, int Column, string Id, string Message)[] diagnostics, out bool entryValid)
@@ -15,14 +18,15 @@ internal static class ScriptCompilation
         var submitted = Create(source, assemblyName, references.Select(path => MetadataReference.CreateFromFile(path)));
         using var assemblyStream = new MemoryStream();
         using var symbolsStream = new MemoryStream();
-        var emitted = Rewrite(submitted, transaction).Emit(assemblyStream, symbolsStream,
+        var refused = Refusals(submitted);
+        var emitted = refused.Count > 0 ? null : Rewrite(submitted, transaction).Emit(assemblyStream, symbolsStream,
             options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
-        if (!emitted.Success)
+        if (emitted is not { Success: true })
         {
             assembly = [];
             symbols = [];
             entryValid = false;
-            diagnostics = Errors(submitted, emitted).Select(item =>
+            diagnostics = (emitted is null ? CompilerErrors(submitted).Concat(refused) : Errors(submitted, emitted)).Select(item =>
             {
                 var (line, column) = Position(item);
                 return (line, column, item.Id, item.GetMessage());
@@ -44,7 +48,7 @@ internal static class ScriptCompilation
         var compilation = Create(source, assemblyName, references.Select(path => MetadataReference.CreateFromFile(path)));
         var all = compilation.GetDiagnostics();
         var finder = new NearMatchFinder(compilation);
-        errors = all.Where(item => item.Severity == DiagnosticSeverity.Error).Select(item =>
+        errors = all.Where(item => item.Severity == DiagnosticSeverity.Error).Concat(Refusals(compilation)).Select(item =>
         {
             var (line, column) = Position(item);
             var symbol = item.Location.SourceTree?.GetText().ToString(item.Location.SourceSpan);
@@ -63,8 +67,33 @@ internal static class ScriptCompilation
     /// <summary>Errors of a failed build, taken from the submitted source so that rewriting never shifts a position.</summary>
     internal static IReadOnlyList<Diagnostic> Errors(CSharpCompilation submitted, EmitResult emitted)
     {
-        var errors = submitted.GetDiagnostics().Where(item => item.Severity == DiagnosticSeverity.Error).ToList();
+        var errors = CompilerErrors(submitted).ToList();
         return errors.Count > 0 ? errors : emitted.Diagnostics.Where(item => item.Severity == DiagnosticSeverity.Error).ToList();
+    }
+
+    private static IEnumerable<Diagnostic> CompilerErrors(CSharpCompilation submitted) =>
+        submitted.GetDiagnostics().Where(item => item.Severity == DiagnosticSeverity.Error);
+
+    /// <summary>
+    /// Finds every async void method, local function and lambda. An exception there goes to the thread pool or the UI message loop
+    /// instead of the script, even when it is thrown by a helper or a loop guard, so no loop check can be made safe inside one.
+    /// </summary>
+    internal static IReadOnlyList<Diagnostic> Refusals(CSharpCompilation submitted)
+    {
+        var tree = submitted.SyntaxTrees[0];
+        var model = submitted.GetSemanticModel(tree);
+        return tree.GetRoot().DescendantNodes().Select(node => node switch
+        {
+            MethodDeclarationSyntax method when method.Modifiers.Any(SyntaxKind.AsyncKeyword) =>
+                (Symbol: model.GetDeclaredSymbol(method), Token: method.Identifier),
+            LocalFunctionStatementSyntax local when local.Modifiers.Any(SyntaxKind.AsyncKeyword) =>
+                (Symbol: model.GetDeclaredSymbol(local) as IMethodSymbol, Token: local.Identifier),
+            AnonymousFunctionExpressionSyntax lambda when lambda.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword) =>
+                (Symbol: model.GetSymbolInfo(lambda).Symbol as IMethodSymbol, Token: lambda.AsyncKeyword),
+            _ => default
+        }).Where(item => item.Symbol is { ReturnsVoid: true })
+            .Select(item => Diagnostic.Create("MCP0001", "Script", AsyncVoidMessage, DiagnosticSeverity.Error, DiagnosticSeverity.Error,
+                isEnabledByDefault: true, warningLevel: 0, location: item.Token.GetLocation())).ToList();
     }
 
     /// <summary>One-based position in the submitted text. Anything in the generated wrapper maps to the last submitted line.</summary>
