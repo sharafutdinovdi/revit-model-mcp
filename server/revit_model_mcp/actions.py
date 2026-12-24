@@ -1208,7 +1208,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
         output_dir: str | None = None,
         preview_id: str | None = None,
     ) -> dict[str, Any]:
-        """Run saved C#; review via revit_get_tool. First run and commits need consent; read/dry_run rolls back. Managed forms use input_files (even {}), output_dir and preview_id. Store needs ExecuteCode=confirm. Timeouts may follow commit; use revit_jobs for jobId."""
+        """Run saved C#; review via revit_get_tool. First run and commits need consent; read/dry_run rolls back. Managed forms use input_files (even {}), output_dir and preview_id. Store needs Code switch enabled. Timeouts may follow commit; use revit_jobs for jobId."""
         if any(value is not None for value in (input_files, output_dir, preview_id)):
             return await pack_tools.run(
                 name,

@@ -16,6 +16,14 @@ from pydantic import Field, model_validator
 
 from revit_model_mcp.actions import ProcessId, redact_model_paths
 from revit_model_mcp.http_host import HttpHost
+from revit_model_mcp.pack_catalog import (
+    PackCatalogError,
+    catalog_url,
+    download_catalog_pack,
+    entry_json,
+    fetch_catalog,
+    find_entry,
+)
 from revit_model_mcp.pack_contract import (
     PACK_APPLY,
     PACK_DESCRIBE,
@@ -23,6 +31,7 @@ from revit_model_mcp.pack_contract import (
     PACK_REVIEW,
     PACK_RUN_PREPARE,
     PACK_RUN_QUEUE,
+    compare_versions,
 )
 from revit_model_mcp.pack_transfer import (
     ID_PATTERN,
@@ -58,10 +67,20 @@ PackId = Annotated[
 ToolName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{2,47}$")]
 
 PACK_TOOLS = frozenset(
-    {"revit_export_pack", "revit_install_pack", "revit_diff_packs", "revit_remove_pack"}
+    {
+        "revit_export_pack",
+        "revit_install_pack",
+        "revit_diff_packs",
+        "revit_remove_pack",
+        "revit_catalog_packs",
+    }
 )
 ToolNames = Annotated[list[ToolName], Field(max_length=100)]
 OUTPUT_LIMIT = 100_000_000
+CATALOG_INSTALLED_LOOKUPS = 25
+CATALOG_LOOKUP_CONCURRENCY = 4
+# The describe route only needs a well-formed digest here; the review it returns is discarded unconfirmed.
+CATALOG_LOOKUP_BINDING = "0" * 64
 
 
 class DiffSource(ClosedModel):
@@ -317,9 +336,115 @@ class PackTools:
         result.setdefault("processId", target.process)
         return result
 
-    async def install(self, file, sha256, process_id, allow_downgrade, replace_modified, token):
+    async def catalog_download(self, pack_id: str) -> tuple[str, str]:
+        """Fetch the catalog, download and verify one pack into the exchange folder."""
+
+        def work():
+            entry = find_entry(fetch_catalog(), pack_id)
+            return download_catalog_pack(entry).name, entry.sha256
+
+        try:
+            return await asyncio.to_thread(work)
+        except PackCatalogError as error:
+            raise ToolError(str(error)) from error
+        except OSError as error:
+            raise ToolError(
+                f"The catalog pack could not be saved to the exchange folder ({type(error).__name__})."
+            ) from error
+
+    async def installed_packs(self, pack_ids: list[str], process_id) -> dict[str, tuple]:
+        """Best effort: (installed, version) per pack id. Empty when Revit is not reachable."""
+        try:
+            target = await self.target(process_id)
+        except ToolError:
+            return {}
+        gate = asyncio.Semaphore(CATALOG_LOOKUP_CONCURRENCY)
+
+        async def lookup(pack_id: str):
+            async with gate:
+                try:
+                    result = await self.send(
+                        target,
+                        PACK_DESCRIBE,
+                        destinationName=f"{pack_id}{PACK_SUFFIX}",
+                        destinationBinding=CATALOG_LOOKUP_BINDING,
+                        packId=pack_id,
+                    )
+                except (ToolError, RevitChannelError, OSError, TimeoutError):
+                    return pack_id, (None, None)
+            if result.get("success") is True:
+                review = response_data(result).get("review")
+                identity = review.get("identity") if isinstance(review, dict) else None
+                version = identity.get("version") if isinstance(identity, dict) else None
+                return pack_id, (True, version if isinstance(version, str) else None)
+            text = f"{result.get('error')} {result.get('message')}".lower()
+            return pack_id, ((False, None) if "not installed" in text else (None, None))
+
+        return dict(await asyncio.gather(*(lookup(pack_id) for pack_id in pack_ids)))
+
+    async def catalog(self, query, revit_year, process_id):
+        if gate := policy_gate("catalog-packs", mutating=False):
+            return gate
+        try:
+            url = catalog_url()
+            entries = await asyncio.to_thread(fetch_catalog, url)
+        except PackCatalogError as error:
+            raise ToolError(str(error)) from error
+        needle = query.strip().casefold() if query else ""
+        matches = [
+            entry
+            for entry in entries
+            if (revit_year is None or revit_year in entry.revit_years)
+            and (
+                not needle
+                or any(
+                    needle in text.casefold() for text in (entry.id, entry.name, entry.description)
+                )
+            )
+        ]
+        installed = await self.installed_packs(
+            [entry.id for entry in matches[:CATALOG_INSTALLED_LOOKUPS]], process_id
+        )
+        rows = []
+        for entry in matches:
+            is_installed, version = installed.get(entry.id, (None, None))
+            if is_installed is None:
+                status = "unknown"
+            elif not is_installed:
+                status = "available"
+            elif version is not None and compare_versions(entry.version, version) > 0:
+                status = "update-available"
+            else:
+                status = "installed"
+            rows.append(
+                {
+                    **entry_json(entry),
+                    "installed": is_installed,
+                    "installedVersion": version,
+                    "status": status,
+                }
+            )
+        return {"packs": rows, "total": len(rows), "catalogUrl": url}
+
+    async def install(
+        self,
+        file,
+        sha256,
+        process_id,
+        allow_downgrade,
+        replace_modified,
+        token,
+        catalog_pack_id=None,
+    ):
         if gate := policy_gate("install-pack"):
             return gate
+        if catalog_pack_id is None:
+            if file is None or sha256 is None:
+                raise ToolError("Pass file with sha256, or catalog_pack_id.")
+        elif file is not None or sha256 is not None:
+            raise ToolError("Pass either file with sha256, or catalog_pack_id, not both.")
+        else:
+            file, sha256 = await self.catalog_download(catalog_pack_id)
         path = file_path(file, self.http, (PACK_SUFFIX,))
         choices = {}
         if allow_downgrade:
@@ -604,17 +729,33 @@ def register_packs(mcp, execute, host_provider) -> PackTools:
 
     @register("Install Pack", destructive=True)
     async def revit_install_pack(
-        file: str,
-        sha256: Digest,
+        file: str | None = None,
+        sha256: Digest | None = None,
         process_id: ProcessId = None,
         allow_downgrade: bool = False,
         replace_modified: ToolNames | None = None,
         confirm_token: str | None = None,
+        catalog_pack_id: PackId | None = None,
     ) -> Result:
-        """Review pack install. Copy its .mcptools.json into ~/Documents/Model MCP/Packs (or REVIT_MCP_EXCHANGE_ROOT); pass name and sha256. confirm_token: shown full review and explicit yes. revit_jobs recovers jobId."""
+        """Review pack install from a pack file in ~/Documents/Model MCP/Packs (or REVIT_MCP_EXCHANGE_ROOT) by name and sha256, or from the catalog by catalog_pack_id. confirm_token: shown full review and explicit yes. revit_jobs recovers jobId."""
         return await service.install(
-            file, sha256, process_id, allow_downgrade, replace_modified, confirm_token
+            file,
+            sha256,
+            process_id,
+            allow_downgrade,
+            replace_modified,
+            confirm_token,
+            catalog_pack_id,
         )
+
+    @register("List Catalog Packs", read_only=True)
+    async def revit_catalog_packs(
+        query: str | None = None,
+        revit_year: int | None = None,
+        process_id: ProcessId = None,
+    ) -> Result:
+        """List packs in the online pack catalog, not Revit categories. Installed state comes from Revit for the first 25 matches."""
+        return await service.catalog(query, revit_year, process_id)
 
     @register("Compare Packs", read_only=True)
     async def revit_diff_packs(

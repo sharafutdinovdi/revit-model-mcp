@@ -21,7 +21,7 @@ Use this path on Windows 10 or 11 with Revit 2022-2027 and an installed local MC
    A successful ping confirms access to Revit; the model response confirms access to the open project.
    **Configured** alone is not evidence of a live connection.
 
-Connect writes local configuration for Claude Desktop, Cursor, VS Code and Codex.
+Connect writes local configuration for Claude Desktop, Cursor, VS Code, Codex and OpenCode.
 It does not provide a separate ChatGPT Desktop integration.
 Configuration support is not a recorded live test; see [tested clients](tested-clients.md).
 If an app shows **Not installed**, start it once to create its profile, then reopen Connect.
@@ -181,6 +181,7 @@ Restart connected apps, open a model in Revit, and ask the app to call `revit_pi
 | Cursor | `%USERPROFILE%\.cursor\mcp.json` |
 | Visual Studio Code | `%APPDATA%\Code\User\mcp.json` |
 | Codex | `%USERPROFILE%\.codex\config.toml` |
+| OpenCode | `%USERPROFILE%\.config\opencode\opencode.json` (or `opencode.jsonc` when only that file exists) |
 
 Each app shows one state:
 
@@ -265,8 +266,8 @@ Close Revit, then remove the add-in from **Apps > Installed apps** (or delete th
 
 Model MCP keeps activity logs, settings and the HTTP access key, saved tools and packs, and audit history in `%LOCALAPPDATA%\RevitModelMcp` and `%LOCALAPPDATA%\revit-model-mcp`. Remove them in either way:
 
-- Open **About** in the Model MCP ribbon tab, choose **Delete local data...** and confirm. Close Revit afterwards so no new log entries are written.
-- Close Revit and run `revit-model-mcp clear-data --yes`. Add `--dry-run` to preview or `--json` for machine-readable output. If some files are still in use, close Revit and run the command again.
+- Open **About** in the Model MCP ribbon tab, choose **Delete local data...** and confirm. While Revit stays open, Model MCP recreates a few active lock, key and instance files until Revit closes, so this does not leave the folders empty.
+- Close Revit and run `revit-model-mcp clear-data --yes`. This removes both folders completely. Add `--dry-run` to preview or `--json` for machine-readable output. If some files are still in use, close Revit and run the command again.
 
 If read-only mode is on, turn it off first: cleanup refuses to delete anything while the workstation lock is active.
 

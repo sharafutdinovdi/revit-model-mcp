@@ -26,6 +26,12 @@ public static class McpClientLocator
             Path.Combine(appData, "Code", "User", "mcp.json"), McpConfigFormat.Json, "servers", IncludeType: true));
         targets.Add(new McpClientTarget("codex", "Codex", Path.Combine(home, ".codex"),
             Path.Combine(home, ".codex", "config.toml"), McpConfigFormat.Toml));
+        var openCodeFolder = Path.Combine(home, ".config", "opencode");
+        var openCodeJson = Path.Combine(openCodeFolder, "opencode.json");
+        var openCodeJsonc = Path.Combine(openCodeFolder, "opencode.jsonc");
+        targets.Add(new McpClientTarget("opencode", "OpenCode", openCodeFolder,
+            !File.Exists(openCodeJson) && File.Exists(openCodeJsonc) ? openCodeJsonc : openCodeJson,
+            McpConfigFormat.OpenCode, "mcp"));
         return targets;
     }
 

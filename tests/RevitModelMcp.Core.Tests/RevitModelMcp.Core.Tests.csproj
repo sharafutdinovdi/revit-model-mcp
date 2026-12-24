@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <PackageReference Include="FsCheck" Version="3.3.2" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <PackageReference Include="TUnit" Version="1.81.10" />
   </ItemGroup>
 
@@ -21,10 +22,18 @@
     <Compile Include="..\..\src\RevitModelMcp.BatchSupervisor\BatchRunStore.cs" Link="BatchRunStore.cs" />
     <Compile Include="..\..\src\RevitModelMcp.BatchSupervisor\FileChannelWorkerClient.cs" Link="FileChannelWorkerClient.cs" />
     <Compile Include="..\..\build\install\Installer.Scripts.cs" Link="Installer.Scripts.cs" />
+    <Compile Include="..\..\src\RevitModelMcp.Addin\Control\ScriptCompilerHost.cs" Link="ScriptCompilerHost.cs" />
+    <ProjectReference Include="..\..\src\RevitModelMcp.ScriptCompiler\RevitModelMcp.ScriptCompiler.csproj" ReferenceOutputAssembly="false" />
     <None Update="Tools/ExchangeVectors/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(Channel)' == 'store'">
     <Compile Include="../../src/RevitModelMcp.Core/Updates/UpdatePolicy.cs" Link="UpdatePolicy.cs"/>
   </ItemGroup>
+
+  <Target Name="PublishScriptCompiler" AfterTargets="CopyFilesToOutputDirectory">
+    <MSBuild Projects="..\..\src\RevitModelMcp.ScriptCompiler\RevitModelMcp.ScriptCompiler.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);TargetFramework=net8.0;PublishDir=$(TargetDir)roslyn/"/>
+  </Target>
 </Project>

@@ -14,6 +14,7 @@ This page states which MCP clients were checked against Model MCP, which were no
 | Claude Code | Configuration documented in [install](install.md); no recorded validation run | |
 | Cursor | Not tested | Any client that starts a stdio server should work with the same JSON configuration. |
 | Codex CLI | Not tested | |
+| OpenCode | Not tested | **Connect AI app** writes the `mcp` entry (`type: local`, command array, `environment`) covered by unit tests, not by a recorded client run. |
 | VS Code with GitHub Copilot | Not tested | |
 | Jan 0.8.8 with Ollama | Experimental trial against Revit 2026 over SSH: tool calls and per-call approval work; answers from Qwen3 14B were only partly correct | [Use Model MCP with a local model](guides/local-models.md#jan-088-trial) |
 | LM Studio and other local clients | Not tested | See [Use Model MCP with a local model](guides/local-models.md) for experimental measurements, setup and safety limits. |

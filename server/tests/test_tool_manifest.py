@@ -96,7 +96,7 @@ def test_documented_tool_access_counts_match_registry(built):
     tools = built["tools"]
     read_only = sum(tool["access"] == "read_only" for tool in tools)
     modifying = len(tools) - read_only
-    assert (len(tools), read_only, modifying) == (93, 36, 57)
+    assert (len(tools), read_only, modifying) == (94, 37, 57)
     row = f"| Tools | {len(tools)} ({read_only} read-only, {modifying} modifying) |"
     documentation = REPOSITORY_ROOT / "docs" / "mcp-specifications.md"
     assert row in documentation.read_text(encoding="utf-8")

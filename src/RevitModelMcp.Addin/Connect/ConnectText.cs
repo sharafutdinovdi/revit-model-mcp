@@ -7,7 +7,7 @@ internal static class ConnectText
 {
     public const string RibbonButton = "Connect AI app";
     public const string RibbonToolTip =
-        "Add or remove the Revit Model MCP server in Claude Desktop, Cursor, Visual Studio Code and Codex on this computer, or copy the Claude Code command.";
+        "Add or remove the Revit Model MCP server in Claude Desktop, Cursor, Visual Studio Code, Codex and OpenCode on this computer, or copy the Claude Code command.";
     public const string Title = "Connect AI app";
 
     public static string Intro(McpServerSpec spec) =>

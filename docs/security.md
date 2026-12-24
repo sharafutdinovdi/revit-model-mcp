@@ -30,6 +30,9 @@ It also reduces Windows drive and UNC paths in `confirmationText`, `summary`, `e
 Model names, parameter values, remaining message text and exported image `localPath` values remain visible.
 Redaction applies to outgoing Python responses, not channel files or add-in logs.
 
+`REVIT_MCP_OUTPUT_ROOT` set to an absolute directory confines every file the server writes for a client, such as downloaded images, batch snapshots, issue registers and reports.
+The limit applies to local, HTTP and SSH transports, and a destination that resolves outside the root through a symlink is refused.
+
 HTTP binds to `127.0.0.1:53110` by default.
 A per-user 32-byte random bearer token is generated in `settings.json`; its protected NTFS ACL grants access only to the current user.
 The token is never logged.

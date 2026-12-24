@@ -156,6 +156,13 @@ def test_store_registry_import_without_update_module(staged_store):
     assert {tool["name"] for tool in actual["tools"]} == {tool.name for tool in registry()[0]}
 
 
+def test_store_server_has_no_update_names(staged_store):
+    for path in (staged_store / "revit_model_mcp").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        assert "check_for_updates" not in text, path.name
+        assert "update_status" not in text, path.name
+
+
 def test_store_pack_profiles_match_regular(staged_store):
     script = """
 import asyncio
@@ -274,13 +281,14 @@ def test_every_tool_has_reviewed_access_annotations():
         "revit_close_views",
         "revit_list_tools",
         "revit_diff_packs",
+        "revit_catalog_packs",
         "revit_get_tool",
         "revit_select",
         "revit_show",
         "revit_isolate",
     }
     tools, live = registry()
-    assert len(tools) == 93
+    assert len(tools) == 94
     assert {tool["name"] for tool in live if tool["annotations"]["readOnlyHint"]} == read_only
     assert all(
         isinstance(tool["annotations"][hint], bool)

@@ -5,6 +5,7 @@ import asyncio
 import base64
 import contextvars
 import functools
+import importlib
 import inspect
 import json
 import os
@@ -54,8 +55,16 @@ from revit_model_mcp.toolsets import (
     parse_toolsets,
 )
 
-if CHANNEL != "store":
-    from revit_model_mcp.updates import check_for_updates, update_status
+
+def _redact_error_text(text: str) -> str:
+    return redact_model_paths({"error": text})["error"]
+
+
+def _release_hook(name: str, *args: str) -> Any:
+    """Call an optional hook from the update module, which the store bundle does not ship."""
+    if CHANNEL == "store":
+        return None
+    return getattr(importlib.import_module("revit_model_mcp.updates"), name)(*args)
 
 
 def create_host(
@@ -832,8 +841,7 @@ async def _execute(
             validator(result)
         if job.command == "ping":
             result["serverVersion"] = package_version()
-            if CHANNEL != "store":
-                result.update(update_status(package_version()))
+            result.update(_release_hook("ping_fields", package_version()) or {})
         _merge_read_diagnostics(result)
         from revit_model_mcp.artifact_download import complete_code_result
 
@@ -1059,6 +1067,7 @@ async def revit_api_lookup(
     query: Annotated[str, Field(min_length=1, max_length=200)],
     kind: Literal["type", "member", "search"] = "search",
     limit: Annotated[int, Field(strict=True, ge=1, le=100)] = 25,
+    offset: Annotated[int, Field(strict=True, ge=0, le=1_000_000)] = 0,
     include_inherited: bool = False,
     include_obsolete: bool = True,
     timeout_seconds: TimeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
@@ -1077,6 +1086,7 @@ async def revit_api_lookup(
                 "limit": limit,
                 "includeInherited": include_inherited,
                 "includeObsolete": include_obsolete,
+                **({"offset": offset} if offset else {}),
             },
         ),
         timeout_seconds,
@@ -1146,7 +1156,7 @@ async def revit_model_health(
             document,
         )
     except ToolError as error:
-        warning_result = {"success": False, "error": str(error)}
+        warning_result = {"success": False, "error": _redact_error_text(str(error))}
     if warning_result.get("success") is False:
         skipped = [
             *health.get("skipped", []),
@@ -1215,7 +1225,7 @@ async def revit_model_health(
                     # The timer can fire early; only the budget expiring ends the loop.
                     exhausted = exhausted or budget.expired()
                     notes[index] = (
-                        f"Snapshot unavailable: {str(error) or 'capture time budget exhausted'}"
+                        f"Snapshot unavailable: {_redact_error_text(str(error)) or 'capture time budget exhausted'}"
                     )
                     warnings.append(f"Warning group {index + 1}: {notes[index]}")
             workbook = write_health_workbook(
@@ -1535,7 +1545,11 @@ async def revit_capture_elements(
             structuredContent=result,
         )
     except (ValueError, OSError) as error:
-        raise ToolError(str(error)) from error
+        if isinstance(error, OSError):
+            from revit_model_mcp.audit.result import local_file_error
+
+            raise ToolError(local_file_error(error, output_path)) from error
+        raise ToolError(_redact_error_text(str(error))) from error
 
 
 @addressed_tool
@@ -1987,7 +2001,7 @@ async def revit_issue_register(
                     # The timer can fire early; only the budget expiring ends the loop.
                     exhausted = exhausted or budget.expired()
                     notes[index] = (
-                        f"Snapshot unavailable: {str(error) or 'capture time budget exhausted'}"
+                        f"Snapshot unavailable: {_redact_error_text(str(error)) or 'capture time budget exhausted'}"
                     )
                     warnings.append(f"{issue['id']}: {notes[index]}")
             result = write_register(str(target), project, issues, snapshots, notes, warnings)
@@ -2000,6 +2014,33 @@ async def revit_issue_register(
 
 
 LEGACY_READ_ONLY_VARIABLE = "REVIT_MCP_READ_ONLY"
+
+
+def pack_main(argv: list[str]) -> int:
+    """Offline pack commands. `pack check <file>` validates a pack and its fingerprints."""
+    from revit_model_mcp.pack_contract import PACK_MAX_BYTES, PackFileError, validate_pack_file
+
+    if len(argv) != 2 or argv[0] != "check":
+        print("usage: revit-model-mcp pack check <file.mcptools.json>", file=sys.stderr)
+        return 2
+    try:
+        with open(argv[1], "rb") as stream:
+            data = stream.read(PACK_MAX_BYTES + 1)
+        summary = validate_pack_file(data)
+    except OSError as error:
+        print(
+            f"error: the file could not be read ({error.strerror or type(error).__name__})",
+            file=sys.stderr,
+        )
+        return 1
+    except PackFileError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    print(
+        f"OK {summary.id} {summary.version} fingerprint {summary.fingerprint} "
+        f"tools {summary.tool_count}"
+    )
+    return 0
 
 
 def main() -> None:
@@ -2019,6 +2060,8 @@ def main() -> None:
         from revit_model_mcp.data_cleanup import main as clear_data_main
 
         raise SystemExit(clear_data_main(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "pack":
+        raise SystemExit(pack_main(sys.argv[2:]))
     if LEGACY_READ_ONLY_VARIABLE in os.environ:
         print(
             "REVIT_MCP_READ_ONLY is no longer used; use the workstation read-only lock "
@@ -2106,8 +2149,7 @@ def main() -> None:
     if args.redact_paths:
         os.environ["REVIT_MCP_REDACT_PATHS"] = "1"
     apply_toolsets(mcp, args.toolsets)
-    if CHANNEL != "store":
-        check_for_updates()
+    _release_hook("startup")
     exit_code = 1
     try:
         mcp.run(transport="stdio")

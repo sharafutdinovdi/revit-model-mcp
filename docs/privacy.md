@@ -59,6 +59,7 @@ The MCP client you choose (for example Claude Desktop or Claude Code) starts the
 What that client does next is outside this project: it may pass the responses to a language model service in the cloud or to a local model, depending on its configuration.
 Review the client's privacy policy and your project's confidentiality rules before you connect a client to a confidential model.
 Use read-only mode and `REVIT_MCP_REDACT_PATHS=1` to reduce what a client can change or see.
+Set `REVIT_MCP_OUTPUT_ROOT` to limit where the server writes files; see [Security](security.md).
 No AI service is contacted by this project itself, and it ships no API key for one.
 
 ## Usage and storage
@@ -101,7 +102,8 @@ Logs can contain model names, paths and exception details even when Python respo
 Logs stay on the workstation. The project never uploads them; they leave the machine only if you attach them to a support request, so review and sanitize them first.
 Python diagnostics go to the MCP client's logging stream; client retention is controlled by that client.
 
-To remove project data, close Revit and the MCP server, uninstall the add-in and desktop extension, and remove `%LOCALAPPDATA%\RevitModelMcp`.
+To remove project data, close Revit and the MCP server, uninstall the add-in and desktop extension, and remove both local data folders, `%LOCALAPPDATA%\RevitModelMcp` and `%LOCALAPPDATA%\revit-model-mcp`.
+Closing Revit first and running `revit-model-mcp clear-data --yes` removes both completely; **Delete local data...** in the add-in About window cannot, because Model MCP recreates a few active lock, key and instance files while Revit is open.
 Also remove any overridden channel directory, the log directories above and downloaded PNG files on the client.
 Uninstalling alone leaves local settings intact.
 Client conversations, client logs and package caches require separate deletion through the client or package manager.

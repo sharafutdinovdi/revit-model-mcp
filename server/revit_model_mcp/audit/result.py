@@ -45,9 +45,78 @@ def redact_path(path):
     return "" if path.drive.startswith("\\\\") and path.drive.strip("/\\.") else value
 
 
+_LIMITS = {
+    "minimum": "minimum",
+    "maximum": "maximum",
+    "exclusiveMinimum": "exclusive minimum",
+    "exclusiveMaximum": "exclusive maximum",
+    "minLength": "minimum length",
+    "maxLength": "maximum length",
+    "minItems": "minimum item count",
+    "maxItems": "maximum item count",
+    "minProperties": "minimum property count",
+    "maxProperties": "maximum property count",
+}
+
+
+def format_validation_error(error: Exception) -> str:
+    """Describe a schema failure from the schema alone, never echoing the instance."""
+    schema_path = list(getattr(error, "absolute_schema_path", ()))
+    declared = {
+        schema_path[i + 1]
+        for i, segment in enumerate(schema_path[:-1])
+        if segment == "properties" and isinstance(schema_path[i + 1], str)
+    }
+    path = ""
+    for part in getattr(error, "absolute_path", ()):
+        if isinstance(part, int):
+            path += f"[{part}]"
+            continue
+        name = str(part) if part in declared else "<key>"
+        path += f".{name}" if path else name
+    path = path or "root"
+    validator = getattr(error, "validator", None)
+    expected = getattr(error, "validator_value", None)
+    instance = getattr(error, "instance", None)
+    if validator == "required":
+        names = [name for name in expected or () if isinstance(name, str)]
+        if isinstance(instance, dict):
+            names = [name for name in names if name not in instance]
+        detail = (
+            "missing required property " + ", ".join(repr(name) for name in names)
+            if names
+            else "missing required property"
+        )
+    elif validator == "additionalProperties":
+        detail = "unexpected property is not allowed"
+    elif validator == "type":
+        detail = f"expected type {expected!r}"
+    elif validator == "enum":
+        detail = "must be one of the allowed values"
+    elif validator == "const":
+        detail = "must match the expected constant value"
+    elif validator == "pattern":
+        detail = f"does not match pattern {expected!r}"
+    elif validator in _LIMITS:
+        detail = f"violates {_LIMITS[validator]} {expected!r}"
+    elif validator == "anyOf":
+        detail = "does not match any allowed schema"
+    elif validator == "oneOf":
+        detail = "must match exactly one allowed schema"
+    else:
+        detail = f"failed schema constraint {validator!r}"
+    return f"Invalid value at '{path}': {detail}"
+
+
 def local_file_error(error: Exception, *values: str | None) -> str:
     """Render OS failures from fields and hide known local paths in other diagnostics."""
-    if not env_flag("REVIT_MCP_REDACT_PATHS", False):
+    from jsonschema import ValidationError
+
+    redact = env_flag("REVIT_MCP_REDACT_PATHS", False)
+    if isinstance(error, ValidationError):
+        text = format_validation_error(error)
+        return redact_model_paths({"error": text})["error"] if redact else text
+    if not redact:
         return str(error)
     paths = [value for value in values if isinstance(value, str)]
     pending, seen, os_messages, os_errors = [error], set(), {}, []
@@ -286,7 +355,7 @@ def build_result(
         directory.mkdir(parents=True, exist_ok=True)
         target = directory / (now.replace(":", "").replace("+0000", "Z") + ".json")
         result["savedTo"] = redact_path(target)
-        payload = json.dumps(result, ensure_ascii=False, indent=2).encode()
+        payload = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False).encode()
         write_new_file(target, lambda stream: stream.write(payload))
     else:
         result["savedTo"] = None

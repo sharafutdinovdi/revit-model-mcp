@@ -12,6 +12,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ListToolsResult
 
 from revit_model_mcp import server as revit_server
+from revit_model_mcp import updates
 from revit_model_mcp.toolsets import (
     CONTROL_TOOLS,
     PRESETS,
@@ -79,7 +80,7 @@ def test_main_applies_environment_selection(monkeypatch):
     monkeypatch.setenv("REVIT_MCP_TOOLSETS", "core,read")
     with (
         patch.object(revit_server, "apply_toolsets", lambda _server, value: applied.append(value)),
-        patch.object(revit_server, "check_for_updates"),
+        patch.object(updates, "check_for_updates"),
         patch.object(revit_server.mcp, "run"),
     ):
         revit_server.main()

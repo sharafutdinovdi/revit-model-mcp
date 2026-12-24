@@ -134,7 +134,7 @@ def test_deep_rule_files(tmp_path, format):
 
 
 def test_boolean_rule_schema_rejected():
-    with pytest.raises(ToolError, match="1 was expected"):
+    with pytest.raises(ToolError, match="expected constant value"):
         asyncio.run(
             server.revit_model_audit(
                 rules_inline={"schema": True, "name": "Invalid", "rules": []}, save=False

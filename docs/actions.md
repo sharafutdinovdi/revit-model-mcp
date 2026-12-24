@@ -263,6 +263,12 @@ Documents untouched by a refused call or excluded from protection have outcome `
 An unknown or mixed outcome never reports aggregate commit or rollback success and never claims that nothing changed.
 Empty sibling groups do not invalidate a confirmed commit in a changed document.
 
+`blastRadius` totals the added, modified and deleted elements across those notifications, with the 20 most touched categories and `categoriesOmitted` for the rest.
+Deleted elements have no readable category and count under `(no category)`.
+In `auto` mode a dry run or read-mode tool commits its transaction inside the owned group, so commit-time failures and the real counts are reported, then rolls the group back; the undo stack is left as it was.
+`scriptWarnings` lists known silent Revit API pitfalls found in the submitted source after comments and string literals are removed.
+The warnings are advisory and never block a run.
+
 Documents opened or created during execution have `openedByCall: true`.
 Dry runs, read-mode tools and failures close those documents without saving; a failed close has outcome `unknown`.
 Successful calls leave their lifecycle under script ownership and report `leftOpen` or `closed`.
@@ -765,6 +771,19 @@ The token guards against mistakes and against instructions injected into model d
 
 These operations require no open transaction and cannot be included in `revit_run_actions`. Read-only mode applies. A committed open, close, save or sync carries a `summary` and appears in the MCP activity pane, but opens no undo entry: use Revit's own history for these document-level changes.
 
+### Workshared rollbacks and borrowed elements
+
+On central-linked workshared models, rolling back a `dry_run` preview or a failed transaction can leave the touched elements borrowed in Revit.
+When the document had no unsaved local changes before the call, Model MCP relinquishes the unchanged checked-out elements after the transaction and group roll back.
+When local changes existed before the call, or when the automatic relinquish fails (for example, central is unreachable), Model MCP leaves your changes untouched.
+The response then carries a `warning` that touched elements may remain borrowed until you relinquish or synchronize with central.
+Detached models have no central link, so nothing stays borrowed and no warning is added.
+Revit's `RelinquishOwnership(CheckedOutElements = true)` releases all unchanged checked-out elements for the current user; the API cannot relinquish per element.
+The relinquish does not wait for the central lock: a busy central model yields the warning at once instead of blocking Revit.
+Only calls whose transaction or transaction group actually rolled back in the document trigger this. Refusals before a transaction, read-only scripts that touch no element and `revit_remove_links` previews leave ownership alone.
+Failed actions that roll back by exception carry the same `warning` on the error response data.
+`revit_process_models` and `revit_edit_families` manage their own documents and groups and are not covered by this handling.
+
 ### Undo the last action
 
 `revit_undo_last` undoes the most recent MCP action through Revit's own Undo command
@@ -860,7 +879,7 @@ The **My tools** ribbon runs through the same execution gates with independent l
 Its parameter form offers Preview and Run; the **My tools** window also runs approved overflow or hidden tools.
 The **My tools** window exports shared tool files under `get-tool` policy and installs them after source review under `save-tool` policy and the workstation read-only lock.
 The token does not prove human approval, and rollback does not undo C# file, network, or process effects.
-In the store channel only machine policy `ExecuteCode=confirm` enables saved C#, including read mode and dry runs.
+In the store channel saved C#, including read mode and dry runs, needs the **Code** switch on in Revit and local approval of each request, or machine policy `ExecuteCode=confirm`.
 Committed changes use one undo entry named `Model MCP: <tool name>` and appear in Activity with a summary.
 The workstation read-only lock blocks all runs, saves, and deletions.
 ExecuteCode and execution tool restrictions apply to the entire saved tool catalog.

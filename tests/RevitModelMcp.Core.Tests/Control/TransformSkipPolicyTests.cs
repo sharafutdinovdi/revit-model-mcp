@@ -120,4 +120,37 @@ public sealed class TransformSkipPolicyTests
         var json = System.Text.Encoding.UTF8.GetString(stream.ToArray());
         await Assert.That(json).IsEqualTo("{\"missing\":[],\"readOnly\":[],\"typeParameter\":[],\"inGroup\":[],\"pinned\":[9]}");
     }
+
+    [Test]
+    public async Task OverrideGraphicsReport_CountsEveryTouchedViewAndKeepsDuplicateNames()
+    {
+        var report = new OverrideGraphicsReport();
+        report.AddView("Level 1", 10, 2);
+        report.AddView("Level 1", 11, 3);
+        await Assert.That(report.Count).IsEqualTo(5);
+        await Assert.That(report.ViewsTouched.Count).IsEqualTo(2);
+        await Assert.That(report.ElementsPerView["Level 1 (11)"]).IsEqualTo(3);
+        await Assert.That(report.EmptyMessage(5, false)).IsNull();
+    }
+
+    [Test]
+    public async Task OverrideGraphicsReport_EmptyResultIsAnErrorNotACountOfZero()
+    {
+        var report = new OverrideGraphicsReport();
+        report.AddNotVisible([7, 8]);
+        await Assert.That(report.Count).IsEqualTo(0);
+        await Assert.That(report.EmptyMessage(2, false)).Contains("visible in the selected views");
+    }
+
+    [Test]
+    public async Task OverrideGraphicsReport_WarnsOnlyForElementsNoViewOverrode()
+    {
+        var report = new OverrideGraphicsReport();
+        report.AddNotVisible([7, 8]);
+        report.AddView("Level 1", 10, 1);
+        report.AddOverridden([8]);
+        var warning = report.Warning([7, 8]);
+        await Assert.That(warning).Contains("ids 7)");
+        await Assert.That(report.Warning([8])).IsNull();
+    }
 }

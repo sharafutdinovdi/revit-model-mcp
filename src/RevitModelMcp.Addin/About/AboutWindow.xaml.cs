@@ -51,7 +51,8 @@ public partial class AboutWindow : Window
             folders + Environment.NewLine + Environment.NewLine +
             "They hold activity logs, settings and the HTTP access key, saved tools and packs, and audit history. " +
             $"{inspection.FileCount} files will be removed. This cannot be undone." + Environment.NewLine + Environment.NewLine +
-            "If you are uninstalling, close Revit afterwards so no new log entries are written." + Environment.NewLine + Environment.NewLine +
+            "While Revit is open, a few active lock, key and instance files are recreated until Revit closes. " +
+            "To remove both folders completely, close Revit and run \"revit-model-mcp clear-data --yes\"." + Environment.NewLine + Environment.NewLine +
             "Delete local data?";
         if (!AppDialog.Show(caption, question, confirm: true, owner: this)) return;
         var result = LocalDataCleanup.Clear();
