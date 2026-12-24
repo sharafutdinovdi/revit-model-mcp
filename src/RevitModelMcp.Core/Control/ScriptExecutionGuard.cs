@@ -128,8 +128,9 @@ public static class ScriptExecutionGuard
         [MethodImpl(MethodImplOptions.NoInlining)]
         private void CheckCancellation(int now)
         {
-            // Only a task hands its exception to a waiter. On a raw thread or queued work item it would end Revit.
-            if (Environment.CurrentManagedThreadId != _ownerThread && Task.CurrentId is null) return;
+            // Throw only where the script or a task can catch it. On a raw thread, in a queued work item, or in a callback that runs
+            // on the script thread after the script ended, the exception would end Revit. The compiler refuses async void.
+            if (Task.CurrentId is null && (_check is null || Environment.CurrentManagedThreadId != _ownerThread)) return;
             _cancellation?.Throw();
             try
             {
