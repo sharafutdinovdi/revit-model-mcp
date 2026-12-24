@@ -709,7 +709,7 @@ After a timeout, inspect the model before retrying an action; the previous call 
 
 ## Document lifecycle
 
-`revit_documents` is a read tool that lists all documents in one Revit process, including background documents. Each row reports `title`, `path`, `isActive`, `isFamilyDocument`, `isWorkshared`, `isDetached`, `isModified`, `openedByMcp` and `centralPath` when available. It works even when no document is active.
+`revit_documents` is a read tool that lists all documents in one Revit process, including background documents. Each row reports `documentId` (the `doc:` ID that the `document` argument accepts; absent for linked documents), `title`, `path`, `isActive`, `isFamilyDocument`, `isWorkshared`, `isDetached`, `isModified`, `openedByMcp` and `centralPath` when available. It works even when no document is active.
 
 `revit_ui_state` is a read tool with only optional `process_id`. It returns `activeDocument`, `activeView`, `openViews`, `selection` and `documents`. The selection count covers all selected elements; `elements` contains the first 500 with ID, category and name. Paths follow the existing redaction rules.
 

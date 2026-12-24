@@ -45,6 +45,7 @@ internal static class DocumentActions
             .Where(document => includeLinked || !document.IsLinked)
             .Select(document => new DocumentState
             {
+                DocumentId = document.IsLinked ? null : ReadCommandReader.DocumentId(document),
                 Title = document.Title,
                 Path = document.PathName,
                 IsActive = document.Equals(application.ActiveUIDocument?.Document),
@@ -760,6 +761,9 @@ internal static class DocumentActions
 [DataContract]
 internal sealed class DocumentState
 {
+    /// <summary>The exact ID that the document argument accepts. Null for links, which cannot be a target.</summary>
+    [DataMember(Name = "documentId", EmitDefaultValue = false)]
+    public string? DocumentId { get; set; }
     [DataMember(Name = "title")]
     public string Title { get; set; } = "";
     [DataMember(Name = "path")]
