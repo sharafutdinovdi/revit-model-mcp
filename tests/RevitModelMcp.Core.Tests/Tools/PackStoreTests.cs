@@ -228,7 +228,9 @@ public sealed class PackStoreTests
         await Assert.That(() => competing.Apply(second, _ => { })).Throws<InvalidOperationException>();
     }
 
+    // The store waits two seconds for its lock, which a busy test host can exceed.
     [Test]
+    [NotInParallel]
     public async Task PresentationSaveAndCatalogueRead_ShareTheStoreLock()
     {
         using var fixture = new StoreFixture();
@@ -358,7 +360,9 @@ public sealed class PackStoreTests
             await Assert.That(() => fixture.Tools.List()).Throws<InvalidOperationException>();
     }
 
+    // The store waits two seconds for its lock, which a busy test host can exceed.
     [Test]
+    [NotInParallel]
     public async Task Migration_ConcurrentNewReadersCopyOnlyApprovedLooseDataOnce()
     {
         using var fixture = new StoreFixture();
