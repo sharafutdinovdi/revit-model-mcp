@@ -25,8 +25,27 @@ public sealed record McpServerSpec(string Command, IReadOnlyList<string> Args)
     /// <summary>Whether the add-in sets this variable. Others belong to the user and survive an update.</summary>
     internal static bool OwnsEnv(string key) => Env.Any(pair => string.Equals(pair.Key, key, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Whether the variable changes the server's own behavior, unlike a proxy or a certificate path.</summary>
-    internal static bool IsServerEnv(string key) => key.StartsWith("REVIT_MCP_", StringComparison.OrdinalIgnoreCase);
+    // Documented server options that work with the local transport.
+    private static readonly HashSet<string> UserOptions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "REVIT_MCP_ACTIVATE_TASK",
+        "REVIT_MCP_AUDIT_DIR",
+        "REVIT_MCP_CHANNEL_DIR",
+        "REVIT_MCP_EXCHANGE_ROOT",
+        "REVIT_MCP_NO_UPDATE_CHECK",
+        "REVIT_MCP_OUTPUT_ROOT",
+        "REVIT_MCP_PACK_CATALOG_URL",
+        "REVIT_MCP_PICKUP_TIMEOUT_SECONDS",
+        "REVIT_MCP_TOOL_BUDGET_S",
+        "REVIT_MCP_TOOLSETS"
+    };
+
+    /// <summary>
+    ///     Whether the connection check compares this variable. A supported user option, a proxy or a certificate path is
+    ///     the user's choice; any other server variable is unknown, obsolete or meant for another transport.
+    /// </summary>
+    internal static bool IsCheckedEnv(string key) =>
+        key.StartsWith("REVIT_MCP_", StringComparison.OrdinalIgnoreCase) && !UserOptions.Contains(key);
 
     /// <summary>Runs the bundled server executable at <paramref name="path" /> directly.</summary>
     public static McpServerSpec ForExecutable(string path) => new(path, []);

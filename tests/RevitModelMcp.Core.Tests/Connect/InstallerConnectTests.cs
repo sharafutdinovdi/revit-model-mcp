@@ -122,6 +122,20 @@ public sealed class InstallerConnectTests
     }
 
     [Test]
+    [Arguments("REVIT_MCP_TOOLSETS", "Already configured. Restart the app.")]
+    [Arguments("REVIT_MCP_TRANSPORT", "Already configured, but its settings differ.")]
+    public async Task ExistingRegistrationReportsOnlyConflictingOptions(string option, string expected)
+    {
+        using var temp = new TempDirectory();
+        Directory.CreateDirectory(temp.Combine(".codex"));
+        var connection = new InstallerConnect(temp.Path, temp.Path, temp.Path, Server, null);
+        var codex = connection.Targets.Single();
+        connection.Connect(codex);
+        File.AppendAllText(codex.ConfigPath, option + " = 'x'\n");
+        await Assert.That(connection.Connect(codex)).StartsWith(expected);
+    }
+
+    [Test]
     public async Task ClaudeCodeOnlyInANetworkFolderIsNotDetected()
     {
         if (OperatingSystem.IsWindows()) return;

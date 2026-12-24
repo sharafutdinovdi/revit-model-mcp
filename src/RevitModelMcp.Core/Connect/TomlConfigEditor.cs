@@ -62,7 +62,7 @@ public static class TomlConfigEditor
                 environment.Add(key[0], value);
             }
         }
-        return environment.Keys.Count(McpServerSpec.IsServerEnv) == McpServerSpec.Env.Count &&
+        return environment.Keys.Count(McpServerSpec.IsCheckedEnv) == McpServerSpec.Env.Count &&
             McpServerSpec.Env.All(pair => environment.TryGetValue(pair.Key, out var value) && value == pair.Value)
             ? status : status with { State = McpClientState.ConfiguredDifferentCommand };
     }

@@ -64,7 +64,10 @@ public sealed class InstallerConnect
             var change = state == McpClientState.ConfiguredDifferentCommand
                 ? _configurator.Update(target)
                 : _configurator.Add(target);
-            if (!change.Changed) return "Already configured. Restart the app.";
+            if (!change.Changed)
+                return ConnectionCheck.Clients([target], _spec).All(result => result.Level == ConnectionCheckLevel.Ok)
+                    ? "Already configured. Restart the app."
+                    : "Already configured, but its settings differ. Check the entry in Connect AI app in Revit.";
             return "Connected. Restart the app." + (change.BackupPath is null ? "" : $" Backup: {change.BackupPath}");
         }
         catch (McpConfigException exception)

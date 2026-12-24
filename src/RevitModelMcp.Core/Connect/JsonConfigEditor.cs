@@ -36,7 +36,7 @@ public static class JsonConfigEditor
         if (target.Format == McpConfigFormat.OpenCode) return CheckOpenCode(target, text, entry, status);
         var environment = Find(entry, "env");
         var matches = environment is { Kind: NodeKind.Object } &&
-            environment.Value.Members!.Count(member => McpServerSpec.IsServerEnv(member.Key)) == McpServerSpec.Env.Count &&
+            environment.Value.Members!.Count(member => McpServerSpec.IsCheckedEnv(member.Key)) == McpServerSpec.Env.Count &&
             McpServerSpec.Env.All(pair => Find(environment.Value, pair.Key) is Node value && ReadString(text, value) == pair.Value);
         var transport = Find(entry, "type");
         if (target.IncludeType || transport is not null)
@@ -49,7 +49,7 @@ public static class JsonConfigEditor
     {
         var environment = Find(entry, "environment");
         var matches = environment is { Kind: NodeKind.Object } &&
-            environment.Value.Members!.Count(member => McpServerSpec.IsServerEnv(member.Key)) == McpServerSpec.Env.Count &&
+            environment.Value.Members!.Count(member => McpServerSpec.IsCheckedEnv(member.Key)) == McpServerSpec.Env.Count &&
             McpServerSpec.Env.All(pair => Find(environment.Value, pair.Key) is Node value && ReadString(text, value) == pair.Value);
         matches &= Find(entry, "type") is Node type && ReadString(text, type) == "local";
         matches &= Find(entry, "enabled") is Node enabled && text.Substring(enabled.Start, enabled.End - enabled.Start) == "true";

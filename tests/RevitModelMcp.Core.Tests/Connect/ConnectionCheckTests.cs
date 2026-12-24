@@ -125,6 +125,22 @@ public sealed class ConnectionCheckTests
     }
 
     [Test]
+    [Arguments("REVIT_MCP_NO_UPDATE_CHECK", ConnectionCheckLevel.Ok)]
+    [Arguments("REVIT_MCP_TOOLSETS", ConnectionCheckLevel.Ok)]
+    [Arguments("REVIT_MCP_OUTPUT_ROOT", ConnectionCheckLevel.Ok)]
+    [Arguments("REVIT_MCP_SSH_OPTIONS", ConnectionCheckLevel.Warning)]
+    [Arguments("REVIT_MCP_READ_ONLY", ConnectionCheckLevel.Warning)]
+    public async Task SupportedUserOptionsAreNotStaleInAnyFormat(string option, ConnectionCheckLevel expected)
+    {
+        foreach (var target in new[] { ConnectTestSupport.Desktop, ConnectTestSupport.Desktop with { RootKey = "mcp", Format = McpConfigFormat.OpenCode } })
+        {
+            var text = JsonConfigEditor.Add(target, string.Empty)!.Replace("\"REVIT_MCP_HOST\"", $"\"{option}\": \"x\", \"REVIT_MCP_HOST\"");
+            await Assert.That(ConnectionCheck.Client(target, text, McpServerSpec.Uvx).Level).IsEqualTo(expected);
+        }
+        await Assert.That(ConnectionCheck.Client(ConnectTestSupport.Codex, TomlConfigEditor.Add(string.Empty)! + option + " = 'x'\n", McpServerSpec.Uvx).Level).IsEqualTo(expected);
+    }
+
+    [Test]
     public async Task VersionIgnoresBuildMetadataButNotReleaseOrPrerelease()
     {
         await Assert.That(ConnectionCheck.VersionsMatch("2.0.0+sha", "2.0.0")).IsTrue();
