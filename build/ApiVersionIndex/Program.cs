@@ -116,8 +116,8 @@ string Build(string[] versions, ApiSurface[] surfaces, HintFile hints)
     var text = new StringBuilder("schema\t1\n");
     for (var index = 0; index < years.Length; index++) text.Append($"package\t{years[index]}\t{versions[index]}\n");
     foreach (var (type, lines) in types)
-    foreach (var (member, line) in lines)
-        text.Append(string.Join('\t', member.Length == 0 ? "T:" + type : member, line.Status, line.Hint, line.Extra).TrimEnd('\t')).Append('\n');
+        foreach (var (member, line) in lines)
+            text.Append(string.Join('\t', member.Length == 0 ? "T:" + type : member, line.Status, line.Hint, line.Extra).TrimEnd('\t')).Append('\n');
     return text.ToString();
 }
 
