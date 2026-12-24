@@ -23,6 +23,7 @@
       <pe-file-set product-name="Model MCP" product-version="${product-version}">
         <include path="**/RevitModelMcp.dll" max-matches="unbounded" />
         <include path="**/RevitModelMcp.Core.dll" max-matches="unbounded" />
+        <include path="**/RevitModelMcp.ScriptCompiler.dll" min-matches="0" max-matches="unbounded" />
         <include path="**/RevitModelMcp.Updater.exe" min-matches="0" max-matches="unbounded" />
         <include path="**/RevitModelMcp.BatchSupervisor.exe" max-matches="unbounded" />
         <include path="**/RevitModelMcp.ConnectSetup.exe" min-matches="0" max-matches="unbounded" />
@@ -40,6 +41,7 @@
         <pe-file-set product-name="Model MCP" product-version="${product-version}">
           <include path="**/RevitModelMcp.dll" max-matches="unbounded" />
           <include path="**/RevitModelMcp.Core.dll" max-matches="unbounded" />
+          <include path="**/RevitModelMcp.ScriptCompiler.dll" min-matches="0" max-matches="unbounded" />
           <include path="**/RevitModelMcp.Updater.exe" min-matches="0" max-matches="unbounded" />
           <include path="**/RevitModelMcp.BatchSupervisor.exe" max-matches="unbounded" />
           <include path="**/RevitModelMcp.ConnectSetup.exe" min-matches="0" max-matches="unbounded" />

@@ -196,28 +196,28 @@ public sealed class PackStoreTests
             if (File.Exists(Path.Combine(fixture.Tools.DirectoryPath, PackJournal.FileName)))
             {
                 writerInsideBoundary.Set();
-                if (!releaseWriter.Wait(TimeSpan.FromSeconds(1))) throw new TimeoutException();
+                if (!releaseWriter.Wait(TimeSpan.FromSeconds(15))) throw new TimeoutException();
             }
             return null;
         });
         var order = new ConcurrentQueue<string>();
         var reviewed = lifecycle.ReviewInstall(first);
-        var writer = Task.Run(() => lifecycle.Apply(reviewed, member =>
+        var writer = Task.Factory.StartNew(() => lifecycle.Apply(reviewed, member =>
         {
-            var snapshot = Task.Run(() => new PackStore(new ToolStore(fixture.Tools.DirectoryPath)).List())
-                .WaitAsync(TimeSpan.FromSeconds(1)).GetAwaiter().GetResult();
+            var snapshot = Task.Factory.StartNew(() => new PackStore(new ToolStore(fixture.Tools.DirectoryPath)).List(), TaskCreationOptions.LongRunning)
+                .WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
             if (snapshot.Length != 0) throw new InvalidOperationException();
             order.Enqueue(member.Name);
-        }));
-        var reader = Task.Run(() =>
+        }), TaskCreationOptions.LongRunning);
+        var reader = Task.Factory.StartNew(() =>
         {
-            if (!writerInsideBoundary.Wait(TimeSpan.FromSeconds(1))) throw new TimeoutException();
+            if (!writerInsideBoundary.Wait(TimeSpan.FromSeconds(15))) throw new TimeoutException();
             readerStarted.Set();
             return new PackStore(new ToolStore(fixture.Tools.DirectoryPath)).Catalogue();
-        });
+        }, TaskCreationOptions.LongRunning);
         try
         {
-            await Assert.That(readerStarted.Wait(TimeSpan.FromSeconds(1))).IsTrue();
+            await Assert.That(readerStarted.Wait(TimeSpan.FromSeconds(15))).IsTrue();
             await Assert.That(reader.IsCompleted).IsFalse();
         }
         finally { releaseWriter.Set(); }

@@ -175,6 +175,7 @@ These exist without a machine policy. They are per user or per process, so a use
 | --- | --- |
 | `REVIT_MCP_HOST` | `local`, an `http(s)://` workstation or an SSH alias. |
 | `REVIT_MCP_REDACT_PATHS` | Redact paths in outgoing responses. |
+| `REVIT_MCP_OUTPUT_ROOT` | Absolute directory that restricts where the server writes downloaded images, batch snapshots, issue registers and reports, across local, HTTP and SSH transports. Destinations outside it, including through symlinks, are refused. |
 | `REVIT_MCP_TOKEN` | Bearer token for an HTTP workstation. |
 | `REVIT_MCP_CHANNEL_DIR` | Channel folder on the workstation. |
 | `REVIT_MCP_NO_UPDATE_CHECK` | `1` turns the daily PyPI check off. |

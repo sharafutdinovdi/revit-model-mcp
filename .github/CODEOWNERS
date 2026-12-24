@@ -9,6 +9,8 @@
 /.github/workflows/winget.yml          @sharafutdinovdi
 /.github/workflows/dependabot-auto-merge.yml @sharafutdinovdi
 /.github/CODEOWNERS           @sharafutdinovdi
+/.github/workflows/            @sharafutdinovdi
+/.github/dependabot.yml        @sharafutdinovdi
 /SECURITY.md                  @sharafutdinovdi
 /LICENSE                      @sharafutdinovdi
 # Dependency manifests are un-owned so Dependabot can auto-merge.

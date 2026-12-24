@@ -13,7 +13,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from revit_model_mcp.actions import env_flag, redact_model_paths
-from revit_model_mcp.artifact_download import save_batch_artifact
+from revit_model_mcp.artifact_download import confine_output, save_batch_artifact
+from revit_model_mcp.audit.result import redact_path
 from revit_model_mcp.errors import (
     READ_ONLY,
     READ_ONLY_MESSAGE,
@@ -80,8 +81,10 @@ def _paths(paths: list[str]) -> list[str]:
             raise ToolError("Batch paths must contain nonblank model paths.")
         if not path.upper().startswith("RSN://") and not PureWindowsPath(path).is_absolute():
             raise ToolError("Batch paths must be absolute local, UNC, or RSN paths.")
-        if ntpath.splitext(path.replace("/", "\\"))[1].lower() not in {".rvt", ".rfa"}:
-            raise ToolError("Batch paths must end in .rvt or .rfa.")
+        if ntpath.splitext(path.replace("/", "\\"))[1].lower() != ".rvt":
+            raise ToolError(
+                "Batch paths must end in .rvt; project snapshots cannot read .rfa families."
+            )
         normalized = ntpath.normcase(ntpath.normpath(path.replace("/", "\\")))
         if normalized in seen:
             raise ToolError("Batch paths contain a duplicate normalized path.")
@@ -226,9 +229,14 @@ def register_batch(mcp, host_provider, channel_provider) -> None:
         file_host = _file_host(host)
         try:
             await file_host.batch_assert_writable()
-            discovered = (
-                await file_host.batch_discover(folder, recursive) if folder is not None else paths
-            )
+            if folder is not None:
+                discovered = [
+                    path
+                    for path in await file_host.batch_discover(folder, recursive)
+                    if ntpath.splitext(path.replace("/", "\\"))[1].lower() == ".rvt"
+                ]
+            else:
+                discovered = paths
             selected_paths = _paths(discovered)
             instances = await _launcher_instances(host)
             if (
@@ -381,12 +389,12 @@ def register_batch(mcp, host_provider, channel_provider) -> None:
                             "Completed batch snapshot is missing or invalid in run state."
                         )
                     names.append(name)
-            from pathlib import Path
-
-            destination = Path(output_dir).expanduser().absolute()
+            destination = confine_output(output_dir)
             collisions = [name for name in names if (destination / name).exists()]
             if collisions:
-                raise ToolError(f"Local batch snapshot already exists: {collisions[0]}")
+                raise ToolError(
+                    f"Local batch snapshot already exists: {redact_path(destination / collisions[0])}"
+                )
             artifacts = [await file_host.batch_fetch_artifact(run_id, name) for name in names]
             local_paths = [save_batch_artifact(artifact, output_dir) for artifact in artifacts]
             paths_by_name = dict(zip(names, local_paths, strict=True))
@@ -396,8 +404,9 @@ def register_batch(mcp, host_provider, channel_provider) -> None:
                 outcome = {
                     "path": public_model.get("path"),
                     "status": public_model.get("status"),
-                    "localPath": paths_by_name.get(model.get("snapshotFile"))
+                    "localPath": paths_by_name[model["snapshotFile"]]
                     if model.get("status") in (2, "completed")
+                    and model.get("snapshotFile") in paths_by_name
                     else None,
                 }
                 for field in ("error", "reason", "dialogs"):

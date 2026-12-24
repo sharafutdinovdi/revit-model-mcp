@@ -473,6 +473,49 @@ def test_local_heartbeat_preserves_http_listener_status(tmp_path, monkeypatch):
     assert instance["httpReason"] == "Access denied."
 
 
+def _clock(monkeypatch) -> list[float]:
+    now = [1000.0]
+    monkeypatch.setattr(pipe_host.time, "monotonic", lambda: now[0])
+    return now
+
+
+def test_heartbeats_are_cached_within_the_ttl_and_reread_after_it(tmp_path, monkeypatch):
+    write_heartbeat(tmp_path, [PIPE_PROTOCOL, "file/2"])
+    now = _clock(monkeypatch)
+    host = LocalPipeHost(AsyncMock(), AsyncMock(), tmp_path)
+    first = host.heartbeats()
+    (tmp_path / f"instance_{PID}.json").unlink()
+    now[0] += pipe_host.HEARTBEAT_CACHE_SECONDS / 2
+    assert host.heartbeats() == first
+    first[0]["pluginResponding"] = True  # callers mutate their copy
+    assert host.heartbeats()[0]["pluginResponding"] is False
+    now[0] += pipe_host.HEARTBEAT_CACHE_SECONDS
+    assert host.heartbeats() == []
+
+
+def test_heartbeats_force_refresh_bypasses_the_cache(tmp_path, monkeypatch):
+    write_heartbeat(tmp_path, [PIPE_PROTOCOL, "file/2"])
+    _clock(monkeypatch)
+    host = LocalPipeHost(AsyncMock(), AsyncMock(), tmp_path)
+    assert host.heartbeats()
+    (tmp_path / f"instance_{PID}.json").unlink()
+    assert host.heartbeats()
+    assert host.heartbeats(force_refresh=True) == []
+
+
+def test_pipe_error_invalidates_the_heartbeat_cache(tmp_path, monkeypatch):
+    write_heartbeat(tmp_path, [PIPE_PROTOCOL, "file/2"])
+    _clock(monkeypatch)
+    fallback = AsyncMock()
+    fallback.select_job.return_value = ("file-host", Job.ping())
+    connector = AsyncMock(side_effect=PipeDisconnectedError("pipe not found"))
+    host = LocalPipeHost(fallback, connector, tmp_path)
+
+    assert asyncio.run(host.select_job(Job.ping()))[0] == "file-host"
+    (tmp_path / f"instance_{PID}.json").unlink()
+    assert host.heartbeats() == []
+
+
 def test_pipe_read_only_action_returns_refusal_and_read_raises():
     import pytest
 

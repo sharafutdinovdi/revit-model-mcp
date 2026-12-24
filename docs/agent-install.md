@@ -57,6 +57,7 @@ The bundled executable needs no separate Python or uv installation.
 Do not replace this MSI registration with uvx or an MCPB bundle.
 Those are [alternative installation routes](install.md#other-installation-routes), not MSI prerequisites.
 Configure only the client explicitly selected by the user.
+OpenCode is supported too. When its `opencode.json` or `opencode.jsonc` contains comments, Connect never rewrites it and shows the entry to merge by hand.
 Connect changes only its `revit-model-mcp` entry, keeps a timestamped `.bak` of an existing file, and replaces the configuration atomically.
 On macOS and Linux, use the [SSH transport](transport.md) instead of `REVIT_MCP_HOST=local`.
 

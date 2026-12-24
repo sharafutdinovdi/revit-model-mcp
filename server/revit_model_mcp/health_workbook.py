@@ -7,6 +7,7 @@ from openpyxl import Workbook
 from openpyxl.chart import BarChart, Reference
 from openpyxl.styles import Font, PatternFill
 
+from revit_model_mcp.artifact_download import confine_output
 from revit_model_mcp.atomic_write import write_new_file
 from revit_model_mcp.audit.result import redact_path
 from revit_model_mcp.workbook_style import (
@@ -42,7 +43,7 @@ def validate_health_path(output_path):
     """Validate the destination before contacting Revit and again before writing."""
     if not isinstance(output_path, str) or Path(output_path).suffix.lower() != ".xlsx":
         raise ValueError("output_path must have a .xlsx extension.")
-    target = Path(output_path).expanduser().absolute()
+    target = confine_output(output_path)
     if target.exists() or target.is_symlink():
         raise ValueError(f"output_path already exists: {redact_path(target)}")
     if not target.parent.is_dir():

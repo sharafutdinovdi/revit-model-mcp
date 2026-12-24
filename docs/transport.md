@@ -266,7 +266,7 @@ Restart Revit after a change.
 | `httpEnabled` | boolean | `false` | Turns the HTTP listener on. `REVIT_MCP_HTTP_ENABLED` overrides it. |
 | `httpBind` | string | `"127.0.0.1"` | IPv4 interface address to bind; `0.0.0.0` must be explicit. `REVIT_MCP_HTTP_BIND` overrides it. |
 | `httpPort` | integer | `53110` | Listener port, 1-65535. `REVIT_MCP_HTTP_PORT` overrides it. |
-| `token` | string | generated | Bearer token: nonempty, no control characters. The add-in writes a random 32-byte token on first start. `REVIT_MCP_TOKEN` overrides it. |
+| `token` | string | generated | Bearer token: nonempty, no control characters. The add-in writes a random 32-byte token on first start. `REVIT_MCP_TOKEN` overrides it and must be at least 32 characters. |
 | `showActivityPaneOnAction` | boolean | `true` | Shows the MCP activity pane when an action runs. |
 | `trustedNetworkRoots` | array of strings | `[]` | UNC share roots such as `\\server\share` that file actions may use. See [security](security.md). |
 | `updateMode` | string | channel default | `off`, `notify` or `auto`. See [automatic updates](updates.md). |

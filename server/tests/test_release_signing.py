@@ -32,6 +32,7 @@ def test_artifact_configuration_signs_only_own_binaries():
         assert {entry.get("path") for entry in item.findall("s:include", NS)} == {
             "**/RevitModelMcp.dll",
             "**/RevitModelMcp.Core.dll",
+            "**/RevitModelMcp.ScriptCompiler.dll",
             "**/RevitModelMcp.Updater.exe",
             "**/RevitModelMcp.BatchSupervisor.exe",
             "**/RevitModelMcp.ConnectSetup.exe",

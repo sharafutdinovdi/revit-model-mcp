@@ -228,8 +228,6 @@ public partial class PackReviewWindow : Window
         CodeTab.Visibility = Sources.Children.Count == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
         if (CodeTab.Visibility == WpfVisibility.Collapsed) OverviewTab.IsChecked = true;
         ChangePage(this, new RoutedEventArgs());
-        if (pack is not null && !remove && !update && !detail && review.Members.Length != 0)
-            ReviewExtras.Children.Add(RibbonPreview(pack, review.Members));
         var blocking = review.Status is not ("install" or "update" or "remove" or "details") || review.Partial || review.SkippedCount != 0
             || (_apply is not null && !_allowed);
         SetError(string.Join("\n", messages), blocking);
@@ -239,48 +237,6 @@ public partial class PackReviewWindow : Window
         {
             if (!string.IsNullOrEmpty(value)) Details.Children.Add(CatalogueChrome.Text(this, $"{label}: {value}", "Caption"));
         }
-    }
-
-    private Border RibbonPreview(PackManifest pack, PackReviewMember[] members)
-    {
-        var preview = new StackPanel();
-        preview.Children.Add(CatalogueChrome.Section(this, "Ribbon preview", "New panel to the right of Model MCP"));
-        var ribbon = new DockPanel();
-        preview.Children.Add(ribbon);
-        var main = new DockPanel { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-        var logo = CatalogueChrome.Logo(24);
-        logo.Margin = new Thickness(0, 0, 6, 0);
-        main.Children.Add(logo);
-        main.Children.Add(CatalogueChrome.Text(this, "Model MCP", "Caption"));
-        ribbon.Children.Add(main);
-        var panel = new StackPanel();
-        ribbon.Children.Add(panel);
-        var layout = PackRibbonPlan.Position(members.Length);
-        var buttons = new WrapPanel();
-        panel.Children.Add(buttons);
-        var more = layout == PackRibbonPlan.Placement.Overflow;
-        foreach (var member in members.Take(more ? 1 : members.Length))
-        {
-            var tool = member.After;
-            var label = tool?.Label ?? member.OriginalName;
-            var button = new DockPanel { Margin = new Thickness(4), MaxWidth = 128 };
-            const int size = 32;
-            var icon = new Image
-            {
-                Width = size,
-                Height = size,
-                Margin = new Thickness(0, 0, 0, 4),
-                Source = ToolIcons.Load(new ToolPresentation { SmallPng = tool?.Icon16 ?? "", LargePng = tool?.Icon32 ?? "" }, size, toolName: member.OriginalName)
-            };
-            DockPanel.SetDock(icon, Dock.Top);
-            button.Children.Add(icon);
-            var caption = CatalogueChrome.Text(this, label + (more ? $"\nMore tools ({members.Length})" : ""), "Caption");
-            caption.TextAlignment = TextAlignment.Center;
-            button.Children.Add(caption);
-            buttons.Children.Add(button);
-        }
-        panel.Children.Add(CatalogueChrome.Badge(CatalogueChrome.Name(this, pack.Name, "Caption")));
-        return new Border { Child = preview, Style = (Style)FindResource("Card"), Margin = new Thickness(0, 8, 0, 0) };
     }
 
     private static string Caption(string value) => value.Length == 0 ? value : char.ToUpperInvariant(value[0]) + value.Substring(1).Replace('_', ' ');

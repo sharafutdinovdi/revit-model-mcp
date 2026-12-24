@@ -7,7 +7,10 @@ public enum McpConfigFormat
     Json,
 
     /// <summary>TOML (Codex).</summary>
-    Toml
+    Toml,
+
+    /// <summary>JSON in the OpenCode shape: a <c>command</c> array, <c>environment</c> and <c>enabled</c>. Files with comments are never rewritten.</summary>
+    OpenCode
 }
 
 /// <summary>What the add-in found out about one AI app's configuration.</summary>
@@ -35,7 +38,7 @@ public enum McpClientState
 /// <param name="InstallProbe">Folder whose existence means the app is installed.</param>
 /// <param name="ConfigPath">The configuration file.</param>
 /// <param name="Format">Configuration file format.</param>
-/// <param name="RootKey">JSON object that holds the servers (<c>mcpServers</c> or <c>servers</c>); unused for TOML.</param>
+/// <param name="RootKey">JSON object that holds the servers (<c>mcpServers</c>, <c>servers</c> or <c>mcp</c>); unused for TOML.</param>
 /// <param name="IncludeType">Whether the JSON entry carries <c>"type": "stdio"</c>.</param>
 public sealed record McpClientTarget(
     string Id,

@@ -21,7 +21,7 @@ from mcp.client.stdio import stdio_client
 from mcp.server.mcpserver.exceptions import ToolError
 from test_revit_channel import FakeRemoteHost, instance_status
 
-from revit_model_mcp import package_version
+from revit_model_mcp import package_version, updates
 from revit_model_mcp import server as revit_server
 from revit_model_mcp.pipe_host import LocalPipeHost
 from revit_model_mcp.revit_channel import Job, RevitChannel, parse_response
@@ -69,6 +69,7 @@ EXPECTED_TOOLS = {
     "revit_batch_cancel",
     "revit_export_pack",
     "revit_diff_packs",
+    "revit_catalog_packs",
     "revit_batch_fetch",
 }
 ACTION_TOOL_NAMES = {
@@ -238,6 +239,7 @@ EXPECTED_PARAMETERS = {
         "query",
         "kind",
         "limit",
+        "offset",
         "include_inherited",
         "include_obsolete",
         "timeout_seconds",
@@ -407,7 +409,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(revit_server, "channel", channel),
             patch.object(
-                revit_server,
+                updates,
                 "update_status",
                 return_value={"latestKnownVersion": "0.7.0", "updateCheck": "disabled"},
             ),
@@ -470,6 +472,63 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("before writing C# for an unfamiliar type", lookup.description)
         self.assertIn("running Revit's API version only", lookup.description)
         self.assertIn("revit_api_lookup", tools["revit_execute_code"].description)
+
+    async def test_api_lookup_sends_offset_only_when_paging(self) -> None:
+        channel = RecordingChannel()
+        with patch.object(revit_server, "channel", channel):
+            await revit_server.mcp.call_tool(
+                "revit_api_lookup", {"query": "create wall", "offset": 0}
+            )
+            await revit_server.mcp.call_tool(
+                "revit_api_lookup", {"query": "create wall", "limit": 10, "offset": 20}
+            )
+        self.assertNotIn("offset", channel.calls[0][0].payload)
+        self.assertEqual(channel.calls[1][0].payload["offset"], 20)
+        self.assertEqual(channel.calls[1][0].payload["limit"], 10)
+        for offset in (-1, True, 1.5, "3"):
+            with self.assertRaises(ToolError):
+                await revit_server.mcp.call_tool(
+                    "revit_api_lookup", {"query": "Element", "offset": offset}
+                )
+
+    async def test_api_lookup_returns_paging_near_matches_and_gotchas_unchanged(self) -> None:
+        data = {
+            "types": [],
+            "members": [
+                {
+                    "name": "ReInsert",
+                    "gotchas": [
+                        {"ruleId": "binding-reinsert", "message": "Check VariesAcrossGroups."}
+                    ],
+                }
+            ],
+            "total": 30,
+            "offset": 5,
+            "limit": 5,
+            "nextOffset": 10,
+            "nearMatches": [
+                {
+                    "name": "Wall.Create",
+                    "kind": "method",
+                    "signature": "public static Wall Create()",
+                }
+            ],
+        }
+        channel = RecordingChannel()
+
+        async def execute(job, timeout_seconds, pickup_timeout_seconds=300):
+            channel.calls.append((job, timeout_seconds, pickup_timeout_seconds))
+            return {"success": True, "command": job.command, "data": data}
+
+        channel.execute = execute
+        with patch.object(revit_server, "channel", channel):
+            result = await revit_server.mcp.call_tool(
+                "revit_api_lookup", {"query": "reinsert binding", "limit": 5, "offset": 5}
+            )
+        returned = result.structured_content["data"]
+        self.assertEqual(returned["nextOffset"], 10)
+        self.assertEqual(returned["members"][0]["gotchas"][0]["ruleId"], "binding-reinsert")
+        self.assertEqual(returned["nearMatches"][0]["name"], "Wall.Create")
 
     async def test_api_lookup_rejects_invalid_arguments_before_transport(self) -> None:
         channel = RecordingChannel()
@@ -1542,7 +1601,7 @@ def test_cli_handles_run_failure(failure, monkeypatch, capsys):
     with (
         patch.object(revit_server, "host"),
         patch.object(revit_server, "channel"),
-        patch.object(revit_server, "check_for_updates"),
+        patch.object(updates, "check_for_updates"),
         patch.object(revit_server.mcp, "run", side_effect=failure) as run,
     ):
         if isinstance(failure, KeyboardInterrupt):

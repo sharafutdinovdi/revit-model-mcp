@@ -6,6 +6,7 @@ import copy
 import hashlib
 import hmac
 import http.client
+import ipaddress
 import json
 import os
 import socket
@@ -17,6 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from revit_model_mcp.artifact_download import confine_output
 from revit_model_mcp.policy import POLICY_REFUSAL_PREFIX
 from revit_model_mcp.revit_channel import (
     Job,
@@ -53,6 +55,39 @@ def _is_job_submission_path(path: str) -> bool:
     return route == "/jobs" or (route.startswith("/jobs/") and route.endswith("/cancel"))
 
 
+MAX_HTTP_RESPONSE_BYTES = 64 * 1024 * 1024
+_TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
+_IPV6_ULA = ipaddress.ip_network("fc00::/7")
+_IPV4_DOCS = (
+    ipaddress.ip_network("192.0.2.0/24"),
+    ipaddress.ip_network("198.51.100.0/24"),
+    ipaddress.ip_network("203.0.113.0/24"),
+)
+
+
+def _plaintext_allowed(hostname: str) -> bool:
+    if os.environ.get("REVIT_MCP_ALLOW_INSECURE_HTTP") == "1":
+        return True
+    if hostname.lower() == "localhost":
+        return True
+    try:
+        address = ipaddress.ip_address(hostname)
+    except ValueError:
+        return False
+    return (
+        address.is_loopback
+        or (address.version == 6 and address in _IPV6_ULA)
+        or address.is_link_local
+        or (
+            address.version == 4
+            and (
+                address in _TAILSCALE
+                or (address.is_private and not any(address in n for n in _IPV4_DOCS))
+            )
+        )
+    )
+
+
 class HttpHost:
     def __init__(self, host: str, token: str | None = None) -> None:
         parsed = urllib.parse.urlsplit(host)
@@ -66,6 +101,11 @@ class HttpHost:
         ):
             raise ValueError(
                 "HTTP host must be an http:// or https:// URL without credentials, query or fragment."
+            )
+        if parsed.scheme == "http" and not _plaintext_allowed(parsed.hostname):
+            raise ValueError(
+                "Plain http:// is allowed only for loopback, private or Tailscale addresses. "
+                "Use https:// or set REVIT_MCP_ALLOW_INSECURE_HTTP=1."
             )
         self.host = host.rstrip("/")
         self.token = os.environ.get("REVIT_MCP_TOKEN", "") if token is None else token
@@ -277,7 +317,7 @@ class HttpHost:
             if not isinstance(name, str) or not name or Path(name).name != name or "\\" in name:
                 raise ResponseParseError("The image response contains an unsafe file name.")
             target = (
-                Path(output_path).expanduser().resolve()
+                confine_output(output_path)
                 if output_path
                 else Path(tempfile.mkdtemp(prefix="revit-view-")) / name
             )
@@ -357,7 +397,12 @@ class HttpHost:
         def send():
             try:
                 with self._opener.open(request, timeout=timeout) as response:
-                    return response.status, response.read(), response.headers
+                    data = response.read(MAX_HTTP_RESPONSE_BYTES + 1)
+                    if len(data) > MAX_HTTP_RESPONSE_BYTES:
+                        raise RevitChannelError(
+                            f"HTTP response exceeds {MAX_HTTP_RESPONSE_BYTES} bytes."
+                        )
+                    return response.status, data, response.headers
             except urllib.error.HTTPError as error:
                 if proof_probe and error.code == 401:
                     try:

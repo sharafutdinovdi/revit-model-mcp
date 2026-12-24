@@ -27,6 +27,12 @@ internal sealed class ConnectAiWindow : Window
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
     private readonly StackPanel _rows = new();
     private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly CheckBox _installSkill = new()
+    {
+        Content = new TextBlock { Text = ConnectText.InstallSkill, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 },
+        IsChecked = true,
+        Margin = new Thickness(0, 10, 0, 0)
+    };
     private readonly StackPanel _checkResults = new();
     private readonly CancellationTokenSource _checkLifetime = new();
     private readonly Button _check = new() { Content = "Check connection", Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left };
@@ -46,6 +52,7 @@ internal sealed class ConnectAiWindow : Window
         var root = new StackPanel { Margin = new Thickness(20) };
         root.Children.Add(new TextBlock { Text = _spec is null ? ConnectText.BundledServerMissing : ConnectText.Intro(_spec), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
         root.Children.Add(_rows);
+        root.Children.Add(_installSkill);
         root.Children.Add(_message);
         root.Children.Add(_check);
         root.Children.Add(new ScrollViewer { Content = _checkResults, MaxHeight = 230, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -200,6 +207,7 @@ internal sealed class ConnectAiWindow : Window
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var path = Environment.GetEnvironmentVariable("PATH");
             result = await Task.Run(() => new InstallerConnect(appData, localAppData, home, _spec!, path).ConnectClaudeCode());
+            if (!result.StartsWith("Failed", StringComparison.Ordinal)) result += SkillNote("claude");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -211,6 +219,22 @@ internal sealed class ConnectAiWindow : Window
         PluginLog.Info($"Connect AI app: Claude Code connect. Failed={failed}.");
         button.IsEnabled = true;
     }
+
+    private string SkillNote(string client)
+    {
+        if (_installSkill.IsChecked != true) return string.Empty;
+        var skill = new AgentSkillInstaller(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)).Install(client);
+        PluginLog.Info($"Connect AI app: agent skill for '{client}'. Status={skill.Status}.");
+        return " " + AgentSkillInstaller.Describe(skill);
+    }
+
+    private static string? SkillClient(string targetId) => targetId switch
+    {
+        "cursor" => "cursor",
+        "codex" => "codex",
+        "vscode" => "vscode",
+        _ => null
+    };
 
     private static UIElement Line(UIElement details, UIElement button)
     {
@@ -246,6 +270,7 @@ internal sealed class ConnectAiWindow : Window
                     Change.Update => ConnectText.Updated(target.DisplayName, change.BackupPath),
                     _ => ConnectText.Removed(target.DisplayName, change.BackupPath)
                 };
+            if (kind != Change.Remove && SkillClient(target.Id) is { } skillClient) _message.Text += SkillNote(skillClient);
             PluginLog.Info($"Connect AI app: {kind.ToString().ToLowerInvariant()} for '{target.Id}'. Changed={change.Changed}.");
         }
         catch (McpConfigException exception)
@@ -275,7 +300,6 @@ internal sealed class ConnectAiWindow : Window
     private static string StateToken(McpClientState state) => state switch
     {
         McpClientState.Configured => "Success",
-        McpClientState.ConfiguredDifferentCommand or McpClientState.NotConfigured => "Warning",
         McpClientState.Unreadable => "Error",
         _ => "Muted"
     };

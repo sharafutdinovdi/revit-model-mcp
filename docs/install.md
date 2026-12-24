@@ -21,7 +21,7 @@ Use this path on Windows 10 or 11 with Revit 2022-2027 and an installed local MC
    A successful ping confirms access to Revit; the model response confirms access to the open project.
    **Configured** alone is not evidence of a live connection.
 
-Connect writes local configuration for Claude Desktop, Cursor, VS Code and Codex.
+Connect writes local configuration for Claude Desktop, Cursor, VS Code, Codex and OpenCode.
 It does not provide a separate ChatGPT Desktop integration.
 Configuration support is not a recorded live test; see [tested clients](tested-clients.md).
 If an app shows **Not installed**, start it once to create its profile, then reopen Connect.
@@ -181,13 +181,14 @@ Restart connected apps, open a model in Revit, and ask the app to call `revit_pi
 | Cursor | `%USERPROFILE%\.cursor\mcp.json` |
 | Visual Studio Code | `%APPDATA%\Code\User\mcp.json` |
 | Codex | `%USERPROFILE%\.codex\config.toml` |
+| OpenCode | `%USERPROFILE%\.config\opencode\opencode.json` (or `opencode.jsonc` when only that file exists) |
 
 Each app shows one state:
 
 - **Not installed**: the app's folder does not exist. Nothing can be changed.
 - **Not configured**: the app is there and has no `revit-model-mcp` entry. **Connect** creates it.
 - **Configured**: the entry exists and starts the server the dialog would write (same command and arguments; the environment is not compared). **Remove** deletes it. **Connect** never overwrites an existing entry.
-- **Configured (different command)**: the entry exists but starts another command, for example `uvx revit-model-mcp==0.6.0` while the bundled executable is installed. **Update** replaces only that entry with the one the dialog would write, after a backup; **Remove** deletes it. Nothing is changed until you press a button.
+- **Configured (custom command)**: the entry exists but starts another command, for example `uvx revit-model-mcp==0.6.0` while the bundled executable is installed. **Update** replaces only that entry with the one the dialog would write, after a backup; **Remove** deletes it. Nothing is changed until you press a button.
 - **Config unreadable**: the file cannot be read or is not valid JSON or TOML, or the entry uses a layout the add-in does not edit (for example an inline TOML table). The file is left untouched; fix it by hand.
 
 Connect, Update and Remove change only the `revit-model-mcp` entry. Other servers, comments, unknown keys and indentation stay as they were. Before every change the add-in copies the old file next to it as `<file>.<yyyyMMdd-HHmmss>.bak`, then replaces the file in one step. Restart the app to load the change.
@@ -260,6 +261,15 @@ Release assets include GitHub build provenance attestations; see optional [downl
 ## Uninstall
 
 Close Revit, then remove the add-in from **Apps > Installed apps** (or delete the bundle folder). Remove the server by deleting its entry from your MCP client. Settings and logs remain until you delete them; the [privacy policy](privacy.md#data-retention) lists the folders.
+
+### Removing local data
+
+Model MCP keeps activity logs, settings and the HTTP access key, saved tools and packs, and audit history in `%LOCALAPPDATA%\RevitModelMcp` and `%LOCALAPPDATA%\revit-model-mcp`. Remove them in either way:
+
+- Open **About** in the Model MCP ribbon tab, choose **Delete local data...** and confirm. While Revit stays open, Model MCP recreates a few active lock, key and instance files until Revit closes, so this does not leave the folders empty.
+- Close Revit and run `revit-model-mcp clear-data --yes`. This removes both folders completely. Add `--dry-run` to preview or `--json` for machine-readable output. If some files are still in use, close Revit and run the command again.
+
+If read-only mode is on, turn it off first: cleanup refuses to delete anything while the workstation lock is active.
 
 ## Get help
 

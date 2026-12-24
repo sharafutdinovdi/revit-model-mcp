@@ -23,7 +23,12 @@ internal static class ActivityLog
     private static string LogPath => Path.Combine(LogDirectory, "activity.log");
     private static string RotatedLogPath => Path.Combine(LogDirectory, "activity.1.log");
 
+    private static volatile bool _fileWritesSuppressed;
+
     public static event Action? Changed;
+
+    /// <summary>Stops appending to the log file for the rest of the session, used after local data was deleted.</summary>
+    public static void SuppressFileWrites() => _fileWritesSuppressed = true;
 
     public static ActivityEntry Record(ActivityEntry entry)
     {
@@ -70,6 +75,7 @@ internal static class ActivityLog
 
     private static void AppendToFile(ActivityEntry entry)
     {
+        if (_fileWritesSuppressed) return;
         try
         {
             Directory.CreateDirectory(LogDirectory);

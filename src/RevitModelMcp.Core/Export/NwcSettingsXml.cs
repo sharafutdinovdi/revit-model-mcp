@@ -48,9 +48,8 @@ public static class NwcSettingsXml
 
     public static NwcSettingsResult ReadFile(string path)
     {
-        var normalized = NwcPathValidator.EnsureAbsoluteNoTraversal(path, "settingsXml");
-        if (!normalized.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("settingsXml must have the .xml extension.", nameof(path));
+        var normalized = NwcPathValidator.ValidateSettingsXml(path, "settingsXml");
+        NwcPathValidator.EnsureNoReparsePoint(normalized, "settingsXml");
         try
         {
             NwcPathValidator.EnsureSettingsXmlSize(new FileInfo(normalized).Length);

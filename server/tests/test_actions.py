@@ -1430,6 +1430,7 @@ def test_show_response_preserves_view_opened_and_dialogs(view_opened, success):
             }
         ],
         [{"action": "isolate", "args": {"element_ids": []}}],
+        [{"action": "delete", "args": {"element_ids": list(range(1, 502))}}],
         [
             {
                 "action": "create_wall",

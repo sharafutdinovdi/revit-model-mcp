@@ -25,17 +25,51 @@ public static class NwcPathValidator
         var normalized = EnsureAbsoluteNoTraversal(path, "path", trustedNetworkRoots);
         if (!normalized.EndsWith(".nwc", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("path must have the .nwc extension.");
+        EnsureFileName(normalized, ".nwc", "path");
+    }
+
+    /// <summary>Validates a settings XML path: absolute, no traversal, trusted UNC share, .xml extension and a plain file name.</summary>
+    public static string ValidateSettingsXml(string path, string label = "settings_xml", IReadOnlyCollection<string>? trustedNetworkRoots = null)
+    {
+        var normalized = EnsureAbsoluteNoTraversal(path, label, trustedNetworkRoots);
+        if (!normalized.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException($"{label} must have the .xml extension.");
+        EnsureFileName(normalized, ".xml", label);
+        return normalized;
+    }
+
+    /// <summary>Rejects a path whose file or any existing parent folder is a symbolic link, junction or other reparse point.</summary>
+    public static void EnsureNoReparsePoint(string path, string label = "path")
+    {
+        for (var current = path; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
+        {
+            FileAttributes attributes;
+            try
+            {
+                attributes = File.GetAttributes(current);
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                continue;
+            }
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                throw new ArgumentException($"{label} must not use a symbolic link, junction or other reparse point.");
+        }
+    }
+
+    private static void EnsureFileName(string normalized, string extension, string label)
+    {
         var drive = normalized.Length >= 2 && normalized[1] == ':';
         var name = normalized.Substring(normalized.LastIndexOf('\\') + 1);
-        if (name.Length <= 4) throw new ArgumentException("path must have a non-empty file name.");
-        var stem = name.Substring(0, name.Length - 4).Split('.')[0].ToUpperInvariant();
+        if (name.Length <= extension.Length) throw new ArgumentException($"{label} must have a non-empty file name.");
+        var stem = name.Substring(0, name.Length - extension.Length).Split('.')[0].ToUpperInvariant();
         if (IsReservedDeviceName(stem))
-            throw new ArgumentException("path contains an invalid file name.");
+            throw new ArgumentException($"{label} contains an invalid file name.");
         if (normalized.Any(character => character < 32 || "<>\"|?*".Contains(character)))
-            throw new ArgumentException("path contains invalid characters.");
+            throw new ArgumentException($"{label} contains invalid characters.");
         if (normalized.Substring(drive ? 3 : 2).Contains(':'))
-            throw new ArgumentException("path contains invalid characters.");
-        if (name.TrimEnd('.', ' ') != name) throw new ArgumentException("path contains an invalid file name.");
+            throw new ArgumentException($"{label} contains invalid characters.");
+        if (name.TrimEnd('.', ' ') != name) throw new ArgumentException($"{label} contains an invalid file name.");
     }
 
     public static bool IsReservedDeviceName(string stem) =>

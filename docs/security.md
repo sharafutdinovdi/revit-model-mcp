@@ -30,6 +30,9 @@ It also reduces Windows drive and UNC paths in `confirmationText`, `summary`, `e
 Model names, parameter values, remaining message text and exported image `localPath` values remain visible.
 Redaction applies to outgoing Python responses, not channel files or add-in logs.
 
+`REVIT_MCP_OUTPUT_ROOT` set to an absolute directory confines every file the server writes for a client, such as downloaded images, batch snapshots, issue registers and reports.
+The limit applies to local, HTTP and SSH transports, and a destination that resolves outside the root through a symlink is refused.
+
 HTTP binds to `127.0.0.1:53110` by default.
 A per-user 32-byte random bearer token is generated in `settings.json`; its protected NTFS ACL grants access only to the current user.
 The token is never logged.
@@ -42,6 +45,7 @@ Set `REVIT_MCP_HTTP_ENABLED=0` in Revit's environment or `httpEnabled=false` in 
 MCP action calls are refused in read-only mode over every transport.
 Direct HTTP action jobs require the bearer token and are refused with HTTP 403 while the workstation lock is on.
 The authenticated `set-read-only` command remains available while locked.
+When `revit_execute_code` consent is on, holding the HTTP bearer token grants code execution as the local Revit user. Treat the token as a credential. `REVIT_MCP_TOKEN` must be at least 32 characters, and the Python client refuses plain `http://` to public hosts unless `REVIT_MCP_ALLOW_INSECURE_HTTP=1` is set.
 `revit_ping` and `/health` expose `readOnly: { enabled, source, setBy, setAtUtc }`.
 
 The named pipe `\\.\pipe\RevitModelMcp.<pid>` has a protected ACL that grants access only to the Windows user running Revit.

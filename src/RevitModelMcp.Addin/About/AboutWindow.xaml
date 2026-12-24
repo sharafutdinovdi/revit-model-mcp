@@ -15,6 +15,9 @@
         <TextBlock Margin="0,0,0,8"><Hyperlink x:Name="SourceLink" RequestNavigate="OnRequestNavigate">Source</Hyperlink></TextBlock>
         <TextBlock Margin="0,0,0,8"><Hyperlink x:Name="PrivacyLink" RequestNavigate="OnRequestNavigate">Privacy</Hyperlink></TextBlock>
         <TextBlock Margin="0,0,0,16"><Hyperlink x:Name="SupportLink" RequestNavigate="OnRequestNavigate">Support developer</Hyperlink></TextBlock>
-        <Button Content="Close" IsCancel="True" HorizontalAlignment="Right" MinWidth="80" Padding="12,4" />
+        <DockPanel LastChildFill="False">
+            <Button Content="Delete local data..." DockPanel.Dock="Left" Padding="12,4" Click="OnDeleteLocalData" />
+            <Button Content="Close" IsCancel="True" DockPanel.Dock="Right" MinWidth="80" Padding="12,4" />
+        </DockPanel>
     </StackPanel>
 </Window>

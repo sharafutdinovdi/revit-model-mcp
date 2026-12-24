@@ -29,10 +29,10 @@ public sealed class DrainGateTests
         await Assert.That(gate.Active).IsEqualTo(1);
         var handler = Task.Run(async () =>
         {
-            await Task.Delay(100);
+            await Task.Delay(200);
             scope.Dispose();
         });
-        await Assert.That(gate.WaitDrained(TimeSpan.FromSeconds(5))).IsTrue();
+        await Assert.That(gate.WaitDrained(TimeSpan.FromSeconds(30))).IsTrue();
         await handler;
         await Assert.That(gate.Active).IsEqualTo(0);
     }

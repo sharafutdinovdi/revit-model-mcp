@@ -42,6 +42,38 @@ public static class CommandResponseJsonSerializer
         return Encoding.UTF8.GetString(output.ToArray());
     }
 
+    // DataContractJsonSerializer writes non-finite doubles as bare NaN, INF and -INF tokens, which are not JSON.
+    // Only tokens outside string literals are replaced, so genuine strings keep their text.
+    private static string ReplaceNonFiniteNumbers(string json)
+    {
+        StringBuilder? builder = null;
+        var copied = 0;
+        for (var i = 0; i < json.Length; i++)
+        {
+            var c = json[i];
+            if (c == '"')
+            {
+                for (i++; i < json.Length && json[i] != '"'; i++)
+                    if (json[i] == '\\') i++;
+                continue;
+            }
+            var start = i;
+            var length = 0;
+            if (c == 'N' && string.CompareOrdinal(json, i, "NaN", 0, 3) == 0) length = 3;
+            else if (c == 'I' && string.CompareOrdinal(json, i, "INF", 0, 3) == 0) length = 3;
+            else if (c == '-' && string.CompareOrdinal(json, i, "-INF", 0, 4) == 0) length = 4;
+            else if (c == 'I' && string.CompareOrdinal(json, i, "Infinity", 0, 8) == 0) length = 8;
+            else if (c == '-' && string.CompareOrdinal(json, i, "-Infinity", 0, 9) == 0) length = 9;
+            if (length == 0) continue;
+            builder ??= new StringBuilder(json.Length);
+            builder.Append(json, copied, start - copied).Append("null");
+            i += length - 1;
+            copied = i + 1;
+        }
+        if (builder is null) return json;
+        return builder.Append(json, copied, json.Length - copied).ToString();
+    }
+
     public static string Serialize<T>(CommandResponse<T> response)
     {
         if (response is null)
@@ -105,7 +137,7 @@ public static class CommandResponseJsonSerializer
 
         using var stream = new MemoryStream();
         ResponseSerializer<T>.Instance.WriteObject(stream, response);
-        var json = Encoding.UTF8.GetString(stream.ToArray());
+        var json = ReplaceNonFiniteNumbers(Encoding.UTF8.GetString(stream.ToArray()));
         if (response is CommandResponse<ActionResultData> { Command: "execute-code" or "run-tool", Data: { } action })
         {
             const string dataStart = "\"data\":{";

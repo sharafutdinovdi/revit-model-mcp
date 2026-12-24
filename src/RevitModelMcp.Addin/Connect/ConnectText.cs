@@ -7,7 +7,7 @@ internal static class ConnectText
 {
     public const string RibbonButton = "Connect AI app";
     public const string RibbonToolTip =
-        "Add or remove the Revit Model MCP server in Claude Desktop, Cursor, Visual Studio Code and Codex on this computer, or copy the Claude Code command.";
+        "Add or remove the Revit Model MCP server in Claude Desktop, Cursor, Visual Studio Code, Codex and OpenCode on this computer, or copy the Claude Code command.";
     public const string Title = "Connect AI app";
 
     public static string Intro(McpServerSpec spec) =>
@@ -24,6 +24,7 @@ internal static class ConnectText
     public const string CopyCommand = "Copy command";
     public const string Copied = "Command copied.";
     public const string CopyFailed = "The clipboard is busy. Select the command and copy it by hand.";
+    public const string InstallSkill = "Install the Model MCP agent skill (SKILL.md) for supported apps";
     public const string Add = "Connect";
     public const string Connecting = "Connecting...";
     public const string Update = "Update";
@@ -32,7 +33,7 @@ internal static class ConnectText
     public const string NotInstalled = "Not installed";
     public const string NotConfigured = "Not configured";
     public const string Configured = "Configured";
-    public const string ConfiguredDifferentCommand = "Configured (different command)";
+    public const string ConfiguredDifferentCommand = "Configured (custom command)";
     public const string Unreadable = "Config unreadable";
 
     public static string State(McpClientState state) => state switch

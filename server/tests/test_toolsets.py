@@ -12,6 +12,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ListToolsResult
 
 from revit_model_mcp import server as revit_server
+from revit_model_mcp import updates
 from revit_model_mcp.toolsets import (
     CONTROL_TOOLS,
     PRESETS,
@@ -23,7 +24,7 @@ from revit_model_mcp.toolsets import (
 )
 
 # Regression guard for context growth, not a client protocol limit.
-TOOLS_LIST_BUDGET_BYTES = 111_000
+TOOLS_LIST_BUDGET_BYTES = 112_000
 
 
 def _registered() -> set[str]:
@@ -79,7 +80,7 @@ def test_main_applies_environment_selection(monkeypatch):
     monkeypatch.setenv("REVIT_MCP_TOOLSETS", "core,read")
     with (
         patch.object(revit_server, "apply_toolsets", lambda _server, value: applied.append(value)),
-        patch.object(revit_server, "check_for_updates"),
+        patch.object(updates, "check_for_updates"),
         patch.object(revit_server.mcp, "run"),
     ):
         revit_server.main()
@@ -173,6 +174,7 @@ def test_documented_schema_sizes(selection):
 def test_stale_call_refused_and_discoverable_from_always_listed_tool():
     async def scenario():
         server = revit_server.RevitMCPServer("live-toolsets-test")
+        server._toolset_cache_ttl = 0  # each call must observe the switch at once
         calls = []
         enabled = ["actions", "read"]
 

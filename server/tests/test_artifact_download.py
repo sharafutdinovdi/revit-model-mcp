@@ -150,3 +150,87 @@ def test_invalid_image_deletes_remote_capture(tmp_path, host, artifact):
     assert "Remove-Item" not in host._run.await_args_list[0].args[0]
     assert "Remove-Item" in host._run.await_args_list[1].args[0]
     assert list(tmp_path.iterdir()) == []
+
+
+def _png_result(name="view.png"):
+    return {"artifactName": name, "artifact": base64.b64encode(PNG).decode()}
+
+
+def _batch_result(name):
+    snapshot = {"title": "m", "path": "C:\\Models\\m.rvt"}
+    return {
+        "artifactName": name,
+        "artifact": base64.b64encode(json.dumps(snapshot).encode()).decode(),
+    }
+
+
+def test_output_root_allows_in_root_and_rejects_escapes(tmp_path, monkeypatch):
+    from revit_model_mcp.artifact_download import save_artifact
+
+    root = tmp_path / "root"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (root / "link").symlink_to(outside, target_is_directory=True)
+    monkeypatch.setenv("REVIT_MCP_OUTPUT_ROOT", str(root))
+    saved = save_artifact(_png_result(), str(root / "ok.png"))
+    assert (root / "ok.png").read_bytes() == PNG
+    assert saved == str((root.resolve() / "ok.png"))
+    for bad in (
+        str(root / ".." / "escape.png"),
+        str(outside / "abs.png"),
+        str(root / "link" / "sym.png"),
+    ):
+        with pytest.raises(ValueError, match="outside REVIT_MCP_OUTPUT_ROOT"):
+            save_artifact(_png_result(), bad)
+        with pytest.raises(ValueError, match="outside REVIT_MCP_OUTPUT_ROOT"):
+            preflight_artifact_target(bad)
+    assert not list(outside.iterdir())
+
+
+def test_output_root_must_be_absolute(tmp_path, monkeypatch):
+    monkeypatch.setenv("REVIT_MCP_OUTPUT_ROOT", "relative/root")
+    with pytest.raises(ValueError, match="absolute"):
+        preflight_artifact_target(str(tmp_path / "a.png"))
+
+
+def test_batch_artifact_rejects_traversal_names(tmp_path):
+    from revit_model_mcp.artifact_download import save_batch_artifact
+
+    for name in ("snapshot_..\\evil.json", "snapshot_../evil.json", "snapshot_a:b.json"):
+        with pytest.raises(ValueError, match="safe batch artifact"):
+            save_batch_artifact(_batch_result(name), str(tmp_path))
+    assert not list(tmp_path.iterdir())
+    save_batch_artifact(_batch_result("snapshot_ok.json"), str(tmp_path))
+    assert (tmp_path / "snapshot_ok.json").exists()
+
+
+def test_redaction_hides_paths_in_errors(tmp_path, monkeypatch):
+    from revit_model_mcp.artifact_download import complete_code_result, save_artifact
+
+    monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
+    existing = tmp_path / "secret-dir" / "view.png"
+    existing.parent.mkdir()
+    existing.write_bytes(PNG)
+    with pytest.raises(ValueError) as error:
+        preflight_artifact_target(str(existing))
+    assert "secret-dir" not in str(error.value)
+    assert "view.png" in str(error.value)
+    with pytest.raises(ValueError) as error:
+        save_artifact(_png_result(), str(existing))
+    assert "secret-dir" not in str(error.value)
+
+    result = {
+        "data": {"resultCompleteness": {"truncated": True}, "resultArtifact": "!!not-base64"},
+    }
+    monkeypatch.setattr(
+        "revit_model_mcp.artifact_download.write_new_file",
+        lambda *a, **k: (_ for _ in ()).throw(OSError(errno.EACCES, "denied", str(existing))),
+    )
+    good = base64.b64encode(b"{}").decode()
+    result["data"]["resultArtifact"] = good
+    complete_code_result(result)
+    artifact = result["data"]["resultArtifact"]
+    assert artifact["complete"] is False
+    assert "secret-dir" not in artifact["error"]
+    assert "secret-dir" not in result["skipped"][0]["reason"] + result["skipped"][-1]["reason"]

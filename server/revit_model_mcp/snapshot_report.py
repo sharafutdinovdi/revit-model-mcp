@@ -12,6 +12,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import IllegalCharacterError
 
 from revit_model_mcp.actions import env_flag
+from revit_model_mcp.artifact_download import confine_output
 from revit_model_mcp.atomic_write import write_new_file
 from revit_model_mcp.audit.result import local_file_error, redact_path
 
@@ -154,6 +155,8 @@ def build_report(
     findings: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Read local snapshots and create a new workbook without replacing a file."""
+    if isinstance(output_path, str):
+        confine_output(output_path)
     current = load_snapshots(snapshots_dir)
     previous = load_snapshots(previous_dir) if previous_dir is not None else None
     prior_by_title = _unique_titles(previous, "previous") if previous is not None else {}
@@ -291,7 +294,7 @@ def build_report(
 
     for sheet in sheets.values():
         _finish(sheet)
-    target = Path(output_path).expanduser().absolute()
+    target = confine_output(output_path)
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         target = target.parent.resolve() / target.name

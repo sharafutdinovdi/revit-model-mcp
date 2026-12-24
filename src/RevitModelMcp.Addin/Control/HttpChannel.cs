@@ -695,7 +695,11 @@ internal sealed record HttpSettings
             HttpPort = int.TryParse(port, out var parsed) ? parsed : 0;
         var token = Environment.GetEnvironmentVariable("REVIT_MCP_TOKEN");
         if (!string.IsNullOrWhiteSpace(token))
+        {
+            if (token.Length < 32)
+                throw new InvalidDataException("REVIT_MCP_TOKEN must be at least 32 characters.");
             Token = token;
+        }
         if (!IPAddress.TryParse(HttpBind, out var address) || address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
             throw new InvalidDataException("httpBind must be an IPv4 interface address, or explicitly 0.0.0.0.");
         if (HttpPort is < 1 or > 65535) throw new InvalidDataException("httpPort must be between 1 and 65535.");

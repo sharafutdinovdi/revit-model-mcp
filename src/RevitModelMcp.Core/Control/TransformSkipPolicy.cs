@@ -79,3 +79,54 @@ public static class TransformSkipPolicy
 
     private static string Plural(int count) => count == 1 ? "1 element was" : $"{count} elements were";
 }
+
+/// <summary>
+/// Collects what a graphic override changed per view so the result never reports success with an empty count.
+/// Elements outside a view's visible set are skipped; an override that touched no view is an error.
+/// </summary>
+public sealed class OverrideGraphicsReport
+{
+    private readonly Dictionary<string, int> perView = new(StringComparer.Ordinal);
+    private readonly List<string> touched = [];
+    private readonly HashSet<long> notVisible = [];
+    private readonly HashSet<long> touchedIds = [];
+
+    public IReadOnlyList<string> ViewsTouched => touched;
+
+    public IReadOnlyDictionary<string, int> ElementsPerView => perView;
+
+    public int Count => perView.Values.Sum();
+
+    /// <summary>Records a view that received overrides. A repeated view name gets its id appended so no entry is lost.</summary>
+    public void AddView(string viewName, long viewId, int elements)
+    {
+        var key = perView.ContainsKey(viewName) ? $"{viewName} ({viewId})" : viewName;
+        touched.Add(key);
+        perView[key] = elements;
+    }
+
+    /// <summary>Records requested elements that were not visible in a view and so were not overridden.</summary>
+    public void AddNotVisible(IEnumerable<long> elementIds)
+    {
+        foreach (var id in elementIds) notVisible.Add(id);
+    }
+
+    /// <summary>The error text when nothing was overridden, or null when at least one view was touched.</summary>
+    public string? EmptyMessage(int requested, bool reset) => Count > 0 ? null : reset
+        ? $"None of the {requested} requested elements could be reset: no selected view was eligible."
+        : $"None of the {requested} requested elements are visible in the selected views, so nothing was overridden.";
+
+    /// <summary>A warning naming requested elements that were not visible in any touched view, or null.</summary>
+    public string? Warning(IEnumerable<long> requested)
+    {
+        var missing = requested.Where(id => notVisible.Contains(id) && !touchedIds.Contains(id)).OrderBy(id => id).ToList();
+        return missing.Count == 0 ? null
+            : $"{(missing.Count == 1 ? "1 element was" : $"{missing.Count} elements were")} not visible in any selected view and not overridden (ids {string.Join(", ", missing)}).";
+    }
+
+    /// <summary>Records elements that received overrides in at least one view.</summary>
+    public void AddOverridden(IEnumerable<long> elementIds)
+    {
+        foreach (var id in elementIds) touchedIds.Add(id);
+    }
+}
