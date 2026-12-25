@@ -3,6 +3,7 @@ using Autodesk.Revit.DB;
 using Nice3point.Revit.Extensions;
 using RevitModelMcp.Capture;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Parameters;
 
 namespace RevitModelMcp.Control;
 
@@ -143,13 +144,21 @@ internal static class ScheduleActions
                     break;
                 case ScheduleFilterValueKind.Number:
                     candidate = new ScheduleFilter(field.FieldId, type,
-                        ToInternal(field, double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture)));
+                        ToInternal(field, ParameterValueCodec.ParseDouble(text, "filter value")));
                     break;
                 case ScheduleFilterValueKind.Integer:
-                    candidate = new ScheduleFilter(field.FieldId, type, int.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture));
+                    candidate = new ScheduleFilter(field.FieldId, type, ParameterValueCodec.ParseInt(text, "filter value"));
                     break;
                 case ScheduleFilterValueKind.ElementIdLiteral:
-                    candidate = new ScheduleFilter(field.FieldId, type, CreateId(long.Parse(text, CultureInfo.InvariantCulture)));
+                    try
+                    {
+                        candidate = new ScheduleFilter(field.FieldId, type, CreateId(ParameterValueCodec.ParseElementId(text, "filter value")));
+                    }
+                    catch (OverflowException) // Revit 2022-2023 element IDs are 32-bit.
+                    {
+                        lastFailure = $"the element ID '{text.Trim()}' is outside the range this Revit version supports.";
+                        continue;
+                    }
                     break;
                 case ScheduleFilterValueKind.ElementName:
                     var resolution = ScheduleFilterValuePlan.ResolveName(ReferencedElements(document, samples), text);
@@ -160,7 +169,7 @@ internal static class ScheduleActions
             lastFailure = TryAdd(definition, candidate!);
             if (lastFailure is null) return null;
         }
-        return lastFailure;
+        return ScheduleFilterValuePlan.AmbiguousNumberError(storage, text) ?? lastFailure;
     }
 
     private static ElementId CreateId(long value) => ActionCommandExecutor.CreateId(value);
@@ -222,10 +231,10 @@ internal static class ScheduleActions
     private static double ToInternal(ScheduleField field, double value)
     {
         var spec = field.GetSpecTypeId();
-        if (spec.Equals(SpecTypeId.Length)) return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.Millimeters);
-        if (spec.Equals(SpecTypeId.Area)) return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.SquareMeters);
-        if (spec.Equals(SpecTypeId.Volume)) return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.CubicMeters);
-        return value;
+        var kind = ParameterCodecAdapter.ToSpecKind(spec);
+        return kind is ParameterSpecKind.Length or ParameterSpecKind.Area or ParameterSpecKind.Volume
+            ? ParameterCodecAdapter.ToInternal(null, spec, value, field.GetName(), useScriptUnits: true)
+            : value;
     }
 
     private static ScheduleFilterType FilterType(string value) => value switch

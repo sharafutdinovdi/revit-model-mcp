@@ -28,19 +28,33 @@ public sealed record ScheduleNameResolution(long? Id, string? Error);
 /// </summary>
 public static class ScheduleFilterValuePlan
 {
-    /// <summary>Ordered value kinds to try for a field with the given parameter storage type (null when unknown).</summary>
+    /// <summary>
+    /// Explains why a number such as <c>1,500</c> or <c>1,234.5</c> is not used: its separators are ambiguous.
+    /// Returns null when the text is unambiguous or the field stores text or an element reference.
+    /// </summary>
+    public static string? AmbiguousNumberError(string? storageType, string text)
+    {
+        if (storageType is "String" or "ElementId") return null;
+        return Parameters.ParameterValueCodec.SeparatorError(text.Trim(), "filter value");
+    }
+
+    /// <summary>
+    /// Ordered value kinds to try for a field with the given parameter storage type (null when unknown).
+    /// Empty when a numeric field gets an ambiguous number.
+    /// </summary>
     public static IReadOnlyList<ScheduleFilterValueKind> Plan(string? storageType, string text)
     {
-        var isNumber = double.TryParse(text, System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture, out _);
-        var isWhole = int.TryParse(text, System.Globalization.NumberStyles.Integer,
-            System.Globalization.CultureInfo.InvariantCulture, out _);
+        var isAmbiguous = AmbiguousNumberError(storageType, text) is not null;
+        if (isAmbiguous && storageType is not null) return [];
+        var isNumber = !isAmbiguous && Parameters.ParameterValueCodec.TryParseDouble(text, out _, out _);
+        var isWhole = Parameters.ParameterValueCodec.TryParseInt(text, out _, out _);
+        var isElementId = Parameters.ParameterValueCodec.TryParseElementId(text, out _, out _);
         var kinds = new List<ScheduleFilterValueKind>();
         switch (storageType)
         {
             case "ElementId":
                 kinds.Add(ScheduleFilterValueKind.ElementName);
-                if (isWhole) kinds.Add(ScheduleFilterValueKind.ElementIdLiteral);
+                if (isElementId) kinds.Add(ScheduleFilterValueKind.ElementIdLiteral);
                 return kinds;
             case "String":
                 return [ScheduleFilterValueKind.Text];
@@ -49,6 +63,8 @@ public static class ScheduleFilterValuePlan
         if (isNumber) kinds.Add(ScheduleFilterValueKind.Number);
         if (isNumber && isWhole) kinds.Add(ScheduleFilterValueKind.Integer);
         if (storageType is null) kinds.Add(ScheduleFilterValueKind.ElementName);
+        // An element reference with no sampled element also has unknown storage, so its raw ID is the last resort.
+        if (storageType is null && isElementId) kinds.Add(ScheduleFilterValueKind.ElementIdLiteral);
         return kinds;
     }
 
