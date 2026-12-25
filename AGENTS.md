@@ -55,13 +55,13 @@ For Python 3.11+ with uv, from the repository root:
 ```sh
 cd server
 uv run --with pytest --with hypothesis --with lxml==6.1.3 pytest -q
-uvx ruff==0.17.3 check .
-uvx ruff==0.17.3 format --check .
+uvx ruff==0.17.8 check .
+uvx ruff==0.17.8 format --check .
 uv build
 uvx twine check dist/*
 ```
 
-Apply formatting with `uvx ruff==0.17.3 format .` in `server/`.
+Apply formatting with `uvx ruff==0.17.8 format .` in `server/`.
 Run `actionlint` 1.7.12 from the repository root after workflow changes and before pushing them.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for packaging commands and test coverage.
 
