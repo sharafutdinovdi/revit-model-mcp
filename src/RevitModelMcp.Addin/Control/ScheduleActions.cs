@@ -3,6 +3,7 @@ using Autodesk.Revit.DB;
 using Nice3point.Revit.Extensions;
 using RevitModelMcp.Capture;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Parameters;
 
 namespace RevitModelMcp.Control;
 
@@ -14,7 +15,20 @@ internal static class ScheduleActions
         var categories = document.Settings.Categories.Cast<Category>().ToList();
         var category = ViewVisibility.ResolveCategory(action.Category!, categories)
             ?? throw new ArgumentException($"Category '{action.Category}' was not found.");
-        var schedule = ViewSchedule.CreateSchedule(document, category.Id);
+        var isAreas = category.Id == new ElementId(BuiltInCategory.OST_Areas);
+        ViewSchedule schedule;
+        if (action.AreaSchemeId is { } areaSchemeId)
+        {
+            if (!isAreas)
+                throw new ArgumentException($"area_scheme_id applies only to the Areas category, not '{category.Name}'.");
+            // Compare IDs as long: Revit 2022-2023 cannot build an ElementId beyond the 32-bit range.
+            var areaScheme = AreaSchemes(document).FirstOrDefault(scheme => RevitValueReader.GetId(scheme.Id) == areaSchemeId)
+                ?? throw new ArgumentException($"Element {areaSchemeId} is not an area scheme. Available: {AvailableAreaSchemes(document)}.");
+            schedule = ViewSchedule.CreateSchedule(document, category.Id, areaScheme.Id);
+        }
+        else if (isAreas)
+            throw new ArgumentException($"area_scheme_id is required for the Areas category. Available: {AvailableAreaSchemes(document)}.");
+        else schedule = ViewSchedule.CreateSchedule(document, category.Id);
         var definition = schedule.Definition;
         var schedulable = definition.GetSchedulableFields();
         var added = new List<ScheduleField>();
@@ -130,13 +144,21 @@ internal static class ScheduleActions
                     break;
                 case ScheduleFilterValueKind.Number:
                     candidate = new ScheduleFilter(field.FieldId, type,
-                        ToInternal(field, double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture)));
+                        ToInternal(field, ParameterValueCodec.ParseDouble(text, "filter value")));
                     break;
                 case ScheduleFilterValueKind.Integer:
-                    candidate = new ScheduleFilter(field.FieldId, type, int.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture));
+                    candidate = new ScheduleFilter(field.FieldId, type, ParameterValueCodec.ParseInt(text, "filter value"));
                     break;
                 case ScheduleFilterValueKind.ElementIdLiteral:
-                    candidate = new ScheduleFilter(field.FieldId, type, CreateId(long.Parse(text, CultureInfo.InvariantCulture)));
+                    try
+                    {
+                        candidate = new ScheduleFilter(field.FieldId, type, CreateId(ParameterValueCodec.ParseElementId(text, "filter value")));
+                    }
+                    catch (OverflowException) // Revit 2022-2023 element IDs are 32-bit.
+                    {
+                        lastFailure = $"the element ID '{text.Trim()}' is outside the range this Revit version supports.";
+                        continue;
+                    }
                     break;
                 case ScheduleFilterValueKind.ElementName:
                     var resolution = ScheduleFilterValuePlan.ResolveName(ReferencedElements(document, samples), text);
@@ -147,7 +169,7 @@ internal static class ScheduleActions
             lastFailure = TryAdd(definition, candidate!);
             if (lastFailure is null) return null;
         }
-        return lastFailure;
+        return ScheduleFilterValuePlan.AmbiguousNumberError(storage, text) ?? lastFailure;
     }
 
     private static ElementId CreateId(long value) => ActionCommandExecutor.CreateId(value);
@@ -209,10 +231,10 @@ internal static class ScheduleActions
     private static double ToInternal(ScheduleField field, double value)
     {
         var spec = field.GetSpecTypeId();
-        if (spec.Equals(SpecTypeId.Length)) return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.Millimeters);
-        if (spec.Equals(SpecTypeId.Area)) return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.SquareMeters);
-        if (spec.Equals(SpecTypeId.Volume)) return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.CubicMeters);
-        return value;
+        var kind = ParameterCodecAdapter.ToSpecKind(spec);
+        return kind is ParameterSpecKind.Length or ParameterSpecKind.Area or ParameterSpecKind.Volume
+            ? ParameterCodecAdapter.ToInternal(null, spec, value, field.GetName(), useScriptUnits: true)
+            : value;
     }
 
     private static ScheduleFilterType FilterType(string value) => value switch
@@ -236,6 +258,19 @@ internal static class ScheduleActions
 
     private static bool SameName(string left, string right) =>
         string.Equals(left.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static List<AreaScheme> AreaSchemes(Document document)
+    {
+        using var collector = new FilteredElementCollector(document).OfClass(typeof(AreaScheme));
+        return collector.Cast<AreaScheme>().ToList();
+    }
+
+    private static string AvailableAreaSchemes(Document document)
+    {
+        var schemes = AreaSchemes(document)
+            .Select(scheme => $"{scheme.Name} ({RevitValueReader.GetId(scheme.Id)})").ToList();
+        return schemes.Count == 0 ? "none" : string.Join(", ", schemes);
+    }
 
     private static string AvailableNames(Document document, IList<SchedulableField> fields) =>
         string.Join(", ", fields.Select(field => field.GetName(document)).Distinct().OrderBy(name => name, StringComparer.OrdinalIgnoreCase).Take(40));

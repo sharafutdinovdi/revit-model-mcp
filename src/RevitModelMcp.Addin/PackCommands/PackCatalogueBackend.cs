@@ -36,8 +36,7 @@ internal sealed class PackCatalogueBackend : IPackBridgeBackend
             boundary = check;
             if (Year(application) != year) throw new InvalidOperationException("The target Revit version changed. Review the pack again.");
             var result = lifecycle.Apply(plan, member => Compile(application, member));
-            PackRibbon.RequestRefresh();
-            return result with { RibbonRefresh = PackRibbon.Reconcile(application) ?? "refreshed" };
+            return result with { RibbonRefresh = PackRibbon.RefreshAll(application) ?? "refreshed" };
         });
     }
 
@@ -67,14 +66,7 @@ internal sealed class PackCatalogueBackend : IPackBridgeBackend
             var scan = Lifecycle(Year(application), () => null).Diff(packId, exchange);
             warnings = scan.Members.Any(member => member.LocallyModified)
                 ? ["Local changes are not included. Export uses the exact previously accepted pack file."] : [];
-            shares.AddRange(exchange.Tools.Select(member => new ToolShare
-            {
-                Name = member.Name,
-                Label = member.Label,
-                Description = member.Description,
-                Code = member.Code,
-                Parameters = member.Parameters
-            }));
+            shares.AddRange(exchange.Tools.Select(member => ToolShare.FromMember(member)));
             export = () =>
             {
                 var current = _packs.ReadAcceptedFile(packId);

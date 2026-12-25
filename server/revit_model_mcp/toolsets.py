@@ -120,9 +120,12 @@ TOOLSETS: dict[str, tuple[str, ...]] = {
     "code": (
         "revit_execute_code",
         "revit_api_lookup",
+        "revit_compile_code",
+        "revit_api_versions",
         "revit_save_tool",
         "revit_get_tool",
         "revit_run_tool",
+        "revit_test_tool",
         "revit_delete_tool",
     ),
 }

@@ -2,6 +2,7 @@ using System.Text;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
+using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Core.Tests.Control;
 
@@ -479,6 +480,130 @@ public sealed class MyToolsTests
     }
 
     [Test]
+    public async Task Tests_RoundTripThroughTheStoreAndStayReadableForOlderVersions()
+    {
+        const string cases = """[{"name":"counts walls","args":{"count":1}}]""";
+        var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new ToolStore(folder);
+            var tool = Definition() with { Tests = cases };
+            store.Save(tool);
+            await Assert.That(new ToolStore(folder).Get(tool.Name).Tests).IsEqualTo(cases);
+
+            // An older version verifies the raw text and then reads a contract without the new field.
+            var file = Path.Combine(folder, tool.Name, tool.Revision + ".json");
+            var payload = File.ReadAllText(file);
+            using var signature = new System.Security.Cryptography.HMACSHA256(File.ReadAllBytes(Path.Combine(folder, ".approval-key")));
+            await Assert.That(Convert.ToBase64String(signature.ComputeHash(Encoding.UTF8.GetBytes(payload))))
+                .IsEqualTo(File.ReadAllText(Path.ChangeExtension(file, ".approved")));
+            var legacy = ToolJson.Deserialize<LegacyToolDefinition>(payload);
+            await Assert.That(legacy.Name).IsEqualTo(tool.Name);
+            await Assert.That(legacy.Code).IsEqualTo(tool.Code);
+
+            File.WriteAllText(file, payload.Replace("counts walls", "counts doors", StringComparison.Ordinal));
+            await Assert.That(Capture(() => store.Get(tool.Name))).Contains("not approved");
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    [Test]
+    public async Task Tests_AreAbsentFromPayloadsOfToolsWithoutCases()
+    {
+        await Assert.That(Definition().ApprovalPayload()).DoesNotContain("\"tests\"");
+        await Assert.That(ToolJson.Deserialize<ToolDefinition>(Definition().ApprovalPayload()).Tests).IsNull();
+    }
+
+    [Test]
+    public async Task Tests_NeedTheSameConfirmationAsTheTool()
+    {
+        var tool = Definition() with { Tests = """[{"name":"one"}]""" };
+        var changed = tool with { Tests = """[{"name":"two"}]""" };
+        await Assert.That(changed.ApprovalBinding()).IsNotEqualTo(tool.ApprovalBinding());
+        await Assert.That((tool with { Tests = null }).ApprovalBinding()).IsNotEqualTo(tool.ApprovalBinding());
+        await Assert.That(ToolSession.SaveText(changed, tool)).Contains("Test cases: 1 (changed).");
+        await Assert.That(ToolSession.SaveText(tool, Definition())).Contains("Test cases: 1 (new).");
+        await Assert.That(ToolSession.SaveText(tool, tool)).Contains("Test cases: 1 (unchanged).");
+        await Assert.That(ToolSession.SaveText(Definition(), tool)).Contains("Removes the stored test cases.");
+        await Assert.That(ToolSession.SaveText(Definition(), Definition())).DoesNotContain("est cases");
+    }
+
+    [Test]
+    public async Task RunBinding_RefusesAnotherDefinitionThanTheOneThatWasRead()
+    {
+        var read = Definition() with { Tests = """[{"name":"one"}]""" };
+        read.RequireBinding(null);
+        (read with { Created = "later", Author = "other" }).RequireBinding(read.ApprovalBinding());
+        foreach (var changed in new[] { Definition(code: "return 2;"), read with { Parameters = "{\"type\":\"object\"}" }, read with { Tests = null } })
+            await Assert.That(Capture(() => changed.RequireBinding(read.ApprovalBinding()))).Contains("Nothing ran");
+        var parsed = ControlJobParser.Parse("""{"command":"run-tool","name":"my_tool","toolArgs":"{}","toolBinding":"abc"}""");
+        await Assert.That(parsed.Action!.ToolBinding).IsEqualTo("abc");
+    }
+
+    [Test]
+    public async Task Tests_HashShowsThatPathRedactionRewroteTheCases()
+    {
+        const string cases = """[{"name":"case","args":{"file":"C:\\Clients\\Tower.rvt"}}]""";
+        var response = CommandResponse<ActionResultData>.Ok("get-tool", new ActionResultData
+        {
+            Tool = Definition() with { Tests = cases },
+            TestsHash = CodeSource.CodeHash(cases)
+        }, 0);
+        var plain = CommandResponseJsonSerializer.Serialize(response);
+        await Assert.That(Received(plain)).IsTrue();
+        await Assert.That(Received(CommandResponseJsonSerializer.RedactPaths(plain))).IsFalse();
+
+        static bool Received(string json)
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            var data = document.RootElement.GetProperty("data");
+            return CodeSource.CodeHash(data.GetProperty("tool").GetProperty("tests").GetString()!) == data.GetProperty("testsHash").GetString();
+        }
+    }
+
+    [Test]
+    public async Task Tests_OmittedKeepsStoredCasesAndEmptyRemovesThem()
+    {
+        const string stored = """[{"name":"stored"}]""";
+        const string incoming = """[{"name":"new"}]""";
+        await Assert.That(ToolTestCases.Merge(null, stored)).IsEqualTo(stored);
+        await Assert.That(ToolTestCases.Merge("[]", stored)).IsNull();
+        await Assert.That(ToolTestCases.Merge(incoming, stored)).IsEqualTo(incoming);
+        var parsed = ControlJobParser.Parse("""{"command":"save-tool","name":"my_tool","toolTests":"[{\"name\":\"new\"}]"}""");
+        await Assert.That(parsed.Action!.ToolTests).IsEqualTo(incoming);
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("[]")]
+    [Arguments("{}")]
+    [Arguments("[1]")]
+    [Arguments("""[{"args":{}}]""")]
+    [Arguments("""[{"name":" "}]""")]
+    [Arguments("""[{"name":"a"},{"name":"a"}]""")]
+    [Arguments("""[{"name":"a\u202eb"}]""")]
+    public async Task Tests_RefuseInvalidStoredCases(string cases)
+    {
+        await Assert.That(() => (Definition() with { Tests = cases }).Validate()).Throws<ArgumentException>();
+    }
+
+    [Test]
+    public async Task Tests_AreLimitedTo50CasesAnd64Kilobytes()
+    {
+        static string Cases(int count) => "[" + string.Join(",", Enumerable.Range(0, count).Select(index => $$"""{"name":"case {{index}}"}""")) + "]";
+        (Definition() with { Tests = Cases(50) }).Validate();
+        await Assert.That(Capture(() => (Definition() with { Tests = Cases(51) }).Validate())).Contains("1 to 50");
+        await Assert.That(Capture(() => (Definition() with { Tests = $$"""[{"name":"{{new string('x', 65536)}}"}]""" }).Validate())).Contains("64 KB");
+    }
+
+    [System.Runtime.Serialization.DataContract]
+    private sealed record LegacyToolDefinition
+    {
+        [System.Runtime.Serialization.DataMember(Name = "name")] public string Name { get; init; } = "";
+        [System.Runtime.Serialization.DataMember(Name = "code")] public string Code { get; init; } = "";
+    }
+
+    [Test]
     public async Task Approval_BindsNameRevisionSchemaModeAndCannotBeReused()
     {
         var tool = Definition();
@@ -625,6 +750,11 @@ public sealed class MyToolsTests
         var longText = ToolSession.RunText(tool, new Dictionary<string, object> { ["text"] = new string('x', 400) });
         var preview = longText.Split(["Validated args: "], StringSplitOptions.None)[1].Split([". C#"], StringSplitOptions.None)[0];
         await Assert.That(preview.Length).IsEqualTo(300);
+        var paths = new Dictionary<string, object> { ["file"] = @"C:\Clients, Inc\Secret\Tower.rvt" };
+        await Assert.That(ToolSession.RunText(tool, paths)).Contains("Clients");
+        var redactedText = ToolSession.RunText(tool, paths, redactPaths: true);
+        await Assert.That(redactedText).Contains("{\"file\":\"Tower.rvt\"}");
+        await Assert.That(redactedText).DoesNotContain("Clients");
         await Assert.That(ToolSession.CacheKey(tool.Revision)).IsEqualTo("tool:" + tool.Revision);
         var audit = ToolSession.AuditText(tool.Name, tool.Revision, args.Keys);
         await Assert.That(audit).Contains(tool.Name);

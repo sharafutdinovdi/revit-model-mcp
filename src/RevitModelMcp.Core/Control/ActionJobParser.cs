@@ -34,6 +34,9 @@ public static class ActionJobParser
             var action = new ActionJobContract
             {
                 ToolParameters = job.ToolParameters,
+                ToolTests = job.ToolTests,
+                ToolBinding = job.ToolBinding,
+                RedactPaths = job.RedactPaths,
                 ToolArgs = job.ToolArgs ?? "{}",
                 ToolDescription = job.ToolDescription,
                 ToolMode = job.ToolMode ?? "action",
@@ -174,6 +177,7 @@ public static class ActionJobParser
                 ScheduleFilters = job.ScheduleFilters,
                 ScheduleSort = job.ScheduleSort,
                 Itemized = job.Itemized ?? true,
+                AreaSchemeId = job.AreaSchemeId,
                 PointsMm = job.PointsMm,
                 SystemType = job.SystemType,
                 WidthMm = job.WidthMm,
@@ -194,7 +198,9 @@ public static class ActionJobParser
                 action.Code = job.Code;
                 if (action.Code is not null) CodeSource.ValidateDisplayText(action.Code);
                 action.TransactionMode = job.Transaction ?? "auto";
-                action.MaxSeconds = job.MaxSeconds;
+                // A saved tool has no max_seconds argument, so a default limit there could not be raised.
+                action.MaxSeconds = job.MaxSeconds ?? (command == "execute-code" ? CodeSource.DefaultMaxSeconds : null);
+                action.Profile = job.Profile ?? false;
                 Require(action.MaxSeconds is null or >= 1, "max_seconds must be positive.");
                 Require(action.TransactionMode is "auto" or "group" or "none", "transaction must be auto, group or none.");
                 Require(action.TransactionMode != "none", CodeExecutionPolicy.TransactionNoneRefusal);
@@ -365,6 +371,7 @@ public static class ActionJobParser
                 Require(!string.IsNullOrWhiteSpace(action.Category), "category is required.");
                 Require(action.ScheduleFields is { Count: > 0 and <= 100 } && ValidNames(action.ScheduleFields), "fields must contain 1 to 100 names.");
                 Require(ValidOptional(action.Name), "name must not be blank.");
+                Require(action.AreaSchemeId is null or > 0, "area_scheme_id must be a positive ID.");
                 var scheduleFilters = action.ScheduleFilters ?? [];
                 Require(scheduleFilters.Count <= 20 && scheduleFilters.All(filter => filter is not null && !string.IsNullOrWhiteSpace(filter.Field) &&
                     ScheduleFilterOperators.IsKnown(filter.Operator) &&
@@ -887,6 +894,10 @@ public static class DeletionPolicy
 
     public static bool RequiresConfirmation(int deletedCount) => deletedCount > ConfirmationThreshold;
 
+    /// <summary>A supplied token is always checked. The threshold only decides whether a call without one is challenged.</summary>
+    public static bool ChecksConfirmation(int deletedCount, string? token, bool dryRun) =>
+        !dryRun && (token is not null || RequiresConfirmation(deletedCount));
+
     public static string BatchRefusal(int count) =>
         $"Deleting {count} elements (dependents included) exceeds {ConfirmationThreshold} and needs confirmation. Use revit_delete on its own.";
 }
@@ -894,6 +905,9 @@ public static class DeletionPolicy
 public sealed class ActionJobContract
 {
     public string? ToolParameters { get; set; }
+    public string? ToolTests { get; set; }
+    public string? ToolBinding { get; set; }
+    public bool RedactPaths { get; set; }
     public string ToolArgs { get; set; } = "{}";
     public string? ToolDescription { get; set; }
     public string ToolMode { get; set; } = "action";
@@ -907,6 +921,7 @@ public sealed class ActionJobContract
     public string? Code { get; set; }
     public string TransactionMode { get; set; } = "auto";
     public int? MaxSeconds { get; set; }
+    public bool Profile { get; set; }
     public string? Document { get; set; }
     public string? DocumentPath { get; set; }
     public string Mode { get; set; } = "detached";
@@ -1016,6 +1031,7 @@ public sealed class ActionJobContract
     public List<ScheduleFilterContract>? ScheduleFilters { get; set; }
     public List<ScheduleSortContract>? ScheduleSort { get; set; }
     public bool Itemized { get; set; } = true;
+    public long? AreaSchemeId { get; set; }
     public List<List<double>>? PointsMm { get; set; }
     public string? SystemType { get; set; }
     public double? WidthMm { get; set; }
@@ -1651,6 +1667,9 @@ public sealed class LinkRemovalResult
 public sealed partial class ControlJobContract
 {
     [DataMember(Name = "toolParameters")] public string? ToolParameters { get; set; }
+    [DataMember(Name = "toolTests")] public string? ToolTests { get; set; }
+    [DataMember(Name = "toolBinding")] public string? ToolBinding { get; set; }
+    [DataMember(Name = "redactPaths")] public bool RedactPaths { get; set; }
     [DataMember(Name = "toolArgs")] public string? ToolArgs { get; set; }
     [DataMember(Name = "toolDescription")] public string? ToolDescription { get; set; }
     [DataMember(Name = "toolMode")] public string? ToolMode { get; set; }
@@ -1659,6 +1678,9 @@ public sealed partial class ControlJobContract
     [DataMember(Name = "code")] public string? Code { get; set; }
     [DataMember(Name = "transaction")] public string? Transaction { get; set; }
     [DataMember(Name = "maxSeconds")] public int? MaxSeconds { get; set; }
+    [DataMember(Name = "profile")] public bool? Profile { get; set; }
+    [DataMember(Name = "includeWarnings")] public bool? IncludeWarnings { get; set; }
+    [DataMember(Name = "targetYears")] public int[]? TargetYears { get; set; }
     [DataMember(Name = "document")] public string? Document { get; set; }
     [DataMember(Name = "mode")] public string? Mode { get; set; }
     [DataMember(Name = "worksets")] public string? Worksets { get; set; }
@@ -1740,6 +1762,7 @@ public sealed partial class ControlJobContract
     [DataMember(Name = "scheduleFilters")] public List<ScheduleFilterContract>? ScheduleFilters { get; set; }
     [DataMember(Name = "scheduleSort")] public List<ScheduleSortContract>? ScheduleSort { get; set; }
     [DataMember(Name = "itemized")] public bool? Itemized { get; set; }
+    [DataMember(Name = "areaSchemeId")] public long? AreaSchemeId { get; set; }
     [DataMember(Name = "pointsMm")] public List<List<double>>? PointsMm { get; set; }
     [DataMember(Name = "systemType")] public string? SystemType { get; set; }
     [DataMember(Name = "widthMm")] public double? WidthMm { get; set; }
@@ -1940,6 +1963,11 @@ public sealed record ScriptWarning
     [DataMember(Name = "ruleId")] public string RuleId { get; init; } = string.Empty;
     [DataMember(Name = "member")] public string Member { get; init; } = string.Empty;
     [DataMember(Name = "message")] public string Message { get; init; } = string.Empty;
+    [DataMember(Name = "line", EmitDefaultValue = false)] public int? Line { get; init; }
+    [DataMember(Name = "severity", EmitDefaultValue = false)] public string? Severity { get; init; }
+    [DataMember(Name = "category", EmitDefaultValue = false)] public string? Category { get; init; }
+    [DataMember(Name = "confidence", EmitDefaultValue = false)] public string? Confidence { get; init; }
+    [DataMember(Name = "suggestedFix", EmitDefaultValue = false)] public string? SuggestedFix { get; init; }
 }
 
 [DataContract]
@@ -2003,6 +2031,9 @@ public sealed class ActionResultData
     [DataMember(Name = "failures", EmitDefaultValue = false)] public List<RevitModelMcp.Core.Batch.CallFailureRecord>? Failures { get; set; }
     [DataMember(Name = "dialogs", EmitDefaultValue = false)] public List<RevitModelMcp.Core.Batch.BatchDialogRecord>? Dialogs { get; set; }
     [DataMember(Name = "tool", EmitDefaultValue = false)] internal ToolDefinition? Tool { get; set; }
+    [DataMember(Name = "toolBinding", EmitDefaultValue = false)] public string? ToolBinding { get; set; }
+    [DataMember(Name = "testsHash", EmitDefaultValue = false)] public string? TestsHash { get; set; }
+    [DataMember(Name = "executionStarted", EmitDefaultValue = false)] public bool? ExecutionStarted { get; set; }
     [DataMember(Name = "invalid", EmitDefaultValue = false)] internal List<InvalidTool>? Invalid { get; set; }
     [DataMember(Name = "tools", EmitDefaultValue = false)] internal List<ToolDefinition>? Tools { get; set; }
     [DataMember(Name = "installedPacks", EmitDefaultValue = false)] internal RevitModelMcp.Core.Tools.InstalledPackSummary[]? InstalledPacks { get; set; }
@@ -2032,6 +2063,7 @@ public sealed class ActionResultData
     [DataMember(Name = "stackTrace", EmitDefaultValue = false)] public List<string>? StackTrace { get; set; }
     [DataMember(Name = "title", EmitDefaultValue = false)] public string? Title { get; set; }
     [DataMember(Name = "isWorkshared", EmitDefaultValue = false)] public bool? IsWorkshared { get; set; }
+    [DataMember(Name = "deleteImpact", EmitDefaultValue = false)] public DeleteImpactPreview? DeleteImpact { get; set; }
     [DataMember(Name = "isDetached", EmitDefaultValue = false)] public bool? IsDetached { get; set; }
     [DataMember(Name = "isCentral", EmitDefaultValue = false)] public bool? IsCentral { get; set; }
     [DataMember(Name = "openedAs", EmitDefaultValue = false)] public string? OpenedAs { get; set; }
@@ -2129,7 +2161,9 @@ public sealed class ActionResultData
     [DataMember(Name = "unjoinedReasons", EmitDefaultValue = false)] public Dictionary<string, int>? UnjoinedReasons { get; set; }
     [DataMember(Name = "unpairedLines", EmitDefaultValue = false)] public int? UnpairedLines { get; set; }
     [DataMember(Name = "skippedShortSegments", EmitDefaultValue = false)] public int? SkippedShortSegments { get; set; }
+    [DataMember(Name = "compilationHash", EmitDefaultValue = false)] public string? CompilationHash { get; set; }
     [DataMember(Name = "scriptWarnings", EmitDefaultValue = false)] public List<ScriptWarning>? ScriptWarnings { get; set; }
+    [DataMember(Name = "profile", EmitDefaultValue = false)] public ScriptProfileData? Profile { get; set; }
     [DataMember(Name = "blastRadius", EmitDefaultValue = false)] public BlastRadiusSummary? BlastRadius { get; set; }
     public void PublishBatchProgress(int total, string current, Action<string>? delivery)
     {

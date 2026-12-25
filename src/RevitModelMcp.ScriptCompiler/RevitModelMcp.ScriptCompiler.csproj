@@ -18,5 +18,6 @@
   <ItemGroup>
     <!-- PrivateAssets keeps Roslyn out of the add-in's compile graph; Publish ships it into roslyn/. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" PrivateAssets="all" Publish="true"/>
+    <EmbeddedResource Include="..\RevitModelMcp.Core\Control\gotchas.json" LogicalName="RevitModelMcp.Control.gotchas.json"/>
   </ItemGroup>
 </Project>

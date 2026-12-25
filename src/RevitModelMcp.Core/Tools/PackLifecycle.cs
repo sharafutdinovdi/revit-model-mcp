@@ -306,7 +306,8 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
                         Revision = revision,
                         ReplacedRevision = previous is null ? "" : previous.Revision == revision ? previous.ReplacedRevision : previous.Revision,
                         Form = incoming.Form,
-                        PackTransaction = incoming.Transaction
+                        PackTransaction = incoming.Transaction,
+                        Tests = incoming.Tests
                     };
                     definition.Validate();
                     var preference = member.Observed.Presentation ?? new ToolPresentation();
@@ -441,7 +442,8 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
         ("label", before.Label != after.Label), ("description", before.Description != after.Description), ("mode", before.Mode != after.Mode),
         ("testedRevitYears", !before.TestedRevitYears.SequenceEqual(after.TestedRevitYears)), ("transaction", before.Transaction != after.Transaction),
         ("parameters", before.Parameters != after.Parameters), ("code", before.Code != after.Code),
-        ("form", ToolJson.Serialize(before.Form) != ToolJson.Serialize(after.Form)), ("icon16", before.Icon16 != after.Icon16), ("icon32", before.Icon32 != after.Icon32));
+        ("form", ToolJson.Serialize(before.Form) != ToolJson.Serialize(after.Form)), ("icon16", before.Icon16 != after.Icon16), ("icon32", before.Icon32 != after.Icon32),
+        ("tests", before.Tests != after.Tests));
 
     private static string[] Changed(params (string Name, bool Changed)[] fields) =>
         fields.Where(field => field.Changed).Select(field => field.Name).ToArray();

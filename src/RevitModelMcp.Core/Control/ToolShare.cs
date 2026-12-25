@@ -29,6 +29,7 @@ internal sealed record ToolShare
     internal string Icon32 { get; init; } = "";
     internal PackManifest? Pack { get; init; }
     internal ToolFormBlock[]? Form { get; init; }
+    internal string? Tests { get; init; }
 
     internal static ToolShare From(ToolDefinition definition, ToolPresentation presentation)
     {
@@ -46,7 +47,8 @@ internal sealed record ToolShare
             Icon16 = presentation.SmallPng,
             Icon32 = presentation.LargePng,
             Pack = definition.Pack,
-            Form = definition.Form
+            Form = definition.Form,
+            Tests = definition.Tests
         };
     }
 
@@ -63,13 +65,14 @@ internal sealed record ToolShare
         Icon16 = member.Icon16 ?? "",
         Icon32 = member.Icon32 ?? "",
         Pack = manifest,
-        Form = member.Form
+        Form = member.Form,
+        Tests = member.Tests
     };
 
     internal static PackExchangeMember CreateMember(ToolShare share) => SealMember(new PackExchangeMember(
         Format, PackExchange.Version, share.Name, share.Label, share.Description, share.Mode, share.TestedRevitYears,
         share.Transaction, share.Parameters, share.Code, "", share.Form,
-        share.Icon16.Length == 0 ? null : share.Icon16, share.Icon32.Length == 0 ? null : share.Icon32), false);
+        share.Icon16.Length == 0 ? null : share.Icon16, share.Icon32.Length == 0 ? null : share.Icon32, share.Tests), false);
 
     internal static PackExchange CreatePack(PackManifest manifest, IReadOnlyList<ToolShare> tools)
     {
@@ -176,6 +179,7 @@ internal sealed record ToolShare
             foreach (var block in form)
                 if (block.Kind == "options")
                     ValidateOptions(block, properties[block.Name]);
+        ToolTestCases.Validate(member.Tests);
         ValidateIcon(member.Icon16, 16);
         ValidateIcon(member.Icon32, 32);
         var normalized = member with
@@ -350,7 +354,7 @@ internal sealed record ToolShare
     private static PackExchangeMember ReadMember(object? value)
     {
         var fields = ReadObject(value, ["format", "formatVersion", "name", "label", "description", "mode", "testedRevitYears",
-            "transaction", "parameters", "code", "fingerprint"], "form", "icon16", "icon32");
+            "transaction", "parameters", "code", "fingerprint"], "form", "icon16", "icon32", "tests");
         var blocks = Optional<List<object?>>(fields, "form");
         if (blocks is { Count: > 32 }) throw new ArgumentException("A tool form can contain at most 32 blocks.");
         return SealMember(new PackExchangeMember(
@@ -358,7 +362,8 @@ internal sealed record ToolShare
             Read<string>(fields, "label"), Read<string>(fields, "description"), Read<string>(fields, "mode"),
             Read<List<object?>>(fields, "testedRevitYears").Select(ReadInteger).ToArray(), Read<string>(fields, "transaction"),
             Read<string>(fields, "parameters"), Read<string>(fields, "code"), Read<string>(fields, "fingerprint"),
-            blocks?.Select(ReadBlock).ToArray(), Optional<string>(fields, "icon16"), Optional<string>(fields, "icon32")), true);
+            blocks?.Select(ReadBlock).ToArray(), Optional<string>(fields, "icon16"), Optional<string>(fields, "icon32"),
+            Optional<string>(fields, "tests")), true);
     }
 
     private static ToolFormBlock ReadBlock(object? value)
@@ -408,7 +413,7 @@ internal sealed record ToolShare
         ("format", Format), ("formatVersion", PackExchange.Version), ("name", member.Name), ("label", member.Label),
         ("description", member.Description), ("mode", member.Mode), ("testedRevitYears", member.TestedRevitYears), ("transaction", member.Transaction),
         ("parameters", member.Parameters), ("code", member.Code), ("fingerprint", includeFingerprint ? member.Fingerprint : null),
-        ("form", member.Form?.Select(BlockObject)), ("icon16", member.Icon16), ("icon32", member.Icon32));
+        ("form", member.Form?.Select(BlockObject)), ("icon16", member.Icon16), ("icon32", member.Icon32), ("tests", member.Tests));
 
     private static Dictionary<string, object?> BlockObject(ToolFormBlock block) => PresentFields(
         ("kind", block.Kind), ("name", block.Name), ("label", block.Label), ("direction", block.Direction),
@@ -462,6 +467,11 @@ internal sealed record ToolShare
         {
             builder.Append(",\"form\":").Append(ToolJson.Serialize(Form));
         }
+        if (Tests is not null)
+        {
+            builder.Append(",\"tests\":");
+            CodeResultLimiter.WriteJson(builder, Tests);
+        }
         return CodeSource.CodeHash(builder.Append('}').ToString());
     }
 
@@ -477,6 +487,11 @@ internal sealed record ToolShare
             CodeResultLimiter.WriteJson(builder, member.Value);
         }
         if (Form is not null) builder.Append(",\n  \"form\": ").Append(ToolJson.Serialize(Form));
+        if (Tests is not null)
+        {
+            builder.Append(",\n  \"tests\": ");
+            CodeResultLimiter.WriteJson(builder, Tests);
+        }
         return builder.Append("\n}\n").ToString();
     }
 
@@ -593,7 +608,8 @@ internal sealed record ToolShare
         ReplacedRevision = replacedRevision,
         Revision = ToolDefinition.Hash(Code),
         Pack = Pack,
-        Form = Form
+        Form = Form,
+        Tests = Tests
     };
 
     internal ToolPresentation ApplyTo(ToolPresentation existing) => existing with
@@ -622,7 +638,7 @@ internal sealed record ToolShare
             throw new ArgumentException("Tool file must contain one JSON object with unique members.");
         }
         var expected = new ToolShare().Members().Select(member => member.Key).Concat(["fingerprint"]).ToArray();
-        if (members.Keys.Except(expected.Append("form"), StringComparer.Ordinal).Any()) throw new ArgumentException("Tool file contains an unknown member.");
+        if (members.Keys.Except(expected.Concat(["form", "tests"]), StringComparer.Ordinal).Any()) throw new ArgumentException("Tool file contains an unknown member.");
         foreach (var name in expected)
             if (!members.ContainsKey(name)) throw new ArgumentException($"Tool file is missing {name}.");
         string ReadString(string name)
@@ -666,8 +682,10 @@ internal sealed record ToolShare
             Code = ReadString("code"),
             Icon16 = ReadString("icon16"),
             Icon32 = ReadString("icon32"),
-            Form = form
+            Form = form,
+            Tests = members.ContainsKey("tests") ? ReadString("tests") : null
         };
+        ToolTestCases.Validate(share.Tests);
         try
         {
             ValidateRawSource(share.Code);
@@ -800,7 +818,7 @@ internal sealed record ToolShare
         }
         try
         {
-            foreach (var (field, value) in new[] { ("name", Name), ("label", Label), ("description", Description), ("parameters", Parameters), ("code", Code) })
+            foreach (var (field, value) in new[] { ("name", Name), ("label", Label), ("description", Description), ("parameters", Parameters), ("code", Code), ("tests", Tests ?? "") })
                 foreach (var (kind, pattern) in patterns)
                 {
                     var remaining = budget - stopwatch.Elapsed;

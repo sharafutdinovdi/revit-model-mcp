@@ -19,11 +19,16 @@ internal static class MyToolsRibbon
 {
     private static readonly List<PushButton> Buttons = [];
     private static RibbonPanel? _panel;
+    private static PulldownButton? _moreButton;
     private static IReadOnlyList<string> _names = [];
+    private static bool _stale;
+
+    /// <summary>While My tools is open, Refresh waits for the window to share the snapshot it reads after each action.</summary>
+    internal static bool Held { get; set; }
 
     internal static void Initialize(UIControlledApplication application, string tabName, PulldownButton menu)
     {
-        // The first slots are large buttons on their own panel so a pinned tool is visible at once. Overflow stays in the menu.
+        // The first 8 slots are large buttons on their own panel so a pinned tool is visible at once. Slots 9-24 sit in the More pulldown on the same panel.
         _panel = application.CreatePanel("My tools", tabName);
         _panel.Visible = false;
         Buttons.Add(_panel.AddPushButton<MyToolSlot01>("Saved tool 1"));
@@ -35,25 +40,28 @@ internal static class MyToolsRibbon
         Buttons.Add(_panel.AddPushButton<MyToolSlot07>("Saved tool 7"));
         Buttons.Add(_panel.AddPushButton<MyToolSlot08>("Saved tool 8"));
         foreach (var button in Buttons) button.Visible = false;
-        Buttons.Add(menu.AddPushButton<MyToolSlot09>("Saved tool 9"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot10>("Saved tool 10"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot11>("Saved tool 11"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot12>("Saved tool 12"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot13>("Saved tool 13"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot14>("Saved tool 14"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot15>("Saved tool 15"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot16>("Saved tool 16"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot17>("Saved tool 17"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot18>("Saved tool 18"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot19>("Saved tool 19"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot20>("Saved tool 20"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot21>("Saved tool 21"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot22>("Saved tool 22"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot23>("Saved tool 23"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot24>("Saved tool 24"));
+        _moreButton = _panel.AddPullDownButton(ToolRibbonSlots.MoreButtonText(0));
+        _moreButton.Visible = false;
+        _moreButton.ToolTip = "Run the saved tools that do not fit on the panel.";
+        _moreButton.LongDescription = "The panel shows the first 8 tools. This menu holds the next 16. Change the order in My tools > Manage my tools.";
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot09>("Saved tool 9"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot10>("Saved tool 10"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot11>("Saved tool 11"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot12>("Saved tool 12"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot13>("Saved tool 13"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot14>("Saved tool 14"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot15>("Saved tool 15"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot16>("Saved tool 16"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot17>("Saved tool 17"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot18>("Saved tool 18"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot19>("Saved tool 19"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot20>("Saved tool 20"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot21>("Saved tool 21"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot22>("Saved tool 22"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot23>("Saved tool 23"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot24>("Saved tool 24"));
         foreach (var button in Buttons)
             button.SetAvailabilityController<SavedToolAvailability>();
-        menu.AddSeparator();
         menu.AddPushButton<MyToolsCommand>("Manage my tools").SetAvailabilityController<ZeroDocumentAvailability>();
         menu.AddPushButton<ToolsetSettingsCommand>("Settings").SetAvailabilityController<ZeroDocumentAvailability>();
         Refresh();
@@ -65,6 +73,7 @@ internal static class MyToolsRibbon
         PaneTheme.Changed -= Refresh;
         Buttons.Clear();
         _panel = null;
+        _moreButton = null;
         _names = [];
     }
 
@@ -72,20 +81,39 @@ internal static class MyToolsRibbon
     {
         PackRibbon.RequestRefresh();
         if (Buttons.Count == 0) return;
-        var names = new List<string>();
+        if (Held)
+        {
+            _stale = true;
+            return;
+        }
         try
         {
-            var tools = MyTools.Store.List();
-            var titles = tools.ToDictionary(tool => tool.Name, tool => SafeTitle(tool.Parameters));
+            // When another process holds the store, the request above updates these buttons on a later Idling.
+            if (ToolStoreSnapshot.TryRead(MyTools.Store) is { } snapshot) Apply(snapshot);
+        }
+        catch (Exception exception) { Hide(exception); }
+    }
+
+    internal static void ApplyHeld(ToolStoreSnapshot snapshot)
+    {
+        if (_stale) Apply(snapshot);
+    }
+
+    internal static void Apply(ToolStoreSnapshot snapshot)
+    {
+        _stale = false;
+        if (Buttons.Count == 0) return;
+        try
+        {
             HashSet<string> managed;
-            try { managed = PackRibbon.ManagedNames(new PackStore(MyTools.Store).Catalogue()); }
+            try { managed = PackRibbon.ManagedNames(snapshot.Packs); }
             catch (Exception exception)
             {
                 managed = [];
                 PluginLog.Warn("Pack catalogue could not be read for the My tools ribbon: " + exception.Message);
             }
-            names.AddRange(ToolRibbonSlots.Assign(tools.Select(tool => tool.Name).Where(name => !managed.Contains(name)),
-                name => MyTools.Presentation.Get(name, titles[name])));
+            var names = ToolRibbonSlots.Assign(snapshot.Tools.Select(tool => tool.Name).Where(name => !managed.Contains(name)),
+                name => snapshot[name].Presentation);
             for (var index = 0; index < Buttons.Count; index++)
             {
                 var button = Buttons[index];
@@ -94,10 +122,9 @@ internal static class MyToolsRibbon
                     button.Visible = false;
                     continue;
                 }
-                var tool = tools.Single(candidate => candidate.Name == names[index]);
+                var (tool, presentation) = snapshot[names[index]];
                 try
                 {
-                    var presentation = MyTools.Presentation.Get(tool.Name, titles[tool.Name]);
                     button.ItemText = presentation.Label;
                     button.ToolTip = tool.Description;
                     button.LongDescription = $"{tool.Mode}; revision {tool.Revision[..12]}; tested Revit years: {string.Join(", ", tool.TestedRevitYears)}. Saved C# has full Revit API and user rights.";
@@ -113,21 +140,26 @@ internal static class MyToolsRibbon
                 }
             }
             _names = names;
+            var summary = ToolRibbonSlots.Summarize(names);
+            if (_moreButton is not null)
+            {
+                _moreButton.ItemText = ToolRibbonSlots.MoreButtonText(summary.MoreCount);
+                _moreButton.Image = BimIconKit.RenderRibbonBitmap("batch-layers", BimAccent.Slate, 16, KitTheme.IsDark);
+                _moreButton.LargeImage = BimIconKit.RenderRibbonBitmap("batch-layers", BimAccent.Slate, 32, KitTheme.IsDark);
+                _moreButton.Visible = summary.MoreCount > 0;
+            }
             if (_panel is not null) _panel.Visible = names.Count > 0;
         }
-        catch (Exception exception)
-        {
-            _names = [];
-            foreach (var button in Buttons) button.Visible = false;
-            if (_panel is not null) _panel.Visible = false;
-            PluginLog.Warn("My tools ribbon could not be refreshed. Open My tools to review the store. " + exception.Message);
-        }
+        catch (Exception exception) { Hide(exception); }
     }
 
-    private static string? SafeTitle(string parameters)
+    internal static void Hide(Exception exception)
     {
-        try { return ToolArguments.Title(parameters); }
-        catch (ArgumentException) { return null; }
+        _names = [];
+        foreach (var button in Buttons) button.Visible = false;
+        if (_moreButton is not null) _moreButton.Visible = false;
+        if (_panel is not null) _panel.Visible = false;
+        PluginLog.Warn("My tools ribbon could not be refreshed. Open My tools to review the store. " + exception.Message);
     }
 
     internal static void Run(UIApplication application, int slot)
@@ -156,14 +188,20 @@ public sealed class SavedToolAvailability : IExternalCommandAvailability
 
 internal static class ToolIcons
 {
+    private static readonly BoundedCache<(string Key, int Size, bool IsDark), ImageSource> Cache = new(256);
+
     internal static ImageSource Load(ToolPresentation presentation, int size, bool? isDark = null, string? toolName = null)
     {
         var png = size == 16 ? presentation.SmallPng : presentation.LargePng;
         if (!string.IsNullOrEmpty(png))
         {
+            var pngKey = (png, size, false);
+            if (Cache.TryGet(pngKey, out var cachedPng)) return cachedPng;
             try
             {
-                return Decode(png, size);
+                var decoded = Decode(png, size);
+                Cache.Set(pngKey, decoded);
+                return decoded;
             }
             catch (Exception exception) when (exception is IOException or ArgumentException or NotSupportedException or FormatException)
             {
@@ -171,7 +209,13 @@ internal static class ToolIcons
             }
         }
         var (glyph, accent) = DefaultGlyph(toolName);
-        return BimIconKit.RenderRibbonBitmap(glyph, accent, size, isDark ?? KitTheme.IsDark);
+        var dark = isDark ?? KitTheme.IsDark;
+        var glyphKey = ($"glyph:{glyph}:{accent}", size, dark);
+        if (Cache.TryGet(glyphKey, out var cachedGlyph)) return cachedGlyph;
+        var rendered = BimIconKit.RenderRibbonBitmap(glyph, accent, size, dark);
+        if (rendered.CanFreeze) rendered.Freeze();
+        Cache.Set(glyphKey, rendered);
+        return rendered;
     }
 
     private static (string Glyph, BimAccent Accent) DefaultGlyph(string? name)

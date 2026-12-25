@@ -96,7 +96,7 @@ def test_documented_tool_access_counts_match_registry(built):
     tools = built["tools"]
     read_only = sum(tool["access"] == "read_only" for tool in tools)
     modifying = len(tools) - read_only
-    assert (len(tools), read_only, modifying) == (94, 37, 57)
+    assert (len(tools), read_only, modifying) == (97, 39, 58)
     row = f"| Tools | {len(tools)} ({read_only} read-only, {modifying} modifying) |"
     documentation = REPOSITORY_ROOT / "docs" / "mcp-specifications.md"
     assert row in documentation.read_text(encoding="utf-8")
@@ -218,3 +218,100 @@ def test_resources_and_prompts_have_descriptions(built):
         assert built[section]
         for entry in built[section]:
             assert entry["description"].strip(), entry
+
+
+TOOLS_DOC = Path(__file__).resolve().parents[2] / "docs" / "tools.md"
+
+
+def _reference(generator, built, registry):
+    return generator["render_tools_reference"](built, registry[0])
+
+
+def test_tools_doc_matches_registry(generator, built, registry):
+    block = _reference(generator, built, registry)
+    doc = TOOLS_DOC.read_text(encoding="utf-8")
+    assert generator["splice_tools_doc"](doc, block) == doc, (
+        "docs/tools.md differs from the tool registry. Regenerate with "
+        "cd server && uv run python ../build/tool_manifest.py --write"
+    )
+    for tool in built["tools"]:
+        assert f"#### `{tool['name']}`" in block
+
+
+def test_tools_reference_is_deterministic_and_clean(generator, built, registry):
+    first = _reference(generator, built, registry)
+    assert first == _reference(generator, built, registry)
+    assert "\u2014" not in first
+    assert "\u2013" not in first
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Read names, e.g. Mark. Then stop.", "Read names, e.g. Mark."),
+        ("Read one view, i.e. the active one. Then stop.", "Read one view, i.e. the active one."),
+        ("Read   names. Then stop.", "Read names."),
+        ("Read names, e.g. Mark", "Read names, e.g. Mark"),
+    ],
+)
+def test_first_sentence_keeps_abbreviations(generator, text, expected):
+    assert generator["_first_sentence"](text) == expected
+
+
+def test_tools_doc_drift_is_detected(generator, built, registry, tmp_path):
+    block = _reference(generator, built, registry)
+    doc = TOOLS_DOC.read_text(encoding="utf-8")
+    drifted = tmp_path / "tools.md"
+    drifted.write_text(doc.replace("| `wait_seconds` |", "| `wait_secs` |", 1), encoding="utf-8")
+    assert generator["splice_tools_doc"](drifted.read_text(encoding="utf-8"), block) == doc
+
+    manifest = tmp_path / "tool-manifest.json"
+    manifest.write_text(generator["render"](built), encoding="utf-8")
+    paths = ["--output", str(manifest), "--tools-doc", str(drifted)]
+    argv = ["tool_manifest.py", "--check", *paths]
+    with patch("sys.argv", argv):
+        with pytest.raises(SystemExit) as exit_info:
+            generator["main"]()
+    assert exit_info.value.code == 1
+    with patch("sys.argv", ["tool_manifest.py", "--write", *paths]):
+        generator["main"]()
+    with patch("sys.argv", argv):
+        generator["main"]()
+
+
+@pytest.mark.parametrize("change", ["nullable", "nested"])
+def test_reference_changes_with_details_the_tables_shorten(generator, built, registry, change):
+    tools = [tool.model_copy(deep=True) for tool in registry[0]]
+    schema = next(
+        tool.input_schema for tool in tools if "job_id" in tool.input_schema.get("properties", {})
+    )
+    before = generator["render_tools_reference"](built, tools)
+    target = schema["properties"]["job_id"]
+    if change == "nullable":
+        target["anyOf"] = [item for item in target["anyOf"] if item.get("type") != "null"]
+    else:
+        target["anyOf"][0]["properties"] = {"nested": {"type": "integer"}}
+    after = generator["render_tools_reference"](built, tools)
+    assert after != before
+    assert after.split("## Tool arguments")[1] == before.split("## Tool arguments")[1]
+
+
+def test_reference_shows_literals_and_confirmation_conditions(generator, built, registry):
+    block = _reference(generator, built, registry)
+    removal = block.split("#### `revit_remove_links`")[1].split("####")[0]
+    assert '"*"' in removal
+    assert "Confirmation: `always`. Every call except dry_run" in removal
+
+
+def test_relative_manifest_path_still_checks_the_tools_doc(generator, monkeypatch, capsys):
+    monkeypatch.chdir(REPOSITORY_ROOT / "server")
+    argv = ["tool_manifest.py", "--check", "--output", "../docs/tool-manifest.json"]
+    with (
+        patch("sys.argv", argv),
+        patch.dict(
+            generator["main"].__globals__, splice_tools_doc=lambda doc, block: doc + "stale"
+        ),
+    ):
+        with pytest.raises(SystemExit):
+            generator["main"]()
+    assert "tools.md is out of date" in capsys.readouterr().err

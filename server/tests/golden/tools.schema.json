@@ -415,6 +415,21 @@
       "readOnlyHint": true
     },
     "properties": {
+      "detail": {
+        "anyOf": [
+          {
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
       "document": {
         "anyOf": [
           {
@@ -479,6 +494,68 @@
     "required": [
       "query"
     ],
+    "type": "object"
+  },
+  "revit_api_versions": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": null,
+      "readOnlyHint": true
+    },
+    "properties": {
+      "from_year": {
+        "anyOf": [
+          {
+            "maximum": 2027,
+            "minimum": 2022,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "limit": {
+        "default": 25,
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "offset": {
+        "default": 0,
+        "maximum": 1000000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "query": {
+        "anyOf": [
+          {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "to_year": {
+        "anyOf": [
+          {
+            "maximum": 2027,
+            "minimum": 2022,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
     "type": "object"
   },
   "revit_apply_view_template": {
@@ -1150,6 +1227,83 @@
     ],
     "type": "object"
   },
+  "revit_compile_code": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": null,
+      "readOnlyHint": true
+    },
+    "properties": {
+      "code": {
+        "maxLength": 200000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "document": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "include_warnings": {
+        "default": true,
+        "type": "boolean"
+      },
+      "process_id": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "target_years": {
+        "anyOf": [
+          {
+            "items": {
+              "maximum": 2027,
+              "minimum": 2022,
+              "type": "integer"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "timeout_seconds": {
+        "default": 120,
+        "type": "integer"
+      },
+      "transaction": {
+        "default": "auto",
+        "enum": [
+          "auto",
+          "group",
+          "read",
+          "none"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "code"
+    ],
+    "type": "object"
+  },
   "revit_copy": {
     "annotations": {
       "destructiveHint": true,
@@ -1444,6 +1598,19 @@
       "readOnlyHint": false
     },
     "properties": {
+      "area_scheme_id": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "maximum": 9223372036854775807,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
       "category": {
         "minLength": 1,
         "pattern": "\\S",
@@ -2479,6 +2646,10 @@
           }
         ],
         "default": null
+      },
+      "profile": {
+        "default": false,
+        "type": "boolean"
       },
       "timeout_seconds": {
         "default": 600,
@@ -6312,6 +6483,22 @@
           }
         ],
         "default": null
+      },
+      "tests": {
+        "anyOf": [
+          {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
       }
     },
     "required": [
@@ -6914,6 +7101,315 @@
     "required": [
       "view"
     ],
+    "type": "object"
+  },
+  "revit_test_tool": {
+    "$defs": {
+      "CaseExpectation": {
+        "additionalProperties": false,
+        "properties": {
+          "blast_radius": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/$defs/CountRange"
+                },
+                "minProperties": 1,
+                "propertyNames": {
+                  "enum": [
+                    "added",
+                    "modified",
+                    "deleted"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "compiled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "error_contains": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "max_script_warnings": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "max_seconds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "result": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/ResultExpectation"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "success": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      },
+      "CountRange": {
+        "additionalProperties": false,
+        "properties": {
+          "max": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "min": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      },
+      "ResultExpectation": {
+        "additionalProperties": false,
+        "properties": {
+          "equals": {},
+          "path": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "equals",
+          "path"
+        ],
+        "type": "object"
+      },
+      "ToolTestCase": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "compile_only": {
+            "default": false,
+            "type": "boolean"
+          },
+          "expect": {
+            "$ref": "#/$defs/CaseExpectation"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "transaction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "group"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": null,
+      "readOnlyHint": false
+    },
+    "properties": {
+      "cases": {
+        "anyOf": [
+          {
+            "items": {
+              "$ref": "#/$defs/ToolTestCase"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "code": {
+        "anyOf": [
+          {
+            "maxLength": 200000,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "confirm_token": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "document": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "junit_path": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "name": {
+        "anyOf": [
+          {
+            "pattern": "^[a-z][a-z0-9_]{2,47}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "process_id": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "stop_on_failure": {
+        "default": false,
+        "type": "boolean"
+      },
+      "timeout_seconds": {
+        "default": 600,
+        "maximum": 3600,
+        "minimum": 30,
+        "type": "integer"
+      }
+    },
     "type": "object"
   },
   "revit_ui_state": {

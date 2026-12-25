@@ -179,7 +179,7 @@ See [safety](#safety).
 | --- | --- |
 | Edit elements | `revit_move`, `revit_rotate`, `revit_copy`, `revit_mirror`, `revit_change_type`, `revit_set_parameter`, `revit_update_parameters`, `revit_delete` |
 | Control the workstation lock | `revit_set_read_only` |
-| Save, discover, review, run, and delete approved procedures | `revit_save_tool`, `revit_list_tools`, `revit_get_tool`, `revit_run_tool`, `revit_delete_tool` |
+| Save, discover, review, run, test, and delete approved procedures | `revit_save_tool`, `revit_list_tools`, `revit_get_tool`, `revit_run_tool`, `revit_test_tool`, `revit_delete_tool` |
 | Run many steps as one undo | `revit_run_actions` |
 | Create elements | `revit_create_wall`, `revit_create_mep_run` |
 | Work with families | `revit_load_family`, `revit_place_family`, `revit_place_families`, `revit_edit_families` |

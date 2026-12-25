@@ -115,6 +115,41 @@ def test_forged_vector_is_rejected_for_its_fingerprint():
         pack_contract.validate_pack_file((VECTORS / "forged.mcptools.json").read_bytes())
 
 
+def with_tests(text):
+    """The vector with test cases on one tool and both fingerprints recomputed."""
+    document = json.loads(VALID)
+    parsed = pack_contract._parse(json.dumps(document["tools"][1]))
+    member = pack_contract._seal_member(parsed) | {"tests": text}
+    member["fingerprint"] = pack_contract._fingerprint(member)
+    document["tools"][1] = member
+    manifest = pack_contract._seal_manifest(pack_contract._parse(json.dumps(document["pack"])))
+    document["fingerprint"] = pack_contract._fingerprint(
+        {
+            "format": pack_contract.PACK_FORMAT,
+            "formatVersion": pack_contract.PACK_FORMAT_VERSION,
+            "pack": manifest,
+            "tools": [item["fingerprint"] for item in document["tools"]],
+        }
+    )
+    return document
+
+
+def test_test_cases_are_covered_by_the_fingerprint():
+    document = with_tests('[{"name":"case"}]')
+    pack_contract.validate_pack_file(json.dumps(document).encode())
+    document["tools"][1]["tests"] = '[{"name":"other"}]'
+    with pytest.raises(pack_contract.PackFileError, match="fingerprint"):
+        pack_contract.validate_pack_file(json.dumps(document).encode())
+
+
+@pytest.mark.parametrize(
+    "text", ["[]", "{}", "[1]", '[{"name":" "}]', '[{"name":"a"},{"name":"a"}]']
+)
+def test_invalid_test_cases_are_rejected(text):
+    with pytest.raises(pack_contract.PackFileError, match="case"):
+        pack_contract.validate_pack_file(json.dumps(with_tests(text)).encode())
+
+
 def test_v1_pack_is_rejected():
     with pytest.raises(pack_contract.PackFileError):
         pack_contract.validate_pack_file((VECTORS / "valid-v1.mcptools.json").read_bytes())

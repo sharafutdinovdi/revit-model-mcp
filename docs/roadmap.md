@@ -4,7 +4,7 @@ description: "Model MCP planned work and current scope for Revit integration and
 
 # Roadmap
 
-Review date: 2026-10-23.
+Review date: 2026-12-24.
 
 Model MCP is an add-in plus an MCP server that lets a coordinator's AI client drive a live Revit session.
 I keep actions confirm-first for irreversible steps and undo-first for model changes.
@@ -71,46 +71,34 @@ See [CHANGELOG.md](changelog.md) for what shipped in each version.
 - **Connect** registers Claude Code in one click, and **Check connection** verifies the server and detected apps.
 - `revit_audit_report` exports BCF 2.1 findings next to XLSX and HTML reports. See [#216](https://github.com/sharafutdinovdi/revit-model-mcp/issues/216).
 
+## Version 4.0.0
+
+- **My tools** opens and searches without freezing Revit, and a repeated script starts faster.
+- Scripts with runaway loops stop at a time limit or on request and roll back. Blocking Revit calls and `goto` loops still run to the end; see [the limits](actions.md#execute-c-code).
+- `revit_compile_code` checks code without running it.
+- `revit_api_versions` shows which Revit versions from 2022 to 2027 have an API member. `revit_compile_code` with `target_years` reports members that are missing in those versions.
+- Exact API lookups add remarks, exceptions, related types and transaction hints when Revit's reference data has them.
+- `revit_test_tool` tests saved tools without changing the model.
+- A deletion preview lists everything that Revit removes with the selected elements.
+- Numbers with an ambiguous thousands separator, such as `1,500`, are refused instead of guessed.
+- Schedules can target an area scheme, and areas open in the area plan of their own scheme.
+- **Connect AI** keeps the user's own settings and shows Claude Desktop from the Microsoft Store.
+- The server and the add-in must have the same major version. Update both.
+
 ## Next
 
-I prioritize the open work by its priority label.
-Children of an epic keep their own labels.
+Version 4.0.0 completes the planned feature work.
+After it I focus on reported problems and support for new Revit versions.
 
-### P2
-
-- Hardening epic [#220](https://github.com/sharafutdinovdi/revit-model-mcp/issues/220): finish validation and robustness work after 0.9.x; its open children are listed below.
-- [#195](https://github.com/sharafutdinovdi/revit-model-mcp/issues/195): validate Claude Desktop bundle import and the default HTTP port before treating those paths as verified (`help wanted`).
-- [#210](https://github.com/sharafutdinovdi/revit-model-mcp/issues/210): check port 53110 on a clean machine to verify the default HTTP setup (`help wanted`).
-- [#278](https://github.com/sharafutdinovdi/revit-model-mcp/issues/278): finish workstation checks for machine policy, updates, and client setup before the next release (`help wanted`).
-
-### P3
-
-- [#201](https://github.com/sharafutdinovdi/revit-model-mcp/issues/201): dispose view-reader curve and collector wrappers to complete the resource audit under [#220](https://github.com/sharafutdinovdi/revit-model-mcp/issues/220).
-- [#204](https://github.com/sharafutdinovdi/revit-model-mcp/issues/204): guard batch dialog handling against exceptions and slow regular expressions under [#220](https://github.com/sharafutdinovdi/revit-model-mcp/issues/220).
-- [#207](https://github.com/sharafutdinovdi/revit-model-mcp/issues/207): investigate Revit 2022 assembly conflicts and slow startup under [#220](https://github.com/sharafutdinovdi/revit-model-mcp/issues/220).
-- [#291](https://github.com/sharafutdinovdi/revit-model-mcp/issues/291): evaluate Roslyn 5 for C# execution against the supported Revit runtimes.
-- [#237](https://github.com/sharafutdinovdi/revit-model-mcp/issues/237): add per-action-class workstation policy for irreversible actions and C# scripts.
-- [#292](https://github.com/sharafutdinovdi/revit-model-mcp/issues/292): align MCP documentation with specification 2026-07-28 and verify client names from request metadata.
 - [#219](https://github.com/sharafutdinovdi/revit-model-mcp/issues/219): sign release builds to remove the unsigned add-in prompt (`help wanted`).
-
-### Planned capabilities
-
-- E4: a live overlay for MCP activity in Revit.
-- E6: optional Revit confirmation for irreversible actions. See [#236](https://github.com/sharafutdinovdi/revit-model-mcp/issues/236).
-- Worksets and element ownership. See [#213](https://github.com/sharafutdinovdi/revit-model-mcp/issues/213).
-- Multi-model audits. See [#215](https://github.com/sharafutdinovdi/revit-model-mcp/issues/215). Single-model history comparisons have been available since 2.0.0.
-- Fuzzing for tool inputs and transport boundaries.
 
 ## Known gaps
 
-- View readers still need a resource disposal audit under live Revit ([#201](https://github.com/sharafutdinovdi/revit-model-mcp/issues/201)).
+- The add-in is not signed, so Revit asks for permission when it loads for the first time ([#219](https://github.com/sharafutdinovdi/revit-model-mcp/issues/219)).
 - NWC export needs the Navisworks exporter. The Revit 2023 and 2025 installations on the validation workstation did not have it; see [validation evidence](validation.md).
-- Claude Desktop `.mcpb` import and the default HTTP port still need validation ([#195](https://github.com/sharafutdinovdi/revit-model-mcp/issues/195)).
 - Batch undo: the Revit undo menu label (`MCP (<clientName>): <short summary>`) cannot be verified through the API.
-- Revit 2022 reports an assembly version conflict and starts slowly ([#207](https://github.com/sharafutdinovdi/revit-model-mcp/issues/207)).
-- `revit_capture_elements` ignores the plan crop when framing ([#276](https://github.com/sharafutdinovdi/revit-model-mcp/issues/276)).
-- `revit_walls_from_cad` stops joining after six preflight rounds ([#277](https://github.com/sharafutdinovdi/revit-model-mcp/issues/277)).
 - Parameter batches are bounded by Revit regeneration: about 11 s for 50 wall edits on Snowdon.
+- Printing a 3D view of a whole model to PDF can take several minutes in Revit. The export continues as a job that `revit_jobs` reports.
 
 ## How an item gets here
 

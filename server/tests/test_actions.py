@@ -35,6 +35,7 @@ ACTION_TOOLS = {
     "revit_list_tools",
     "revit_get_tool",
     "revit_run_tool",
+    "revit_test_tool",
     "revit_delete_tool",
     "revit_select",
     "revit_show",
@@ -117,6 +118,7 @@ def test_stdio_action_tools_listed_regardless_of_read_only(read_only):
                     "revit_align_link_datums",
                     "revit_execute_code",
                     "revit_run_tool",
+                    "revit_test_tool",
                     "revit_export",
                     "revit_process_models",
                     "revit_load_family",
@@ -249,6 +251,9 @@ def test_execute_code_maps_arguments_and_respects_read_only():
     assert job.payload["maxSeconds"] is None
     asyncio.run(server.call_tool("revit_execute_code", {"code": "return 42;", "max_seconds": 2}))
     assert execute.await_args.args[0].payload["maxSeconds"] == 2
+    assert job.payload["profile"] is False
+    asyncio.run(server.call_tool("revit_execute_code", {"code": "return 42;", "profile": True}))
+    assert execute.await_args.args[0].payload["profile"] is True
 
     execute.reset_mock()
     result = asyncio.run(
@@ -1801,10 +1806,12 @@ def test_create_schedule_mapping_and_validation():
                 ],
                 "sort": [{"field": "Level", "header": True}, {"field": "Mark", "descending": True}],
                 "itemized": False,
+                "area_scheme_id": 77,
             },
         )
     )
     payload = execute.await_args.args[0].payload
+    assert payload["areaSchemeId"] == 77
     assert payload["command"] == "create-schedule"
     assert payload["category"] == "Doors"
     assert payload["scheduleFields"] == ["Mark", "Level"]
@@ -1845,6 +1852,8 @@ def test_create_schedule_mapping_and_validation():
             "filters": [{"field": "Mark", "operator": "like", "value": "x"}],
         },
         {"category": "", "fields": ["Mark"]},
+        {"category": "Areas", "fields": ["Name"], "area_scheme_id": 0},
+        {"category": "Areas", "fields": ["Name"], "area_scheme_id": "x"},
     ):
         with pytest.raises(Exception):
             asyncio.run(server.call_tool("revit_create_schedule", invalid))
@@ -2619,7 +2628,7 @@ def test_my_tools_read_only_and_discovery_annotations():
     for name in ["revit_list_tools", "revit_get_tool"]:
         assert tools[name].annotations.read_only_hint is True
         assert tools[name].annotations.destructive_hint is False
-    for name in ["revit_save_tool", "revit_run_tool", "revit_delete_tool"]:
+    for name in ["revit_save_tool", "revit_run_tool", "revit_test_tool", "revit_delete_tool"]:
         assert tools[name].annotations.read_only_hint is False
         assert "confirm_token" in tools[name].input_schema["properties"]
     assert (

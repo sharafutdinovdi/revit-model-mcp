@@ -236,6 +236,7 @@
                             <StackPanel x:Name="Actions" Grid.Column="1" Orientation="Horizontal" Margin="4,0,0,0"
                                         Visibility="Collapsed">
                                 <Button Style="{StaticResource IconButton}" ToolTip="{x:Static local:PaneText.SelectInRevit}"
+                                        AutomationProperties.AutomationId="Activity.SelectInRevit" AutomationProperties.Name="{x:Static local:PaneText.SelectInRevit}"
                                         Click="OnShowClick"
                                         Visibility="{Binding CanShowAll, Converter={StaticResource BoolToVisibility}}">
                                     <Path Data="M1,6.5 A5.5,5.5 0 1 0 12,6.5 A5.5,5.5 0 1 0 1,6.5 M10.4,10.4 L14,14"
@@ -244,6 +245,7 @@
                                           Width="15" Height="15" Stretch="Uniform"/>
                                 </Button>
                                 <Button Style="{StaticResource IconButton}" ToolTip="{x:Static local:PaneText.Undo}"
+                                        AutomationProperties.AutomationId="Activity.Undo" AutomationProperties.Name="{x:Static local:PaneText.Undo}"
                                         Click="OnUndoClick"
                                         Visibility="{Binding CanUndo, Converter={StaticResource BoolToVisibility}}">
                                     <Path Data="M4.5,1.5 L1.5,4.5 L4.5,7.5 M1.5,4.5 H9.5 A4,4 0 0 1 9.5,12.5 H5.5"
@@ -258,6 +260,7 @@
 
                             <Button Grid.Column="3" Style="{StaticResource IconButton}" Click="OnChevronClick"
                                     ToolTip="Show changed elements"
+                                    AutomationProperties.AutomationId="Activity.ShowElements" AutomationProperties.Name="Show changed elements"
                                     Visibility="{Binding HasElements, Converter={StaticResource BoolToVisibility}}">
                                 <Path x:Name="ChevronPath" Data="M0,0 L4,4 L8,0" Width="8" Height="5" StrokeThickness="1.4"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"

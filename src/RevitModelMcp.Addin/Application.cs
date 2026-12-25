@@ -45,7 +45,7 @@ public sealed class Application : ExternalApplication
         "set-parameter", "delete", "batch", "process-models", "export-nwc", "export", "edit-families",
         "align-link-datums", "open-document", "close-document", "save-document",
         "sync-document", "activate-document", "activate-view", "close-views", "new-document",
-        "list-sheets", "set-view-visibility", "remove-links", "execute-code", "save-tool", "list-tools", "get-tool", "run-tool", "delete-tool", "api-lookup", "undo-last",
+        "list-sheets", "set-view-visibility", "remove-links", "execute-code", "save-tool", "list-tools", "get-tool", "run-tool", "delete-tool", "api-lookup", "compile-code", "undo-last",
         "batch-supervisor-start", "batch-prepass", "batch-open", "batch-close", "model-snapshot"
     ];
     private readonly List<(RibbonButton Button, string Icon)> _ribbonButtons = [];
@@ -71,6 +71,19 @@ public sealed class Application : ExternalApplication
     internal static bool LocalChannelListening => _instance is not null &&
         (_instance._pipeChannel?.PipeName is not null || _instance._controlChannel.FileChannelEnabled);
 
+    /// <summary>The background scan for duplicate manifests. Null until Revit starts the add-in.</summary>
+    internal static Task<AddinManifestReport>? ManifestCheck { get; private set; }
+
+    private static AddinManifestReport CheckManifests(string revitYear)
+    {
+        var report = AddinManifestDiagnostic.Check(revitYear, AddinManifestDiagnostic.DefaultSearchRoots(revitYear,
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)));
+        if (AddinManifestDiagnostic.LogMessage(report, Environment.GetEnvironmentVariable("REVIT_MCP_REDACT_PATHS") == "1") is { } message)
+            PluginLog.Warn(message);
+        return report;
+    }
+
     public override void OnStartup()
     {
 #if NETFRAMEWORK
@@ -83,6 +96,9 @@ public sealed class Application : ExternalApplication
         System.Windows.Threading.Dispatcher.CurrentDispatcher.UnhandledException += OnDispatcherUnhandledException;
         _instance = this;
         PluginLog.Info($"RevitModelMcp started. LogPath='{PluginLog.FilePath}'.");
+        var revitYear = Application.ControlledApplication.VersionNumber;
+        // AppData can be redirected to a slow network share, so startup does not wait for this scan.
+        ManifestCheck = Task.Run(() => CheckManifests(revitYear));
         var (fileChannelEnabled, fileChannelWarning) = Output.ChannelDirectory.InitializeChannel();
         _fileChannelWarning = fileChannelWarning;
         if (fileChannelWarning is not null)
@@ -136,6 +152,7 @@ public sealed class Application : ExternalApplication
                 TimeSpan.FromSeconds(10));
             _jobWatcher.Start();
         }
+        CodeExecution.RevitYear = int.TryParse(revitYear, out var year) ? year : null;
         Application.ViewActivated += OnViewActivated;
         Application.ControlledApplication.DocumentClosing += OnDocumentClosing;
         Application.ControlledApplication.DocumentClosed += OnDocumentListChanged;
@@ -530,9 +547,10 @@ public sealed class Application : ExternalApplication
     {
         // An accepted wake-up is not an execution receipt; Idling also services pending requests.
         if (sender is not UIApplication application) return;
-        Catalogue.PackRibbon.Reconcile(application);
+        // Requests go first, because a store read that starts here holds the store lock for a moment.
         if (_requestQueue?.HasPendingRequest == true)
             _eventHandler?.ExecuteFromIdling(application);
+        Catalogue.PackRibbon.Reconcile(application);
     }
 
     private void RequestExecution()

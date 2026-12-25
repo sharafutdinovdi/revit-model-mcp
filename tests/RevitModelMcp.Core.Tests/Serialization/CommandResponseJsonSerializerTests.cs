@@ -286,12 +286,62 @@ public sealed class CommandResponseJsonSerializerTests
     [Arguments("file:///a/b.rvt", "file:///a/b.rvt")]
     [Arguments(@"C:\a\b.rvt", "b.rvt")]
     [Arguments(@"\\srv\share\x.rvt", "x.rvt")]
+    [Arguments(@"C:\Models\A.rvt; rollback unverified for D:\Models\B.rvt", "A.rvt; rollback unverified for B.rvt")]
+    [Arguments(@"C:\Models\A.rvt and \\srv\share\B.rvt", "A.rvt and B.rvt")]
+    [Arguments(@"C:\Clients, Inc\A.rvt, RSN://srv/Clients/B.rvt", "A.rvt, B.rvt")]
+    [Arguments(@"C:\O'Brien; Sons, Inc\A.rvt", "A.rvt")]
+    [Arguments(@"C:\\Clients, Inc\\A.rvt", "A.rvt")]
+    [Arguments(@"\\?\C:\Clients, Inc\A.rvt", "A.rvt")]
     public async Task RedactPaths_PreservesUrlsAndRedactsWindowsPaths(string value, string expected)
     {
         var response = CommandResponse<string>.Ok("test", value, 1);
         var redacted = CommandResponseJsonSerializer.RedactPaths(CommandResponseJsonSerializer.Serialize(response));
         using var json = JsonDocument.Parse(redacted);
         await Assert.That(json.RootElement.GetProperty("data").GetString()).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task RedactPaths_CoversTheFullResultAndNamesTheLostFields()
+    {
+        var full = Convert.ToBase64String(Encoding.UTF8.GetBytes(
+            """[{"file":"C:\\Clients, Inc\\Tower.rvt","C:\\Clients\\A.rvt":1,"D:\\Clients\\A.rvt":null}]"""));
+        var redacted = CommandResponseJsonSerializer.RedactPaths(
+            """{"command":"run-tool","error":"Cannot open C:\\Clients\\Tower.rvt","data":{"returnValue":null,"resultArtifact":"FULL"}}"""
+                .Replace("FULL", full));
+        redacted = CommandResponseJsonSerializer.RedactPaths(redacted);
+        using var json = JsonDocument.Parse(redacted);
+        await Assert.That(redacted).DoesNotContain("Clients");
+        var fields = json.RootElement.GetProperty("redactedFields").EnumerateArray().Select(item => item.GetString()!).ToArray();
+        await Assert.That(fields).IsEquivalentTo(new[] { "error", "returnValue" });
+        var artifact = Encoding.UTF8.GetString(Convert.FromBase64String(
+            json.RootElement.GetProperty("data").GetProperty("resultArtifact").GetString()!));
+        await Assert.That(artifact).IsEqualTo("""[{"file":"Tower.rvt","A.rvt":1,"A.rvt (2)":null}]""");
+    }
+
+    [Test]
+    public async Task RedactJson_NumbersManyKeysWithTheSameFileName()
+    {
+        const int count = 400;
+        var keys = Enumerable.Range(0, count).Select(index => $"\"C:\\\\{index}\\\\a.rvt\":{index}");
+        var redacted = CommandResponseJsonSerializer.RedactJson("{" + string.Join(",", keys) + ",\"a.rvt (2)\":-1}");
+        using var json = JsonDocument.Parse(redacted);
+        var names = json.RootElement.EnumerateObject().Select(property => property.Name).ToArray();
+        // The literal key keeps "a.rvt (2)", so numbering continues at 3.
+        string[] expected = ["a.rvt", .. Enumerable.Range(3, count - 1).Select(number => $"a.rvt ({number})"), "a.rvt (2)"];
+        await Assert.That(names.SequenceEqual(expected)).IsTrue();
+    }
+
+    [Test]
+    [Arguments("""{"command":"run-tool","data":{"returnValue":{"path":"Tower.rvt"}}}""", false)]
+    [Arguments("""{"command":"run-tool","data":{"returnValue":{"path":"C:\\Clients\\Tower.rvt"}}}""", true)]
+    [Arguments("""{"command":"run-tool","data":{"returnValue":{"C:\\Clients\\Tower.rvt":1}}}""", true)]
+    [Arguments("""{"command":"ping","data":{"returnValue":{"path":"C:\\Clients\\Tower.rvt"}}}""", false)]
+    public async Task RedactPaths_MarksOnlyChangedScriptResults(string response, bool marked)
+    {
+        var redacted = CommandResponseJsonSerializer.RedactPaths(response);
+        using var json = JsonDocument.Parse(redacted);
+        await Assert.That(json.RootElement.TryGetProperty("redactedFields", out _)).IsEqualTo(marked);
+        await Assert.That(redacted).DoesNotContain("Clients");
     }
 
     [Test]
@@ -466,6 +516,44 @@ public sealed class CommandResponseJsonSerializerTests
     }
 
     [Test]
+    [Arguments("execute-code")]
+    [Arguments("run-tool")]
+    public async Task ExecuteCode_TruncationDoesNotMarkAFailedRunPartial(string command)
+    {
+        var response = CommandResponse<ActionResultData>.Fail(command, "Script cancelled.", 5);
+        response.Data = new ActionResultData { ResultCompleteness = CodeResultLimiter.Limit(Enumerable.Range(0, 6000), value => value) };
+        var read = ResultEnvelope.TryReadFlags(CommandResponseJsonSerializer.Serialize(response), out var success, out var partial);
+        await Assert.That((read, success, partial)).IsEqualTo((true, false, false));
+    }
+
+    [Test]
+    public async Task CodeResult_ReportsReadsSkippedWhileALazyValueIsRead()
+    {
+        var diagnostics = new SkippedReadDiagnostics();
+        IEnumerable<int> Lazy()
+        {
+            yield return 1;
+            diagnostics.Add("element 7", new InvalidOperationException("unreadable"));
+            yield return 2;
+        }
+        var limited = CodeResultLimiter.Limit(Lazy(), value => value, () => diagnostics);
+        using var json = JsonDocument.Parse(CodeResultLimiter.ToJson(limited.Value));
+        await Assert.That(json.RootElement.GetProperty("skippedCount").GetInt32()).IsEqualTo(1);
+        await Assert.That(json.RootElement.GetProperty("skipped")[0].GetProperty("What").GetString()).IsEqualTo("element 7");
+        await Assert.That(json.RootElement.GetProperty("value").GetArrayLength()).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task ScriptLog_CountsEveryLineLoggedInParallel()
+    {
+        var log = new ScriptLog();
+        Parallel.For(0, 50_000, _ => log.Add("line"));
+        await Assert.That(log.Lines.Count).IsEqualTo(2000);
+        await Assert.That(log.Lines.All(line => line == "line")).IsTrue();
+        await Assert.That(log.OmittedCount).IsEqualTo(48_000);
+    }
+
+    [Test]
     [Arguments("execute-code", 2000)]
     [Arguments("execute-code", 2001)]
     [Arguments("run-tool", 2000)]
@@ -534,6 +622,25 @@ public sealed class CommandResponseJsonSerializerTests
     }
 
     [Test]
+    public async Task ScriptLog_StopsAtTheCharacterLimit()
+    {
+        var log = new ScriptLog();
+        var line = new string('x', 100_000);
+        for (var index = 0; index < 4; index++) log.Add(line);
+        log.Add("short");
+        var data = new ActionResultData();
+        log.ApplyTo(data);
+        using var json = JsonDocument.Parse(CommandResponseJsonSerializer.Serialize(
+            CommandResponse<ActionResultData>.Ok("execute-code", data, 5)));
+
+        await Assert.That(log.Lines.Count).IsEqualTo(2);
+        await Assert.That(data.LogOmittedCount).IsEqualTo(3);
+        await Assert.That(json.RootElement.GetProperty("partial").GetBoolean()).IsTrue();
+        await Assert.That(json.RootElement.GetProperty("skipped")[0].GetProperty("reason").GetString())
+            .IsEqualTo("Script log truncated: 3 lines omitted after the first 2 (limit of 262144 characters).");
+    }
+
+    [Test]
     public async Task ScriptLog_CombinesReturnTruncationWithoutDuplicatingDiagnostics()
     {
         var log = new ScriptLog();
@@ -589,7 +696,7 @@ public sealed class CommandResponseJsonSerializerTests
         {
             ReturnValue = 1,
             ReturnValueMarker = "marker",
-            Log = ["retained"],
+            Log = Enumerable.Repeat("retained", ScriptLog.MaximumLines).ToList(),
             LogOmittedCount = omittedCount
         };
         var response = CommandResponse<ActionResultData>.Ok("process-models", new ActionResultData

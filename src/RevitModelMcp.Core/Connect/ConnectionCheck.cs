@@ -5,11 +5,13 @@ using System.Xml.Linq;
 
 namespace RevitModelMcp.Core.Connect;
 
-public enum ConnectionCheckLevel { Ok, Warning, Problem }
+public enum ConnectionCheckLevel { Ok, NotConnected, Warning, Problem }
 
 public sealed record ConnectionCheckResult(string Step, ConnectionCheckLevel Level, string Advice)
 {
-    public override string ToString() => $"{Level.ToString().ToLowerInvariant()}: {Step}: {Advice}";
+    public string Status => Level == ConnectionCheckLevel.NotConnected ? "not connected" : Level.ToString().ToLowerInvariant();
+
+    public override string ToString() => $"{Status}: {Step}: {Advice}";
 }
 
 public static class ConnectionCheck
@@ -33,28 +35,35 @@ public static class ConnectionCheck
         {
             try
             {
-                var text = File.Exists(target.ConfigPath) ? File.ReadAllText(target.ConfigPath) : string.Empty;
-                results.Add(spec is null
-                    ? new(target.DisplayName, ConnectionCheckLevel.Warning, "Reinstall the missing bundled server before comparing this entry.")
-                    : Client(target, text, spec));
+                var text = File.Exists(target.ConfigPath) ? McpClientConfigurator.Read(target.ConfigPath).Text : string.Empty;
+                results.Add(Client(target, text, spec));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 results.Add(new(target.DisplayName, ConnectionCheckLevel.Problem, "The configuration cannot be read; check its permissions."));
             }
+            catch (McpConfigException exception)
+            {
+                results.Add(new(target.DisplayName, ConnectionCheckLevel.Problem, exception.Message));
+            }
         }
         return results;
     }
 
-    public static ConnectionCheckResult Client(McpClientTarget target, string text, McpServerSpec spec)
+    public static ConnectionCheckResult Client(McpClientTarget target, string text, McpServerSpec? spec)
     {
-        var status = target.Format == McpConfigFormat.Toml
-            ? TomlConfigEditor.CheckSettings(target, text, spec)
-            : JsonConfigEditor.CheckSettings(target, text, spec);
+        var status = (target.Format, spec) switch
+        {
+            (McpConfigFormat.Toml, null) => TomlConfigEditor.Inspect(target, text),
+            (McpConfigFormat.Toml, _) => TomlConfigEditor.CheckSettings(target, text, spec),
+            (_, null) => JsonConfigEditor.Inspect(target, text),
+            _ => JsonConfigEditor.CheckSettings(target, text, spec)
+        };
         return status.State switch
         {
+            McpClientState.Configured when spec is null => new(target.DisplayName, ConnectionCheckLevel.Warning, "Reinstall the missing bundled server before comparing this entry."),
             McpClientState.Configured => new(target.DisplayName, ConnectionCheckLevel.Ok, "The configuration parses and its server, local host and redaction settings match."),
-            McpClientState.NotConfigured => new(target.DisplayName, ConnectionCheckLevel.Warning, "The Model MCP entry is missing; choose Add if you want to connect this app."),
+            McpClientState.NotConfigured => new(target.DisplayName, ConnectionCheckLevel.NotConnected, "Choose Connect if you want to use this app."),
             McpClientState.Unreadable => new(target.DisplayName, ConnectionCheckLevel.Problem, "The configuration cannot be parsed safely; fix it manually before connecting."),
             _ => new(target.DisplayName, ConnectionCheckLevel.Warning, "The entry has stale or different settings; review it before choosing Update.")
         };

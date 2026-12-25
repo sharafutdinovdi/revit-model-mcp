@@ -16,6 +16,11 @@ namespace RevitModelMcp.Catalogue;
 
 public partial class CatalogueWindow
 {
+    private sealed record PackToolView(ToolRow Row, Border Element, string? Error);
+    private sealed record PackView(PackManifest Manifest, Border Element, StackPanel Body, List<PackToolView> Tools);
+    private readonly List<PackView> _packViews = [];
+    private bool _packsBuilt;
+
     private void InitializeCatalogue()
     {
         PageGlyph.Content = CatalogueChrome.Logo(32);
@@ -28,17 +33,52 @@ public partial class CatalogueWindow
         (row.Pack?.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) ?? -1) >= 0 ||
         (row.Pack?.Publisher.IndexOf(query, StringComparison.OrdinalIgnoreCase) ?? -1) >= 0;
 
-    private void RenderPacks(IReadOnlyList<ToolRow> filtered, string? focus)
+    private void RenderPacks(string query, string? focus)
+    {
+        if (!_packsBuilt) BuildPacks(focus);
+        var anyPack = false;
+        foreach (var pack in _packViews)
+        {
+            var shown = pack.Manifest.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                pack.Manifest.Publisher.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+            foreach (var tool in pack.Tools)
+            {
+                var matches = Matches(tool.Row, query);
+                tool.Element.Visibility = matches ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+                shown |= matches;
+            }
+            pack.Element.Visibility = shown ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+            anyPack |= shown;
+        }
+        EmptyState.Visibility = anyPack ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+    }
+
+    /// <summary>Redraws only the rows whose shown build result differs.</summary>
+    private void ShowBuildResult((string Revision, string TransactionMode, int RevitYear) key, string? error)
+    {
+        foreach (var pack in _packViews)
+        {
+            for (var index = 0; index < pack.Tools.Count; index++)
+            {
+                var view = pack.Tools[index];
+                if (view.Error == error || BuildKey(view.Row) != key) continue;
+                var replacement = BuildPackTool(view.Row, error, view.Element.IsKeyboardFocusWithin);
+                replacement.Visibility = view.Element.Visibility;
+                pack.Body.Children[pack.Body.Children.IndexOf(view.Element)] = replacement;
+                pack.Tools[index] = new PackToolView(view.Row, replacement, error);
+            }
+        }
+    }
+
+    private void BuildPacks(string? focus)
     {
         PackCards.Children.Clear();
+        _packViews.Clear();
+        var rowsByPack = _rows.Where(row => row.Pack is not null).ToLookup(row => row.Pack!.Id, StringComparer.Ordinal);
         foreach (var pack in _packs.OrderBy(pack => pack.Exchange.Pack.Name, StringComparer.CurrentCultureIgnoreCase)
                      .ThenBy(pack => pack.Exchange.Pack.Id, StringComparer.Ordinal))
         {
             var manifest = pack.Exchange.Pack;
-            var rows = filtered.Where(row => row.Pack?.Id == manifest.Id).ToArray();
-            var query = Search.Text.Trim();
-            if (rows.Length == 0 && manifest.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 &&
-                manifest.Publisher.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0) continue;
             var body = new StackPanel();
             var heading = PackReviewWindow.PackHeading(this, manifest);
             var details = Button(manifest.Name, () =>
@@ -60,7 +100,7 @@ public partial class CatalogueWindow
             var header = new DockPanel();
             DockPanel.SetDock(overflow, Dock.Right);
             header.Children.Add(overflow);
-            var eligible = _rows.Where(row => row.Pack?.Id == manifest.Id && row.Tool is not null).ToArray();
+            var eligible = rowsByPack[manifest.Id].ToArray();
             if (eligible.Length != 0)
             {
                 var packRibbon = PackRibbonSwitch(manifest, eligible);
@@ -72,12 +112,20 @@ public partial class CatalogueWindow
             }
             header.Children.Add(details);
             body.Children.Add(new Border { Padding = new Thickness(12, 8, 4, 8), Child = header });
-            foreach (var row in rows) body.Children.Add(BuildPackTool(row, focus == row.Name));
+            var tools = new List<PackToolView>(eligible.Length);
+            foreach (var row in eligible)
+            {
+                var error = BuildError(row);
+                var element = BuildPackTool(row, error, focus == row.Name);
+                body.Children.Add(element);
+                tools.Add(new PackToolView(row, element, error));
+            }
             var group = new Border { Child = body, BorderThickness = new Thickness(0, 0, 0, 1) };
             group.SetResourceReference(Border.BorderBrushProperty, "Border");
             PackCards.Children.Add(group);
+            _packViews.Add(new PackView(manifest, group, body, tools));
         }
-        EmptyState.Visibility = PackCards.Children.Count == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        _packsBuilt = true;
     }
 
     private void OpenPackMenu(PackManifest manifest, FrameworkElement target)
@@ -105,7 +153,7 @@ public partial class CatalogueWindow
         menu.IsOpen = true;
     }
 
-    private Border BuildPackTool(ToolRow row, bool focus)
+    private Border BuildPackTool(ToolRow row, string? error, bool focus)
     {
         var line = new DockPanel { MinHeight = 40 };
         Button menu = null!;
@@ -121,7 +169,6 @@ public partial class CatalogueWindow
         var naming = new StackPanel { Children = { label, CatalogueChrome.Name(this, row.Description, "Caption") } };
         run.Content = naming;
         run.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        var error = BuildError(row);
         var refusal = RunRefusal() ?? (error is null ? null : $"{BuildRefusal}. {error}");
         run.IsEnabled = refusal is null;
         run.ToolTip = refusal;
@@ -168,16 +215,14 @@ public partial class CatalogueWindow
             SetNotice();
             try
             {
-                // Recompute from the stored state: the captured value can be stale after a failed refresh.
-                var hide = eligible.All(row => !CurrentPresentation(row).Hidden);
                 using (MyTools.Store.AcquireStoreLock())
                 {
                     EditGate();
-                    foreach (var row in eligible)
-                    {
-                        var current = CurrentPresentation(row);
-                        if (current.Hidden != hide) MyTools.Presentation.Save(row.Name, current with { Hidden = hide });
-                    }
+                    // Recompute from the stored state: the captured value can be stale after a failed refresh.
+                    var stored = eligible.Select(row => (row.Name, Presentation: CurrentPresentation(row))).ToArray();
+                    var hide = stored.All(tool => !tool.Presentation.Hidden);
+                    foreach (var (name, current) in stored)
+                        if (current.Hidden != hide) MyTools.Presentation.Save(name, current with { Hidden = hide });
                 }
                 MyToolsRibbon.Refresh(); Refresh();
             }
@@ -208,21 +253,19 @@ public partial class CatalogueWindow
         layout.SelectionChanged += (_, _) =>
         {
             var compact = layout.SelectedIndex == 1;
-            if (eligible.All(row => CurrentPresentation(row).CompactRibbon == compact)) return;
             SetNotice();
             try
             {
                 using (MyTools.Store.AcquireStoreLock())
                 {
+                    var stored = eligible.Select(row => (row.Name, Presentation: CurrentPresentation(row))).ToArray();
+                    if (stored.All(tool => tool.Presentation.CompactRibbon == compact)) return;
                     EditGate();
-                    foreach (var row in eligible)
-                    {
-                        var current = CurrentPresentation(row);
-                        if (current.CompactRibbon != compact) MyTools.Presentation.Save(row.Name, current with { CompactRibbon = compact });
-                    }
+                    foreach (var (name, current) in stored)
+                        if (current.CompactRibbon != compact) MyTools.Presentation.Save(name, current with { CompactRibbon = compact });
                 }
                 PackRibbon.RequestRefresh(); Refresh();
-                if (eligible.Any(row => !CurrentPresentation(row).Hidden) && PackRibbon.LayoutPending(manifest.Id, compact))
+                if (_rows.Any(row => row.Pack?.Id == manifest.Id && !row.Presentation.Hidden) && PackRibbon.LayoutPending(manifest.Id, compact))
                     SetNotice("Layout applies on next Revit start.");
             }
             catch (Exception exception)
@@ -237,7 +280,7 @@ public partial class CatalogueWindow
     private ToggleButton RibbonSwitch(ToolRow row, bool compact = false)
     {
         var onRibbon = row.Pack is not null ? !row.Presentation.Hidden : _slots.Contains(row.Name);
-        var refusal = EditRefusal() ?? (row.Tool is null ? row.Reason : row.Pack is null && !onRibbon && _slots.Count >= ToolRibbonSlots.Capacity ? "The My tools menu holds 24 tools. Take one off first." : null);
+        var refusal = EditRefusal() ?? (row.Tool is null ? row.Reason : row.Pack is null && !onRibbon && _slots.Count >= ToolRibbonSlots.Capacity ? ToolRibbonSlots.LimitMessage : null);
         var toggle = new ToggleButton
         {
             Style = (Style)FindResource("HouseSwitch"),

@@ -91,7 +91,7 @@ pre-commit install
 pre-commit run --all-files
 ```
 
-The hooks apply Ruff 0.17.3 fixes and formatting, verify C# formatting, lint workflows, and check file endings, whitespace, YAML and JSON.
+The hooks apply Ruff 0.17.8 fixes and formatting, verify C# formatting, lint workflows, and check file endings, whitespace, YAML and JSON.
 The C# hook sets `Configuration=Debug.R26` and `DeployAddin=false` and runs once when C# files change.
 C# compiler and analyzer warnings fail the build in every configuration, and Ruff violations fail CI.
 Full solution formatting requires Windows.
@@ -124,8 +124,8 @@ Run Python tests and package builds on Windows, macOS or Linux with Python 3.11+
 ```sh
 cd server
 uv run --with pytest --with hypothesis --with lxml==6.1.3 pytest -q
-uvx ruff==0.17.3 check .
-uvx ruff==0.17.3 format --check .
+uvx ruff==0.17.8 check .
+uvx ruff==0.17.8 format --check .
 uv build
 uvx twine check dist/*
 ```
@@ -133,7 +133,7 @@ uvx twine check dist/*
 Transport tests use mocked operations and a local fake HTTP server.
 They do not require a Windows workstation.
 Keep credentials and model files out of commits and use sanitized fixtures.
-Run `uvx ruff==0.17.3 check --fix .` and `uvx ruff==0.17.3 format .` to apply Python lint fixes and formatting.
+Run `uvx ruff==0.17.8 check --fix .` and `uvx ruff==0.17.8 format .` to apply Python lint fixes and formatting.
 Run `actionlint` 1.7.12 from the repository root after changing a workflow.
 
 Keep the Ruff version synchronized across the formatter, hooks, CI and contributor commands.
@@ -165,6 +165,11 @@ The same tests compare `docs/tool-manifest.json` with the registry and check the
 After changing tools, also run `cd server && uv run python ../build/tool_manifest.py`; see [Tool manifest](docs/tool-manifest.md).
 A committed snapshot of every tool input schema (`server/tests/golden/tools.schema.json`: names, parameters, types, defaults and required) fails the Python tests when a schema changes.
 For a deliberate change, run `cd server && UPDATE_TOOL_SCHEMAS=1 uv run --with pytest --with hypothesis --with lxml==6.1.3 pytest tests/test_tool_schemas.py` and commit the snapshot diff, so reviewers see the change.
+`server/revit_model_mcp/data/revit_api_versions.txt.gz` is the generated index of Revit API names for 2022-2027.
+To update it, restore the newest Revit reference packages for each year, then run `dotnet run --project build/ApiVersionIndex` from the repository root.
+Add `-- --check` to compare the committed file with the package versions it records.
+CI does not run this command, because it needs reference packages for all six years; the Core tests validate the format of the file.
+Curated replacement hints are in `build/ApiVersionIndex/replacement-hints.json`. Write them in your own words and do not copy Autodesk documentation.
 A threaded fake HTTP server covers health, authentication, busy responses, job polling and PNG download.
 Core tests cover parsing, serialization, formatting, units and query processing.
 These tests do not require a live Revit model.

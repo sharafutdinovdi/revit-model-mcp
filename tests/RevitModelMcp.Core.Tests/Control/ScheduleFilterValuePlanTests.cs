@@ -12,9 +12,11 @@ public sealed class ScheduleFilterValuePlanTests
     }
 
     [Test]
-    public async Task ElementIdFieldAcceptsNumericTextAsNameOrRawId()
+    [Arguments("12")]
+    [Arguments("2147483648")]
+    public async Task ElementIdFieldAcceptsNumericTextAsNameOrRawId(string text)
     {
-        var plan = ScheduleFilterValuePlan.Plan("ElementId", "12");
+        var plan = ScheduleFilterValuePlan.Plan("ElementId", text);
         await Assert.That(plan.SequenceEqual([ScheduleFilterValueKind.ElementName, ScheduleFilterValueKind.ElementIdLiteral])).IsTrue();
     }
 
@@ -34,10 +36,64 @@ public sealed class ScheduleFilterValuePlanTests
     }
 
     [Test]
+    [Arguments("Double", "1,500")]
+    [Arguments("Double", "-12,500")]
+    [Arguments("Double", " 100,000 ")]
+    [Arguments("Integer", "1,500")]
+    [Arguments("Double", "1,234.5")]
+    [Arguments("Double", "1,234,567")]
+    public async Task NumericFieldRejectsAmbiguousThousandsComma(string storage, string text)
+    {
+        await Assert.That(ScheduleFilterValuePlan.Plan(storage, text)).IsEmpty();
+        await Assert.That(ScheduleFilterValuePlan.AmbiguousNumberError(storage, text)!).Contains("ambiguous").And.Contains(text.Trim());
+    }
+
+    [Test]
+    [Arguments("12,5")]
+    [Arguments("0,125")]
+    [Arguments("-0,125")]
+    [Arguments("1,5000")]
+    [Arguments("1500,125")]
+    [Arguments("1.500")]
+    public async Task NumericFieldAcceptsUnambiguousDecimalComma(string text)
+    {
+        var plan = ScheduleFilterValuePlan.Plan("Double", text);
+        await Assert.That(plan.SequenceEqual([ScheduleFilterValueKind.Text, ScheduleFilterValueKind.Number])).IsTrue();
+        await Assert.That(ScheduleFilterValuePlan.AmbiguousNumberError("Double", text)).IsNull();
+    }
+
+    [Test]
+    public async Task AmbiguousNumberIsStillPlainTextForTextAndNameFields()
+    {
+        await Assert.That(ScheduleFilterValuePlan.Plan("String", "1,500").SequenceEqual([ScheduleFilterValueKind.Text])).IsTrue();
+        await Assert.That(ScheduleFilterValuePlan.Plan("ElementId", "1,500").SequenceEqual([ScheduleFilterValueKind.ElementName])).IsTrue();
+        await Assert.That(ScheduleFilterValuePlan.AmbiguousNumberError("String", "1,500")).IsNull();
+        await Assert.That(ScheduleFilterValuePlan.AmbiguousNumberError("ElementId", "1,500")).IsNull();
+    }
+
+    [Test]
+    public async Task UnknownStorageNeverReadsAmbiguousTextAsNumber()
+    {
+        var plan = ScheduleFilterValuePlan.Plan(null, "1,500");
+        await Assert.That(plan.SequenceEqual([ScheduleFilterValueKind.Text, ScheduleFilterValueKind.ElementName])).IsTrue();
+        await Assert.That(ScheduleFilterValuePlan.AmbiguousNumberError(null, "1,500")).IsNotNull();
+    }
+
+    [Test]
     public async Task UnknownStorageTriesNameLast()
     {
         var plan = ScheduleFilterValuePlan.Plan(null, "Level 1");
         await Assert.That(plan.SequenceEqual([ScheduleFilterValueKind.Text, ScheduleFilterValueKind.ElementName])).IsTrue();
+    }
+
+    [Test]
+    public async Task UnknownStorageTriesRawElementIdAfterEverythingElse()
+    {
+        var small = ScheduleFilterValuePlan.Plan(null, "12");
+        await Assert.That(small.SequenceEqual([
+            ScheduleFilterValueKind.Text, ScheduleFilterValueKind.Number, ScheduleFilterValueKind.Integer,
+            ScheduleFilterValueKind.ElementName, ScheduleFilterValueKind.ElementIdLiteral])).IsTrue();
+        await Assert.That(ScheduleFilterValuePlan.Plan(null, "2147483648")[^1]).IsEqualTo(ScheduleFilterValueKind.ElementIdLiteral);
     }
 
     [Test]

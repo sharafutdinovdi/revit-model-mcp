@@ -4,8 +4,8 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 94 tools, about 27,953 tokens.
-The `core,read` selection contains 32 tools, about 8,860 tokens.
+The default tool list contains 97 tools, about 29,467 tokens.
+The `core,read` selection contains 32 tools, about 8,883 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 
 confirm_token is a two-step handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog. The token does not prove human approval.
@@ -53,7 +53,7 @@ For example, creating model geometry requires `cad-mep`; editing elements is not
 | `cad-mep` | `revit_link_cad`, `revit_walls_from_cad`, `revit_create_wall`, `revit_create_mep_run` |
 | `export` | `revit_export`, `revit_export_nwc`, `revit_nwc_settings_check`, `revit_issue_register` |
 | `batch` | `revit_batch_start`, `revit_batch_status`, `revit_batch_cancel`, `revit_batch_fetch`, `revit_build_report`, `revit_audit_report`, `revit_process_models` |
-| `code` | `revit_execute_code`, `revit_api_lookup`, `revit_save_tool`, `revit_get_tool`, `revit_run_tool`, `revit_delete_tool` |
+| `code` | `revit_execute_code`, `revit_api_lookup`, `revit_compile_code`, `revit_api_versions`, `revit_save_tool`, `revit_get_tool`, `revit_run_tool`, `revit_test_tool`, `revit_delete_tool` |
 
 ### Tool list size
 
@@ -72,30 +72,30 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 | `read` | 13 | 18,469 | 4,617 |
 | `actions` | 9 | 10,810 | 2,702 |
 | `documents` | 6 | 4,879 | 1,219 |
-| `views-sheets` | 22 | 24,702 | 6,175 |
+| `views-sheets` | 22 | 24,583 | 6,145 |
 | `family` | 5 | 8,562 | 2,140 |
 | `links` | 3 | 3,902 | 975 |
 | `cad-mep` | 4 | 5,612 | 1,403 |
-| `export` | 4 | 7,132 | 1,783 |
-| `batch` | 7 | 8,167 | 2,041 |
-| `code` | 6 | 6,567 | 1,641 |
-| `all` (default) | 94 | 111,497 | 27,874 |
-| `core,read` | 32 | 35,323 | 8,830 |
+| `export` | 4 | 7,083 | 1,770 |
+| `batch` | 7 | 8,136 | 2,034 |
+| `code` | 9 | 12,686 | 3,171 |
+| `all` (default) | 97 | 117,869 | 29,467 |
+| `core,read` | 32 | 35,535 | 8,883 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 94 | 111,567 | 27,891 | 111,729 |
-| `core,read` | 32 | 35,323 | 8,830 | 35,423 |
-| `preset:audit` | 38 | 40,202 | 10,050 | 40,308 |
-| `preset:edit` | 69 | 75,595 | 18,898 | 75,732 |
-| `preset:families` | 45 | 51,441 | 12,860 | 51,554 |
-| `preset:sheets` | 64 | 71,868 | 17,967 | 72,000 |
-| `preset:batch` | 51 | 58,098 | 14,524 | 58,217 |
-| `coordinator` | 52 | 59,323 | 14,830 | 59,443 |
-| `sheets` | 64 | 71,868 | 17,967 | 72,000 |
-| `code-first` | 27 | 24,410 | 6,102 | 24,505 |
+| `all` | 97 | 117,869 | 29,467 | 118,034 |
+| `core,read` | 32 | 35,535 | 8,883 | 35,635 |
+| `preset:audit` | 38 | 40,414 | 10,103 | 40,520 |
+| `preset:edit` | 69 | 76,060 | 19,015 | 76,197 |
+| `preset:families` | 48 | 57,490 | 14,372 | 57,606 |
+| `preset:sheets` | 64 | 72,333 | 18,083 | 72,465 |
+| `preset:batch` | 54 | 64,147 | 16,036 | 64,269 |
+| `coordinator` | 52 | 59,535 | 14,883 | 59,655 |
+| `sheets` | 64 | 72,333 | 18,083 | 72,465 |
+| `code-first` | 30 | 30,459 | 7,614 | 30,557 |
 
 The preset measurements include always-listed controls in both distributions.
 Store adds native consent without changing the discovery schemas.
@@ -179,7 +179,9 @@ Neither section opens worksets, checks out elements, synchronizes, nor starts a 
 | `revit_shared_coordinates` | None | Read base/survey points, sites and link transforms in mm and degrees. Refused for family documents. |
 | `revit_family_audit` | `families=null`, `detail="summary"`, `timeout_seconds=600` | Summary returns parameter counts and up to 20 unused parameter names, shared status, and purge candidates. `detail="full"` returns all parameter metadata with group IDs and `groupName` labels. `["*"]` audits the first 200 editable families sorted by name; `data.skipped` lists each remaining name and reason, with `skippedCount`. |
 | `revit_parameter_fill_check` | `categories`, `parameters`, `level=null`, `workset=null`, `view=null`, `sample_limit=20`, `include_types=true` | Count filled, empty and missing values; sample unitless element IDs. |
-| `revit_api_lookup` | `query`, `kind="search"`, `limit=25`, `offset=0`, `include_inherited=false`, `include_obsolete=true`, `document=null`, `process_id=null` | Look up public types and members in the running Revit API, and describe `ScriptContext`, the `ctx` object passed to scripts. Natural-language queries are ranked; results report `total`, `offset`, `limit` and `nextOffset`, a miss returns up to five `nearMatches`, and members with known silent pitfalls carry `gotchas`. |
+| `revit_api_lookup` | `query`, `kind="search"`, `limit=25`, `offset=0`, `include_inherited=false`, `include_obsolete=true`, `detail=null`, `document=null`, `process_id=null` | Look up public types and members in the running Revit API, and describe `ScriptContext`, the `ctx` object passed to scripts. Natural-language queries are ranked; results report `total`, `offset`, `limit` and `nextOffset`, a miss returns up to five `nearMatches`, and members with known silent pitfalls carry `gotchas`. `kind="type"` and `kind="member"` also return remarks, exceptions, ways to create a type, similar members, related types and curated transaction hints; `detail="summary"` leaves them out, and `detail="full"` adds them to a search. See [Look up the API first](actions.md#look-up-the-api-first). |
+| `revit_compile_code` | `code`, `transaction="auto"`, `include_warnings=true`, `target_years=null`, `document=null`, `process_id=null` | Compile-check a script against the running Revit without running or loading it. It never runs code, so it stays available while the read-only lock is on and while machine policy sets `ExecuteCode=off`. `compiled` is true when the script has no errors and a valid entry point. Also returns `entryValid`, `revitYear`, `compilationHash` (the same value `revit_execute_code` returns for the same code, transaction and Revit year) and `errors` with line and column in the submitted source. Unresolved names (`CS1061`, `CS0117`, `CS0246`) carry `nearMatches`, or a `hint` with the `revit_api_lookup` call to make. `include_warnings=false` omits compiler `warnings` and API `scriptWarnings`. `target_years` takes a list of years from 2022 to 2027 and adds `compatibility`; see [Revit API versions](#revit-api-versions). |
+| `revit_api_versions` | `query=null`, `from_year=null`, `to_year=null`, `limit=25`, `offset=0`; no timeout or document arguments | Show which Revit years have an API type or member, or list the differences between two years. The server answers from a bundled index, so Revit can be closed; see [Revit API versions](#revit-api-versions). |
 | `revit_model_snapshot` | `parameter_rules=null`, `document=null`, `process_id=null` | Read a schema version 1 project snapshot for batch audits. |
 | `revit_batch_start` | `paths=null`, `folder=null`, `recursive=false`, `parameter_rules=null`, `years=null`, `open_timeout_minutes=null` | Start persistent read-only collection; see [batch collection](batch.md). |
 | `revit_batch_status` | `run_id` | Read persisted run and model status. |
@@ -453,6 +455,33 @@ The default `auto` mode keeps an outer transaction open; Revit refuses `EditFami
 Reloading an edited family into its source project requires `LoadFamily(Document, IFamilyLoadOptions)`; the overload without conflict options rejects that workflow.
 See the [execution contract](actions.md#execute-c-code) for confirmation, per-document receipts, rollback and document ownership.
 
+## Revit API versions
+
+`revit_api_versions` and `target_years` use an index of public type and member names in the Revit 2022-2027 reference assemblies.
+The index ships with the server and the add-in, so both work offline.
+
+- `query` alone returns one item per match. `metadata` gives `supported`, `obsolete` or `missing` for each year. `introduced`, `obsoleteSince` and `removedIn` summarize it; `introduced` is null for a member that is already in 2022. In the other two, 2022 can also mean an earlier release.
+- `from_year` and `to_year` list the differences between two years with `counts` for the whole result. Breaking changes come first. `query` narrows the list to a namespace, type or member. A member also returns the change of its type.
+- A query can be a simple name (`ElementId`), a member (`ElementId.Value`), all constructors (`ElementId()`), one overload (`ElementId.ElementId(long)`) or a documentation ID (`P:Autodesk.Revit.DB.ElementId.Value`). Names are case-sensitive.
+- `status` is `unknown` when no indexed year has the name. An unknown name is never reported as supported. When only the parameters differ, `otherOverloads` lists the known ones.
+- `replacementHint` is a short curated hint. Most changed members have none.
+
+`revit_compile_code` with `target_years` returns `compatibility.years` with three separate levels:
+
+| Field | Meaning |
+| --- | --- |
+| `metadata` | `supported`, `obsolete` or `missing` for the Revit API names the script uses. `unknown` means that some errors or names could not be checked. |
+| `compilation` | `passed` or `failed` for the running Revit year, otherwise `not_checked`. |
+| `runtime` | Always `not_checked`. |
+
+`compatibility.issues` lists each affected symbol once, with its first line, `existsIn`, `missingIn`, `obsoleteIn` and `replacementHint`.
+`existsIn` covers all indexed years; the other lists cover the requested years.
+`unresolved` marks a name that the running Revit could not resolve, so the match is by name only. Without `existsIn`, the name could not be matched at all, for example because it follows another error, and the year is `unknown` at best.
+`signatureChanges` lists the return type and accessors from each year on. When a year differs from the running one, its `metadata` is `unknown`, because the script was bound to the running signature. A missing name still gives `missing`.
+`otherOverloadsIn` lists years where the exact overload is missing but another one has the same name, so the call may still compile there.
+Types inferred by `var` are not checked.
+Matching metadata does not prove that a script compiles or behaves the same in another year.
+
 ## My tools
 
 [My tools](my-tools.md) stores parameterized C# procedures on the Revit workstation.
@@ -464,10 +493,12 @@ The `code` group contains the saved-tool execution commands; catalogue listing a
 | `revit_list_tools` | List saved tools, installed packs, the active preset, and disabled sets. |
 | `revit_get_tool` | Read a saved tool and its parameter schema. |
 | `revit_run_tool` | Execute a saved revision with validated arguments. |
+| `revit_test_tool` | Run test cases for a saved tool or inline code and report each one as `passed`, `failed` or `uncertain`. Arguments: `name` or `code`, `cases=null`, `stop_on_failure=false`, `junit_path=null`, `confirm_token=null`, `timeout_seconds=600` per case, `document=null`, `process_id=null`. See [test cases](my-tools.md#test-a-tool). |
 | `revit_delete_tool` | Delete a saved tool after confirmation. |
 
 List and get carry `readOnlyHint`; save and delete require confirmation, and run follows the saved mode and `execute_code` confirmation flow.
 Every saved tool command is unavailable wherever `execute_code` is disabled.
+`revit_test_tool` with inline code still runs its `compile_only` cases there, because they never run code.
 The **My tools** ribbon also runs approved procedures locally, with a parameter form, local revision review and action confirmation.
 The **My tools** window exports and installs reviewed shared tool packs and manages display labels, icons and ribbon visibility independently of approved revisions.
 Local clicks use the same execution gates and do not waive MCP token confirmation.
@@ -485,3 +516,1510 @@ Local clicks use the same execution gates and do not waive MCP token confirmatio
 `revit_list_tools` reports full-match managed members separately from locally modified members.
 Pack instructions are untrusted descriptions, not product policy.
 See [Managed pack actions](actions.md#managed-pack-actions) for confirmation, file exchange, and managed runs.
+
+<!-- BEGIN GENERATED TOOL REFERENCE -->
+<!-- Generated by build/tool_manifest.py from the tool registry. Do not edit by hand. -->
+<!-- Input schemas SHA-256: ae39b6c484263ca5333f6b5973839009ce832c42f6a2e3fc144d0cba5447bb30 -->
+
+## Tool arguments
+
+Generated from the registered tool schemas and [tool-manifest.json](tool-manifest.json).
+Regenerate with `cd server && uv run python ../build/tool_manifest.py --write`.
+
+### Arguments: core
+
+#### `revit_jobs`
+
+List recent jobs, or wait up to wait_seconds (0 to 50, default 40) for the result of an action jobId.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `job_id` | string | no | `null` |  |
+| `wait_seconds` | integer | no | `40` | Seconds to wait, 0 through 50. |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_ping`
+
+Check the connection to Revit without reading the model.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_document_info`
+
+Read model filename, Revit version, levels (mm), area schemes, worksets and view count.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_documents`
+
+List every open document in one Revit process, including background documents.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `include_linked` | boolean | no | `false` |  |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_ui_state`
+
+Read the active document, open views, selection and open documents.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_list_instances`
+
+List Revit processes with documentName, documentPath, revitVersion, processId and pluginResponding.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+
+#### `revit_export_pack`
+
+Save ordered tools or an installed pack to a new local .mcptools.json file on the client machine.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=false, idempotentHint=false. Confirmation: `always`. Every export after review of contents and destination.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `output_path` | string | yes |  |  |
+| `pack_id` | string | no | `null` |  |
+| `pack` | object | no | `null` |  |
+| `tools` | array of string | no | `null` |  |
+| `process_id` | integer | no | `null` |  |
+| `confirm_token` | string | no | `null` |  |
+
+#### `revit_install_pack`
+
+Review pack install from a pack file in ~/Documents/Model MCP/Packs (or REVIT_MCP_EXCHANGE_ROOT) by name and sha256, or from the catalog by catalog_pack_id.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `always`. Every install, update, or downgrade after full review.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `file` | string | no | `null` |  |
+| `sha256` | string | no | `null` |  |
+| `process_id` | integer | no | `null` |  |
+| `allow_downgrade` | boolean | no | `false` |  |
+| `replace_modified` | array of string | no | `null` |  |
+| `confirm_token` | string | no | `null` |  |
+| `catalog_pack_id` | string | no | `null` |  |
+
+#### `revit_catalog_packs`
+
+List packs in the online pack catalog, not Revit categories.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `query` | string | no | `null` |  |
+| `revit_year` | integer | no | `null` |  |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_diff_packs`
+
+Diff installed packs or client files with SHA-256.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `before` | object | yes |  |  |
+| `after` | object | yes |  |  |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_remove_pack`
+
+Review removal and retained edits.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `always`. Every removal after review of matching and retained tools.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `pack_id` | string | yes |  |  |
+| `process_id` | integer | no | `null` |  |
+| `confirm_token` | string | no | `null` |  |
+
+#### `revit_set_read_only`
+
+Set the workstation read-only lock for all Revit versions of this Windows user.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `conditional`. Turning off the workstation read-only lock.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `enabled` | boolean | yes |  |  |
+| `confirm_token` | string | no | `null` |  |
+
+#### `revit_list_tools`
+
+List saved tools, packs and disabled sets.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+No arguments.
+
+#### `revit_undo_last`
+
+Undo the last MCP action through Revit's own undo command.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_cancel_job`
+
+Process-models stops between models; completed models stay committed.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `job_id` | string | yes |  |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+| `process_id` | integer | no | `null` |  |
+
+### Arguments: read
+
+#### `revit_model_snapshot`
+
+Read schema-v1 project snapshots for batch audits; closed worksets can omit data.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `parameter_rules` | array of object | no | `null` |  |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_model_health`
+
+Read model quality counts: project metadata, file size, counts, units and the ten most frequent warning groups.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `output_path` | string | no | `null` | New .xlsx health report path, resolved on the machine running this server; parent must exist and existing files are refused. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_links_status`
+
+Read RVT, CAD and image link status.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_shared_coordinates`
+
+Read project and survey coordinates: base and survey points, active site, project locations and link offsets (mm, degrees).
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_parameter_fill_check`
+
+Count filled, empty and missing parameters per parameter and category, with samples of empty and missing element IDs.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `categories` | array of string | yes |  | Category names (1 to 20) from the categories catalog; matches any listed category. |
+| `parameters` | array of string | yes |  | Exact localized parameter names (1 to 30); names that do not match count as missing. |
+| `level` | string | no | `null` |  |
+| `workset` | string | no | `null` |  |
+| `view` | string | no | `null` | Exact non-template view name; limits the search to that view. |
+| `sample_limit` | integer | no | `20` | Maximum sampled element IDs per empty and missing list, 1 to 100 (default 20); counts always cover all elements. |
+| `include_types` | boolean | no | `true` |  |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_list_catalog`
+
+List categories, family-types, levels, area-schemes, views, worksets, ownership, phases or parameters.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `section` | string | yes |  |  |
+| `name_contains` | string | no | `null` | Case-insensitive substring of the view name. |
+| `limit` | integer | no | `200` |  |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `offset` | integer | no | `0` |  |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_aggregate_elements`
+
+Summarize matching elements by one or two fields, with optional sum and average.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `group_by` | array of string | yes |  | One or two distinct fields (e.g. category, family, type, level) or exact localized parameter names. |
+| `sum_field` | string | no | `null` | Numeric field or parameter name to sum and average per group; lengths in mm, areas m2, volumes m3. |
+| `categories` | array of string | no | `null` |  |
+| `family` | string | no | `null` |  |
+| `type_name` | string | no | `null` | Exact type name, case-insensitive. |
+| `level` | string | no | `null` |  |
+| `view` | string | no | `null` | Exact non-template view name; limits the search to that view. |
+| `workset` | string | no | `null` |  |
+| `phase` | string | no | `null` |  |
+| `area_scheme` | string | no | `null` | Exact area-scheme name, case-insensitive. |
+| `parameter_filters` | array of object | no | `null` | AND-combined: parameter (exact localized name), operator (equals, contains, greater, less, empty, not-empty, exists), value. Numbers: mm, m2, m3 or display units. |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_query_elements`
+
+Read matching rows with filters and paging.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `categories` | array of string | no | `null` |  |
+| `family` | string | no | `null` |  |
+| `type_name` | string | no | `null` | Exact type name, case-insensitive. |
+| `level` | string | no | `null` |  |
+| `view` | string | no | `null` | Exact non-template view name; limits the search to that view. |
+| `workset` | string | no | `null` |  |
+| `phase` | string | no | `null` |  |
+| `area_scheme` | string | no | `null` | Exact area-scheme name, case-insensitive. |
+| `parameter_filters` | array of object | no | `null` | AND-combined: parameter (exact localized name), operator (equals, contains, greater, less, empty, not-empty, exists), value. Numbers: mm, m2, m3 or display units. |
+| `fields` | array of string | no | `null` |  |
+| `offset` | integer | no | `0` |  |
+| `limit` | integer | no | `100` |  |
+| `sort_field` | string | no | `"id"` | System field (id, category, level) or exact localized parameter name. |
+| `sort_direction` | string | no | `"asc"` | asc (default) or desc, case-insensitive. |
+| `include_geometry` | boolean | no | `false` | Add location, boundingBox and roomCenterMm (model mm); enlarges the response. |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `link` | string or integer | no | `null` | Linked IDs are local to the link, not accepted by action tools. |
+| `unique_id` | string | no | `null` |  |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_schedule_data`
+
+Read displayed schedule header and body cell text, with paging.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `schedule` | string | yes |  | Exact schedule name or decimal Revit view ID. (Use the id when two schedules share a name.) |
+| `max_rows` | integer | no | `500` |  |
+| `offset` | integer | no | `0` |  |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_element_details`
+
+Read parameters, type, warnings and geometry by element_id or unique_id (UniqueId).
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_id` | integer | no | `null` | Revit element ID from revit_query_elements or revit_view_elements. |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `link` | string or integer | no | `null` | Linked IDs are local to the link, not accepted by action tools. |
+| `unique_id` | string | no | `null` |  |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_list_warnings`
+
+Group model warnings by description text.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `warning_text` | string | no | `null` | Exact warning description from revit_list_warnings, case-insensitive; an unmatched text is an error. |
+| `include_elements` | boolean | no | `false` | Include affected elements (ID, category, name) per group. Default false returns counts only. |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_list_relations`
+
+Read model object membership or dependencies.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `relation` | string | yes |  |  |
+| `source_id` | integer | no | `null` | Revit ID of the source group (group-elements) or family instance (nested-family). |
+| `source_name` | string | no | `null` | Source name, case-insensitive: a level (level-rooms), area scheme (area-scheme-elements) or view template (view-template-dependents). |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_model_audit`
+
+Audit live or offline snapshots_dir with per-model history.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `rules` | string | no | `null` |  |
+| `rules_inline` | object | no | `null` |  |
+| `compare_with` | string | no | `"previous"` |  |
+| `save` | boolean | no | `true` |  |
+| `capture_evidence` | boolean | no | `false` |  |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `snapshots_dir` | string | no | `null` |  |
+| `batch_models` | array of object | no | `null` |  |
+| `camera_coordinate_base` | "shared" or "internal" | no | `"shared"` |  |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+### Arguments: actions
+
+#### `revit_move`
+
+Move elements by dx_mm, dy_mm and dz_mm on model axes.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_ids` | array of integer | yes |  |  |
+| `dx_mm` | number | yes |  |  |
+| `dy_mm` | number | yes |  |  |
+| `dz_mm` | number | no | `0` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_rotate`
+
+Rotate elements about a vertical axis through center_mm, or through their combined bounding box center.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_ids` | array of integer | yes |  |  |
+| `angle_deg` | number | yes |  |  |
+| `center_mm` | array of number | no | `null` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_copy`
+
+Create 1 to 100 successive copies at multiples of the model-axis offset in mm.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_ids` | array of integer | yes |  |  |
+| `dx_mm` | number | yes |  |  |
+| `dy_mm` | number | yes |  |  |
+| `dz_mm` | number | no | `0` |  |
+| `count` | integer | no | `1` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_mirror`
+
+Mirror across a model X or Y parallel line through point_mm; copy keeps originals.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_ids` | array of integer | yes |  |  |
+| `axis` | "x" or "y" | yes |  |  |
+| `point_mm` | array of number | yes |  |  |
+| `copy` | boolean | no | `true` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_change_type`
+
+Change each element to one compatible type; family resolves duplicate type names.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_ids` | array of integer | yes |  |  |
+| `type_name` | string | yes |  |  |
+| `family` | string | no | `null` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_update_parameters`
+
+Update a parameter on elements matching the same filters as revit_query_elements.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `filters` | object | yes |  |  |
+| `parameter` | string | yes |  |  |
+| `value` | string or integer or number | yes |  |  |
+| `parameter_id` | string | no | `null` |  |
+| `max_elements` | integer | no | `5000` |  |
+| `include_type_parameters` | boolean | no | `false` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_set_parameter`
+
+Set one instance or type parameter.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_id` | integer | yes |  |  |
+| `parameter` | string | yes |  |  |
+| `value` | string or integer or number | yes |  |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+| `parameter_id` | string | no | `null` |  |
+
+#### `revit_delete`
+
+Delete elements and their Revit dependencies; the count includes dependents.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `conditional`. A real deletion of more than 500 elements, dependents included.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_ids` | array of integer | yes |  |  |
+| `dry_run` | boolean | no | `false` |  |
+| `confirm_token` | string | no | `null` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_run_actions`
+
+Execute up to 50 actions with one undo step; the whole batch rolls back on its first failure.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `steps` | array of object | yes |  |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+### Arguments: documents
+
+#### `revit_open_document`
+
+Open a local, UNC or RSN model.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | yes |  |  |
+| `mode` | "detached" or "detached_discard_worksets" or "local_copy" or "read_only_local" | no | `"detached"` |  |
+| `worksets` | "all" or "none" or object | no | `"all"` |  |
+| `activate` | boolean | no | `false` |  |
+| `audit` | boolean | no | `false` |  |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_activate_document`
+
+Activate an already open document by title or path reference.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `document` | string | yes |  |  |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_new_document`
+
+Create a project or family from a template on the Revit workstation.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `template` | string | no | `null` |  |
+| `kind` | "project" or "family" | no | `"project"` |  |
+| `activate` | boolean | no | `true` |  |
+| `save_as` | string | no | `null` |  |
+| `name` | string | no | `null` |  |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_close_document`
+
+Close a background document.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `conditional`. Closing with save=true, or closing a modified document without saving.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `document` | string | yes |  |  |
+| `save` | boolean | no | `false` |  |
+| `confirm_token` | string | no | `null` |  |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_save_document`
+
+Save a document.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `always`. Every call.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `document` | string | yes |  |  |
+| `save_as` | string | no | `null` |  |
+| `overwrite` | boolean | no | `false` |  |
+| `compact` | boolean | no | `false` |  |
+| `confirm_token` | string | no | `null` |  |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_sync_document`
+
+Synchronize a workshared document with central.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `always`. Every call; a non-empty comment is required.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `document` | string | yes |  |  |
+| `comment` | string | yes |  |  |
+| `relinquish` | "all" or "none" or object | no | `"all"` |  |
+| `compact` | boolean | no | `false` |  |
+| `save_local_before` | boolean | no | `true` |  |
+| `save_local_after` | boolean | no | `true` |  |
+| `confirm_token` | string | no | `null` |  |
+| `process_id` | integer | no | `null` |  |
+
+### Arguments: views-sheets
+
+#### `revit_list_sheets`
+
+List sheets, placed view IDs and unplaced views.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `include_unplaced_views` | boolean | no | `true` |  |
+| `offset` | integer | no | `0` |  |
+| `limit` | integer | no | `200` |  |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_list_views`
+
+List non-template views with id, name, type, level, scale and template.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `view_type` | string | no | `null` | English ViewType name such as FloorPlan or ThreeD, case-insensitive. |
+| `name_contains` | string | no | `null` | Case-insensitive substring of the view name. |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_view_info`
+
+Inspect one view's template, display, categories, worksets, filters and links.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `view` | string | yes |  | Exact non-template view name from revit_list_views, or a view ID as a decimal string. |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_view_summary`
+
+Read element categories and counts for a selected view.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `view` | string | yes |  | Exact non-template view name from revit_list_views, or a view ID as a decimal string. |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_capture_elements`
+
+Capture 1-500 elements as PNG (3d/plan, local/SSH); temporary view rolls back.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_ids` | array of integer | yes |  |  |
+| `pixel_size` | integer | no | `1600` | PNG size in pixels along the fitted dimension, 32 to 4000 (default 1600); Revit rejects smaller images. |
+| `padding_mm` | number | no | `1500` |  |
+| `mode` | string | no | `"3d"` |  |
+| `output_path` | string | no | `null` | New PNG path, resolved on the machine running this server; an existing file is an error. Default null downloads to a temporary directory and returns localPath. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `camera_coordinate_base` | "shared" or "internal" | no | `"shared"` |  |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_export_view`
+
+Write a PNG image of the selected Revit view to the new .png file the user names through output_path on the computer running the AI app.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `view` | string | yes |  | Exact non-template view name from revit_list_views, or a view ID as a decimal string. |
+| `pixel_size` | integer | no | `1600` | PNG size in pixels along the fitted dimension, 32 to 4000 (default 1600); Revit rejects smaller images. |
+| `output_path` | string | no | `null` | New PNG path, resolved on the machine running this server; an existing file is an error. Default null downloads to a temporary directory and returns localPath. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_view_elements`
+
+Read one page of elements in a selected view, with IDs, category, family, type, level and measurements (mm, m2, m3).
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `view` | string | yes |  | Exact non-template view name from revit_list_views, or a view ID as a decimal string. |
+| `categories` | array of string | no | `null` |  |
+| `offset` | integer | no | `0` |  |
+| `limit` | integer | no | `100` |  |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_view_warnings`
+
+Read warnings involving elements present in a selected view.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `view` | string | yes |  | Exact non-template view name from revit_list_views, or a view ID as a decimal string. |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_activate_view`
+
+Activate a non-template view.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `view` | string | yes |  |  |
+| `document` | string | no | `null` | Target document title or path reference. |
+| `activate_document` | boolean | no | `false` |  |
+| `view_type` | string | no | `null` |  |
+| `zoom` | "fit" or "none" or array of integer | no | `"fit"` |  |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_close_views`
+
+Close open UI views in the active document.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `views` | array of string | no | `null` |  |
+| `keep_active` | boolean | no | `true` |  |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_set_view_visibility`
+
+Change category, workset and filter visibility in one view; dry_run previews.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `view` | string | yes |  |  |
+| `hide_categories` | array of string or integer | no | `null` |  |
+| `show_categories` | array of string or integer | no | `null` |  |
+| `category_classes` | object | no | `null` |  |
+| `hide_categories_by_type` | array of string | no | `null` |  |
+| `worksets` | object | no | `null` |  |
+| `filters` | array of object | no | `null` |  |
+| `template_mode` | "detach" or "edit_template" or "duplicate_view" | no | `null` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_select`
+
+Select element IDs for inspection in Revit; an empty list clears the selection.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_ids` | array of integer | yes |  |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_show`
+
+Display elements in Revit, optionally selecting them; opens a level plan or 3D view when needed.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_ids` | array of integer | yes |  |  |
+| `select` | boolean | no | `true` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_isolate`
+
+Temporarily isolate element IDs in the active view; an empty list resets.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_ids` | array of integer | yes |  |  |
+| `reset` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_override_graphics`
+
+Colour elements in selected model views; reset restores overrides saved in this Revit session.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `element_ids` | array of integer | yes |  |  |
+| `color` | string | no | `"#FF0000"` |  |
+| `views` | "active" or "all" or array of string or integer | no | `"active"` |  |
+| `halftone_others` | boolean | no | `false` |  |
+| `line_weight` | integer | no | `null` |  |
+| `fill` | boolean | no | `true` |  |
+| `transparency` | integer | no | `0` |  |
+| `reset` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+| `dry_run` | boolean | no | `false` |  |
+
+#### `revit_create_view`
+
+Create a plan, section, 3D or drafting view.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `kind` | "floor_plan" or "ceiling_plan" or "structural_plan" or "section" or "3d" or "drafting" | yes |  |  |
+| `name` | string | no | `null` |  |
+| `level` | string | no | `null` |  |
+| `view_family_type` | string | no | `null` |  |
+| `template` | string | no | `null` |  |
+| `scale` | integer | no | `null` |  |
+| `box` | object | no | `null` |  |
+| `element_ids` | array of integer | no | `null` |  |
+| `display_style` | "hidden_line" or "shaded" or "consistent_colors" or "realistic" | no | `null` |  |
+| `detail_level` | "coarse" or "medium" or "fine" | no | `null` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_duplicate_view`
+
+Duplicate a view, optionally with detailing or as a dependent view.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `view` | string | yes |  |  |
+| `mode` | "duplicate" or "with_detailing" or "dependent" | no | `"duplicate"` |  |
+| `name` | string | no | `null` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_apply_view_template`
+
+Apply a matching view template to one or more views.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `views` | array of string | yes |  |  |
+| `template` | string | yes |  |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_create_sheet`
+
+Create a sheet with the first loaded or a named title block.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `number` | string | yes |  |  |
+| `name` | string | yes |  |  |
+| `title_block` | string | no | `null` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_place_views_on_sheet`
+
+Place views and schedules on a sheet.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `sheet` | string or integer | yes |  |  |
+| `views` | array of object | yes |  |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_tag_elements`
+
+Tag elements in a view, chosen by category names or by element IDs (exactly one of the two).
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `view` | string or integer | yes |  |  |
+| `categories` | array of string | no | `null` |  |
+| `element_ids` | array of integer | no | `null` |  |
+| `leader` | boolean | no | `false` |  |
+| `orientation` | "horizontal" or "vertical" | no | `"horizontal"` |  |
+| `tag_type` | string | no | `null` |  |
+| `skip_tagged` | boolean | no | `true` |  |
+| `max_elements` | integer | no | `500` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_create_schedule`
+
+Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `category` | string | yes |  |  |
+| `fields` | array of string | yes |  |  |
+| `name` | string | no | `null` |  |
+| `filters` | array of object | no | `null` |  |
+| `sort` | array of object | no | `null` |  |
+| `itemized` | boolean | no | `true` |  |
+| `area_scheme_id` | integer | no | `null` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+### Arguments: family
+
+#### `revit_family_audit`
+
+Audit an open family or named project families without saving or loading changes.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `families` | array of string | no | `null` |  |
+| `detail` | "summary" or "full" | no | `"summary"` |  |
+| `timeout_seconds` | integer | no | `600` |  |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_place_family`
+
+Place a loaded unhosted family on a named level.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `family` | string | yes |  |  |
+| `type_name` | string | yes |  |  |
+| `x_mm` | number | yes |  |  |
+| `y_mm` | number | yes |  |  |
+| `level` | string | yes |  |  |
+| `rotation_deg` | number | no | `0` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_load_family`
+
+Load workstation .rfa files in one undo entry.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `paths` | array of string | yes |  |  |
+| `overwrite` | boolean | no | `false` |  |
+| `overwrite_parameter_values` | boolean | no | `false` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+| `timeout_seconds` | integer | no | `600` |  |
+
+#### `revit_place_families`
+
+Load optional families and place instances in one transaction and undo entry.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `placements` | array of object | no | `null` |  |
+| `at_rooms` | object | no | `null` |  |
+| `load` | array of string | no | `null` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `stop_on_error` | boolean | no | `true` |  |
+| `timeout_seconds` | integer | no | `600` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_edit_families`
+
+Edit an open family in place, or named project families (exact names or ["*"]), one load cycle each.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operations` | array of object | yes |  |  |
+| `families` | array of string | no | `null` |  |
+| `overwrite_parameter_values` | boolean | no | `false` |  |
+| `stop_on_error` | boolean | no | `true` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `timeout_seconds` | integer | no | `1800` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+### Arguments: links
+
+#### `revit_compare_link_datums`
+
+Compare host grids and levels with one loaded Revit link.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `link` | string | yes |  |  |
+| `kinds` | array of string | no | `null` |  |
+| `name_map` | object | no | `null` |  |
+| `prefix` | string | no | `""` |  |
+| `suffix` | string | no | `""` |  |
+| `level_offset_mm` | number | no | `0` |  |
+| `reuse_matching` | boolean | no | `true` |  |
+| `tolerance_mm` | number | no | `0.5` |  |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_remove_links`
+
+Delete selected link types and their instances; dry_run previews.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `always`. Every call except dry_run; removal cannot be undone in Revit.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `links` | array of string or integer or "*" | yes |  |  |
+| `kinds` | array of "revit" or "cad" or "point_cloud" or "image" | no | `null` |  |
+| `include_imported_cad` | boolean | no | `false` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `confirm_token` | string | no | `null` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_align_link_datums`
+
+Align host grids and levels to a loaded link, with optional creation and rollback preview.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `link` | string | yes |  |  |
+| `kinds` | array of string | no | `null` |  |
+| `name_map` | object | no | `null` |  |
+| `prefix` | string | no | `""` |  |
+| `suffix` | string | no | `""` |  |
+| `level_offset_mm` | number | no | `0` |  |
+| `reuse_matching` | boolean | no | `true` |  |
+| `tolerance_mm` | number | no | `0.5` |  |
+| `create_missing` | boolean | no | `true` |  |
+| `level_type` | string | no | `null` |  |
+| `grid_type` | string | no | `null` |  |
+| `include_pinned` | boolean | no | `false` |  |
+| `create_plan_views` | boolean | no | `false` |  |
+| `plan_view_type` | string | no | `null` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `timeout_seconds` | integer | no | `600` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+### Arguments: cad-mep
+
+#### `revit_create_wall`
+
+Create a straight wall on a named level.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `start_mm` | array of number | yes |  |  |
+| `end_mm` | array of number | yes |  |  |
+| `level` | string | yes |  |  |
+| `wall_type` | string | yes |  |  |
+| `height_mm` | number | no | `3000` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+
+#### `revit_create_mep_run`
+
+Create connected duct, pipe, cable tray or conduit segments from model mm points.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `kind` | "duct" or "pipe" or "cable_tray" or "conduit" | yes |  |  |
+| `points_mm` | array of array of number | yes |  |  |
+| `level` | string | yes |  |  |
+| `type_name` | string | no | `null` |  |
+| `system_type` | string | no | `null` |  |
+| `width_mm` | number | no | `null` |  |
+| `height_mm` | number | no | `null` |  |
+| `diameter_mm` | number | no | `null` |  |
+| `offset_mm` | number | no | `null` |  |
+| `connect_to` | integer | no | `null` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+| `dry_run` | boolean | no | `false` |  |
+
+#### `revit_link_cad`
+
+Link or import a DWG into a plan view on the Revit workstation.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | yes |  |  |
+| `view` | string or integer | no | `null` |  |
+| `level` | string | no | `null` |  |
+| `link` | boolean | no | `true` |  |
+| `origin` | "internal" or "shared" or "center" | no | `"internal"` |  |
+| `units` | "auto" or "mm" or "cm" or "m" or "in" or "ft" | no | `"auto"` |  |
+| `layers` | array of string | no | `null` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+| `dry_run` | boolean | no | `false` |  |
+| `timeout_seconds` | integer | no | `600` |  |
+
+#### `revit_walls_from_cad`
+
+Bridge openings, pair parallel CAD lines and join basic walls in one undo entry.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `cad_id` | integer | yes |  |  |
+| `layers` | array of string | yes |  |  |
+| `level` | string | yes |  |  |
+| `wall_type` | string | no | `null` |  |
+| `height_mm` | number | no | `3000` |  |
+| `min_thickness_mm` | number | no | `80` |  |
+| `max_thickness_mm` | number | no | `700` |  |
+| `min_length_mm` | number | no | `300` |  |
+| `max_gap_mm` | number | no | `3000` |  |
+| `join` | boolean | no | `true` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+| `dry_run` | boolean | no | `false` |  |
+| `timeout_seconds` | integer | no | `600` |  |
+
+### Arguments: export
+
+#### `revit_nwc_settings_check`
+
+Parse a Navisworks exporter XML file on the Revit workstation without exporting.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `settings_xml` | string | yes |  |  |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_export`
+
+Write PDF, DWG or IFC documents, or CSV schedules, to the folder the user names with output_dir on the Revit workstation.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `conditional`. overwrite=true and at least one target file already exists.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `format` | "pdf" or "dwg" or "ifc" or "csv" | yes |  |  |
+| `views` | array of string or integer | no | `null` |  |
+| `sheets` | array of string or integer | no | `null` |  |
+| `sheet_set` | string | no | `null` |  |
+| `all_sheets` | boolean | no | `false` |  |
+| `output_dir` | string | no | `null` |  |
+| `options` | object | no | `null` |  |
+| `overwrite` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+| `dry_run` | boolean | no | `false` |  |
+| `confirm_token` | string | no | `null` |  |
+| `timeout_seconds` | integer | no | `1800` |  |
+
+#### `revit_export_nwc`
+
+Save an NWC file to the folder the user names in path on the Revit workstation; needs the Navisworks exporter.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `conditional`. overwrite=true and the target file already exists.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | yes |  |  |
+| `scope` | "model" or "view" or "selection" | no | `null` |  |
+| `settings_xml` | string | no | `null` |  |
+| `view` | string or integer | no | `null` |  |
+| `element_ids` | array of integer | no | `null` |  |
+| `coordinates` | "shared" or "internal" | no | `null` |  |
+| `parameters` | "all" or "elements" or "none" | no | `null` |  |
+| `export_element_ids` | boolean | no | `null` |  |
+| `convert_element_properties` | boolean | no | `null` |  |
+| `export_parts` | boolean | no | `null` |  |
+| `export_room_as_attribute` | boolean | no | `null` |  |
+| `export_room_geometry` | boolean | no | `null` |  |
+| `convert_lights` | boolean | no | `null` |  |
+| `convert_linked_cad_formats` | boolean | no | `null` |  |
+| `export_links` | boolean | no | `null` |  |
+| `export_urls` | boolean | no | `null` |  |
+| `divide_file_into_levels` | boolean | no | `null` |  |
+| `find_missing_materials` | boolean | no | `null` |  |
+| `faceting_factor` | number | no | `null` |  |
+| `overwrite` | boolean | no | `false` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+| `confirm_token` | string | no | `null` |  |
+| `timeout_seconds` | integer | no | `1800` |  |
+
+#### `revit_issue_register`
+
+Write a new local .xlsx issue register with element snapshots and review documents.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `output_path` | string | yes |  | New .xlsx issue register path, resolved on the machine running this server; existing files are refused. |
+| `project` | object | yes |  |  |
+| `issues` | array of object | yes |  |  |
+| `pixel_size` | integer | no | `900` | PNG size in pixels along the fitted dimension, 32 to 4000 (default 900); Revit rejects smaller images. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+### Arguments: batch
+
+#### `revit_process_models`
+
+Open each model interactively, run steps and C# code, export, save as requested, and close.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `conditional`. In-place saves, and code without dry_run.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `paths` | array of string | no | `null` |  |
+| `folder` | string | no | `null` |  |
+| `recursive` | boolean | no | `false` |  |
+| `pattern` | string | no | `"*.rvt"` |  |
+| `open` | object | no | `null` |  |
+| `steps` | array of object | no | `null` |  |
+| `code` | object | no | `null` |  |
+| `exports` | array of object | no | `null` |  |
+| `save` | object | no | `null` |  |
+| `stop_on_error` | boolean | no | `false` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `confirm_token` | string | no | `null` |  |
+| `timeout_seconds` | integer | no | `14400` |  |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_batch_start`
+
+Start a persistent, read-only run over local, UNC or RSN models.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `paths` | array of string | no | `null` |  |
+| `folder` | string | no | `null` |  |
+| `recursive` | boolean | no | `false` |  |
+| `parameter_rules` | array of object | no | `null` |  |
+| `years` | array of integer | no | `null` |  |
+| `open_timeout_minutes` | integer | no | `null` |  |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_batch_status`
+
+Read durable run and model status; can record a stopped supervisor in the run's saved state.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `run_id` | string | yes |  |  |
+
+#### `revit_batch_cancel`
+
+Persist cancellation and prevent unstarted models from running.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `run_id` | string | yes |  |  |
+
+#### `revit_batch_fetch`
+
+Download completed snapshots to new local files without overwriting.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `run_id` | string | yes |  |  |
+| `output_dir` | string | yes |  |  |
+
+#### `revit_audit_report`
+
+Write server-side XLSX, image-embedded HTML or BCF 2.1 from audit JSON; all selects all.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `audit` | string | yes |  |  |
+| `output` | string | yes |  |  |
+| `format` | "xlsx" or "html" or "both" or "bcf" or "all" | no | `"both"` |  |
+
+#### `revit_build_report`
+
+Build local snapshot Excel reports without Revit.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=false, idempotentHint=false. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `snapshots_dir` | string | yes |  | MCP-client directory of schema-v1 JSON snapshots. |
+| `output_path` | string | yes |  | New .xlsx path, resolved on the machine running this server; existing files are refused. |
+| `previous_dir` | string | no | `null` | Earlier snapshots, matched by model title (Changes sheet). |
+| `findings` | array of object | no | `null` | Findings: model, severity, rule, element_ids (or elementIds), recommendation. |
+
+### Arguments: code
+
+#### `revit_api_lookup`
+
+Look up public Revit API types and members.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `query` | string | yes |  |  |
+| `kind` | "type" or "member" or "search" | no | `"search"` |  |
+| `limit` | integer | no | `25` |  |
+| `offset` | integer | no | `0` |  |
+| `include_inherited` | boolean | no | `false` |  |
+| `include_obsolete` | boolean | no | `true` |  |
+| `detail` | "summary" or "full" | no | `null` |  |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_api_versions`
+
+Revit years (2022-2027) that have an API type or member, such as ElementId.Value, or the changes from from_year to to_year, optionally within query.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `query` | string | no | `null` |  |
+| `from_year` | integer | no | `null` |  |
+| `to_year` | integer | no | `null` |  |
+| `limit` | integer | no | `25` |  |
+| `offset` | integer | no | `0` |  |
+
+#### `revit_compile_code`
+
+Compile-check C# for revit_execute_code against the running Revit without running it; works in read-only mode.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `code` | string | yes |  |  |
+| `transaction` | "auto" or "group" or "read" or "none" | no | `"auto"` |  |
+| `include_warnings` | boolean | no | `true` |  |
+| `target_years` | array of integer | no | `null` |  |
+| `timeout_seconds` | integer | no | `120` | Result wait in seconds. |
+| `document` | string | no | `null` | doc: ID/path/title across several Revit instances. |
+| `process_id` | integer | no | `null` | Revit PID; must match document. |
+
+#### `revit_save_tool`
+
+Compile C#/schema without execution; confirm to save.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `always`. Every save after code and schema review.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes |  |  |
+| `description` | string | yes |  |  |
+| `parameters` | object | yes |  |  |
+| `code` | string | yes |  |  |
+| `mode` | "read" or "action" | no | `"action"` |  |
+| `tested_revit_years` | array of integer | no | `null` |  |
+| `tests` | array of object | no | `null` | revit_test_tool cases; omit to keep stored ones, [] clears. |
+| `confirm_token` | string | no | `null` |  |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_get_tool`
+
+Return approved source and schema without execution.
+
+Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes |  |  |
+
+#### `revit_run_tool`
+
+Run saved C#; review via revit_get_tool.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `conditional`. First run in each Revit session, including read mode and dry_run; every committed action run.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes |  |  |
+| `args` | object | yes |  |  |
+| `transaction` | "auto" or "group" | no | `"auto"` |  |
+| `dry_run` | boolean | no | `false` |  |
+| `confirm_token` | string | no | `null` |  |
+| `document` | string | no | `null` |  |
+| `timeout_seconds` | integer | no | `600` |  |
+| `process_id` | integer | no | `null` |  |
+| `input_files` | object | no | `null` |  |
+| `output_dir` | string | no | `null` |  |
+| `preview_id` | string | no | `null` |  |
+
+#### `revit_test_tool`
+
+Test a saved tool (name; stored cases unless cases is given) or inline code.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `conditional`. First run of a saved tool in each Revit session; inline code and compile_only cases need no token.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | no | `null` |  |
+| `code` | string | no | `null` |  |
+| `cases` | array of object | no | `null` |  |
+| `stop_on_failure` | boolean | no | `false` |  |
+| `junit_path` | string | no | `null` | New .xml report on the client machine. |
+| `confirm_token` | string | no | `null` |  |
+| `timeout_seconds` | integer | no | `600` | Limit per case. |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+| `process_id` | integer | no | `null` |  |
+
+#### `revit_delete_tool`
+
+Delete all revisions with confirm_token after a first confirmation challenge.
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `always`. Every deletion of a saved tool.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes |  |  |
+| `confirm_token` | string | no | `null` |  |
+
+#### `revit_execute_code`
+
+Run a C# body or public static Script.Execute(ScriptContext ctx).
+
+Access: `modifying`. Annotations: readOnlyHint=false, destructiveHint=true, idempotentHint=false. Confirmation: `always`. Every call except dry_run.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `code` | string | yes |  |  |
+| `transaction` | "auto" or "group" or "none" | no | `"auto"` |  |
+| `document` | string | no | `null` | Open document title/file substring; required when ambiguous. |
+| `dry_run` | boolean | no | `false` |  |
+| `confirm_token` | string | no | `null` |  |
+| `timeout_seconds` | integer | no | `600` |  |
+| `max_seconds` | integer | no | `null` |  |
+| `profile` | boolean | no | `false` |  |
+
+<!-- END GENERATED TOOL REFERENCE -->

@@ -1,6 +1,6 @@
-using System.Globalization;
 using Autodesk.Revit.DB;
 using RevitModelMcp.Core.Models;
+using RevitModelMcp.Core.Parameters;
 using RevitModelMcp.Core.Query;
 
 namespace RevitModelMcp.Capture;
@@ -210,14 +210,8 @@ internal static class QueryFilterBuilder
         var internalValue = displayValue;
         if (descriptor.DataType is not null && UnitUtils.IsMeasurableSpec(descriptor.DataType))
         {
-            var unit = descriptor.DataType == SpecTypeId.Length
-                ? UnitTypeId.Millimeters
-                : descriptor.DataType == SpecTypeId.Area
-                    ? UnitTypeId.SquareMeters
-                    : descriptor.DataType == SpecTypeId.Volume
-                        ? UnitTypeId.CubicMeters
-                        : document.GetUnits().GetFormatOptions(descriptor.DataType).GetUnitTypeId();
-            internalValue = UnitUtils.ConvertToInternalUnits(displayValue, unit);
+            internalValue = Control.ParameterCodecAdapter.ToInternal(document, descriptor.DataType, displayValue,
+                descriptor.Name, useScriptUnits: true, fallbackToProjectUnits: true);
         }
 
         const double epsilon = 1e-9;
@@ -232,7 +226,7 @@ internal static class QueryFilterBuilder
 
     private static FilterRule BuildIntegerRule(QueryParameterDescriptor descriptor, ParameterFilterSpec filter)
     {
-        if (!int.TryParse(filter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+        if (!ParameterValueCodec.TryParseInt(filter.Value!, out var value, out _))
         {
             throw new ArgumentException($"Value '{filter.Value}' for parameter '{descriptor.Name}' is not an integer.");
         }
@@ -248,7 +242,7 @@ internal static class QueryFilterBuilder
 
     private static FilterRule BuildElementIdRule(QueryParameterDescriptor descriptor, ParameterFilterSpec filter)
     {
-        if (!long.TryParse(filter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+        if (!ParameterValueCodec.TryParseElementId(filter.Value!, out var value, out _))
         {
             return BuildStringRule(descriptor, filter);
         }

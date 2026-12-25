@@ -78,7 +78,15 @@
     },
     {
       "name": "revit_api_lookup",
-      "description": "Look up public Revit API types and members. The agent calls this before writing C# for an unfamiliar type. Results describe the running Revit's API version only. XML summaries are optional. skippedCount counts omissions."
+      "description": "Look up public Revit API types and members. Used before writing C# for an unfamiliar type. Results describe the running Revit's API version only. detail=full (type/member default) adds remarks, usage and availability by year. skippedCount counts omissions."
+    },
+    {
+      "name": "revit_api_versions",
+      "description": "Revit years (2022-2027) that have an API type or member, such as ElementId.Value, or the changes from from_year to to_year, optionally within query. Works without Revit. Metadata only: nothing is compiled or run."
+    },
+    {
+      "name": "revit_compile_code",
+      "description": "Compile-check C# for revit_execute_code against the running Revit without running it; works in read-only mode. Returns errors with line, column and nearMatches, warnings, entryValid and scriptWarnings. target_years adds API presence per listed year; only the running year is compiled. skippedCount counts omissions."
     },
     {
       "name": "revit_model_snapshot",
@@ -249,6 +257,10 @@
       "description": "Run saved C#; review via revit_get_tool. First run and commits need consent; read/dry_run rolls back. Managed forms use input_files (even {}), output_dir and preview_id. Store needs Code switch enabled. Timeouts may follow commit; use revit_jobs for jobId. Uses a two-step AI app token handshake."
     },
     {
+      "name": "revit_test_tool",
+      "description": "Test a saved tool (name; stored cases unless cases is given) or inline code. Model cases always dry-run; compile_only cases never run code. Each case is passed, failed or uncertain (evidence missing or rollback unverified). Rollback does not undo file or network effects. Uses a two-step AI app token handshake."
+    },
+    {
       "name": "revit_delete_tool",
       "description": "Delete all revisions with confirm_token after a first confirmation challenge. No Undo. Uses a two-step AI app token handshake."
     },
@@ -362,7 +374,7 @@
     },
     {
       "name": "revit_create_schedule",
-      "description": "Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order. filters keep rows; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back."
+      "description": "Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order. filters keep rows; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. area_scheme_id (Areas category only) builds an area schedule for that area scheme; a wrong ID lists the available schemes. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back."
     },
     {
       "name": "revit_set_parameter",

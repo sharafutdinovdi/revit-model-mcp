@@ -88,6 +88,16 @@ public sealed class TagAndScheduleActionTests
     }
 
     [Test]
+    public async Task CreateSchedule_ParsesAndValidatesAreaSchemeId()
+    {
+        var job = ControlJobParser.Parse("""{"command":"create-schedule","category":"Areas","scheduleFields":["Name"],"areaSchemeId":77}""");
+        await Assert.That(job.Action!.AreaSchemeId).IsEqualTo(77);
+        await Assert.That(ControlJobParser.Parse("""{"command":"create-schedule","category":"Areas","scheduleFields":["Name"]}""").Action!.AreaSchemeId).IsNull();
+        await Assert.That(ControlJobParser.Parse("""{"command":"create-schedule","category":"Areas","scheduleFields":["Name"],"areaSchemeId":0}""").Kind)
+            .IsEqualTo(ControlJobKind.Invalid);
+    }
+
+    [Test]
     public async Task BuildSummary_TagAndSchedule()
     {
         var tags = ActionSummaryBuilder.BuildSummary(new ActionSummaryContext

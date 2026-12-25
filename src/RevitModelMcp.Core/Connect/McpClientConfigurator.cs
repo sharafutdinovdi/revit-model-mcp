@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using RevitModelMcp.Core.Control;
 
 namespace RevitModelMcp.Core.Connect;
 
@@ -19,7 +20,7 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
             if (!File.Exists(target.ConfigPath)) return new McpClientStatus(target, McpClientState.NotConfigured);
             return InspectText(target, Read(target.ConfigPath).Text, _spec);
         }
-        catch (Exception exception) when (IsFileError(exception))
+        catch (Exception exception) when (IsFileError(exception) || exception is McpConfigException)
         {
             return new McpClientStatus(target, McpClientState.Unreadable, exception.Message);
         }
@@ -87,12 +88,17 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
             ? TomlConfigEditor.Inspect(target, text, spec)
             : JsonConfigEditor.Inspect(target, text, spec);
 
-    // Remove then add touches nothing but our entry; null when there is none or it already matches.
+    // Remove then add touches nothing but our entry and keeps the user's own variables in it; null when there is none or it already matches.
     private string? Replace(McpClientTarget target, string text)
     {
-        if (InspectText(target, text, _spec).State != McpClientState.ConfiguredDifferentCommand) return null;
+        var status = InspectText(target, text, _spec);
+        if (status.State == McpClientState.Unreadable) throw new McpConfigException(status.Detail ?? "The configuration cannot be read.");
+        if (status.State != McpClientState.ConfiguredDifferentCommand) return null;
+        var userEnv = target.Format == McpConfigFormat.Toml ? TomlConfigEditor.UserEnv(text) : JsonConfigEditor.UserEnv(target, text);
         var removed = Edit(target, text, add: false);
-        return removed is null ? null : Edit(target, removed, add: true);
+        return removed is null ? null
+            : target.Format == McpConfigFormat.Toml ? TomlConfigEditor.Add(removed, _spec, userEnv)
+            : JsonConfigEditor.Add(target, removed, _spec, userEnv);
     }
 
     private string? Edit(McpClientTarget target, string text, bool add) => target.Format switch
@@ -104,11 +110,14 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
     private static bool IsFileError(Exception exception) =>
         exception is IOException or UnauthorizedAccessException;
 
-    private static (string Text, bool HasBom) Read(string path)
+    /// <exception cref="McpConfigException">The file is not UTF-8, so writing it back would damage it.</exception>
+    internal static (string Text, bool HasBom) Read(string path)
     {
         var bytes = File.ReadAllBytes(path);
         var hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
-        return (Utf8WithoutBom.GetString(bytes, hasBom ? 3 : 0, bytes.Length - (hasBom ? 3 : 0)), hasBom);
+        if (!StrictUtf8.TryDecode(bytes, out var text))
+            throw new McpConfigException($"{Path.GetFileName(path)} is not UTF-8 text, so it is left untouched. Save it as UTF-8 and try again.");
+        return (hasBom ? text.Substring(1) : text, hasBom);
     }
 
     private string Backup(string path)

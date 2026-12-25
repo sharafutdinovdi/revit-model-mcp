@@ -26,6 +26,7 @@ internal sealed record ToolDefinition
     [DataMember(Name = "pack", EmitDefaultValue = false)] public PackManifest? Pack { get; init; }
     [DataMember(Name = "form", EmitDefaultValue = false)] public ToolFormBlock[]? Form { get; init; }
     [DataMember(Name = "packTransaction", EmitDefaultValue = false)] public string? PackTransaction { get; init; }
+    [DataMember(Name = "tests", EmitDefaultValue = false)] public string? Tests { get; init; }
 
     public static string Normalize(string source) => source.Replace("\r\n", "\n").Replace('\r', '\n').Trim() + "\n";
     public static string Hash(string source) => CodeSource.CodeHash(Normalize(source));
@@ -46,6 +47,7 @@ internal sealed record ToolDefinition
         if (TestedRevitYears is null || TestedRevitYears.Any(year => year is < 2022 or > 2027))
             throw new ArgumentException("tested Revit years must be between 2022 and 2027.");
         ToolArguments.ValidateSchema(Parameters, rejectTitleLineSeparators);
+        ToolTestCases.Validate(Tests);
         Pack?.Validate();
         if (PackTransaction is null) ToolFormBlock.Validate(Form);
         else
@@ -63,6 +65,13 @@ internal sealed record ToolDefinition
     }
 
     public string ApprovalBinding() => CodeSource.CodeHash((this with { Created = "", Author = "" }).ApprovalPayload());
+
+    /// <summary>Refuses a run when the caller tested another definition than the stored one.</summary>
+    internal void RequireBinding(string? expected)
+    {
+        if (expected is not null && expected != ApprovalBinding())
+            throw new InvalidOperationException("The saved tool changed after it was read. Nothing ran. Read it again.");
+    }
 
     internal string ExecutionApprovalBinding(string transactionMode) =>
         CodeSource.CodeHash(ApprovalBinding() + ":" + transactionMode);
@@ -84,6 +93,7 @@ internal sealed record ToolDefinition
         WriteMember("replacedRevision", ReplacedRevision);
         WriteMember("revision", Revision);
         WriteMember("testedRevitYears", TestedRevitYears);
+        if (Tests is not null) WriteMember("tests", Tests);
         return builder.Append('}').ToString();
 
         void WriteMember(string name, object value)
@@ -111,6 +121,7 @@ public static class ToolArguments
         DocumentConfirmationBinding.CodeArguments(action.Code!, action.TransactionMode) +
         $":dry_run={action.DryRun}" +
         (action.MaxSeconds.HasValue ? $":max_seconds={action.MaxSeconds.Value}" : "") +
+        (action.Profile ? ":profile=True" : "") +
         (action.ToolName is null ? "" : $":{action.ToolName}:{action.ToolRevision}:{action.ToolApprovalBinding}:{action.ToolArgs}");
 
     private static XElement Parse(string json, string field)
@@ -329,6 +340,7 @@ internal sealed class ToolStore
 {
     public const int MaxSourceBytes = 256 * 1024;
     public const int MaxTools = 200;
+    private const int LockWaitMilliseconds = 2000;
     private readonly string _directory;
     private readonly ToolStore? _legacy;
     private readonly string? _legacyPresentationDirectory;
@@ -401,7 +413,10 @@ internal sealed class ToolStore
 
     public IReadOnlyList<ToolDefinition> List() => List(out _);
 
-    public IReadOnlyList<ToolDefinition> List(out List<InvalidTool> invalid)
+    public IReadOnlyList<ToolDefinition> List(out List<InvalidTool> invalid) => List(out invalid, null);
+
+    /// <summary>Reuses definitions that the caller already read while holding the store lock.</summary>
+    internal IReadOnlyList<ToolDefinition> List(out List<InvalidTool> invalid, IReadOnlyDictionary<string, SavedTool>? known)
     {
         using var storeLock = AcquireStoreLock();
         invalid = [];
@@ -409,6 +424,11 @@ internal sealed class ToolStore
         foreach (var folder in ToolDirectories().OrderBy(Path.GetFileName, StringComparer.Ordinal))
         {
             var name = Path.GetFileName(folder);
+            if (known is not null && known.TryGetValue(name, out var saved))
+            {
+                tools.Add(saved.Definition);
+                continue;
+            }
             try { tools.Add(Get(name)); }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
             {
@@ -542,7 +562,13 @@ internal sealed class ToolStore
 
     [ThreadStatic] private static Dictionary<string, StoreLease>? _leases;
 
-    internal IDisposable AcquireStoreLock()
+    internal IDisposable AcquireStoreLock() =>
+        AcquireStoreLock(LockWaitMilliseconds) ?? throw new InvalidOperationException("My tools store is busy");
+
+    /// <summary>Returns null at once when another process holds the store.</summary>
+    internal IDisposable? TryAcquireStoreLock() => AcquireStoreLock(0);
+
+    private StoreLease? AcquireStoreLock(int waitMilliseconds)
     {
         var leases = _leases ??= new Dictionary<string, StoreLease>(StringComparer.OrdinalIgnoreCase);
         if (leases.TryGetValue(_directory, out var existing))
@@ -553,11 +579,16 @@ internal sealed class ToolStore
         RefuseLink(_directory);
         if (_legacy is not null) RefuseLink(Path.GetDirectoryName(_directory)!);
         Directory.CreateDirectory(_directory);
-        var lease = new StoreLease(_directory, AcquireFileLock());
+        if (AcquireFileLock(waitMilliseconds) is not { } file) return null;
+        var lease = new StoreLease(_directory, file);
         leases.Add(_directory, lease);
         try
         {
-            if (_legacy is not null) EnsureMigrated();
+            if (_legacy is not null && !EnsureMigrated(waitMilliseconds))
+            {
+                lease.Dispose();
+                return null;
+            }
             PackJournal.Recover(this);
             return lease;
         }
@@ -590,29 +621,39 @@ internal sealed class ToolStore
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException) { }
     }
 
-    private FileStream AcquireFileLock()
+    private FileStream? AcquireFileLock(int waitMilliseconds)
     {
         RefuseLink(Path.Combine(_directory, ".lock"));
         var timer = System.Diagnostics.Stopwatch.StartNew();
         while (true)
         {
             try { return new FileStream(Path.Combine(_directory, ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException exception) when (IsLockConflict(exception))
+            {
+                if (timer.ElapsedMilliseconds >= waitMilliseconds) return null;
+                Thread.Sleep(25);
+            }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                if (timer.ElapsedMilliseconds >= 2000) throw new InvalidOperationException("My tools store is busy");
-                Thread.Sleep(25);
+                // The original message contains the path.
+                throw new InvalidOperationException($"My tools store cannot be opened. Check its folder permissions. ({exception.GetType().Name})");
             }
         }
     }
 
-    private void EnsureMigrated()
+    // ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION, then EWOULDBLOCK on Linux and macOS.
+    private static bool IsLockConflict(IOException exception) =>
+        exception.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021) or 11 or 35;
+
+    /// <summary>Returns false when the legacy store stays locked.</summary>
+    private bool EnsureMigrated(int waitMilliseconds)
     {
         var marker = Path.Combine(_directory, ".migration");
         if (File.Exists(marker))
         {
             if (PackJournal.ReadSigned(this, ".migration") != "tools-v2")
                 throw new InvalidOperationException("Tool store migration cannot be verified.");
-            return;
+            return true;
         }
 
         if (Directory.EnumerateFileSystemEntries(_directory).Any(path => Path.GetFileName(path) != ".lock"))
@@ -622,7 +663,8 @@ internal sealed class ToolStore
         RefuseLink(legacy._directory);
         RefuseLink(_legacyPresentationDirectory!);
         Directory.CreateDirectory(legacy._directory);
-        using var legacyLock = legacy.AcquireFileLock();
+        using var legacyLock = legacy.AcquireFileLock(waitMilliseconds);
+        if (legacyLock is null) return false;
         var key = Path.Combine(legacy._directory, ".approval-key");
         if (File.Exists(key))
         {
@@ -667,6 +709,7 @@ internal sealed class ToolStore
         }
         PackJournal.WriteSigned(this, PackStore.RegistryFile, PackStore.EmptyRegistry);
         PackJournal.WriteSigned(this, ".migration", "tools-v2");
+        return true;
     }
 
     internal static bool IsInvalidTool(Exception exception) => exception is IOException or UnauthorizedAccessException
@@ -759,9 +802,10 @@ internal sealed class ToolSession
     public static string AuditText(string name, string revision, IEnumerable<string> argumentNames) =>
         $"Tool run: name={name}; revision={revision}; arg names={ToolJson.Serialize(argumentNames.ToArray())}";
 
-    public static string RunText(ToolDefinition tool, IReadOnlyDictionary<string, object> args)
+    public static string RunText(ToolDefinition tool, IReadOnlyDictionary<string, object> args, bool redactPaths = false)
     {
         var validated = CodeResultLimiter.ToJson(args);
+        if (redactPaths) validated = Serialization.CommandResponseJsonSerializer.RedactJson(validated);
         if (validated.Length > 300) validated = validated[..300];
         var replaced = string.IsNullOrEmpty(tool.ReplacedRevision) ? "no earlier revision" : "replaced " + tool.ReplacedRevision[..12];
         return $"Run {tool.Name}, mode {tool.Mode}, revision {tool.Revision[..12]}, saved {tool.Created}, {replaced}. Validated args: {validated}. C# has the user's file, network and Revit API rights.";
@@ -770,5 +814,6 @@ internal sealed class ToolSession
     public static string SaveText(ToolDefinition tool, ToolDefinition? previous) =>
         $"Save {tool.Name}, mode {tool.Mode}, revision {tool.Revision[..12]}" +
         (previous is null ? "." : $", replaces {previous.Revision[..12]}, mode {previous.Mode} -> {tool.Mode}.") +
+        ToolTestCases.ReviewText(tool, previous) +
         " Review the full source and parameters. Saved C# has the user's file, network and Revit API rights.";
 }

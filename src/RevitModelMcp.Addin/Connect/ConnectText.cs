@@ -10,12 +10,19 @@ internal static class ConnectText
         "Add or remove the Revit Model MCP server in Claude Desktop, Cursor, Visual Studio Code, Codex and OpenCode on this computer, or copy the Claude Code command.";
     public const string Title = "Connect AI app";
 
-    public static string Intro(McpServerSpec spec) =>
-        $"Adds the \"revit-model-mcp\" server ({spec.Display}, this Revit workstation) to an app's MCP settings. " +
-        "Only that entry is changed, and the previous file is saved next to it first. Restart the app afterwards. " +
+    public static string Intro(McpServerSpec spec) => "Connect your AI app to Revit in one click.";
+
+    public static string Details(McpServerSpec spec) =>
+        $"Server: {spec.Display}. Existing config files are backed up beside the original before changes. " +
         (spec == McpServerSpec.Uvx
             ? "The apps start the server with uv, so uv must be installed."
-            : "The apps start the server installed with this add-in, so neither uv nor Python is needed.");
+            : "Neither uv nor Python is needed.") +
+        " Restart the app afterwards.";
+
+    public const string DetailsShow = "Details";
+    public const string DetailsHide = "Hide details";
+    public const string ShowCommand = "Show command";
+    public const string HideCommand = "Hide command";
 
     public const string BundledServerMissing = "The bundled server was not found. Reinstall Model MCP.";
 
@@ -35,6 +42,11 @@ internal static class ConnectText
     public const string Configured = "Configured";
     public const string ConfiguredDifferentCommand = "Configured (custom command)";
     public const string Unreadable = "Config unreadable";
+    public const string Installed = "Installed";
+    public const string NetworkFolder = "Network folder, not checked";
+    public const string CheckNetwork = "Check";
+    public const string Checking = "Checking the network folder...";
+    public const string Connected = "Connected";
 
     public static string State(McpClientState state) => state switch
     {
@@ -43,6 +55,14 @@ internal static class ConnectText
         McpClientState.Configured => Configured,
         McpClientState.ConfiguredDifferentCommand => ConfiguredDifferentCommand,
         _ => Unreadable
+    };
+
+    /// <summary>Claude Code registers through its own CLI, so its config is not inspected: found on PATH, or connected from this window.</summary>
+    public static string ClaudeCodeState(McpClientState state) => state switch
+    {
+        McpClientState.NotConfigured => Installed,
+        McpClientState.Configured => Connected,
+        _ => State(state)
     };
 
     public static string Added(string app, string? backup) =>

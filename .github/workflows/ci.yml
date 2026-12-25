@@ -47,8 +47,10 @@ jobs:
 
           const { getMcpConfigForManifest } = await import(pathToFileURL(`${process.cwd()}/build/mcpb/node_modules/@anthropic-ai/mcpb/dist/shared/config.js`));
           const manifest = JSON.parse(readFileSync('bundle/manifest.json', 'utf8'));
+          // The generated argument tables can list arguments named revit_*.
+          const generated = /<!-- BEGIN GENERATED TOOL REFERENCE -->[\s\S]*?<!-- END GENERATED TOOL REFERENCE -->/g;
           const documentedTools = [...new Set(['docs/tools.md', 'docs/actions.md'].flatMap(path =>
-            [...readFileSync(path, 'utf8').matchAll(/^\| `(revit_\w+)`/gm)].map(match => match[1])
+            [...readFileSync(path, 'utf8').replace(generated, '').matchAll(/^\| `(revit_\w+)`/gm)].map(match => match[1])
           ))].sort();
           assert.deepEqual(manifest.tools.map(tool => tool.name).sort(), documentedTools);
           assert.equal(manifest.version, '0.0.0');
@@ -97,7 +99,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.13.7'
+          version: '0.14.0'
           enable-cache: true
           cache-dependency-glob: server/uv.lock
       - name: Test server
@@ -122,9 +124,9 @@ jobs:
           flags: python
           fail_ci_if_error: false
       - name: Check Python
-        run: uvx ruff==0.17.3 check .
+        run: uvx ruff==0.17.8 check .
       - name: Verify Python formatting
-        run: uvx ruff==0.17.3 format --check .
+        run: uvx ruff==0.17.8 format --check .
       - name: Check Docker requirements match the lock file
         working-directory: server
         shell: bash
