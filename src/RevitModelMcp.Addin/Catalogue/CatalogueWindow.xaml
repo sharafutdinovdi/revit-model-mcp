@@ -27,6 +27,10 @@
                 <TextBox x:Name="Search" Width="240" Style="{DynamicResource SearchBox}" TextChanged="SearchChanged" AutomationProperties.AutomationId="MyTools.Search" AutomationProperties.Name="Search tools"/>
                 <Button x:Name="LooseImportButton" DockPanel.Dock="Right" Content="Import loose tools…" Click="LooseImportClick" Style="{DynamicResource TextLinkButton}" Visibility="Collapsed"/>
             </DockPanel>
+            <TextBlock x:Name="SlotHeader" Visibility="Collapsed" Margin="0,0,0,8" Foreground="{DynamicResource Muted}" AutomationProperties.AutomationId="MyTools.SlotSummary"/>
+            <Border x:Name="SlotFullBanner" Visibility="Collapsed" Padding="12,8" Margin="0,0,0,8" CornerRadius="4" Style="{DynamicResource BadgeWarning}">
+                <TextBlock x:Name="SlotFullText" TextWrapping="Wrap" AutomationProperties.AutomationId="MyTools.SlotFullBanner"/>
+            </Border>
             <Border x:Name="NoticeBar" Visibility="Collapsed" Padding="12,8" Margin="0,0,0,8" CornerRadius="4">
                 <TextBlock x:Name="Notice" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="MyTools.Notice"/>
             </Border>

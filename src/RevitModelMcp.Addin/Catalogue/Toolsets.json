@@ -1,6 +1,6 @@
 {
   "sets": [
-    {"name":"core","tools":["revit_ping","revit_set_read_only","revit_list_instances","revit_documents","revit_document_info","revit_ui_state","revit_jobs","revit_cancel_job","revit_undo_last","revit_list_tools","revit_get_tool","revit_run_tool","revit_save_tool","revit_delete_tool","revit_export_pack","revit_install_pack","revit_diff_packs","revit_remove_pack"]},
+    {"name":"core","tools":["revit_ping","revit_set_read_only","revit_list_instances","revit_documents","revit_document_info","revit_ui_state","revit_jobs","revit_cancel_job","revit_undo_last","revit_list_tools","revit_get_tool","revit_run_tool","revit_save_tool","revit_delete_tool","revit_export_pack","revit_catalog_packs","revit_install_pack","revit_diff_packs","revit_remove_pack"]},
     {"name":"read","tools":["revit_list_catalog","revit_aggregate_elements","revit_query_elements","revit_element_details","revit_list_relations","revit_model_health","revit_model_audit","revit_list_warnings","revit_links_status","revit_shared_coordinates","revit_parameter_fill_check","revit_model_snapshot","revit_schedule_data"]},
     {"name":"actions","tools":["revit_set_parameter","revit_update_parameters","revit_move","revit_rotate","revit_copy","revit_mirror","revit_change_type","revit_delete","revit_run_actions"]},
     {"name":"documents","tools":["revit_open_document","revit_activate_document","revit_new_document","revit_close_document","revit_save_document","revit_sync_document"]},
@@ -19,6 +19,6 @@
     {"name":"preset:sheets","tools":["read","views-sheets","documents","export"]},
     {"name":"preset:batch","tools":["read","batch","documents","code","export"]}
   ],
-  "controls": ["revit_cancel_job","revit_delete_tool","revit_document_info","revit_documents","revit_get_tool","revit_jobs","revit_list_instances","revit_list_tools","revit_ping","revit_run_tool","revit_save_tool","revit_set_read_only","revit_ui_state","revit_undo_last","revit_export_pack","revit_install_pack","revit_diff_packs","revit_remove_pack"],
+  "controls": ["revit_cancel_job","revit_delete_tool","revit_document_info","revit_documents","revit_get_tool","revit_jobs","revit_list_instances","revit_list_tools","revit_ping","revit_run_tool","revit_save_tool","revit_set_read_only","revit_ui_state","revit_undo_last","revit_export_pack","revit_catalog_packs","revit_install_pack","revit_diff_packs","revit_remove_pack"],
   "alwaysOn": "core"
 }
