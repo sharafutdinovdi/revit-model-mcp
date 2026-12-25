@@ -14,7 +14,12 @@ from test_actions import action_server
 
 from revit_model_mcp import tool_tests
 from revit_model_mcp.artifact_download import finish_response
-from revit_model_mcp.revit_channel import ResponseTimeoutError, RevitChannelError
+from revit_model_mcp.revit_channel import (
+    JobPickupTimeoutError,
+    ResponseTimeoutError,
+    RevitChannelError,
+)
+from revit_model_mcp.tool_tests import ToolTestCase
 
 CODE = 'return new { count = 2, name = "A" };'
 HASH = "a" * 64
@@ -98,7 +103,7 @@ class Suite:
         self.jobs = []
         execute.side_effect = self.execute
 
-    async def execute(self, job, *_args):
+    async def execute(self, job, *_args, **_limits):
         self.jobs.append(job)
         response = {
             "get-tool": lambda: {"success": True, "data": self.stored},
@@ -382,10 +387,10 @@ class Clock:
         monkeypatch.setattr(tool_tests, "monotonic", lambda: self.now)
         execute = suite.execute
 
-        async def timed(job, timeout, *rest):
+        async def timed(job, timeout, *rest, **limits):
             self.timeouts.append((job.command, timeout))
             self.now += seconds.get(job.command.replace("-", "_"), 0)
-            return await execute(job, timeout, *rest)
+            return await execute(job, timeout, *rest, **limits)
 
         suite.server, fake, suite.host = action_server()
         fake.side_effect = timed
@@ -663,6 +668,62 @@ def test_junit_report_escapes_text_and_maps_every_status(tmp_path):
     assert elements["waiting"][0].tag == "skipped"
 
 
+def test_one_compilation_counts_once(tmp_path):
+    suite = Suite(ran(), challenge())
+    target = tmp_path / "report.xml"
+    arguments = {
+        "name": "count_tool",
+        "cases": [
+            {"name": "first"},
+            {"name": "second"},
+            {"name": "group", "transaction": "group", "compile_only": True},
+        ],
+        "junit_path": str(target),
+    }
+    suite.call(**arguments)
+    response = suite.call(**arguments, confirm_token="token-1")
+    assert [case["compileMs"] for case in response["data"]["cases"]] == [12, 0, 12]
+    assert len(suite.sent("compile-code")) == 2
+    assert ElementTree.parse(target).getroot().get("time") == "0.524"
+
+
+def test_overflowing_tolerance_comparison_fails_and_is_reported(tmp_path):
+    target = tmp_path / "report.xml"
+    expect = {"result": [{"path": "$", "equals": 10**400, "tolerance": 1}]}
+    report = Suite(ran(returnValue=1.5)).inline(
+        {"name": "case", "expect": expect}, junit_path=str(target)
+    )
+    assert only(report)["status"] == "failed"
+    assert ElementTree.parse(target).getroot().get("failures") == "1"
+
+
+@pytest.mark.parametrize(("configured", "expected"), [(None, 30), ("10", 10)])
+def test_compile_pickup_is_bound_to_the_case_timeout(monkeypatch, configured, expected):
+    from revit_model_mcp import server
+
+    monkeypatch.delenv("REVIT_MCP_PICKUP_TIMEOUT_SECONDS", raising=False)
+    if configured:
+        monkeypatch.setenv("REVIT_MCP_PICKUP_TIMEOUT_SECONDS", configured)
+    pickups = []
+
+    async def execute(_job, _timeout, pickup_timeout_seconds=None):
+        pickups.append(pickup_timeout_seconds)
+        raise JobPickupTimeoutError("Job was not picked up.")
+
+    monkeypatch.setattr(server.channel, "execute", execute)
+    monkeypatch.setattr(server, "host", action_server()[2])
+    tool = server.mcp._tool_manager.get_tool("revit_test_tool")
+    report = asyncio.run(
+        tool.fn(
+            code=CODE,
+            cases=[ToolTestCase(name="case", compile_only=True)],
+            timeout_seconds=30,
+        )
+    )
+    assert pickups == [expected]
+    assert only(report)["status"] == "uncertain"
+
+
 def test_junit_waits_for_the_confirmed_run(tmp_path):
     suite = Suite(challenge())
     target = tmp_path / "report.xml"
@@ -764,6 +825,27 @@ def test_paths_with_separators_stay_out_of_the_report(monkeypatch):
     case = {"name": "case", "expect": {"result": [{"path": "$", "equals": "other"}]}}
     report = Suite(truncated(values)).inline(case)
     assert only(report)["failedAssertions"][0]["actual"] == ["Tower.rvt", "Tower.rvt"]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (
+            r"C:\Models\A.rvt; rollback unverified for D:\Models\B.rvt",
+            "A.rvt; rollback unverified for B.rvt",
+        ),
+        (r"C:\Models\A.rvt and \\srv\share\B.rvt", "A.rvt and B.rvt"),
+        (r"C:\Clients, Inc\A.rvt, RSN://srv/Clients/B.rvt", "A.rvt, B.rvt"),
+        (r"C:\O'Brien; Sons, Inc\A.rvt", "A.rvt"),
+        ("C:\\\\Clients, Inc\\\\A.rvt", "A.rvt"),
+        ("\\\\?\\C:\\Clients, Inc\\A.rvt", "A.rvt"),
+    ],
+)
+def test_text_between_paths_survives_redaction(monkeypatch, value, expected):
+    monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
+    case = {"name": "case", "expect": {"result": [{"path": "$", "equals": "other"}]}}
+    report = Suite(ran(returnValue=value)).inline(case)
+    assert only(report)["failedAssertions"][0]["actual"] == expected
 
 
 def test_run_tool_asks_the_add_in_for_a_redacted_confirmation(monkeypatch):

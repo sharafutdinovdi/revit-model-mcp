@@ -225,7 +225,7 @@ A suite holds 1 to 50 cases with distinct names.
       "expect": {
         "max_seconds": 5,
         "blast_radius": { "added": { "max": 0 }, "modified": { "max": 0 } },
-        "result": [{ "path": "$.count", "equals": 12 }]
+        "result": [{ "path": "$", "equals": 12 }]
       }
     },
     { "name": "needs a label", "expect": { "error_contains": "args.label" } }

@@ -108,25 +108,39 @@ public static class CommandResponseJsonSerializer
     private static bool RedactKeys(System.Xml.Linq.XElement root)
     {
         var changed = false;
-        foreach (var element in root.Descendants().Where(element => element.Attribute("item") is not null))
+        foreach (var parent in root.DescendantsAndSelf())
         {
-            var key = element.Attribute("item")!;
-            var redacted = RedactText(key.Value);
-            if (redacted == key.Value) continue;
-            var unique = redacted;
-            for (var number = 2; element.Parent!.Elements().Any(other => other != element &&
-                     ((string?)other.Attribute("item") ?? other.Name.LocalName) == unique); number++)
-                unique = $"{redacted} ({number})";
-            key.Value = unique;
-            changed = true;
+            HashSet<string>? occupied = null;
+            Dictionary<string, int>? suffixes = null;
+            foreach (var element in parent.Elements())
+            {
+                if (element.Attribute("item") is not { } key) continue;
+                var redacted = RedactText(key.Value);
+                if (redacted == key.Value) continue;
+                occupied ??= [.. parent.Elements().Select(other => (string?)other.Attribute("item") ?? other.Name.LocalName)];
+                suffixes ??= [];
+                var unique = redacted;
+                if (!occupied.Add(unique))
+                {
+                    if (!suffixes.TryGetValue(redacted, out var number)) number = 2;
+                    while (!occupied.Add(unique = $"{redacted} ({number})")) number++;
+                    suffixes[redacted] = number + 1;
+                }
+                key.Value = unique;
+                changed = true;
+            }
         }
         return changed;
     }
 
+    /// <summary>The start of another absolute path. The drive in an extended path such as \\?\C:\ is not one.</summary>
+    private const string NextPath =
+        @"(?!\A)(?<!\A\\\\[?.]\\)(?=(?<![A-Za-z])[A-Za-z]:[\\/]|(?<=[\s""'(\[,;=])\\\\[^\\/\s]|RSN://)";
+
     private static string RedactText(string text) =>
-        // A value that is one path can contain characters that end a path inside a sentence.
+        // Folders of a path that starts the value can contain characters that end a path inside a sentence.
         Regex.IsMatch(text, @"\A(?:[A-Za-z]:[\\/]|\\\\|RSN://)[^""\r\n<>|]+\z")
-            ? FileName(text)
+            ? string.Concat(Regex.Split(text, NextPath).Select(FileName))
             : Regex.Replace(text, @"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|RSN://)[^""'\r\n,;<>|]+", path => FileName(path.Value));
 
     private static string FileName(string path) => path[(path.LastIndexOfAny(['\\', '/']) + 1)..];

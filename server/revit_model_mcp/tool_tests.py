@@ -40,6 +40,11 @@ WORKSHARED_WARNING = (
     "Relinquish or synchronize, or test a detached copy."
 )
 _PATH_VALUE = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\|RSN://)")
+# The start of another absolute path. The drive in an extended path such as \\?\C:\ is not one.
+_NEXT_PATH = re.compile(
+    r"(?!\A)(?<!\A\\\\[?.]\\)"
+    r"(?=(?<![A-Za-z])[A-Za-z]:[\\/]|(?<=[\s\"'(\[,;=])\\\\[^\\/\s]|RSN://)"
+)
 _SCRIPT_LINE = re.compile(r"submitted\.cs:\D*(\d+)")
 _PATH_STEP = re.compile(r"\.([A-Za-z_][\w-]*)|\[(\d+)\]|\['([^']+)'\]")
 _XML_INVALID = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
@@ -228,13 +233,20 @@ def _same(expected: Any, actual: Any) -> bool:
     return expected == actual
 
 
+def _close(expected: ResultExpectation, actual: float) -> bool:
+    try:
+        return abs(actual - expected.equals) <= expected.tolerance
+    except OverflowError:  # A huge integer has no float value to subtract.
+        return False
+
+
 def _redact(value: Any) -> Any:
     from revit_model_mcp.actions import env_flag, redact_model_paths
 
     if isinstance(value, str):
         if _PATH_VALUE.match(value) and env_flag("REVIT_MCP_REDACT_PATHS", False):
             # The pattern for paths inside sentences stops at characters that a path can contain.
-            return PureWindowsPath(value).name
+            return "".join(PureWindowsPath(part).name for part in _NEXT_PATH.split(value))
         return redact_model_paths({"error": value})["error"]
     if isinstance(value, dict):
         redacted: dict[Any, Any] = {}
@@ -539,7 +551,12 @@ class ToolTestRunner:
         if transaction in run.compiled:
             return run.compiled[transaction]
         response = await self._command(
-            run, "compile-code", timeout_seconds, code=run.code, transaction=transaction
+            run,
+            "compile-code",
+            timeout_seconds,
+            pickup_limit_seconds=timeout_seconds,
+            code=run.code,
+            transaction=transaction,
         )
         data = response.get("data")
         if response.get("success") is True and isinstance(data, dict):
@@ -558,6 +575,10 @@ class ToolTestRunner:
             self._no_evidence(run, state, "compiled", response)
             return state.finish()
         compiled = _check_compilation(state, response)
+        if any(
+            result["transaction"] == transaction and "compileMs" in result for result in run.results
+        ):
+            state.report["compileMs"] = 0  # An earlier case already reports this compilation.
         if case.compile_only or not compiled or not case.expect.expects_compiled:
             return state.finish()
         remaining = int(deadline - monotonic())
@@ -833,7 +854,7 @@ def _check_result(state: _Case, response: dict[str, Any]) -> None:
                 {"assertion": assertion, "expected": item.equals, "actual": None, "missing": True}
             )
         elif item.tolerance is not None and _is_number(actual):
-            state.check(assertion, item.equals, actual, abs(actual - item.equals) <= item.tolerance)
+            state.check(assertion, item.equals, actual, _close(item, actual))
         else:
             state.check(assertion, item.equals, actual, _same(item.equals, actual))
 

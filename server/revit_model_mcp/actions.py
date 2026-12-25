@@ -783,6 +783,7 @@ async def _send_action(
     document: str | None = None,
     process_id: int | None = None,
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    pickup_limit_seconds: int | None = None,
     confirmation_processes: dict[str, int] | None = None,
     **payload,
 ) -> dict[str, Any]:
@@ -804,7 +805,8 @@ async def _send_action(
         raise ToolError(redact_model_paths({"error": str(error)})["error"]) from error
     if defer_document:
         job = job.for_document(document)
-    result = redact_model_paths(await execute(job, timeout_seconds, None))
+    limits = {} if pickup_limit_seconds is None else {"pickup_limit_seconds": pickup_limit_seconds}
+    result = redact_model_paths(await execute(job, timeout_seconds, None, **limits))
     if job.is_action:
         for key in ("processId", "revitVersion"):
             if key in selected:

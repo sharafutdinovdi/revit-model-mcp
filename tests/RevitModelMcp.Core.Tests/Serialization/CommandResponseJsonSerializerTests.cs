@@ -286,6 +286,12 @@ public sealed class CommandResponseJsonSerializerTests
     [Arguments("file:///a/b.rvt", "file:///a/b.rvt")]
     [Arguments(@"C:\a\b.rvt", "b.rvt")]
     [Arguments(@"\\srv\share\x.rvt", "x.rvt")]
+    [Arguments(@"C:\Models\A.rvt; rollback unverified for D:\Models\B.rvt", "A.rvt; rollback unverified for B.rvt")]
+    [Arguments(@"C:\Models\A.rvt and \\srv\share\B.rvt", "A.rvt and B.rvt")]
+    [Arguments(@"C:\Clients, Inc\A.rvt, RSN://srv/Clients/B.rvt", "A.rvt, B.rvt")]
+    [Arguments(@"C:\O'Brien; Sons, Inc\A.rvt", "A.rvt")]
+    [Arguments(@"C:\\Clients, Inc\\A.rvt", "A.rvt")]
+    [Arguments(@"\\?\C:\Clients, Inc\A.rvt", "A.rvt")]
     public async Task RedactPaths_PreservesUrlsAndRedactsWindowsPaths(string value, string expected)
     {
         var response = CommandResponse<string>.Ok("test", value, 1);
@@ -310,6 +316,19 @@ public sealed class CommandResponseJsonSerializerTests
         var artifact = Encoding.UTF8.GetString(Convert.FromBase64String(
             json.RootElement.GetProperty("data").GetProperty("resultArtifact").GetString()!));
         await Assert.That(artifact).IsEqualTo("""[{"file":"Tower.rvt","A.rvt":1,"A.rvt (2)":null}]""");
+    }
+
+    [Test]
+    public async Task RedactJson_NumbersManyKeysWithTheSameFileName()
+    {
+        const int count = 400;
+        var keys = Enumerable.Range(0, count).Select(index => $"\"C:\\\\{index}\\\\a.rvt\":{index}");
+        var redacted = CommandResponseJsonSerializer.RedactJson("{" + string.Join(",", keys) + ",\"a.rvt (2)\":-1}");
+        using var json = JsonDocument.Parse(redacted);
+        var names = json.RootElement.EnumerateObject().Select(property => property.Name).ToArray();
+        // The literal key keeps "a.rvt (2)", so numbering continues at 3.
+        string[] expected = ["a.rvt", .. Enumerable.Range(3, count - 1).Select(number => $"a.rvt ({number})"), "a.rvt (2)"];
+        await Assert.That(names.SequenceEqual(expected)).IsTrue();
     }
 
     [Test]
