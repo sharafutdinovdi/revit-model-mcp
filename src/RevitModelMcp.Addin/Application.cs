@@ -152,7 +152,7 @@ public sealed class Application : ExternalApplication
                 TimeSpan.FromSeconds(10));
             _jobWatcher.Start();
         }
-        CodeExecution.RevitYear = int.TryParse(Application.ControlledApplication.VersionNumber, out var revitYear) ? revitYear : null;
+        CodeExecution.RevitYear = int.TryParse(revitYear, out var year) ? year : null;
         Application.ViewActivated += OnViewActivated;
         Application.ControlledApplication.DocumentClosing += OnDocumentClosing;
         Application.ControlledApplication.DocumentClosed += OnDocumentListChanged;
