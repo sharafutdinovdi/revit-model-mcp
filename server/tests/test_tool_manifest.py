@@ -218,3 +218,59 @@ def test_resources_and_prompts_have_descriptions(built):
         assert built[section]
         for entry in built[section]:
             assert entry["description"].strip(), entry
+
+
+TOOLS_DOC = Path(__file__).resolve().parents[2] / "docs" / "tools.md"
+
+
+def _reference(generator, built, registry):
+    return generator["render_tools_reference"](built, registry[0])
+
+
+def test_tools_doc_matches_registry(generator, built, registry):
+    block = _reference(generator, built, registry)
+    doc = TOOLS_DOC.read_text(encoding="utf-8")
+    assert generator["splice_tools_doc"](doc, block) == doc, (
+        "docs/tools.md differs from the tool registry. Regenerate with "
+        "cd server && uv run python ../build/tool_manifest.py --write"
+    )
+    for tool in built["tools"]:
+        assert f"#### `{tool['name']}`" in block
+
+
+def test_tools_reference_is_deterministic_and_clean(generator, built, registry):
+    first = _reference(generator, built, registry)
+    assert first == _reference(generator, built, registry)
+    assert "\u2014" not in first
+    assert "\u2013" not in first
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Read names, e.g. Mark. Then stop.", "Read names, e.g. Mark."),
+        ("Read one view, i.e. the active one. Then stop.", "Read one view, i.e. the active one."),
+        ("Read   names. Then stop.", "Read names."),
+        ("Read names, e.g. Mark", "Read names, e.g. Mark"),
+    ],
+)
+def test_first_sentence_keeps_abbreviations(generator, text, expected):
+    assert generator["_first_sentence"](text) == expected
+
+
+def test_tools_doc_drift_is_detected(generator, built, registry, tmp_path):
+    block = _reference(generator, built, registry)
+    doc = TOOLS_DOC.read_text(encoding="utf-8")
+    drifted = tmp_path / "tools.md"
+    drifted.write_text(doc.replace("| `wait_seconds` |", "| `wait_secs` |", 1), encoding="utf-8")
+    assert generator["splice_tools_doc"](drifted.read_text(encoding="utf-8"), block) == doc
+
+    argv = ["tool_manifest.py", "--check", "--tools-doc", str(drifted)]
+    with patch("sys.argv", argv):
+        with pytest.raises(SystemExit) as exit_info:
+            generator["main"]()
+    assert exit_info.value.code == 1
+    with patch("sys.argv", ["tool_manifest.py", "--write", "--tools-doc", str(drifted)]):
+        generator["main"]()
+    with patch("sys.argv", argv):
+        generator["main"]()

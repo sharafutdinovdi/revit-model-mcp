@@ -13,7 +13,8 @@ cd server && uv run python ../build/tool_manifest.py
 cd server && uv run python ../build/tool_manifest.py --check
 ```
 
-`--check` fails when the committed file is stale.
+The same command writes the [Tool arguments](tools.md#tool-arguments) section of `docs/tools.md` between its markers. Text outside the markers stays as written.
+`--check` fails when the committed manifest or that section is stale.
 
 `--managed` writes the manifest for the managed install variant to `output/tool-manifest-managed.json`, or to `--output`. That variant has no external endpoints, because the add-in makes no update check and the server runs with `REVIT_MCP_NO_UPDATE_CHECK=1`. The committed file describes the regular build.
 `--export-snake-case PATH` writes the Autodesk MCP manifest fields (`mcp_manifest_version`, `app_model`, `mcp_spec_version`, `server`, `tools`, `resources`, `prompts`, `external_endpoints`, `autodesk_apis_used`, `ai_llm_providers`) to PATH. The release workflow runs it with `--managed` for the store build, which excludes update code and declares optional user-configured workstation transports, and attaches `revit-model-mcp-<version>-store.mcp-manifest.json`.
