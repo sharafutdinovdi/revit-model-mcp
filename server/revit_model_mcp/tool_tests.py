@@ -42,7 +42,7 @@ WORKSHARED_WARNING = (
 _PATH_VALUE = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\|RSN://)")
 _SCRIPT_LINE = re.compile(r"submitted\.cs:\D*(\d+)")
 _PATH_STEP = re.compile(r"\.([A-Za-z_][\w-]*)|\[(\d+)\]|\['([^']+)'\]")
-_XML_INVALID = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+_XML_INVALID = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 class _Model(BaseModel):
