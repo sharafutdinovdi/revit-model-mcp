@@ -20,9 +20,11 @@ internal static class MyTools
     internal static void PrepareRun(ActionJobContract action)
     {
         var tool = Store.Get(action.Name ?? throw new ArgumentException("name is required."));
+        tool.RequireBinding(action.ToolBinding);
         if (tool.PackTransaction is not null) action.TransactionMode = tool.PackTransaction;
         action.Args = ToolArguments.Validate(tool.Parameters, action.ToolArgs);
-        action.ToolConfirmationText = ToolSession.RunText(tool, action.Args);
+        action.ToolConfirmationText = ToolSession.RunText(tool, action.Args,
+            action.RedactPaths || Environment.GetEnvironmentVariable("REVIT_MCP_REDACT_PATHS") == "1");
         action.ToolName = tool.Name;
         action.ToolRevision = tool.Revision;
         action.ToolMode = tool.Mode;
@@ -49,7 +51,7 @@ internal static class MyTools
             data = job.Command switch
             {
                 "list-tools" => List(),
-                "get-tool" => new ActionResultData { Tool = Store.Get(action.Name ?? ""), Summary = "Retrieved saved tool for review." },
+                "get-tool" => Get(action.Name ?? ""),
                 "save-tool" => Save(application, action, job),
                 "delete-tool" => Delete(action),
                 _ => throw new ArgumentException("Unknown tool command.")
@@ -68,6 +70,19 @@ internal static class MyTools
             ReadCommandReader.ReadResponder(application), job.CorrelationId).Write(response);
     }
 
+    private static ActionResultData Get(string name)
+    {
+        var tool = Store.Get(name);
+        return new ActionResultData
+        {
+            Tool = tool,
+            ToolBinding = tool.ApprovalBinding(),
+            // Path redaction can rewrite the cases in this response. The hash shows the reader whether they are original.
+            TestsHash = tool.Tests is null ? null : CodeSource.CodeHash(tool.Tests),
+            Summary = "Retrieved saved tool for review."
+        };
+    }
+
     private static ActionResultData List()
     {
         using var storeLock = Store.AcquireStoreLock();
@@ -75,7 +90,7 @@ internal static class MyTools
         var catalogue = new PackStore(Store).Catalogue();
         return new ActionResultData
         {
-            Tools = tools.Select(tool => tool with { Code = "", Pack = null }).ToList(),
+            Tools = tools.Select(tool => tool with { Code = "", Pack = null, Tests = null }).ToList(),
             Invalid = invalid,
             InstalledPacks = catalogue.Select(pack => new InstalledPackSummary(
                 PackStore.Identity(pack.Exchange), pack.Exchange.Pack.Name, pack.Exchange.Pack.AiInstruction)).ToArray(),
@@ -154,7 +169,8 @@ internal static class MyTools
             Created = DateTimeOffset.UtcNow.ToString("O"),
             Author = clientName,
             Revision = ToolDefinition.Hash(code),
-            ReplacedRevision = previous?.Revision ?? ""
+            ReplacedRevision = previous?.Revision ?? "",
+            Tests = ToolTestCases.Merge(action.ToolTests, previous?.Tests)
         };
         definition.Validate();
         var ownerText = owner is null ? "" : $" This replaces a managed member of {owner.Id} ({owner.Version}).";

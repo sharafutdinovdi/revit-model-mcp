@@ -286,12 +286,62 @@ public sealed class CommandResponseJsonSerializerTests
     [Arguments("file:///a/b.rvt", "file:///a/b.rvt")]
     [Arguments(@"C:\a\b.rvt", "b.rvt")]
     [Arguments(@"\\srv\share\x.rvt", "x.rvt")]
+    [Arguments(@"C:\Models\A.rvt; rollback unverified for D:\Models\B.rvt", "A.rvt; rollback unverified for B.rvt")]
+    [Arguments(@"C:\Models\A.rvt and \\srv\share\B.rvt", "A.rvt and B.rvt")]
+    [Arguments(@"C:\Clients, Inc\A.rvt, RSN://srv/Clients/B.rvt", "A.rvt, B.rvt")]
+    [Arguments(@"C:\O'Brien; Sons, Inc\A.rvt", "A.rvt")]
+    [Arguments(@"C:\\Clients, Inc\\A.rvt", "A.rvt")]
+    [Arguments(@"\\?\C:\Clients, Inc\A.rvt", "A.rvt")]
     public async Task RedactPaths_PreservesUrlsAndRedactsWindowsPaths(string value, string expected)
     {
         var response = CommandResponse<string>.Ok("test", value, 1);
         var redacted = CommandResponseJsonSerializer.RedactPaths(CommandResponseJsonSerializer.Serialize(response));
         using var json = JsonDocument.Parse(redacted);
         await Assert.That(json.RootElement.GetProperty("data").GetString()).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task RedactPaths_CoversTheFullResultAndNamesTheLostFields()
+    {
+        var full = Convert.ToBase64String(Encoding.UTF8.GetBytes(
+            """[{"file":"C:\\Clients, Inc\\Tower.rvt","C:\\Clients\\A.rvt":1,"D:\\Clients\\A.rvt":null}]"""));
+        var redacted = CommandResponseJsonSerializer.RedactPaths(
+            """{"command":"run-tool","error":"Cannot open C:\\Clients\\Tower.rvt","data":{"returnValue":null,"resultArtifact":"FULL"}}"""
+                .Replace("FULL", full));
+        redacted = CommandResponseJsonSerializer.RedactPaths(redacted);
+        using var json = JsonDocument.Parse(redacted);
+        await Assert.That(redacted).DoesNotContain("Clients");
+        var fields = json.RootElement.GetProperty("redactedFields").EnumerateArray().Select(item => item.GetString()!).ToArray();
+        await Assert.That(fields).IsEquivalentTo(new[] { "error", "returnValue" });
+        var artifact = Encoding.UTF8.GetString(Convert.FromBase64String(
+            json.RootElement.GetProperty("data").GetProperty("resultArtifact").GetString()!));
+        await Assert.That(artifact).IsEqualTo("""[{"file":"Tower.rvt","A.rvt":1,"A.rvt (2)":null}]""");
+    }
+
+    [Test]
+    public async Task RedactJson_NumbersManyKeysWithTheSameFileName()
+    {
+        const int count = 400;
+        var keys = Enumerable.Range(0, count).Select(index => $"\"C:\\\\{index}\\\\a.rvt\":{index}");
+        var redacted = CommandResponseJsonSerializer.RedactJson("{" + string.Join(",", keys) + ",\"a.rvt (2)\":-1}");
+        using var json = JsonDocument.Parse(redacted);
+        var names = json.RootElement.EnumerateObject().Select(property => property.Name).ToArray();
+        // The literal key keeps "a.rvt (2)", so numbering continues at 3.
+        string[] expected = ["a.rvt", .. Enumerable.Range(3, count - 1).Select(number => $"a.rvt ({number})"), "a.rvt (2)"];
+        await Assert.That(names.SequenceEqual(expected)).IsTrue();
+    }
+
+    [Test]
+    [Arguments("""{"command":"run-tool","data":{"returnValue":{"path":"Tower.rvt"}}}""", false)]
+    [Arguments("""{"command":"run-tool","data":{"returnValue":{"path":"C:\\Clients\\Tower.rvt"}}}""", true)]
+    [Arguments("""{"command":"run-tool","data":{"returnValue":{"C:\\Clients\\Tower.rvt":1}}}""", true)]
+    [Arguments("""{"command":"ping","data":{"returnValue":{"path":"C:\\Clients\\Tower.rvt"}}}""", false)]
+    public async Task RedactPaths_MarksOnlyChangedScriptResults(string response, bool marked)
+    {
+        var redacted = CommandResponseJsonSerializer.RedactPaths(response);
+        using var json = JsonDocument.Parse(redacted);
+        await Assert.That(json.RootElement.TryGetProperty("redactedFields", out _)).IsEqualTo(marked);
+        await Assert.That(redacted).DoesNotContain("Clients");
     }
 
     [Test]

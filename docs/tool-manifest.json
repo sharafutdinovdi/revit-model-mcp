@@ -1033,6 +1033,28 @@
       "networkAccess": "unrestricted_by_confirmed_code"
     },
     {
+      "name": "revit_test_tool",
+      "description": "Test a saved tool (name; stored cases unless cases is given) or inline code. Model cases always dry-run; compile_only cases never run code. Each case is passed, failed or uncertain (evidence missing or rollback unverified). Rollback does not undo file or network effects. Uses a two-step AI app token handshake.",
+      "toolset": "code",
+      "access": "modifying",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "irreversible": true,
+      "confirmation": {
+        "required": "conditional",
+        "mechanism": "confirm_token client handshake",
+        "condition": "First run of a saved tool in each Revit session; inline code and compile_only cases need no token."
+      },
+      "fileSystem": {
+        "access": "read_write",
+        "scope": "Tested C# runs with the user rights; optional new JUnit report on the client."
+      },
+      "networkAccess": "unrestricted_by_confirmed_code"
+    },
+    {
       "name": "revit_delete_tool",
       "description": "Delete all revisions with confirm_token after a first confirmation challenge. No Undo. Uses a two-step AI app token handshake.",
       "toolset": "code",

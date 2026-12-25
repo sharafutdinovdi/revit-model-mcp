@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import contextvars
 import json
 import os
 import tempfile
@@ -10,6 +11,10 @@ from revit_model_mcp.actions import redact_model_paths
 from revit_model_mcp.atomic_write import write_new_file
 from revit_model_mcp.audit.result import local_file_error, redact_path
 from revit_model_mcp.pack_transfer import safe_name
+from revit_model_mcp.tool_tests import decode_stored
+
+# A caller that must compare original text sets a dict here and receives it before path redaction.
+originals: contextvars.ContextVar[dict | None] = contextvars.ContextVar("originals", default=None)
 
 
 def confine_output(path: str | Path) -> Path:
@@ -103,6 +108,24 @@ def save_batch_artifact(result: dict[str, object], output_dir: str) -> str:
     return str(target)
 
 
+def finish_response(result: dict) -> dict:
+    """Prepare a Revit response for the client. Every response passes here, replayed ones too."""
+    if (receiver := originals.get()) is not None:
+        data = result.get("data") if isinstance(result.get("data"), dict) else {}
+        tool = data.get("tool") if isinstance(data.get("tool"), dict) else {}
+        for key, source in (
+            ("error", result),
+            ("returnValue", data),
+            ("errors", data),
+            ("tests", tool),
+        ):
+            if key in source:
+                receiver[key] = source[key]
+    result = redact_model_paths(result)
+    complete_code_result(result)
+    return decode_stored(result)
+
+
 def complete_code_result(result: dict[str, object]) -> None:
     data = result.get("data")
     if not isinstance(data, dict):
@@ -123,6 +146,8 @@ def complete_code_result(result: dict[str, object]) -> None:
         if not isinstance(encoded, str):
             raise ValueError("Full result artifact is missing.")
         content = json.loads(base64.b64decode(encoded, validate=True))
+        if (receiver := originals.get()) is not None:
+            receiver["fullResult"] = content
         content = json.dumps(
             redact_model_paths(content), ensure_ascii=False, allow_nan=False
         ).encode("utf-8")

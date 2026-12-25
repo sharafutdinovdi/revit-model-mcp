@@ -34,6 +34,9 @@ public static class ActionJobParser
             var action = new ActionJobContract
             {
                 ToolParameters = job.ToolParameters,
+                ToolTests = job.ToolTests,
+                ToolBinding = job.ToolBinding,
+                RedactPaths = job.RedactPaths,
                 ToolArgs = job.ToolArgs ?? "{}",
                 ToolDescription = job.ToolDescription,
                 ToolMode = job.ToolMode ?? "action",
@@ -902,6 +905,9 @@ public static class DeletionPolicy
 public sealed class ActionJobContract
 {
     public string? ToolParameters { get; set; }
+    public string? ToolTests { get; set; }
+    public string? ToolBinding { get; set; }
+    public bool RedactPaths { get; set; }
     public string ToolArgs { get; set; } = "{}";
     public string? ToolDescription { get; set; }
     public string ToolMode { get; set; } = "action";
@@ -1661,6 +1667,9 @@ public sealed class LinkRemovalResult
 public sealed partial class ControlJobContract
 {
     [DataMember(Name = "toolParameters")] public string? ToolParameters { get; set; }
+    [DataMember(Name = "toolTests")] public string? ToolTests { get; set; }
+    [DataMember(Name = "toolBinding")] public string? ToolBinding { get; set; }
+    [DataMember(Name = "redactPaths")] public bool RedactPaths { get; set; }
     [DataMember(Name = "toolArgs")] public string? ToolArgs { get; set; }
     [DataMember(Name = "toolDescription")] public string? ToolDescription { get; set; }
     [DataMember(Name = "toolMode")] public string? ToolMode { get; set; }
@@ -2022,6 +2031,9 @@ public sealed class ActionResultData
     [DataMember(Name = "failures", EmitDefaultValue = false)] public List<RevitModelMcp.Core.Batch.CallFailureRecord>? Failures { get; set; }
     [DataMember(Name = "dialogs", EmitDefaultValue = false)] public List<RevitModelMcp.Core.Batch.BatchDialogRecord>? Dialogs { get; set; }
     [DataMember(Name = "tool", EmitDefaultValue = false)] internal ToolDefinition? Tool { get; set; }
+    [DataMember(Name = "toolBinding", EmitDefaultValue = false)] public string? ToolBinding { get; set; }
+    [DataMember(Name = "testsHash", EmitDefaultValue = false)] public string? TestsHash { get; set; }
+    [DataMember(Name = "executionStarted", EmitDefaultValue = false)] public bool? ExecutionStarted { get; set; }
     [DataMember(Name = "invalid", EmitDefaultValue = false)] internal List<InvalidTool>? Invalid { get; set; }
     [DataMember(Name = "tools", EmitDefaultValue = false)] internal List<ToolDefinition>? Tools { get; set; }
     [DataMember(Name = "installedPacks", EmitDefaultValue = false)] internal RevitModelMcp.Core.Tools.InstalledPackSummary[]? InstalledPacks { get; set; }

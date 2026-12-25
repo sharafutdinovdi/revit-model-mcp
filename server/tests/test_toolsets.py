@@ -54,6 +54,7 @@ def test_selection_always_includes_core():
         "revit_save_tool",
         "revit_get_tool",
         "revit_run_tool",
+        "revit_test_tool",
         "revit_delete_tool",
     )
 

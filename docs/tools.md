@@ -4,8 +4,8 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 96 tools, about 28,576 tokens.
-The `core,read` selection contains 32 tools, about 8,830 tokens.
+The default tool list contains 97 tools, about 29,467 tokens.
+The `core,read` selection contains 32 tools, about 8,883 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 
 confirm_token is a two-step handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog. The token does not prove human approval.
@@ -53,7 +53,7 @@ For example, creating model geometry requires `cad-mep`; editing elements is not
 | `cad-mep` | `revit_link_cad`, `revit_walls_from_cad`, `revit_create_wall`, `revit_create_mep_run` |
 | `export` | `revit_export`, `revit_export_nwc`, `revit_nwc_settings_check`, `revit_issue_register` |
 | `batch` | `revit_batch_start`, `revit_batch_status`, `revit_batch_cancel`, `revit_batch_fetch`, `revit_build_report`, `revit_audit_report`, `revit_process_models` |
-| `code` | `revit_execute_code`, `revit_api_lookup`, `revit_compile_code`, `revit_api_versions`, `revit_save_tool`, `revit_get_tool`, `revit_run_tool`, `revit_delete_tool` |
+| `code` | `revit_execute_code`, `revit_api_lookup`, `revit_compile_code`, `revit_api_versions`, `revit_save_tool`, `revit_get_tool`, `revit_run_tool`, `revit_test_tool`, `revit_delete_tool` |
 
 ### Tool list size
 
@@ -78,24 +78,24 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 | `cad-mep` | 4 | 5,612 | 1,403 |
 | `export` | 4 | 7,083 | 1,770 |
 | `batch` | 7 | 8,136 | 2,034 |
-| `code` | 8 | 9,121 | 2,280 |
-| `all` (default) | 96 | 114,304 | 28,576 |
-| `core,read` | 32 | 35,323 | 8,830 |
+| `code` | 9 | 12,686 | 3,171 |
+| `all` (default) | 97 | 117,869 | 29,467 |
+| `core,read` | 32 | 35,535 | 8,883 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 96 | 114,304 | 28,576 | 114,468 |
-| `core,read` | 32 | 35,323 | 8,830 | 35,423 |
-| `preset:audit` | 38 | 40,202 | 10,050 | 40,308 |
-| `preset:edit` | 69 | 75,848 | 18,962 | 75,985 |
-| `preset:families` | 47 | 53,925 | 13,481 | 54,040 |
-| `preset:sheets` | 64 | 72,121 | 18,030 | 72,253 |
-| `preset:batch` | 53 | 60,582 | 15,145 | 60,703 |
-| `coordinator` | 52 | 59,323 | 14,830 | 59,443 |
-| `sheets` | 64 | 72,121 | 18,030 | 72,253 |
-| `code-first` | 29 | 26,894 | 6,723 | 26,991 |
+| `all` | 97 | 117,869 | 29,467 | 118,034 |
+| `core,read` | 32 | 35,535 | 8,883 | 35,635 |
+| `preset:audit` | 38 | 40,414 | 10,103 | 40,520 |
+| `preset:edit` | 69 | 76,060 | 19,015 | 76,197 |
+| `preset:families` | 48 | 57,490 | 14,372 | 57,606 |
+| `preset:sheets` | 64 | 72,333 | 18,083 | 72,465 |
+| `preset:batch` | 54 | 64,147 | 16,036 | 64,269 |
+| `coordinator` | 52 | 59,535 | 14,883 | 59,655 |
+| `sheets` | 64 | 72,333 | 18,083 | 72,465 |
+| `code-first` | 30 | 30,459 | 7,614 | 30,557 |
 
 The preset measurements include always-listed controls in both distributions.
 Store adds native consent without changing the discovery schemas.
@@ -493,10 +493,12 @@ The `code` group contains the saved-tool execution commands; catalogue listing a
 | `revit_list_tools` | List saved tools, installed packs, the active preset, and disabled sets. |
 | `revit_get_tool` | Read a saved tool and its parameter schema. |
 | `revit_run_tool` | Execute a saved revision with validated arguments. |
+| `revit_test_tool` | Run test cases for a saved tool or inline code and report each one as `passed`, `failed` or `uncertain`. Arguments: `name` or `code`, `cases=null`, `stop_on_failure=false`, `junit_path=null`, `confirm_token=null`, `timeout_seconds=600` per case, `document=null`, `process_id=null`. See [test cases](my-tools.md#test-a-tool). |
 | `revit_delete_tool` | Delete a saved tool after confirmation. |
 
 List and get carry `readOnlyHint`; save and delete require confirmation, and run follows the saved mode and `execute_code` confirmation flow.
 Every saved tool command is unavailable wherever `execute_code` is disabled.
+`revit_test_tool` with inline code still runs its `compile_only` cases there, because they never run code.
 The **My tools** ribbon also runs approved procedures locally, with a parameter form, local revision review and action confirmation.
 The **My tools** window exports and installs reviewed shared tool packs and manages display labels, icons and ribbon visibility independently of approved revisions.
 Local clicks use the same execution gates and do not waive MCP token confirmation.

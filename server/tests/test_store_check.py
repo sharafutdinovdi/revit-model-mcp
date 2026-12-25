@@ -290,7 +290,7 @@ def test_every_tool_has_reviewed_access_annotations():
         "revit_isolate",
     }
     tools, live = registry()
-    assert len(tools) == 96
+    assert len(tools) == 97
     assert {tool["name"] for tool in live if tool["annotations"]["readOnlyHint"]} == read_only
     assert all(
         isinstance(tool["annotations"][hint], bool)
@@ -302,7 +302,12 @@ def test_every_tool_has_reviewed_access_annotations():
 def test_saved_tools_describe_client_handshakes():
     _, live = registry()
     for tool in live:
-        if tool["name"] in {"revit_save_tool", "revit_delete_tool", "revit_run_tool"}:
+        if tool["name"] in {
+            "revit_save_tool",
+            "revit_delete_tool",
+            "revit_run_tool",
+            "revit_test_tool",
+        }:
             assert "two-step AI app token handshake" in tool["description"]
 
 

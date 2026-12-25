@@ -88,7 +88,8 @@ Do not resubmit a running action.
 The add-in retains action results for 24 hours in the selected instance's `jobs/<jobId>.json` directory; other results are kept for ten minutes (see [result retention](transport.md#result-retention)).
 Request journals expire with the results; a retry after journal expiry is refused as an unknown outcome and never re-executes the action.
 Local pipe, SSH file, and authenticated HTTP clients can fetch the result after an MCP server restart.
-Path redaction applies to stored responses when `REVIT_MCP_REDACT_PATHS=1` on the workstation, and to returned responses when enabled on the server.
+Path redaction applies to stored responses and to every answer of script and saved tool commands when `REVIT_MCP_REDACT_PATHS=1` on the workstation, and to returned responses when enabled on the server.
+Script responses list redacted `error`, `errors` and `returnValue` fields in `redactedFields`.
 `revit_cancel_job(job_id)` requests cancellation.
 `revit_process_models` stops before the next model, lists every unstarted model in `data.models` with status `cancelled`, and returns `data.cancelled:true` with completed results.
 Cancellation does not undo completed models or interrupt an export, document open, family edit, or script already running in Revit.
@@ -927,7 +928,8 @@ The **My tools** window exports shared tool files under `get-tool` policy and in
 The token does not prove human approval, and rollback does not undo C# file, network, or process effects.
 In the store channel saved C#, including read mode and dry runs, needs the **Code** switch on in Revit and local approval of each request, or machine policy `ExecuteCode=confirm`.
 Committed changes use one undo entry named `Model MCP: <tool name>` and appear in Activity with a summary.
-The workstation read-only lock blocks all runs, saves, and deletions.
+`revit_test_tool` runs [test cases](my-tools.md#test-a-tool) for a saved tool or inline code. Its model cases are always dry runs, and it uses the same token handshake as `revit_run_tool`.
+The workstation read-only lock blocks all runs, saves, and deletions. `compile_only` test cases stay available.
 ExecuteCode and execution tool restrictions apply to the entire saved tool catalog.
 
 ## Contract evidence

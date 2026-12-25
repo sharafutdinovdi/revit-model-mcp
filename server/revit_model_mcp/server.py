@@ -39,6 +39,7 @@ from revit_model_mcp.revit_channel import (
     RevitChannel,
     RevitChannelError,
     TransportUnavailableError,
+    configured_pickup_timeout_seconds,
     revit_client_identity,
     with_client_identity,
 )
@@ -832,13 +833,20 @@ async def _execute(
     job: Job,
     timeout_seconds: int,
     document: str | None,
+    pickup_limit_seconds: int | None = None,
 ) -> dict[str, Any]:
     if job.command not in PACK_COMMANDS and (blocked := policy_refusal(job.command)) is not None:
         raise ToolError(blocked)
     try:
+        limits = {}
+        if pickup_limit_seconds is not None:
+            limits["pickup_timeout_seconds"] = min(
+                configured_pickup_timeout_seconds(), pickup_limit_seconds
+            )
         result = await channel.execute(
             job.for_document(document).for_process(_addressed_process_id.get()),
             timeout_seconds,
+            **limits,
         )
         if validator := _audit_response_validator.get():
             validator(result)
@@ -846,11 +854,9 @@ async def _execute(
             result["serverVersion"] = package_version()
             result.update(_release_hook("ping_fields", package_version()) or {})
         _merge_read_diagnostics(result)
-        from revit_model_mcp.artifact_download import complete_code_result
+        from revit_model_mcp.artifact_download import finish_response
 
-        result = redact_model_paths(result)
-        complete_code_result(result)
-        return result
+        return finish_response(result)
     except TransportUnavailableError as error:
         return redact_model_paths(unavailable(job.command, str(error)))
     except RevitChannelError as error:

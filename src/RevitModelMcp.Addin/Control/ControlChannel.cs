@@ -320,8 +320,10 @@ internal sealed class ControlChannel
                 _current.JobId,
                 _currentQueuedMs);
             var isHttp = HasHttpCompletion(_current.JobId);
+            var deliveredCommand = _current.Command;
             ResponseDelivery.Current = content =>
             {
+                content = CommandResponseJsonSerializer.RedactForDelivery(deliveredCommand, content);
                 var firstResponse = _httpResponse is null;
                 _httpResponse = content;
                 _responseDeliveredAt = DateTimeOffset.UtcNow;

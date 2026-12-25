@@ -234,6 +234,8 @@ internal static class CodeExecution
             Title = document?.Title,
             Log = [],
             DryRun = action.DryRun,
+            // Detached models have no central link, so rolled-back edits cannot stay borrowed there.
+            IsWorkshared = document is { IsWorkshared: true, IsDetached: false } ? true : null,
             Summary = ActionSummaryBuilder.BuildSummary(new ActionSummaryContext
             {
                 Command = "execute-code",
@@ -476,6 +478,7 @@ internal static class CodeExecution
                 var executeWatch = Stopwatch.StartNew();
                 try
                 {
+                    result.ExecutionStarted = true;
                     var returned = method.Invoke(null, [context]);
                     RequireFinishedScript();
                     // Reading the result runs script code: lazy sequences, property getters and ToString.
@@ -564,6 +567,8 @@ internal static class CodeExecution
                 CodeFailure = CodeFailureKind.Execution
             });
             result.ExceptionType = exception.GetType().FullName;
+            if (CodeSource.IsCancellation(exception) || exception is Autodesk.Revit.Exceptions.OperationCanceledException)
+                result.Cancelled = true;
             result.StackTrace = (exception.StackTrace ?? string.Empty).Split(['\n'])
                 .Select(line => line.Trim()).Where(line => line.Contains("Script.Execute") || line.Contains("submitted.cs"))
                 .ToList();

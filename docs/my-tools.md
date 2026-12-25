@@ -208,6 +208,98 @@ It shows the returned value and log when present, truncated for display with **C
 ![Run form of an action tool with one text input, Preview and Run](screenshots/my-tools-run-form.png)
 ![Result card of a read tool with the returned value and Copy result](assets/v3/result-cards.png)
 
+## Test a tool
+
+`revit_test_tool` runs test cases and reports what each one proved.
+Pass `name` for a saved tool or `code` for an inline script.
+A suite holds 1 to 50 cases with distinct names.
+
+```json
+{
+  "name": "count_walls",
+  "cases": [
+    { "name": "compiles", "compile_only": true, "expect": { "max_script_warnings": 0 } },
+    {
+      "name": "counts concrete walls",
+      "args": { "label": "Concrete" },
+      "expect": {
+        "max_seconds": 5,
+        "blast_radius": { "added": { "max": 0 }, "modified": { "max": 0 } },
+        "result": [{ "path": "$", "equals": 12 }]
+      }
+    },
+    { "name": "needs a label", "expect": { "error_contains": "args.label" } }
+  ]
+}
+```
+
+| Case field | Meaning |
+| --- | --- |
+| `name` | Required label, up to 120 characters. |
+| `args` | Arguments of a saved tool. Inline code takes none. |
+| `transaction` | `auto` (default) or `group`. An installed pack fixes its own mode. |
+| `compile_only` | Compile the source and never run it. |
+| `expect.compiled` | Default `true`. |
+| `expect.success` | Default `true`, or `false` when `error_contains` is set. |
+| `expect.error_contains` | Text in the script error, or in a compile error when `compiled` is `false`. |
+| `expect.max_script_warnings` | Limit for the script warnings of the compile check. |
+| `expect.max_seconds` | Limit for the measured script time, without compilation or waiting. |
+| `expect.blast_radius` | `min` and `max` for `added`, `modified` and `deleted` elements. |
+| `expect.result` | List of `path`, `equals` and an optional numeric `tolerance`. Paths support `$`, `.key`, `['key']` and `[0]`. |
+
+Every case that runs is a dry run. There is no option to commit.
+Rollback covers model changes only. It does not undo file, process or network effects.
+In a workshared model, rolled-back edits can leave elements borrowed. The report warns about it; use a detached copy for tests.
+
+### Read the report
+
+| Status | Meaning |
+| --- | --- |
+| `passed` | The response proves every assertion and the rollback. |
+| `failed` | At least one assertion is wrong. `failedAssertions` lists the expected and actual values. |
+| `uncertain` | Evidence is missing. `unproven` gives the reason. |
+| `needs_confirmation` | The suite waits for a token. |
+
+Each case reports `compileMs`, `executeMs`, `scriptWarnings` and `blastRadius`. Script and compile errors carry the line in your source.
+The suite is `failed` when any case failed, and otherwise `uncertain` when any case is uncertain.
+An unknown outcome or an unverified rollback stops the suite, because later cases could see a changed model.
+`stop_on_failure=true` also stops after the first case that did not pass.
+Cases that did not run are listed in `skipped` with `skippedCount`.
+A case whose response has skipped, truncated or partial data is `uncertain`, unless the full result is available. The report keeps `skipped` and `skippedCount`.
+`timeout_seconds` limits each case, from the compile check to the last poll. A case that is still running after that is `uncertain`, and its `jobId` works with `revit_jobs`.
+
+With several Revit processes, cases that run need `process_id` or a `doc:` document ID, like any other action.
+Each run of a saved tool names the definition that was read. If the tool changed since then, the add-in refuses the run and the case is `uncertain`.
+
+A saved tool that is not yet confirmed in this Revit session returns the usual challenge with `status: "needs_confirmation"`.
+Repeat the same call with `confirm_token`. Finished cases are kept, and the suite continues from the waiting case.
+A changed request needs a new token, including another `junit_path` or `timeout_seconds`. Pending suites are lost when the MCP server restarts.
+
+`junit_path` writes a JUnit XML report on the client machine when the suite finishes.
+It must be a new `.xml` file, inside `REVIT_MCP_OUTPUT_ROOT` when that is set.
+Failed cases become `failure`, uncertain cases `error`, and cases that did not run `skipped`.
+
+`compile_only` cases work while the read-only lock is on, for saved tools and inline code.
+Machine policy that disables C# code also blocks reading saved tools. Pass `code` with `compile_only` cases there.
+Tools with a managed form accept `compile_only` cases only.
+
+### Store cases with the tool
+
+`revit_save_tool` accepts the same list as `tests`. `revit_test_tool(name)` without `cases` runs the stored list.
+Omit `tests` to keep the stored cases of the previous revision. Pass `[]` to remove them.
+Stored cases are part of the approved definition. Changing them needs the same confirmation as changing the tool, and the next run asks for a new token.
+`revit_get_tool` returns them, and the import and save reviews show them.
+Stored cases are limited to 64 KB.
+With `REVIT_MCP_REDACT_PATHS=1` on the AI-side server, stored cases run with their original paths and are shown redacted.
+When path redaction on the Revit workstation changes the stored cases, they do not run. Pass `cases` instead.
+Do not save redacted cases back, because that replaces the stored paths.
+Assertions compare the original text. When the Revit workstation already redacted that text, the assertion is `uncertain`.
+
+Exported files and packs keep the cases, and the fingerprint covers them.
+Older versions still run saved tools that have cases, but they drop the cases when they save a new revision.
+Older versions refuse shared files and packs that contain cases. Remove the cases before sharing with them.
+A pack with cases also needs this version in every Revit that shares the same Windows user's tool store.
+
 ## Tool UI and Design Kit
 
 Saved tool forms, code views and result dialogs follow [the Model MCP Design Kit](design/ui-kit.md).
@@ -341,6 +433,7 @@ Packs contain 1 to 100 tools and at most 16 MB.
 | `code` | string | Normalized source |
 | `icon16` | string | Base64 16x16 PNG or empty |
 | `icon32` | string | Base64 32x32 PNG or empty |
+| `tests` | string | Optional JSON text with the [test cases](#test-a-tool) |
 | `fingerprint` | string | Lowercase SHA-256 of canonical exported values |
 
 Both icons are present or both are empty; stored PNG headers are checked before pixel decoding.
@@ -415,7 +508,7 @@ Saved C# retains full Revit API access and the Windows user's file, network and 
 ## Verification
 
 Core tests cover normalized hashes, argument validation, approval binding, tamper refusal, persistence, atomic file cleanup, catalog limits, presentation defaults and corruption, slot assignment, form validation, independent session confirmations, refusal mapping, cross-store sharing, canonical fingerprints, malformed share refusals and private-data scan limits.
-Python tests cover schemas, confirmation forwarding, annotations, and policy refusals.
+Python tests cover schemas, confirmation forwarding, annotations, policy refusals, and the test case runner.
 Run the following workstation checklist in Revit 2022 and 2026 at minimum; other supported years also require workstation verification.
 
 1. Check all 24 slot commands, hidden and overflow tools, zero-document **My tools** window, and refresh after MCP save/delete, **My tools** close and changes in another Revit process.

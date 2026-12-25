@@ -125,6 +125,7 @@ TOOLSETS: dict[str, tuple[str, ...]] = {
         "revit_save_tool",
         "revit_get_tool",
         "revit_run_tool",
+        "revit_test_tool",
         "revit_delete_tool",
     ),
 }

@@ -500,6 +500,16 @@ public static class Script
     }
 
     [Test]
+    public async Task CancelledTasksCountAsCancellation()
+    {
+        var cancelled = new TaskCanceledException();
+        await Assert.That(CodeSource.IsCancellation(cancelled)).IsTrue();
+        await Assert.That(CodeSource.IsCancellation(new AggregateException(cancelled))).IsTrue();
+        await Assert.That(CodeSource.IsCancellation(new AggregateException(cancelled, new InvalidOperationException()))).IsFalse();
+        await Assert.That(CodeSource.IsCancellation(new InvalidOperationException("cancelled"))).IsFalse();
+    }
+
+    [Test]
     public async Task FailedInitializerIsFoundInsideOtherErrors()
     {
         var failed = new TypeInitializationException("Script", new OperationCanceledException());

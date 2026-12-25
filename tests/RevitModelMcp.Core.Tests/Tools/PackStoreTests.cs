@@ -73,6 +73,23 @@ public sealed class PackStoreTests
     }
 
     [Test]
+    public async Task Install_StoresTestCasesAndUpdateReportsTheirChange()
+    {
+        const string cases = """[{"name":"stored"}]""";
+        using var fixture = new StoreFixture();
+        var before = Pack("1.0.0", [Share("demo_tool") with { Tests = cases }]);
+        var after = Pack("2.0.0", [Share("demo_tool") with { Tests = """[{"name":"changed"}]""" }]);
+        var exchanged = ToolShare.ParsePack(Encoding.UTF8.GetBytes(ToolShare.ToPackText(before)));
+        await Assert.That(exchanged.Fingerprint).IsEqualTo(before.Fingerprint);
+        await Assert.That(before.Fingerprint).IsNotEqualTo(Pack("1.0.0", [Share("demo_tool")]).Fingerprint);
+        fixture.Lifecycle.Apply(fixture.Lifecycle.ReviewInstall(exchanged), _ => { });
+
+        await Assert.That(fixture.Tools.Get("demo_tool").Tests).IsEqualTo(cases);
+        var diff = fixture.Lifecycle.Diff(before, after);
+        await Assert.That(diff.Members.Single().ChangedFields.SequenceEqual(["tests"])).IsTrue();
+    }
+
+    [Test]
     public async Task Install_ReservesFreeOriginalNamesAndRetainsAliasesAcrossUpdates()
     {
         using var fixture = new StoreFixture();

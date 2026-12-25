@@ -35,6 +35,7 @@ ACTION_TOOLS = {
     "revit_list_tools",
     "revit_get_tool",
     "revit_run_tool",
+    "revit_test_tool",
     "revit_delete_tool",
     "revit_select",
     "revit_show",
@@ -117,6 +118,7 @@ def test_stdio_action_tools_listed_regardless_of_read_only(read_only):
                     "revit_align_link_datums",
                     "revit_execute_code",
                     "revit_run_tool",
+                    "revit_test_tool",
                     "revit_export",
                     "revit_process_models",
                     "revit_load_family",
@@ -2626,7 +2628,7 @@ def test_my_tools_read_only_and_discovery_annotations():
     for name in ["revit_list_tools", "revit_get_tool"]:
         assert tools[name].annotations.read_only_hint is True
         assert tools[name].annotations.destructive_hint is False
-    for name in ["revit_save_tool", "revit_run_tool", "revit_delete_tool"]:
+    for name in ["revit_save_tool", "revit_run_tool", "revit_test_tool", "revit_delete_tool"]:
         assert tools[name].annotations.read_only_hint is False
         assert "confirm_token" in tools[name].input_schema["properties"]
     assert (

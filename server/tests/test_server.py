@@ -83,6 +83,7 @@ ACTION_TOOL_NAMES = {
     "revit_list_tools",
     "revit_get_tool",
     "revit_run_tool",
+    "revit_test_tool",
     "revit_delete_tool",
     "revit_install_pack",
     "revit_remove_pack",
