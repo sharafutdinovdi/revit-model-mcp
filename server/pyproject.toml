@@ -47,7 +47,7 @@ packages = ["revit_model_mcp"]
 testpaths = ["tests"]
 
 [tool.ruff]
-required-version = "==0.17.3"
+required-version = "==0.17.8"
 target-version = "py311"
 line-length = 100
 extend-exclude = ["tests/fixtures/bcf-2.1"]
