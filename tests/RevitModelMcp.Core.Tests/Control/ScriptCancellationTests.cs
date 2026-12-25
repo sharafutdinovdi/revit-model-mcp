@@ -57,4 +57,14 @@ public sealed class ScriptCancellationTests
         await Assert.That(ControlJobParser.Parse("""{"command":"execute-code","code":"return 1;","maxSeconds":0}""").Kind)
             .IsEqualTo(ControlJobKind.Invalid);
     }
+
+    [Test]
+    public async Task SubmittedCodeHasADefaultLimitAndSavedToolsDoNot()
+    {
+        var code = ControlJobParser.Parse("""{"command":"execute-code","code":"return 1;"}""");
+        var tool = ControlJobParser.Parse("""{"command":"run-tool","name":"walls"}""");
+        await Assert.That(code.Action!.MaxSeconds).IsEqualTo(600);
+        await Assert.That(tool.Kind).IsEqualTo(ControlJobKind.Action);
+        await Assert.That(tool.Action!.MaxSeconds).IsNull();
+    }
 }

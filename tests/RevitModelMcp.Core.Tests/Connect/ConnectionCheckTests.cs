@@ -20,7 +20,7 @@ public sealed class ConnectionCheckTests
         await Assert.That(File.ReadAllText(target.ConfigPath)).IsEqualTo(text);
         await Assert.That(Directory.GetFiles(temporary.Path).Length).IsEqualTo(1);
         File.Delete(target.ConfigPath);
-        await Assert.That(ConnectionCheck.Clients([target], McpServerSpec.Uvx)[0].Level).IsEqualTo(ConnectionCheckLevel.Warning);
+        await Assert.That(ConnectionCheck.Clients([target], McpServerSpec.Uvx)[0].Level).IsEqualTo(ConnectionCheckLevel.NotConnected);
         await Assert.That(File.Exists(target.ConfigPath)).IsFalse();
     }
 
@@ -52,6 +52,22 @@ public sealed class ConnectionCheckTests
     }
 
     [Test]
+    public async Task MissingServerWarnsOnlyAppsThatHaveTheEntry()
+    {
+        foreach (var target in new[] { ConnectTestSupport.Desktop, ConnectTestSupport.Codex })
+        {
+            var text = target.Format == McpConfigFormat.Toml ? TomlConfigEditor.Add(string.Empty)! : JsonConfigEditor.Add(target, string.Empty)!;
+            await Assert.That(ConnectionCheck.Client(target, text, null).Level).IsEqualTo(ConnectionCheckLevel.Warning);
+            await Assert.That(ConnectionCheck.Client(target, "broken", null).Level).IsEqualTo(ConnectionCheckLevel.Problem);
+        }
+        using var temporary = new TempDirectory();
+        var app = ConnectTestSupport.Desktop with { InstallProbe = temporary.Path, ConfigPath = temporary.Combine("config.json") };
+        await Assert.That(ConnectionCheck.Clients([app], null)[0].Level).IsEqualTo(ConnectionCheckLevel.NotConnected);
+        File.WriteAllText(app.ConfigPath, "{\"mcpServers\":{\"other\":{\"command\":\"npx\"}}}");
+        await Assert.That(ConnectionCheck.Clients([app], null)[0].Level).IsEqualTo(ConnectionCheckLevel.NotConnected);
+    }
+
+    [Test]
     public async Task ExactWrittenConfigurationsPassWithoutChanges()
     {
         foreach (var target in new[] { ConnectTestSupport.Desktop, ConnectTestSupport.VsCode, ConnectTestSupport.Codex })
@@ -72,12 +88,22 @@ public sealed class ConnectionCheckTests
     {
         foreach (var target in new[] { ConnectTestSupport.Desktop, ConnectTestSupport.Codex })
         {
-            await Assert.That(ConnectionCheck.Client(target, string.Empty, McpServerSpec.Uvx).Level).IsEqualTo(ConnectionCheckLevel.Warning);
+            var missing = ConnectionCheck.Client(target, string.Empty, McpServerSpec.Uvx);
+            await Assert.That(missing.Level).IsEqualTo(ConnectionCheckLevel.NotConnected);
+            await Assert.That(missing.Advice).Contains("Choose Connect");
             await Assert.That(ConnectionCheck.Client(target, "broken", McpServerSpec.Uvx).Level).IsEqualTo(ConnectionCheckLevel.Problem);
         }
         const string foreign = "{\"mcpServers\":{\"revit-model-mcp\":{\"url\":\"https://example.com\"}}}";
         await Assert.That(ConnectionCheck.Client(ConnectTestSupport.Desktop, foreign, McpServerSpec.Uvx).Level).IsEqualTo(ConnectionCheckLevel.Warning);
     }
+
+    [Test]
+    [Arguments(ConnectionCheckLevel.Ok, "ok: App: Advice.")]
+    [Arguments(ConnectionCheckLevel.NotConnected, "not connected: App: Advice.")]
+    [Arguments(ConnectionCheckLevel.Warning, "warning: App: Advice.")]
+    [Arguments(ConnectionCheckLevel.Problem, "problem: App: Advice.")]
+    public async Task EveryResultLineStartsWithItsStatusWord(ConnectionCheckLevel level, string expected) =>
+        await Assert.That(new ConnectionCheckResult("App", level, "Advice.").ToString()).IsEqualTo(expected);
 
     [Test]
     public async Task JsonRejectsMissingEnvironmentExtraOverridesAndDisabledEntries()
@@ -97,6 +123,35 @@ public sealed class ConnectionCheckTests
         await Assert.That(ConnectionCheck.Client(target, text + "REVIT_MCP_TRANSPORT = 'http'\n", McpServerSpec.Uvx).Level).IsEqualTo(ConnectionCheckLevel.Warning);
         await Assert.That(ConnectionCheck.Client(target, text.Replace("command =", "enabled = false\ncommand ="), McpServerSpec.Uvx).Level).IsEqualTo(ConnectionCheckLevel.Warning);
     }
+
+    [Test]
+    [Arguments("REVIT_MCP_NO_UPDATE_CHECK", ConnectionCheckLevel.Ok)]
+    [Arguments("REVIT_MCP_TOOLSETS", ConnectionCheckLevel.Ok)]
+    [Arguments("REVIT_MCP_OUTPUT_ROOT", ConnectionCheckLevel.Ok)]
+    [Arguments("REVIT_MCP_SSH_OPTIONS", ConnectionCheckLevel.Warning)]
+    [Arguments("REVIT_MCP_READ_ONLY", ConnectionCheckLevel.Warning)]
+    public async Task SupportedUserOptionsAreNotStaleInAnyFormat(string option, ConnectionCheckLevel expected)
+    {
+        foreach (var target in new[] { ConnectTestSupport.Desktop, ConnectTestSupport.Desktop with { RootKey = "mcp", Format = McpConfigFormat.OpenCode } })
+        {
+            var text = JsonConfigEditor.Add(target, string.Empty)!.Replace("\"REVIT_MCP_HOST\"", $"\"{option}\": \"x\", \"REVIT_MCP_HOST\"");
+            await Assert.That(ConnectionCheck.Client(target, text, McpServerSpec.Uvx).Level).IsEqualTo(expected);
+        }
+        await Assert.That(ConnectionCheck.Client(ConnectTestSupport.Codex, TomlConfigEditor.Add(string.Empty)! + option + " = 'x'\n", McpServerSpec.Uvx).Level).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments("MY_KEY = \"\"\"\nfirst\nREVIT_MCP_HOST = 'x'\n\"\"\"\n", ConnectionCheckLevel.Ok)]
+    [Arguments("MY_KEY = '''\nfirst\n'''\n", ConnectionCheckLevel.Ok)]
+    [Arguments("MY_KEY = \"\"\"\nfirst\n\"\"\"\nREVIT_MCP_SSH_MUX = '0'\n", ConnectionCheckLevel.Warning)]
+    [Arguments("MY_KEY = \"\"\"\nfirst\n\"\"\"\nMY_KEY = 'x'\n", ConnectionCheckLevel.Warning)]
+    [Arguments("MY_KEY = [\n'a'\n]\n", ConnectionCheckLevel.Warning)]
+    public async Task TomlReadsCompleteMultilineEnvironmentValues(string lines, ConnectionCheckLevel expected) =>
+        await Assert.That(ConnectionCheck.Client(ConnectTestSupport.Codex, TomlConfigEditor.Add(string.Empty)! + lines, McpServerSpec.Uvx).Level).IsEqualTo(expected);
+
+    [Test]
+    public async Task TomlReportsAnInvalidLineInsteadOfThrowing() =>
+        await Assert.That(ConnectionCheck.Client(ConnectTestSupport.Codex, TomlConfigEditor.Add(string.Empty)! + "garbage\n", McpServerSpec.Uvx).Level).IsNotEqualTo(ConnectionCheckLevel.Ok);
 
     [Test]
     public async Task VersionIgnoresBuildMetadataButNotReleaseOrPrerelease()

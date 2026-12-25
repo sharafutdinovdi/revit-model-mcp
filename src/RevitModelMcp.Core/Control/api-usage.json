@@ -1,0 +1,290 @@
+[
+  {
+    "members": [
+      "Wall.Create"
+    ],
+    "transactionRequirements": [
+      "required",
+      "subtransaction_ok"
+    ],
+    "usageExamples": [
+      {
+        "transaction": "auto",
+        "code": "var doc = ctx.Document;\nvar level = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().First();\nvar line = Line.CreateBound(XYZ.Zero, new XYZ(ctx.FromMm(5000), 0, 0));\nreturn Wall.Create(doc, line, level.Id, false).Id;"
+      }
+    ]
+  },
+  {
+    "members": [
+      "FamilySymbol.Activate"
+    ],
+    "transactionRequirements": [
+      "required",
+      "subtransaction_ok"
+    ],
+    "usageExamples": [
+      {
+        "transaction": "auto",
+        "code": "var doc = ctx.Document;\nvar symbol = new FilteredElementCollector(doc).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().First();\nif (!symbol.IsActive)\n{\n    symbol.Activate();\n    doc.Regenerate();\n}\nreturn symbol.Id;"
+      }
+    ]
+  },
+  {
+    "members": [
+      "ItemFactoryBase.NewFamilyInstance",
+      "Document.NewFamilyInstance"
+    ],
+    "transactionRequirements": [
+      "required",
+      "subtransaction_ok"
+    ],
+    "usageExamples": [
+      {
+        "transaction": "auto",
+        "code": "var doc = ctx.Document;\nvar level = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().First();\nvar symbol = new FilteredElementCollector(doc).OfClass(typeof(FamilySymbol)).OfCategory(BuiltInCategory.OST_Furniture).Cast<FamilySymbol>().First();\nif (!symbol.IsActive) symbol.Activate();\nreturn doc.Create.NewFamilyInstance(XYZ.Zero, symbol, level, StructuralType.NonStructural).Id;"
+      }
+    ]
+  },
+  {
+    "members": [
+      "Parameter.Set"
+    ],
+    "transactionRequirements": [
+      "required",
+      "subtransaction_ok"
+    ],
+    "usageExamples": [
+      {
+        "transaction": "auto",
+        "code": "var doc = ctx.Document;\nvar wall = new FilteredElementCollector(doc).OfClass(typeof(Wall)).Cast<Wall>().First();\nvar offset = wall.get_Parameter(BuiltInParameter.WALL_BASE_OFFSET);\nif (offset is null || offset.IsReadOnly) return \"The parameter cannot be set.\";\n// Doubles are in internal units: feet for a length.\nreturn offset.Set(ctx.FromMm(150));"
+      }
+    ]
+  },
+  {
+    "members": [
+      "ElementTransformUtils.MoveElement"
+    ],
+    "transactionRequirements": [
+      "required",
+      "subtransaction_ok"
+    ],
+    "usageExamples": [
+      {
+        "transaction": "auto",
+        "code": "var doc = ctx.Document;\nvar wall = new FilteredElementCollector(doc).OfClass(typeof(Wall)).Cast<Wall>().First();\nif (wall.Pinned || wall.GroupId != ElementId.InvalidElementId) return \"Skipped: pinned or grouped.\";\nElementTransformUtils.MoveElement(doc, wall.Id, new XYZ(ctx.FromMm(500), 0, 0));\nreturn wall.Id;"
+      }
+    ]
+  },
+  {
+    "members": [
+      "Document.Delete"
+    ],
+    "transactionRequirements": [
+      "required",
+      "subtransaction_ok"
+    ],
+    "usageExamples": [
+      {
+        "transaction": "auto",
+        "code": "var doc = ctx.Document;\nvar note = new FilteredElementCollector(doc, doc.ActiveView.Id).OfClass(typeof(TextNote)).FirstElement();\nif (note is null) return 0;\n// The result also contains the dependent elements that were deleted.\nreturn doc.Delete(note.Id).Count;"
+      }
+    ]
+  },
+  {
+    "members": [
+      "ViewSheet.Create"
+    ],
+    "transactionRequirements": [
+      "required",
+      "subtransaction_ok"
+    ],
+    "usageExamples": [
+      {
+        "transaction": "auto",
+        "code": "var doc = ctx.Document;\n// InvalidElementId creates a sheet without a title block.\nvar titleBlockId = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks).WhereElementIsElementType().FirstElementId();\nvar sheet = ViewSheet.Create(doc, titleBlockId);\nsheet.Name = \"Working sheet\";\nreturn sheet.SheetNumber;"
+      }
+    ]
+  },
+  {
+    "members": [
+      "Viewport.Create"
+    ],
+    "transactionRequirements": [
+      "required",
+      "subtransaction_ok"
+    ],
+    "usageExamples": [
+      {
+        "transaction": "auto",
+        "code": "var doc = ctx.Document;\nvar sheet = new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>().First(item => !item.IsPlaceholder);\nvar view = new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>()\n    .FirstOrDefault(item => !item.IsTemplate && Viewport.CanAddViewToSheet(doc, sheet.Id, item.Id));\nif (view is null) return \"No view can be placed on the sheet.\";\nvar center = (sheet.Outline.Min + sheet.Outline.Max) / 2;\nreturn Viewport.Create(doc, sheet.Id, view.Id, new XYZ(center.U, center.V, 0)).Id;"
+      }
+    ]
+  },
+  {
+    "members": [
+      "Transaction",
+      "Transaction.Start"
+    ],
+    "transactionRequirements": [
+      "forbidden"
+    ],
+    "transactionNote": "Start fails while another transaction is open in the same document.",
+    "usageExamples": [
+      {
+        "transaction": "group",
+        "code": "// With transaction \"auto\" the tool already owns a transaction, so do not open one there.\nusing var transaction = new Transaction(ctx.Document, \"Set project status\");\ntransaction.Start();\nctx.Document.ProjectInformation.Status = \"Issued\";\nreturn transaction.Commit() == TransactionStatus.Committed;"
+      }
+    ]
+  },
+  {
+    "members": [
+      "TransactionGroup",
+      "TransactionGroup.Start"
+    ],
+    "transactionRequirements": [
+      "forbidden"
+    ],
+    "transactionNote": "Start fails while a transaction is open in the same document. Groups can be nested.",
+    "usageExamples": [
+      {
+        "transaction": "group",
+        "code": "var doc = ctx.Document;\nusing var group = new TransactionGroup(doc, \"Update project information\");\ngroup.Start();\nusing (var first = new Transaction(doc, \"Status\"))\n{\n    first.Start();\n    doc.ProjectInformation.Status = \"Issued\";\n    first.Commit();\n}\nusing (var second = new Transaction(doc, \"Client\"))\n{\n    second.Start();\n    doc.ProjectInformation.ClientName = \"Client\";\n    second.Commit();\n}\n// Assimilate merges both transactions into one undo entry.\nreturn group.Assimilate() == TransactionStatus.Committed;"
+      }
+    ]
+  },
+  {
+    "members": [
+      "SubTransaction",
+      "SubTransaction.Start"
+    ],
+    "transactionRequirements": [
+      "required",
+      "subtransaction_ok"
+    ],
+    "transactionNote": "A subtransaction must close before its parent transaction does.",
+    "usageExamples": [
+      {
+        "transaction": "auto",
+        "code": "var doc = ctx.Document;\nusing var attempt = new SubTransaction(doc);\nattempt.Start();\ndoc.ProjectInformation.Status = \"Draft\";\n// Undoes only the changes made since attempt.Start.\nattempt.RollBack();\nreturn doc.ProjectInformation.Status;"
+      }
+    ]
+  },
+  {
+    "members": [
+      "FilteredElementCollector"
+    ],
+    "transactionRequirements": [
+      "optional"
+    ],
+    "usageExamples": [
+      {
+        "transaction": "auto",
+        "code": "return new FilteredElementCollector(ctx.Document)\n    .OfClass(typeof(Wall))\n    .WhereElementIsNotElementType()\n    .Cast<Wall>()\n    .Count(wall => wall.Width > ctx.FromMm(200));"
+      }
+    ]
+  },
+  {
+    "members": [
+      "Document.Export"
+    ],
+    "parameterType": "IFCExportOptions",
+    "transactionRequirements": [
+      "required"
+    ],
+    "usageExamples": [
+      {
+        "transaction": "auto",
+        "code": "var doc = ctx.Document;\nvar folder = System.IO.Path.GetTempPath();\nreturn doc.Export(folder, \"model\", new IFCExportOptions());"
+      }
+    ]
+  },
+  {
+    "members": [
+      "Document.Export"
+    ],
+    "parameterType": "DWFExportOptions",
+    "transactionRequirements": [
+      "required"
+    ]
+  },
+  {
+    "members": [
+      "Document.Export"
+    ],
+    "parameterType": "DWFXExportOptions",
+    "transactionRequirements": [
+      "required"
+    ]
+  },
+  {
+    "members": [
+      "Document.Export"
+    ],
+    "parameterType": "DWGExportOptions",
+    "usageExamples": [
+      {
+        "transaction": "group",
+        "code": "var doc = ctx.Document;\nvar folder = System.IO.Path.GetTempPath();\nvar view = new FilteredElementCollector(doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>().First(item => !item.IsTemplate && item.CanBePrinted);\nreturn doc.Export(folder, \"plan\", new List<ElementId> { view.Id }, new DWGExportOptions());"
+      }
+    ]
+  },
+  {
+    "members": [
+      "Document.Export"
+    ],
+    "parameterType": "PDFExportOptions",
+    "usageExamples": [
+      {
+        "transaction": "group",
+        "code": "var doc = ctx.Document;\nvar folder = System.IO.Path.GetTempPath();\nvar view = new FilteredElementCollector(doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>().First(item => !item.IsTemplate && item.CanBePrinted);\nreturn doc.Export(folder, new List<ElementId> { view.Id }, new PDFExportOptions { FileName = \"plan\" });"
+      }
+    ]
+  },
+  {
+    "members": [
+      "Document.SaveAs",
+      "Document.Save",
+      "Document.Close"
+    ],
+    "transactionRequirements": [
+      "forbidden"
+    ],
+    "transactionNote": "No transaction, subtransaction or transaction group may be open in the document.",
+    "usageExamples": [
+      {
+        "transaction": "group",
+        "code": "// The tool keeps a transaction group open in every document that was open at the start.\n// Save and close only a document that the script opened or created.\nvar copy = ctx.Application.NewProjectDocument(UnitSystem.Metric);\ntry\n{\n    copy.SaveAs(System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid() + \".rvt\"));\n    return copy.PathName;\n}\nfinally\n{\n    copy.Close(false);\n}"
+      }
+    ]
+  },
+  {
+    "members": [
+      "Document.Regenerate"
+    ],
+    "transactionRequirements": [
+      "required",
+      "subtransaction_ok"
+    ],
+    "usageExamples": [
+      {
+        "transaction": "auto",
+        "code": "var doc = ctx.Document;\nvar wall = new FilteredElementCollector(doc).OfClass(typeof(Wall)).Cast<Wall>().First();\nwall.get_Parameter(BuiltInParameter.WALL_BASE_OFFSET).Set(ctx.FromMm(150));\n// Geometry and bounding boxes are stale until the document regenerates.\ndoc.Regenerate();\nreturn ctx.ToMm(wall.get_BoundingBox(null).Min.Z);"
+      }
+    ]
+  },
+  {
+    "members": [
+      "UIDocument.ActiveView"
+    ],
+    "transactionRequirements": [
+      "forbidden"
+    ],
+    "transactionNote": "Applies to setting the property. Reading it needs no transaction.",
+    "usageExamples": [
+      {
+        "transaction": "group",
+        "code": "var view = new FilteredElementCollector(ctx.Document).OfClass(typeof(ViewPlan)).Cast<ViewPlan>().First(item => !item.IsTemplate);\nctx.UiDocument.ActiveView = view;\nreturn view.Name;"
+      }
+    ]
+  }
+]

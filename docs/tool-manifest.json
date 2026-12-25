@@ -143,7 +143,45 @@
     },
     {
       "name": "revit_api_lookup",
-      "description": "Look up public Revit API types and members. The agent calls this before writing C# for an unfamiliar type. Results describe the running Revit's API version only. XML summaries are optional. skippedCount counts omissions.",
+      "description": "Look up public Revit API types and members. Used before writing C# for an unfamiliar type. Results describe the running Revit's API version only. detail=full (type/member default) adds remarks, usage and availability by year. skippedCount counts omissions.",
+      "toolset": "code",
+      "access": "read_only",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "irreversible": false,
+      "confirmation": {
+        "required": "never"
+      },
+      "fileSystem": {
+        "access": "none"
+      },
+      "networkAccess": "none"
+    },
+    {
+      "name": "revit_api_versions",
+      "description": "Revit years (2022-2027) that have an API type or member, such as ElementId.Value, or the changes from from_year to to_year, optionally within query. Works without Revit. Metadata only: nothing is compiled or run.",
+      "toolset": "code",
+      "access": "read_only",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "irreversible": false,
+      "confirmation": {
+        "required": "never"
+      },
+      "fileSystem": {
+        "access": "none"
+      },
+      "networkAccess": "none"
+    },
+    {
+      "name": "revit_compile_code",
+      "description": "Compile-check C# for revit_execute_code against the running Revit without running it; works in read-only mode. Returns errors with line, column and nearMatches, warnings, entryValid and scriptWarnings. target_years adds API presence per listed year; only the running year is compiled. skippedCount counts omissions.",
       "toolset": "code",
       "access": "read_only",
       "annotations": {
@@ -1536,7 +1574,7 @@
     },
     {
       "name": "revit_create_schedule",
-      "description": "Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order. filters keep rows; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back.",
+      "description": "Create a schedule for one category with fields (Revit UI names, e.g. Mark, Level, Count) in order. filters keep rows; sort orders and, with header or footer, groups rows. Units: mm, m2, m3. itemized=false collapses identical rows. area_scheme_id (Areas category only) builds an area schedule for that area scheme; a wrong ID lists the available schemes. Returns viewId and resolved fields; unknown names go to skipped. dry_run rolls back.",
       "toolset": "views-sheets",
       "access": "modifying",
       "annotations": {

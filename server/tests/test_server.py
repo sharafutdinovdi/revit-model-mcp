@@ -31,6 +31,8 @@ MCP_DIRECTORY = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = MCP_DIRECTORY.parent
 EXPECTED_TOOLS = {
     "revit_api_lookup",
+    "revit_api_versions",
+    "revit_compile_code",
     "revit_model_audit",
     "revit_issue_register",
     "revit_capture_elements",
@@ -235,6 +237,15 @@ def test_smithery_bundle_keeps_desktop_contents_and_adds_schemas(tmp_path):
 
 
 EXPECTED_PARAMETERS = {
+    "revit_api_versions": ["query", "from_year", "to_year", "limit", "offset"],
+    "revit_compile_code": [
+        "code",
+        "transaction",
+        "include_warnings",
+        "target_years",
+        "timeout_seconds",
+        "document",
+    ],
     "revit_api_lookup": [
         "query",
         "kind",
@@ -242,6 +253,7 @@ EXPECTED_PARAMETERS = {
         "offset",
         "include_inherited",
         "include_obsolete",
+        "detail",
         "timeout_seconds",
         "document",
     ],
@@ -380,6 +392,7 @@ EXPECTED_PARAMETERS = {
 }
 
 UNADDRESSED_TOOLS = {
+    "revit_api_versions",
     "revit_list_instances",
     "revit_batch_start",
     "revit_batch_status",
@@ -473,6 +486,66 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("running Revit's API version only", lookup.description)
         self.assertIn("revit_api_lookup", tools["revit_execute_code"].description)
 
+    async def test_compile_code_maps_arguments_and_is_a_read_tool(self) -> None:
+        channel = RecordingChannel()
+        with patch.object(revit_server, "channel", channel):
+            await revit_server.mcp.call_tool("revit_compile_code", {"code": "return 1;"})
+            await revit_server.mcp.call_tool(
+                "revit_compile_code",
+                {
+                    "code": "return 2;",
+                    "transaction": "group",
+                    "document": "Background",
+                    "process_id": 42,
+                },
+            )
+            await revit_server.mcp.call_tool(
+                "revit_compile_code", {"code": "return 3;", "include_warnings": False}
+            )
+            await revit_server.mcp.call_tool(
+                "revit_compile_code", {"code": "return 4;", "target_years": [2022, 2026]}
+            )
+            for arguments in (
+                {"code": "return 1;", "target_years": []},
+                {"code": "return 1;", "target_years": [2021]},
+                {"code": "return 1;", "target_years": [2028]},
+                {"code": "return 1;", "target_years": [2024, 2024]},
+                {"code": ""},
+                {"code": "x" * 200001},
+                {"code": "return 1;", "transaction": "bogus"},
+            ):
+                with self.assertRaises(ToolError):
+                    await revit_server.mcp.call_tool("revit_compile_code", arguments)
+        self.assertEqual(
+            channel.calls[0][0].payload,
+            {"command": "compile-code", "code": "return 1;", "transaction": "auto"},
+        )
+        self.assertEqual(
+            channel.calls[1][0].payload,
+            {
+                "command": "compile-code",
+                "code": "return 2;",
+                "transaction": "group",
+                "targetDocument": "Background",
+                "targetProcessId": 42,
+            },
+        )
+        self.assertEqual(
+            channel.calls[2][0].payload,
+            {
+                "command": "compile-code",
+                "code": "return 3;",
+                "transaction": "auto",
+                "includeWarnings": False,
+            },
+        )
+        self.assertEqual(channel.calls[3][0].payload["targetYears"], [2022, 2026])
+        self.assertEqual(len(channel.calls), 4)
+        tool = {tool.name: tool for tool in await revit_server.mcp.list_tools()}[
+            "revit_compile_code"
+        ]
+        self.assertTrue(tool.annotations.read_only_hint)
+
     async def test_api_lookup_sends_offset_only_when_paging(self) -> None:
         channel = RecordingChannel()
         with patch.object(revit_server, "channel", channel):
@@ -490,6 +563,21 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 await revit_server.mcp.call_tool(
                     "revit_api_lookup", {"query": "Element", "offset": offset}
                 )
+
+    async def test_api_lookup_sends_detail_only_when_set(self) -> None:
+        channel = RecordingChannel()
+        with patch.object(revit_server, "channel", channel):
+            await revit_server.mcp.call_tool("revit_api_lookup", {"query": "Wall", "kind": "type"})
+            await revit_server.mcp.call_tool(
+                "revit_api_lookup", {"query": "create wall", "detail": "full"}
+            )
+            with self.assertRaises(ToolError):
+                await revit_server.mcp.call_tool(
+                    "revit_api_lookup", {"query": "Wall", "detail": "brief"}
+                )
+        self.assertNotIn("detail", channel.calls[0][0].payload)
+        self.assertEqual(channel.calls[1][0].payload["detail"], "full")
+        self.assertEqual(len(channel.calls), 2)
 
     async def test_api_lookup_returns_paging_near_matches_and_gotchas_unchanged(self) -> None:
         data = {

@@ -18,14 +18,14 @@ internal static class ActionMutations
     private static readonly Dictionary<Document, Dictionary<(long View, long Element), OverrideGraphicSettings>> GraphicHistory =
         new(new DocumentIdentityComparer<Document>((first, second) => first.Equals(second), document => document.IsValidObject));
 
-    internal static ActionResultData OverrideGraphics(Document document, ActionJobContract action, List<ElementId> ids)
+    internal static ActionResultData OverrideGraphics(Document document, View activeView, ActionJobContract action, List<ElementId> ids)
     {
         using var viewCollector = new FilteredElementCollector(document).OfClass(typeof(View));
         var eligible = viewCollector.Cast<View>().Where(view => !view.IsTemplate &&
             view is ViewPlan or ViewSection or View3D).ToList();
         var views = action.ViewScope switch
         {
-            "active" => [document.ActiveView],
+            "active" => [activeView],
             "all" => eligible,
             _ => action.Views!.Select(reference => FindView(document, reference)).Distinct().ToList()
         };
@@ -266,13 +266,7 @@ internal static class ActionMutations
             if (isTypeParameter && !affectedTypeIds.Add(targetId)) continue;
             var oldValue = ParameterValue(parameter);
             var value = ParameterResolution.ValidateValue(action.Parameter!, parameter.StorageType.ToString(), action.Value!);
-            var changed = parameter.StorageType switch
-            {
-                StorageType.String => parameter.Set((string)value),
-                StorageType.Integer => parameter.Set((int)value),
-                StorageType.Double => parameter.Set(ParameterDouble(parameter, (double)value, useScriptUnits: false)),
-                _ => throw new ArgumentException("Only String, Integer and Double parameters are supported.")
-            };
+            var changed = ParameterCodecAdapter.WriteParameter(parameter, value, useScriptUnits: false);
             if (!changed) throw new InvalidOperationException($"Revit could not set parameter on element {targetId}.");
             changedIds.Add(targetId);
             if (result.Values.Count < 50) result.Values.Add(new ParameterChange { Id = targetId, OldValue = oldValue, NewValue = ParameterValue(parameter) });
@@ -729,7 +723,7 @@ internal static class ActionMutations
         }
     }
 
-    internal static ActionResultData LinkCad(Document document, ActionJobContract action)
+    internal static ActionResultData LinkCad(Document document, View activeView, ActionJobContract action)
     {
         var view = action.View is not null
             ? ReadCommandReader.FindView(document, action.View) as ViewPlan
@@ -737,7 +731,7 @@ internal static class ActionMutations
                 ? document.CollectElements().OfClass<ViewPlan>().Cast<ViewPlan>()
                     .FirstOrDefault(candidate => !candidate.IsTemplate && candidate.ViewType == ViewType.FloorPlan &&
                         string.Equals(candidate.GenLevel?.Name, action.Level, StringComparison.OrdinalIgnoreCase))
-                : document.ActiveView as ViewPlan;
+                : activeView as ViewPlan;
         if (view is null || view.IsTemplate || view.ViewType is not (ViewType.FloorPlan or ViewType.CeilingPlan or ViewType.EngineeringPlan or ViewType.AreaPlan))
             throw new ArgumentException("A plan view is required. Supply view or a level with a floor plan.");
         using var options = new DWGImportOptions
@@ -1259,13 +1253,7 @@ internal static class ActionMutations
     internal static void WriteParameter(Parameter parameter, string name, object input, bool useScriptUnits)
     {
         var value = ParameterResolution.ValidateValue(name, parameter.StorageType.ToString(), input);
-        var changed = parameter.StorageType switch
-        {
-            StorageType.String => parameter.Set((string)value),
-            StorageType.Integer => parameter.Set((int)value),
-            StorageType.Double => parameter.Set(ParameterDouble(parameter, (double)value, useScriptUnits)),
-            _ => throw new ArgumentException("Only String, Integer and Double parameters are supported; ElementId parameters cannot be set.")
-        };
+        var changed = ParameterCodecAdapter.WriteParameter(parameter, value, useScriptUnits);
         if (!changed) throw new InvalidOperationException($"Revit could not set parameter '{name}'.");
     }
 
@@ -1307,30 +1295,7 @@ internal static class ActionMutations
         return found.First(item => item.Candidate == selected);
     }
 
-    private static double ParameterDouble(Parameter parameter, double value, bool useScriptUnits)
-    {
-        var spec = parameter.Definition.GetDataType();
-        if (spec == SpecTypeId.Length) return Millimeters(value);
-        if (spec == SpecTypeId.Area) return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.SquareMeters);
-        if (!useScriptUnits) return value;
-        if (spec == SpecTypeId.Volume) return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.CubicMeters);
-        if (spec == SpecTypeId.Angle) return UnitUtils.ConvertToInternalUnits(value, UnitTypeId.Degrees);
-        if (spec == SpecTypeId.Number || !UnitUtils.IsMeasurableSpec(spec)) return value;
-        throw new ArgumentException($"Parameter '{parameter.Definition.Name}' has no supported display unit.");
-    }
-
-    internal static string ParameterValue(Parameter parameter)
-    {
-        if (!parameter.HasValue) return string.Empty;
-        if (parameter.StorageType == StorageType.String) return parameter.AsString() ?? string.Empty;
-        if (parameter.StorageType == StorageType.Integer) return parameter.AsInteger().ToString(CultureInfo.InvariantCulture);
-        if (parameter.StorageType != StorageType.Double) throw new ArgumentException("Unsupported parameter storage type.");
-        var spec = parameter.Definition.GetDataType();
-        var value = parameter.AsDouble();
-        if (spec == SpecTypeId.Length) value = value.ToMillimeters();
-        else if (spec == SpecTypeId.Area) value = UnitUtils.ConvertFromInternalUnits(value, UnitTypeId.SquareMeters);
-        return value.ToString("R", CultureInfo.InvariantCulture);
-    }
+    internal static string ParameterValue(Parameter parameter) => ParameterCodecAdapter.ReadParameterValue(parameter);
 
     private static Level FindLevel(Document document, string name)
     {

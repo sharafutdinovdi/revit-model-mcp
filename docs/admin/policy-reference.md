@@ -38,7 +38,7 @@ The add-in rereads both stores about every ten seconds, so a change applies with
 A policy that exists but cannot be trusted never means "no policy". If the add-in cannot read the registry key or `policy.json` (a read error, a file lock, a file that is empty or not valid JSON, a value of the wrong type, an unknown `ExecuteCode` or `UpdateMode` value, a number out of range, or a known name that appears twice), or if the file or its folder fails the [ownership check](#the-policy-folder), the whole policy turns into the fail-closed state:
 
 - `ReadOnly=1`: every action tool is refused.
-- `ExecuteCode=off`: `revit_execute_code`, saved tools through MCP and the ribbon, and code in `revit_process_models` are refused.
+- `ExecuteCode=off`: `revit_execute_code`, saved tools through MCP and the ribbon, and code in `revit_process_models` are refused. `revit_compile_code` stays available because it never runs code.
 - `UpdateMode=off`: no update request.
 - `HttpEnabled=0`: the HTTP listener stays off, whatever the settings file or `REVIT_MCP_HTTP_ENABLED` say.
 
@@ -71,7 +71,7 @@ The Python server does not check the ACL. It is a fast-fail mirror; the add-in e
 Rules:
 
 - Names are tool names such as `revit_delete` or command names such as `execute-code`. They are not case sensitive: `revit_delete`, `delete` and `Revit-Delete` mean the same tool. The full list is in the [tool manifest](../tool-manifest.md) and each tool is marked `read_only` or `modifying`. Two tools have a different command name, and both names work: `revit_run_actions` is the command `batch` and `revit_batch_start` is `batch-supervisor-start`.
-- The server enforces `ToolDeny`, `ToolAllow` and read-only for the tools it handles itself: `revit_batch_start`, `revit_batch_status`, `revit_batch_cancel`, `revit_batch_fetch`, `revit_build_report`, `revit_issue_register`, `revit_list_instances` and `revit_cancel_job`. This needs the server to run on the workstation, where it can read the policy. Every other tool is also refused by the add-in.
+- The server enforces `ToolDeny`, `ToolAllow` and read-only for the tools it handles itself: `revit_batch_start`, `revit_batch_status`, `revit_batch_cancel`, `revit_batch_fetch`, `revit_build_report`, `revit_issue_register`, `revit_list_instances`, `revit_api_versions` and `revit_cancel_job`. This needs the server to run on the workstation, where it can read the policy. Every other tool is also refused by the add-in.
 - A tool in `ToolDeny` is refused even when it is in `ToolAllow`.
 - When `ToolAllow` is not empty, every tool that is not listed is refused.
 - `revit_ping` and `revit_jobs` are never blocked, so a client can always read the effective policy.

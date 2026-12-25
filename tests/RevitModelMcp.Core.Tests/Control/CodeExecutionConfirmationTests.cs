@@ -93,6 +93,19 @@ public sealed class CodeExecutionConfirmationTests
     }
 
     [Test]
+    [Arguments("execute-code")]
+    [Arguments("run-tool")]
+    public async Task ExecutionBinding_BindsProfile(string command)
+    {
+        var action = Action(command, false);
+        var tokens = new DocumentConfirmationTokens();
+        var token = tokens.Issue(command, "document", ToolArguments.ExecutionBinding(action), "");
+        action.Profile = true;
+        await Assert.That(tokens.Consume(token, command, "document", ToolArguments.ExecutionBinding(action), ""))
+            .IsEqualTo(DocumentConfirmationResult.ArgumentsMismatch);
+    }
+
+    [Test]
     public async Task ExecutionBinding_ExcludesConfirmationToken()
     {
         var action = Action("run-tool", true);

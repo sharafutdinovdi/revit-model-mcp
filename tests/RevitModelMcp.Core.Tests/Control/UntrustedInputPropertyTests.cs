@@ -158,8 +158,9 @@ public sealed class UntrustedInputPropertyTests
         {
             var expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(code.Get))).ToLowerInvariant();
             return CodeSource.CodeHash(code.Get) == expected
-                && CodeSource.CacheKey(code.Get, "auto") == CodeSource.CodeHash("auto\0" + code.Get)
-                && CodeSource.CacheKey(code.Get, "auto") != CodeSource.CacheKey(code.Get, "group");
+                && CodeSource.CacheKey(code.Get, "auto", 2026) == CodeSource.CodeHash(CodeSource.CompilerVersion + "\0" + "2026\0auto\0" + code.Get)
+                && CodeSource.CacheKey(code.Get, "auto", 2026) != CodeSource.CacheKey(code.Get, "group", 2026)
+                && CodeSource.CacheKey(code.Get, "auto", 2026) != CodeSource.CacheKey(code.Get, "auto", 2025);
         }));
 
     [Test]

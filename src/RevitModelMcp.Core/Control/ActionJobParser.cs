@@ -174,6 +174,7 @@ public static class ActionJobParser
                 ScheduleFilters = job.ScheduleFilters,
                 ScheduleSort = job.ScheduleSort,
                 Itemized = job.Itemized ?? true,
+                AreaSchemeId = job.AreaSchemeId,
                 PointsMm = job.PointsMm,
                 SystemType = job.SystemType,
                 WidthMm = job.WidthMm,
@@ -194,7 +195,9 @@ public static class ActionJobParser
                 action.Code = job.Code;
                 if (action.Code is not null) CodeSource.ValidateDisplayText(action.Code);
                 action.TransactionMode = job.Transaction ?? "auto";
-                action.MaxSeconds = job.MaxSeconds;
+                // A saved tool has no max_seconds argument, so a default limit there could not be raised.
+                action.MaxSeconds = job.MaxSeconds ?? (command == "execute-code" ? CodeSource.DefaultMaxSeconds : null);
+                action.Profile = job.Profile ?? false;
                 Require(action.MaxSeconds is null or >= 1, "max_seconds must be positive.");
                 Require(action.TransactionMode is "auto" or "group" or "none", "transaction must be auto, group or none.");
                 Require(action.TransactionMode != "none", CodeExecutionPolicy.TransactionNoneRefusal);
@@ -365,6 +368,7 @@ public static class ActionJobParser
                 Require(!string.IsNullOrWhiteSpace(action.Category), "category is required.");
                 Require(action.ScheduleFields is { Count: > 0 and <= 100 } && ValidNames(action.ScheduleFields), "fields must contain 1 to 100 names.");
                 Require(ValidOptional(action.Name), "name must not be blank.");
+                Require(action.AreaSchemeId is null or > 0, "area_scheme_id must be a positive ID.");
                 var scheduleFilters = action.ScheduleFilters ?? [];
                 Require(scheduleFilters.Count <= 20 && scheduleFilters.All(filter => filter is not null && !string.IsNullOrWhiteSpace(filter.Field) &&
                     ScheduleFilterOperators.IsKnown(filter.Operator) &&
@@ -911,6 +915,7 @@ public sealed class ActionJobContract
     public string? Code { get; set; }
     public string TransactionMode { get; set; } = "auto";
     public int? MaxSeconds { get; set; }
+    public bool Profile { get; set; }
     public string? Document { get; set; }
     public string? DocumentPath { get; set; }
     public string Mode { get; set; } = "detached";
@@ -1020,6 +1025,7 @@ public sealed class ActionJobContract
     public List<ScheduleFilterContract>? ScheduleFilters { get; set; }
     public List<ScheduleSortContract>? ScheduleSort { get; set; }
     public bool Itemized { get; set; } = true;
+    public long? AreaSchemeId { get; set; }
     public List<List<double>>? PointsMm { get; set; }
     public string? SystemType { get; set; }
     public double? WidthMm { get; set; }
@@ -1663,6 +1669,9 @@ public sealed partial class ControlJobContract
     [DataMember(Name = "code")] public string? Code { get; set; }
     [DataMember(Name = "transaction")] public string? Transaction { get; set; }
     [DataMember(Name = "maxSeconds")] public int? MaxSeconds { get; set; }
+    [DataMember(Name = "profile")] public bool? Profile { get; set; }
+    [DataMember(Name = "includeWarnings")] public bool? IncludeWarnings { get; set; }
+    [DataMember(Name = "targetYears")] public int[]? TargetYears { get; set; }
     [DataMember(Name = "document")] public string? Document { get; set; }
     [DataMember(Name = "mode")] public string? Mode { get; set; }
     [DataMember(Name = "worksets")] public string? Worksets { get; set; }
@@ -1744,6 +1753,7 @@ public sealed partial class ControlJobContract
     [DataMember(Name = "scheduleFilters")] public List<ScheduleFilterContract>? ScheduleFilters { get; set; }
     [DataMember(Name = "scheduleSort")] public List<ScheduleSortContract>? ScheduleSort { get; set; }
     [DataMember(Name = "itemized")] public bool? Itemized { get; set; }
+    [DataMember(Name = "areaSchemeId")] public long? AreaSchemeId { get; set; }
     [DataMember(Name = "pointsMm")] public List<List<double>>? PointsMm { get; set; }
     [DataMember(Name = "systemType")] public string? SystemType { get; set; }
     [DataMember(Name = "widthMm")] public double? WidthMm { get; set; }
@@ -1944,6 +1954,11 @@ public sealed record ScriptWarning
     [DataMember(Name = "ruleId")] public string RuleId { get; init; } = string.Empty;
     [DataMember(Name = "member")] public string Member { get; init; } = string.Empty;
     [DataMember(Name = "message")] public string Message { get; init; } = string.Empty;
+    [DataMember(Name = "line", EmitDefaultValue = false)] public int? Line { get; init; }
+    [DataMember(Name = "severity", EmitDefaultValue = false)] public string? Severity { get; init; }
+    [DataMember(Name = "category", EmitDefaultValue = false)] public string? Category { get; init; }
+    [DataMember(Name = "confidence", EmitDefaultValue = false)] public string? Confidence { get; init; }
+    [DataMember(Name = "suggestedFix", EmitDefaultValue = false)] public string? SuggestedFix { get; init; }
 }
 
 [DataContract]
@@ -2134,7 +2149,9 @@ public sealed class ActionResultData
     [DataMember(Name = "unjoinedReasons", EmitDefaultValue = false)] public Dictionary<string, int>? UnjoinedReasons { get; set; }
     [DataMember(Name = "unpairedLines", EmitDefaultValue = false)] public int? UnpairedLines { get; set; }
     [DataMember(Name = "skippedShortSegments", EmitDefaultValue = false)] public int? SkippedShortSegments { get; set; }
+    [DataMember(Name = "compilationHash", EmitDefaultValue = false)] public string? CompilationHash { get; set; }
     [DataMember(Name = "scriptWarnings", EmitDefaultValue = false)] public List<ScriptWarning>? ScriptWarnings { get; set; }
+    [DataMember(Name = "profile", EmitDefaultValue = false)] public ScriptProfileData? Profile { get; set; }
     [DataMember(Name = "blastRadius", EmitDefaultValue = false)] public BlastRadiusSummary? BlastRadius { get; set; }
     public void PublishBatchProgress(int total, string current, Action<string>? delivery)
     {

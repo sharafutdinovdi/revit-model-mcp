@@ -22,8 +22,18 @@ from revit_model_mcp.stdio import MAX_FRAME_SIZE
         ),
         ('{"id":10,"payload":"' + "x" * MAX_FRAME_SIZE + '"}', 10, -32600, "size limit"),
         ("not-json", None, -32700, "Parse"),
+        ('{"jsonrpc":"2.0","method":"ping","id":[]}', None, -32600, "Invalid"),
+        ('{"jsonrpc":"2.0","method":"ping","id":null}', None, -32600, "Invalid"),
     ],
-    ids=["invalid-request", "invalid-json", "deep-arguments", "oversized-frame", "non-json"],
+    ids=[
+        "invalid-request",
+        "invalid-json",
+        "deep-arguments",
+        "oversized-frame",
+        "non-json",
+        "list-id",
+        "null-id",
+    ],
 )
 def test_bad_stdio_frame_replies_and_keeps_connection(frame, request_id, code, message):
     async def check():

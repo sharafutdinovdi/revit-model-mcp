@@ -415,6 +415,21 @@
       "readOnlyHint": true
     },
     "properties": {
+      "detail": {
+        "anyOf": [
+          {
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
       "document": {
         "anyOf": [
           {
@@ -479,6 +494,68 @@
     "required": [
       "query"
     ],
+    "type": "object"
+  },
+  "revit_api_versions": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": null,
+      "readOnlyHint": true
+    },
+    "properties": {
+      "from_year": {
+        "anyOf": [
+          {
+            "maximum": 2027,
+            "minimum": 2022,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "limit": {
+        "default": 25,
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "offset": {
+        "default": 0,
+        "maximum": 1000000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "query": {
+        "anyOf": [
+          {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "to_year": {
+        "anyOf": [
+          {
+            "maximum": 2027,
+            "minimum": 2022,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
     "type": "object"
   },
   "revit_apply_view_template": {
@@ -1150,6 +1227,83 @@
     ],
     "type": "object"
   },
+  "revit_compile_code": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": null,
+      "readOnlyHint": true
+    },
+    "properties": {
+      "code": {
+        "maxLength": 200000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "document": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "include_warnings": {
+        "default": true,
+        "type": "boolean"
+      },
+      "process_id": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "target_years": {
+        "anyOf": [
+          {
+            "items": {
+              "maximum": 2027,
+              "minimum": 2022,
+              "type": "integer"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "timeout_seconds": {
+        "default": 120,
+        "type": "integer"
+      },
+      "transaction": {
+        "default": "auto",
+        "enum": [
+          "auto",
+          "group",
+          "read",
+          "none"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "code"
+    ],
+    "type": "object"
+  },
   "revit_copy": {
     "annotations": {
       "destructiveHint": true,
@@ -1444,6 +1598,19 @@
       "readOnlyHint": false
     },
     "properties": {
+      "area_scheme_id": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "maximum": 9223372036854775807,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
       "category": {
         "minLength": 1,
         "pattern": "\\S",
@@ -2479,6 +2646,10 @@
           }
         ],
         "default": null
+      },
+      "profile": {
+        "default": false,
+        "type": "boolean"
       },
       "timeout_seconds": {
         "default": 600,

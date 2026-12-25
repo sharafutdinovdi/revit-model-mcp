@@ -100,9 +100,9 @@ public enum QueryParameterKind
 public static class QueryParameterSemantics
 {
     public static double ParseNumericFilterValue(string value, string parameter) =>
-        double.TryParse(value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+        Parameters.ParameterValueCodec.TryParseDouble(value, out var parsed, out var error, "value")
             ? parsed
-            : throw new ArgumentException($"Value '{value}' for parameter '{parameter}' is not a number.");
+            : throw new ArgumentException($"Value '{value}' for parameter '{parameter}' is not a number. {error}");
 
     public static T? ResolveValueSource<T>(T? instanceParameter, Func<T?> typeParameter) where T : class
     {
