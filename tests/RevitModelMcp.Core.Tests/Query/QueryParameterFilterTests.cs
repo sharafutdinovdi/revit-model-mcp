@@ -250,4 +250,15 @@ public sealed class QueryParameterFilterTests
         }
         finally { CultureInfo.CurrentCulture = previous; }
     }
+
+    [Test]
+    [Arguments("1,500")]
+    [Arguments("3,000")]
+    [Arguments(" 3,000 ")]
+    public async Task NumericThreshold_RejectsAmbiguousThousandsComma(string threshold)
+    {
+        var exception = Assert.Throws<ArgumentException>(() =>
+            QueryParameterSemantics.ParseNumericFilterValue(threshold, "Unconnected Height"));
+        await Assert.That(exception.Message).Contains("thousands").And.Contains(threshold.Trim());
+    }
 }
