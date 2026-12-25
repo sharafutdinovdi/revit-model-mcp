@@ -280,7 +280,7 @@ public partial class CatalogueWindow
     private ToggleButton RibbonSwitch(ToolRow row, bool compact = false)
     {
         var onRibbon = row.Pack is not null ? !row.Presentation.Hidden : _slots.Contains(row.Name);
-        var refusal = EditRefusal() ?? (row.Tool is null ? row.Reason : row.Pack is null && !onRibbon && _slots.Count >= ToolRibbonSlots.Capacity ? "The My tools menu holds 24 tools. Take one off first." : null);
+        var refusal = EditRefusal() ?? (row.Tool is null ? row.Reason : row.Pack is null && !onRibbon && _slots.Count >= ToolRibbonSlots.Capacity ? ToolRibbonSlots.LimitMessage : null);
         var toggle = new ToggleButton
         {
             Style = (Style)FindResource("HouseSwitch"),

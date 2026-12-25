@@ -26,6 +26,24 @@ def test_read_only_from_file(tmp_path, monkeypatch):
     assert policy.policy_read_only() is True
 
 
+def test_policy_file_is_read_when_the_client_drops_programdata(monkeypatch):
+    monkeypatch.delenv("PROGRAMDATA", raising=False)
+    monkeypatch.setenv("SystemDrive", "D:")
+    monkeypatch.setattr(policy, "_registry_values", lambda: {})
+    monkeypatch.setattr(policy.sys, "platform", "win32")
+    read = []
+
+    def read_text(path, encoding):
+        read.append(str(path).replace("\\", "/"))
+        return '{"ToolDeny": ["revit_build_report"]}'
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    refusal = policy.policy_refusal("revit_build_report")
+    monkeypatch.undo()
+    assert refusal.startswith(policy.POLICY_REFUSAL_PREFIX)
+    assert set(read) == {"D:/ProgramData/RevitModelMcp/policy.json"}
+
+
 def test_registry_wins_over_file(tmp_path, monkeypatch):
     _write(tmp_path, monkeypatch, {"ReadOnly": True})
     monkeypatch.setattr(policy, "_registry_values", lambda: {"ReadOnly": 0})
@@ -118,6 +136,37 @@ def test_unopenable_file_fails_closed(tmp_path, monkeypatch):
         raise PermissionError("locked by another process")
 
     monkeypatch.setattr(Path, "read_text", locked)
+    assert policy.policy_read_only() is True
+
+
+def test_unreadable_file_keeps_registry_denials(tmp_path, monkeypatch):
+    folder = tmp_path / "RevitModelMcp"
+    folder.mkdir()
+    (folder / "policy.json").write_text("{nope", encoding="utf-8")
+    monkeypatch.setenv("PROGRAMDATA", str(tmp_path))
+    monkeypatch.setattr(policy, "_registry_values", lambda: {"ToolDeny": ["revit_batch_fetch"]})
+    assert policy.policy_read_only() is True
+    assert policy.policy_refusal("revit_batch_fetch").startswith(policy.POLICY_REFUSAL_PREFIX)
+
+
+def test_unreadable_file_keeps_the_registry_allow_list(tmp_path, monkeypatch):
+    folder = tmp_path / "RevitModelMcp"
+    folder.mkdir()
+    (folder / "policy.json").write_text("{nope", encoding="utf-8")
+    monkeypatch.setenv("PROGRAMDATA", str(tmp_path))
+    monkeypatch.setattr(policy, "_registry_values", lambda: {"ToolAllow": ["revit_list_views"]})
+    assert policy.policy_read_only() is True
+    assert policy.policy_refusal("revit_list_views") is None
+    assert policy.policy_refusal("revit_build_report").startswith(policy.POLICY_REFUSAL_PREFIX)
+
+
+@pytest.mark.parametrize("text", ["{}", "{nope"])
+def test_malformed_registry_number_fails_closed(tmp_path, monkeypatch, text):
+    folder = tmp_path / "RevitModelMcp"
+    folder.mkdir()
+    (folder / "policy.json").write_text(text, encoding="utf-8")
+    monkeypatch.setenv("PROGRAMDATA", str(tmp_path))
+    monkeypatch.setattr(policy, "_registry_values", lambda: {"LogRetentionDays": "--1"})
     assert policy.policy_read_only() is True
 
 

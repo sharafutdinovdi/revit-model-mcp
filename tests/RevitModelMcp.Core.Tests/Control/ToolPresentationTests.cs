@@ -208,6 +208,74 @@ public sealed class ToolPresentationTests
         await Assert.That(ToolRibbonSlots.Assign([], Presentation).Count).IsEqualTo(0);
     }
 
+    private static string[] Names(int count) => Enumerable.Range(0, count).Select(index => "tool_" + index.ToString("D2")).ToArray();
+
+    [Test]
+    [Arguments(0, 0, 0, 0, false)]
+    [Arguments(8, 8, 0, 8, false)]
+    [Arguments(9, 8, 1, 9, false)]
+    [Arguments(24, 8, 16, 24, true)]
+    [Arguments(30, 8, 16, 24, true)]
+    public async Task Summarize_SplitsPanelAndMoreAndCapsAtCapacity(int count, int panel, int more, int total, bool full)
+    {
+        var summary = ToolRibbonSlots.Summarize(Names(count));
+        await Assert.That(summary.PanelCount).IsEqualTo(panel);
+        await Assert.That(summary.MoreCount).IsEqualTo(more);
+        await Assert.That(summary.TotalCount).IsEqualTo(total);
+        await Assert.That(summary.IsFull).IsEqualTo(full);
+        await Assert.That(summary.Capacity).IsEqualTo(24);
+    }
+
+    [Test]
+    [Arguments(7, null)]
+    [Arguments(8, ToolRibbonSlots.PanelFullText)]
+    [Arguments(23, ToolRibbonSlots.PanelFullText)]
+    [Arguments(24, ToolRibbonSlots.FullBannerText)]
+    public async Task CapacityNotice_AppearsWhenThePanelAndThenTheRibbonIsFull(int count, string? expected) =>
+        await Assert.That(ToolRibbonSlots.CapacityNotice(ToolRibbonSlots.Summarize(Names(count)))).IsEqualTo(expected);
+
+    [Test]
+    public async Task CapacityNotice_DoesNotPromiseWhereANewToolGoes()
+    {
+        // A tool saved without a ribbon order sorts first and pushes the last panel tool into More.
+        var existing = Names(8);
+        var slots = ToolRibbonSlots.Assign([.. existing, "new_tool"],
+            name => ToolPresentationStore.Defaults(name, null) with { Order = name == "new_tool" ? 0 : 1 });
+        await Assert.That(ToolRibbonSlots.PlacementFor("new_tool", slots)).IsEqualTo(ToolRibbonPlacement.Panel);
+        await Assert.That(ToolRibbonSlots.PanelFullText).DoesNotContain("New tools");
+        await Assert.That(ToolRibbonSlots.FullBannerText).DoesNotContain("New tools");
+    }
+
+    [Test]
+    public async Task PlacementFor_MapsSlotIndexToPanelMoreOrListOnly()
+    {
+        var slots = Names(24);
+        await Assert.That(ToolRibbonSlots.PlacementFor("tool_00", slots)).IsEqualTo(ToolRibbonPlacement.Panel);
+        await Assert.That(ToolRibbonSlots.PlacementFor("TOOL_07", slots)).IsEqualTo(ToolRibbonPlacement.Panel);
+        await Assert.That(ToolRibbonSlots.PlacementFor("tool_08", slots)).IsEqualTo(ToolRibbonPlacement.MoreMenu);
+        await Assert.That(ToolRibbonSlots.PlacementFor("tool_23", slots)).IsEqualTo(ToolRibbonPlacement.MoreMenu);
+        await Assert.That(ToolRibbonSlots.PlacementFor("tool_24", slots)).IsEqualTo(ToolRibbonPlacement.ListOnly);
+        await Assert.That(ToolRibbonSlots.PlacementFor("tool_00", [])).IsEqualTo(ToolRibbonPlacement.ListOnly);
+    }
+
+    [Test]
+    public async Task RibbonSlotTexts_AreExplicitAboutCounts()
+    {
+        await Assert.That(ToolRibbonSlots.PlacementLabel(ToolRibbonPlacement.Panel)).IsEqualTo("Panel");
+        await Assert.That(ToolRibbonSlots.PlacementLabel(ToolRibbonPlacement.MoreMenu)).IsEqualTo("More menu");
+        await Assert.That(ToolRibbonSlots.PlacementLabel(ToolRibbonPlacement.ListOnly)).IsEqualTo("List only");
+        await Assert.That(ToolRibbonSlots.HeaderText(ToolRibbonSlots.Summarize(Names(9))))
+            .IsEqualTo("9 of 24 on ribbon (8/8 panel, 1/16 in More)");
+        await Assert.That(ToolRibbonSlots.HeaderText(ToolRibbonSlots.Summarize(Names(0))))
+            .IsEqualTo("0 of 24 on ribbon (0/8 panel, 0/16 in More)");
+        await Assert.That(ToolRibbonSlots.MoreButtonText(0)).IsEqualTo("More");
+        await Assert.That(ToolRibbonSlots.MoreButtonText(16)).IsEqualTo("More (+16)");
+        await Assert.That(ToolRibbonSlots.LimitMessage).Contains("24 ribbon slots");
+        await Assert.That(ToolRibbonSlots.FullBannerText).Contains("24/24");
+        await Assert.That(ToolRibbonSlots.ImportOverflowNotice(1)).IsEqualTo("1 imported tool was saved as List only because all 24 ribbon slots are full.");
+        await Assert.That(ToolRibbonSlots.ImportOverflowNotice(3)).IsEqualTo("3 imported tools were saved as List only because all 24 ribbon slots are full.");
+    }
+
     [Test]
     public async Task Form_ExposesSchemaAndUsesSharedValidator()
     {
