@@ -71,7 +71,7 @@ The Python server does not check the ACL. It is a fast-fail mirror; the add-in e
 Rules:
 
 - Names are tool names such as `revit_delete` or command names such as `execute-code`. They are not case sensitive: `revit_delete`, `delete` and `Revit-Delete` mean the same tool. The full list is in the [tool manifest](../tool-manifest.md) and each tool is marked `read_only` or `modifying`. Two tools have a different command name, and both names work: `revit_run_actions` is the command `batch` and `revit_batch_start` is `batch-supervisor-start`.
-- The server enforces `ToolDeny`, `ToolAllow` and read-only for the tools it handles itself: `revit_batch_start`, `revit_batch_status`, `revit_batch_cancel`, `revit_batch_fetch`, `revit_build_report`, `revit_issue_register`, `revit_list_instances` and `revit_cancel_job`. This needs the server to run on the workstation, where it can read the policy. Every other tool is also refused by the add-in.
+- The server enforces `ToolDeny`, `ToolAllow` and read-only for the tools it handles itself: `revit_batch_start`, `revit_batch_status`, `revit_batch_cancel`, `revit_batch_fetch`, `revit_build_report`, `revit_issue_register`, `revit_list_instances`, `revit_api_versions` and `revit_cancel_job`. This needs the server to run on the workstation, where it can read the policy. Every other tool is also refused by the add-in.
 - A tool in `ToolDeny` is refused even when it is in `ToolAllow`.
 - When `ToolAllow` is not empty, every tool that is not listed is refused.
 - `revit_ping` and `revit_jobs` are never blocked, so a client can always read the effective policy.

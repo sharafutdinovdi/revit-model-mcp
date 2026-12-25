@@ -204,7 +204,10 @@ internal static class CodeExecution
                 Id = item.Id,
                 Message = item.Message
             }).ToList(),
-            ScriptWarnings = job.IncludeWarnings ? AnalyzeWarnings(source, code, job.CodeTransaction, RevitYear, references) : null
+            ScriptWarnings = job.IncludeWarnings ? AnalyzeWarnings(source, code, job.CodeTransaction, RevitYear, references) : null,
+            Compatibility = job.TargetYears is null ? null : ApiCompatibility.Evaluate(job.TargetYears, RevitYear, compiled,
+                ScriptCompilerHost.FindRevitSymbols(source, references),
+                errors.Select(item => (item.Line, item.Id, item.Symbol, item.Receiver)))
         };
     }
 

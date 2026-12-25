@@ -251,8 +251,10 @@ def revit_client_identity(session):
     params = getattr(session, "client_params", None)
     name = getattr(getattr(params, "client_info", None), "name", None)
     token = _client_name.set(name or "unknown")
-    # mcp builds a new ServerSession per request; its Connection lives for the whole client connection.
+    # mcp builds a new ServerSession per request, and since protocol 2026-07-28 a new Connection too.
+    # The outbound channel is the object that lives for the whole client connection.
     holder = getattr(session, "_connection", session)
+    holder = getattr(holder, "outbound", holder)
     identifier = getattr(holder, "_rmm_client_id", None)
     if holder is not None and not isinstance(identifier, str):
         identifier = uuid.uuid4().hex
@@ -1092,10 +1094,16 @@ def check_addin_compatibility(command: str, instance: dict[str, Any]) -> None:
     parsed = ADDIN_VERSION.fullmatch(version) if version is not None else None
     if parsed is None or int(parsed.group(1).split(".")[0]) != server_major:
         installed = version or "no add-in version"
+        addin_major = int(parsed.group(1).split(".")[0]) if parsed is not None else 0
+        advice = (
+            f"The add-in is newer: update this server to major version {addin_major} "
+            "and restart the AI app."
+            if addin_major > server_major
+            else f"Install the matching add-in from the {RELEASES_LABEL}: {RELEASES_URL}."
+        )
         raise RevitChannelError(
             f"This server needs a Model MCP add-in of major version {server_major}; "
-            f"the Revit workstation has {installed}. "
-            f"Install the matching add-in from the {RELEASES_LABEL}: {RELEASES_URL}."
+            f"the Revit workstation has {installed}. {advice}"
         )
     commands = instance.get("commands")
     if not isinstance(commands, list) or command not in commands:

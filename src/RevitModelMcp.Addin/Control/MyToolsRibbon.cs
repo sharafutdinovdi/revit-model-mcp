@@ -19,6 +19,7 @@ internal static class MyToolsRibbon
 {
     private static readonly List<PushButton> Buttons = [];
     private static RibbonPanel? _panel;
+    private static PulldownButton? _moreButton;
     private static IReadOnlyList<string> _names = [];
     private static bool _stale;
 
@@ -27,7 +28,7 @@ internal static class MyToolsRibbon
 
     internal static void Initialize(UIControlledApplication application, string tabName, PulldownButton menu)
     {
-        // The first slots are large buttons on their own panel so a pinned tool is visible at once. Overflow stays in the menu.
+        // The first 8 slots are large buttons on their own panel so a pinned tool is visible at once. Slots 9-24 sit in the More pulldown on the same panel.
         _panel = application.CreatePanel("My tools", tabName);
         _panel.Visible = false;
         Buttons.Add(_panel.AddPushButton<MyToolSlot01>("Saved tool 1"));
@@ -39,25 +40,28 @@ internal static class MyToolsRibbon
         Buttons.Add(_panel.AddPushButton<MyToolSlot07>("Saved tool 7"));
         Buttons.Add(_panel.AddPushButton<MyToolSlot08>("Saved tool 8"));
         foreach (var button in Buttons) button.Visible = false;
-        Buttons.Add(menu.AddPushButton<MyToolSlot09>("Saved tool 9"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot10>("Saved tool 10"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot11>("Saved tool 11"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot12>("Saved tool 12"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot13>("Saved tool 13"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot14>("Saved tool 14"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot15>("Saved tool 15"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot16>("Saved tool 16"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot17>("Saved tool 17"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot18>("Saved tool 18"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot19>("Saved tool 19"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot20>("Saved tool 20"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot21>("Saved tool 21"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot22>("Saved tool 22"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot23>("Saved tool 23"));
-        Buttons.Add(menu.AddPushButton<MyToolSlot24>("Saved tool 24"));
+        _moreButton = _panel.AddPullDownButton(ToolRibbonSlots.MoreButtonText(0));
+        _moreButton.Visible = false;
+        _moreButton.ToolTip = "Run the saved tools that do not fit on the panel.";
+        _moreButton.LongDescription = "The panel shows the first 8 tools. This menu holds the next 16. Change the order in My tools > Manage my tools.";
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot09>("Saved tool 9"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot10>("Saved tool 10"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot11>("Saved tool 11"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot12>("Saved tool 12"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot13>("Saved tool 13"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot14>("Saved tool 14"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot15>("Saved tool 15"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot16>("Saved tool 16"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot17>("Saved tool 17"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot18>("Saved tool 18"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot19>("Saved tool 19"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot20>("Saved tool 20"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot21>("Saved tool 21"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot22>("Saved tool 22"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot23>("Saved tool 23"));
+        Buttons.Add(_moreButton.AddPushButton<MyToolSlot24>("Saved tool 24"));
         foreach (var button in Buttons)
             button.SetAvailabilityController<SavedToolAvailability>();
-        menu.AddSeparator();
         menu.AddPushButton<MyToolsCommand>("Manage my tools").SetAvailabilityController<ZeroDocumentAvailability>();
         menu.AddPushButton<ToolsetSettingsCommand>("Settings").SetAvailabilityController<ZeroDocumentAvailability>();
         Refresh();
@@ -69,6 +73,7 @@ internal static class MyToolsRibbon
         PaneTheme.Changed -= Refresh;
         Buttons.Clear();
         _panel = null;
+        _moreButton = null;
         _names = [];
     }
 
@@ -135,6 +140,14 @@ internal static class MyToolsRibbon
                 }
             }
             _names = names;
+            var summary = ToolRibbonSlots.Summarize(names);
+            if (_moreButton is not null)
+            {
+                _moreButton.ItemText = ToolRibbonSlots.MoreButtonText(summary.MoreCount);
+                _moreButton.Image = BimIconKit.RenderRibbonBitmap("batch-layers", BimAccent.Slate, 16, KitTheme.IsDark);
+                _moreButton.LargeImage = BimIconKit.RenderRibbonBitmap("batch-layers", BimAccent.Slate, 32, KitTheme.IsDark);
+                _moreButton.Visible = summary.MoreCount > 0;
+            }
             if (_panel is not null) _panel.Visible = names.Count > 0;
         }
         catch (Exception exception) { Hide(exception); }
@@ -144,6 +157,7 @@ internal static class MyToolsRibbon
     {
         _names = [];
         foreach (var button in Buttons) button.Visible = false;
+        if (_moreButton is not null) _moreButton.Visible = false;
         if (_panel is not null) _panel.Visible = false;
         PluginLog.Warn("My tools ribbon could not be refreshed. Open My tools to review the store. " + exception.Message);
     }

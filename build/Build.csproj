@@ -13,6 +13,7 @@
         <Compile Remove="llm-eval\**\*.cs"/>
         <Compile Remove="RevitApiReferencePin\**\*.cs"/>
         <Compile Remove="PackCompiler\**\*.cs"/>
+        <Compile Remove="ApiVersionIndex\**\*.cs"/>
         <PackageReference Include="Sourcy.DotNet" Version="1.1.1"/>
         <PackageReference Include="Shouldly" Version="4.3.0"/>
         <PackageReference Include="ModularPipelines" Version="3.2.8"/>

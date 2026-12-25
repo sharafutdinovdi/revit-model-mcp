@@ -262,6 +262,15 @@ Load errors appear in the window.
 A confirmed repeat deletes the tool and all its revisions.
 Deletion cannot be undone in Revit.
 
+### Panel and More menu
+
+The ribbon has 24 slots for saved tools: 8 on the **My tools** panel and 16 in its **More** menu.
+Tools fill the slots in ribbon order, so the first 8 are large buttons and the next 16 go to **More**.
+The button shows how many tools it holds, for example **More (+3)**, and is hidden when the panel has room for all of them.
+The **Saved** page shows the used slots and marks each tool as **Panel**, **More menu** or **List only**.
+A notice appears when the panel is full and again when all 24 slots are taken.
+Use **Move up** and **Move down** to choose which tools stay on the panel.
+Tool packs have their own buttons and do not use these slots.
 
 ## Share a tool
 

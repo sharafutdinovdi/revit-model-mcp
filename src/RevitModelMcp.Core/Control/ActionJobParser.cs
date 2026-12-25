@@ -1667,6 +1667,7 @@ public sealed partial class ControlJobContract
     [DataMember(Name = "maxSeconds")] public int? MaxSeconds { get; set; }
     [DataMember(Name = "profile")] public bool? Profile { get; set; }
     [DataMember(Name = "includeWarnings")] public bool? IncludeWarnings { get; set; }
+    [DataMember(Name = "targetYears")] public int[]? TargetYears { get; set; }
     [DataMember(Name = "document")] public string? Document { get; set; }
     [DataMember(Name = "mode")] public string? Mode { get; set; }
     [DataMember(Name = "worksets")] public string? Worksets { get; set; }

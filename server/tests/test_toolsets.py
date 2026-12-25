@@ -50,6 +50,7 @@ def test_selection_always_includes_core():
         "revit_execute_code",
         "revit_api_lookup",
         "revit_compile_code",
+        "revit_api_versions",
         "revit_save_tool",
         "revit_get_tool",
         "revit_run_tool",
@@ -209,3 +210,13 @@ def test_stale_call_refused_and_discoverable_from_always_listed_tool():
         assert "revit_get_tool" in description
 
     asyncio.run(scenario())
+
+
+def test_ribbon_settings_list_the_same_tools_as_the_server() -> None:
+    catalogue = Path(__file__).parents[2] / "src/RevitModelMcp.Addin/Catalogue/Toolsets.json"
+    data = json.loads(catalogue.read_text(encoding="utf-8-sig"))
+    always_on = set(TOOLSETS["core"]) | set(CONTROL_TOOLS)
+    expected = {name: set(tools) - always_on for name, tools in TOOLSETS.items()}
+    expected[data["alwaysOn"]] = always_on
+    assert {item["name"]: set(item["tools"]) for item in data["sets"]} == expected
+    assert set(data["controls"]) == set(CONTROL_TOOLS)
