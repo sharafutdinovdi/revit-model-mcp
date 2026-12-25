@@ -123,6 +123,14 @@ def test_compatibility_gate_rejects_older_major():
             )
 
 
+def test_compatibility_gate_asks_to_update_the_server_for_a_newer_addin():
+    major = int(package_version().split(".")[0]) + 1
+    with pytest.raises(RevitChannelError) as error:
+        check_addin_compatibility("ping", {"addinVersion": f"{major}.0.0", "commands": ["ping"]})
+    assert f"update this server to major version {major}" in str(error.value)
+    assert "Install the matching add-in" not in str(error.value)
+
+
 @pytest.mark.parametrize("commands", [None, [], "ping", ["other-command"]])
 def test_compatibility_gate_rejects_missing_command(commands):
     version = f"{package_version().split('.')[0]}.1.0"

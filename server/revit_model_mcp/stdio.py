@@ -188,6 +188,10 @@ class _Input:
                         types.jsonrpc_message_adapter.validate_json(line, by_name=False)
                     except ValueError:
                         message = "Invalid JSON-RPC request."
+                if message is None and "method" in frame:
+                    # The SDK reads a request with a malformed ID as a notification and never replies.
+                    if type(frame.get("id", 0)) not in (str, int):
+                        message = "Invalid JSON-RPC request."
             if message is None:
                 if "method" in frame and "id" in frame:
                     self.output.expect(frame["id"])
