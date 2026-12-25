@@ -265,12 +265,53 @@ def test_tools_doc_drift_is_detected(generator, built, registry, tmp_path):
     drifted.write_text(doc.replace("| `wait_seconds` |", "| `wait_secs` |", 1), encoding="utf-8")
     assert generator["splice_tools_doc"](drifted.read_text(encoding="utf-8"), block) == doc
 
-    argv = ["tool_manifest.py", "--check", "--tools-doc", str(drifted)]
+    manifest = tmp_path / "tool-manifest.json"
+    manifest.write_text(generator["render"](built), encoding="utf-8")
+    paths = ["--output", str(manifest), "--tools-doc", str(drifted)]
+    argv = ["tool_manifest.py", "--check", *paths]
     with patch("sys.argv", argv):
         with pytest.raises(SystemExit) as exit_info:
             generator["main"]()
     assert exit_info.value.code == 1
-    with patch("sys.argv", ["tool_manifest.py", "--write", "--tools-doc", str(drifted)]):
+    with patch("sys.argv", ["tool_manifest.py", "--write", *paths]):
         generator["main"]()
     with patch("sys.argv", argv):
         generator["main"]()
+
+
+@pytest.mark.parametrize("change", ["nullable", "nested"])
+def test_reference_changes_with_details_the_tables_shorten(generator, built, registry, change):
+    tools = [tool.model_copy(deep=True) for tool in registry[0]]
+    schema = next(
+        tool.input_schema for tool in tools if "job_id" in tool.input_schema.get("properties", {})
+    )
+    before = generator["render_tools_reference"](built, tools)
+    target = schema["properties"]["job_id"]
+    if change == "nullable":
+        target["anyOf"] = [item for item in target["anyOf"] if item.get("type") != "null"]
+    else:
+        target["anyOf"][0]["properties"] = {"nested": {"type": "integer"}}
+    after = generator["render_tools_reference"](built, tools)
+    assert after != before
+    assert after.split("## Tool arguments")[1] == before.split("## Tool arguments")[1]
+
+
+def test_reference_shows_literals_and_confirmation_conditions(generator, built, registry):
+    block = _reference(generator, built, registry)
+    removal = block.split("#### `revit_remove_links`")[1].split("####")[0]
+    assert '"*"' in removal
+    assert "Confirmation: `always`. Every call except dry_run" in removal
+
+
+def test_relative_manifest_path_still_checks_the_tools_doc(generator, monkeypatch, capsys):
+    monkeypatch.chdir(REPOSITORY_ROOT / "server")
+    argv = ["tool_manifest.py", "--check", "--output", "../docs/tool-manifest.json"]
+    with (
+        patch("sys.argv", argv),
+        patch.dict(
+            generator["main"].__globals__, splice_tools_doc=lambda doc, block: doc + "stale"
+        ),
+    ):
+        with pytest.raises(SystemExit):
+            generator["main"]()
+    assert "tools.md is out of date" in capsys.readouterr().err

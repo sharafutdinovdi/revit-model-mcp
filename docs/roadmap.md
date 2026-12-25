@@ -71,11 +71,13 @@ See [CHANGELOG.md](changelog.md) for what shipped in each version.
 - **Connect** registers Claude Code in one click, and **Check connection** verifies the server and detected apps.
 - `revit_audit_report` exports BCF 2.1 findings next to XLSX and HTML reports. See [#216](https://github.com/sharafutdinovdi/revit-model-mcp/issues/216).
 
-### 4.0.0
+## Version 4.0.0
 
 - **My tools** opens and searches without freezing Revit, and a repeated script starts faster.
-- Runaway scripts stop at a time limit or on request and roll back. `compile_only` checks code without running it.
-- `revit_api_versions` checks code against Revit 2022-2027 without installing them, and exact API lookups return complete reference data.
+- Scripts with runaway loops stop at a time limit or on request and roll back. Blocking Revit calls and `goto` loops still run to the end; see [the limits](actions.md#execute-c-code).
+- `revit_compile_code` checks code without running it.
+- `revit_api_versions` shows which Revit versions from 2022 to 2027 have an API member. `revit_compile_code` with `target_years` reports members that are missing in those versions.
+- Exact API lookups add remarks, exceptions, related types and transaction hints when Revit's reference data has them.
 - `revit_test_tool` tests saved tools without changing the model.
 - A deletion preview lists everything that Revit removes with the selected elements.
 - Numbers with an ambiguous thousands separator, such as `1,500`, are refused instead of guessed.
