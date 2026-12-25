@@ -1281,10 +1281,10 @@ internal static class ActionCommandExecutor
                 data.Verification.Before = before;
                 if (command == "delete")
                     before!.Dependents = data.Verification.Changed!.Except(before.Requested!).ToList();
-                if (command == "delete" && !action.DryRun && DeletionPolicy.RequiresConfirmation(data.Verification.Changed!.Count))
+                if (command == "delete" && DeletionPolicy.ChecksConfirmation(data.Verification.Changed!.Count, action.ConfirmToken, action.DryRun))
                 {
                     var deletedCount = data.Verification.Changed.Count;
-                    if (!wrapGroup) throw new InvalidOperationException(DeletionPolicy.BatchRefusal(deletedCount));
+                    if (!wrapGroup && DeletionPolicy.RequiresConfirmation(deletedCount)) throw new InvalidOperationException(DeletionPolicy.BatchRefusal(deletedCount));
                     var identity = DocumentConfirmationBinding.Identity(document.PathName, document.Title);
                     var deleteArguments = DocumentConfirmationBinding.DeleteArguments(before!.Requested!, deletedCount);
                     const string changedMessage = "The document changed after the preview. The confirmation token is used up; repeat the call without confirm_token to get a new one.";
@@ -1293,9 +1293,14 @@ internal static class ActionCommandExecutor
                         if (transaction.RollBack() != TransactionStatus.RolledBack)
                             throw new InvalidOperationException(failures.Message ?? "Could not roll back the deletion preview.");
                         group?.RollBack();
-                        return ConfirmationStore.Gate("delete", identity, deleteArguments, ConfirmationStore.State(document), null,
-                            DeletionSummary.PreviewText(deletedCount, before.Requested!.Count, before.Dependents!.Count, document.Title),
+                        var impact = DeletionSummary.BuildImpactPreview(before.Requested!, data.Verification.Changed,
+                            CaptureDeleteCategories(document, data.Verification.Changed), document.IsWorkshared && !document.IsDetached);
+                        var gated = ConfirmationStore.Gate("delete", identity, deleteArguments, ConfirmationStore.State(document), null,
+                            DeletionSummary.PreviewText(impact, document.Title),
                             $"Needs confirmation to delete {deletedCount} elements from {document.Title}.", changedMessage)!;
+                        gated.DeleteImpact = impact;
+                        gated.Count = impact.TotalDeletedCount;
+                        return gated;
                     }
                     ConfirmationStore.Gate("delete", identity, deleteArguments, ConfirmationStore.State(document),
                         action.ConfirmToken, string.Empty, string.Empty, changedMessage);
@@ -1314,6 +1319,9 @@ internal static class ActionCommandExecutor
                     data.RolledBack = true;
                     if (group is not null && group.RollBack() != TransactionStatus.RolledBack)
                         throw new InvalidOperationException("Could not roll back the dry-run transaction group.");
+                    if (command == "delete")
+                        data.DeleteImpact = DeletionSummary.BuildImpactPreview(before!.Requested!, data.Verification.Changed!,
+                            CaptureDeleteCategories(document, data.Verification.Changed!));
                 }
                 else
                 {
@@ -1405,6 +1413,17 @@ internal static class ActionCommandExecutor
             if (counting || trackingUndo) document.Application.DocumentChanged -= CountChanges;
             group?.Dispose();
         }
+    }
+
+    private static Dictionary<long, string> CaptureDeleteCategories(Document document, IEnumerable<long> deletedIds)
+    {
+        var categories = new Dictionary<long, string>();
+        foreach (var id in deletedIds)
+        {
+            var name = document.GetElement(CreateId(id))?.Category?.Name;
+            if (!string.IsNullOrWhiteSpace(name)) categories[id] = name!;
+        }
+        return categories;
     }
 
     private static List<long> SnapshotElementIds(Document document)
