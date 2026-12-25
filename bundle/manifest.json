@@ -78,7 +78,7 @@
     },
     {
       "name": "revit_api_lookup",
-      "description": "Look up public Revit API types and members. The agent calls this before writing C# for an unfamiliar type. Results describe the running Revit's API version only. XML summaries are optional. skippedCount counts omissions."
+      "description": "Look up public Revit API types and members. Used before writing C# for an unfamiliar type. Results describe the running Revit's API version only. detail=full (type/member default) adds remarks and usage. skippedCount counts omissions."
     },
     {
       "name": "revit_compile_code",

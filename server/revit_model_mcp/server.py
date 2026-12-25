@@ -1071,10 +1071,11 @@ async def revit_api_lookup(
     offset: Annotated[int, Field(strict=True, ge=0, le=1_000_000)] = 0,
     include_inherited: bool = False,
     include_obsolete: bool = True,
+    detail: Literal["summary", "full"] | None = None,
     timeout_seconds: TimeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
     document: Document = None,
 ) -> dict[str, Any]:
-    """Look up public Revit API types and members. The agent calls this before writing C# for an unfamiliar type. Results describe the running Revit's API version only. XML summaries are optional."""
+    """Look up public Revit API types and members. Used before writing C# for an unfamiliar type. Results describe the running Revit's API version only. detail=full (type/member default) adds remarks and usage."""
     if not query.strip():
         raise ToolError("query must contain 1 to 200 characters.")
     return await _execute(
@@ -1088,6 +1089,7 @@ async def revit_api_lookup(
                 "includeInherited": include_inherited,
                 "includeObsolete": include_obsolete,
                 **({"offset": offset} if offset else {}),
+                **({"detail": detail} if detail else {}),
             },
         ),
         timeout_seconds,

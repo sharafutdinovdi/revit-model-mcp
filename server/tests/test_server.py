@@ -250,6 +250,7 @@ EXPECTED_PARAMETERS = {
         "offset",
         "include_inherited",
         "include_obsolete",
+        "detail",
         "timeout_seconds",
         "document",
     ],
@@ -550,6 +551,21 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 await revit_server.mcp.call_tool(
                     "revit_api_lookup", {"query": "Element", "offset": offset}
                 )
+
+    async def test_api_lookup_sends_detail_only_when_set(self) -> None:
+        channel = RecordingChannel()
+        with patch.object(revit_server, "channel", channel):
+            await revit_server.mcp.call_tool("revit_api_lookup", {"query": "Wall", "kind": "type"})
+            await revit_server.mcp.call_tool(
+                "revit_api_lookup", {"query": "create wall", "detail": "full"}
+            )
+            with self.assertRaises(ToolError):
+                await revit_server.mcp.call_tool(
+                    "revit_api_lookup", {"query": "Wall", "detail": "brief"}
+                )
+        self.assertNotIn("detail", channel.calls[0][0].payload)
+        self.assertEqual(channel.calls[1][0].payload["detail"], "full")
+        self.assertEqual(len(channel.calls), 2)
 
     async def test_api_lookup_returns_paging_near_matches_and_gotchas_unchanged(self) -> None:
         data = {

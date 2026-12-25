@@ -249,8 +249,10 @@ public sealed class ControlJobParseResult
         var offset = job.Offset ?? 0;
         if (offset < 0)
             return Invalid(command, "offset must be zero or greater.");
+        if (job.Detail is not (null or "summary" or "full"))
+            return Invalid(command, "detail must be summary or full.");
         var result = Create(ControlJobKind.ApiLookup, command);
-        result.ApiLookup = new ApiLookupRequest(query, kind, limit, job.IncludeInherited ?? false, job.IncludeObsolete ?? true, offset);
+        result.ApiLookup = new ApiLookupRequest(query, kind, limit, job.IncludeInherited ?? false, job.IncludeObsolete ?? true, offset, Detail: job.Detail);
         return result;
     }
 

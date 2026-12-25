@@ -197,6 +197,27 @@ Signatures, parameters, and obsolete messages come from reflection without invok
 XML summaries are optional, contain the first sentence, and stop at 300 characters.
 Missing XML and type load failures appear in `skipped` and `skippedCount`.
 
+`detail` is `summary` or `full`.
+When it is omitted, `kind="search"` returns summaries, and `kind="type"` and `kind="member"` return full entries.
+Full entries add these fields; a field with no data is left out:
+
+| Field | Entry | Content |
+| --- | --- | --- |
+| `assembly` | both | `name` and `version` of the defining assembly |
+| `remarks` | both | XML remarks up to 1000 characters; `remarksTruncated` marks a cut |
+| `exceptions` | both | up to 10 `{type, description}` items from the XML documentation; a description stops at 300 characters |
+| `creation` | type | `constructors`, `staticFactories`, `instanceFactories` and `retrievalMethods`, up to 10 signatures each |
+| `similarMembers` | member | up to 5 overloads and members with a similar name that the response does not already contain |
+| `relatedTypes` | both | up to 10 `{name, relation}` items; `relation` is `base`, `derived`, `return` or `parameter` |
+| `transactionRequirements` | both | `required`, `forbidden`, `optional` or `subtransaction_ok`; `transactionNote` adds a condition |
+| `usageExamples` | both | `{transaction, code}` script bodies for `revit_execute_code`; overloads share one example, on the first of them |
+| `truncatedLists` | both | names of the lists above that were cut |
+
+`creation` lists a method only when its return type is the requested type.
+Factory methods start with a word such as `Create`, `New`, `Add` or `Duplicate`; retrieval methods start with `Get`, `Find`, `Lookup`, `Open` or `Pick` and can also return a collection of the type.
+`transactionRequirements` and `usageExamples` are curated for a small set of high-impact members.
+An entry without `transactionRequirements` is not curated: it does not mean that no transaction is needed.
+
 ### Execute C# code
 
 With `dry_run=true` and `transaction="none"`, execution uses `auto` and rolls back its transaction.
