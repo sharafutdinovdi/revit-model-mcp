@@ -11,7 +11,7 @@ namespace RevitModelMcp.Core.Tests.Control
         private static readonly Assembly Bench = typeof(Beam).Assembly;
         private static readonly string[] NewFields =
         [
-            "assembly", "remarks", "remarksTruncated", "exceptions", "creation", "similarMembers", "relatedTypes",
+            "assembly", "availability", "remarks", "remarksTruncated", "exceptions", "creation", "similarMembers", "relatedTypes",
             "transactionRequirements", "transactionNote", "usageExamples", "truncatedLists"
         ];
 
@@ -165,6 +165,55 @@ namespace RevitModelMcp.Core.Tests.Control
             await Assert.That(() => ApiLookup.Lookup([Bench], new ApiLookupRequest("Beam", Detail: "brief"), _ => null)).Throws<ArgumentException>();
             await Assert.That(ControlJobParser.Parse("""{"command":"api-lookup","query":"Beam","detail":"brief"}""").Kind).IsEqualTo(ControlJobKind.Invalid);
             await Assert.That(ControlJobParser.Parse("""{"command":"api-lookup","query":"Beam","detail":"full"}""").ApiLookup!.Detail).IsEqualTo("full");
+        }
+
+        [Test]
+        public async Task Availability_ComesFromTheIndexAndIsLeftOutForUnknownNames()
+        {
+            var assemblies = RevitReferences.Load(2022);
+            ApiAvailabilityInfo? Of(string query, string detail = "full") => ApiLookup.Lookup(assemblies,
+                new ApiLookupRequest(query, "member", 100, Detail: detail), _ => null).Members.First(member => query.EndsWith("." + member.Name, StringComparison.Ordinal)).Availability;
+            var old = Of("Autodesk.Revit.DB.ElementId.IntegerValue")!;
+            await Assert.That((old.MinYear, old.MaxYear, old.ObsoleteSince)).IsEqualTo((2022, 2025, 2024));
+            await Assert.That(old.ReplacementHint!).Contains("ElementId.Value");
+            var stable = Of("Autodesk.Revit.DB.Element.Name")!;
+            await Assert.That((stable.MinYear, stable.MaxYear, stable.ObsoleteSince)).IsEqualTo((2022, 2027, null));
+            await Assert.That(stable.MissingYears).IsNull();
+            await Assert.That(Of("Autodesk.Revit.DB.ElementId.IntegerValue", "summary")).IsNull();
+            var type = ApiLookup.Lookup(assemblies, new ApiLookupRequest("Autodesk.Revit.DB.ParameterType", "type"), _ => null).Types.Single();
+            await Assert.That((type.Availability!.MinYear, type.Availability.MaxYear)).IsEqualTo((2022, 2022));
+            var unknown = ApiLookup.Lookup([Bench], new ApiLookupRequest(typeof(Beam).FullName!, "type"), _ => null).Types.Single();
+            await Assert.That(unknown.Assembly).IsNotNull();
+            await Assert.That(unknown.Availability).IsNull();
+        }
+
+        [Test]
+        [Arguments("cut")]
+        [Arguments("garbled")]
+        [Arguments("empty")]
+        public async Task DamagedVersionIndex_LeavesTheOtherFieldsIntact(string damage)
+        {
+            await using var resource = typeof(ApiVersionIndex).Assembly.GetManifestResourceStream("RevitModelMcp.Core.Control.revit_api_versions.txt.gz")!;
+            using var copy = new MemoryStream();
+            await resource.CopyToAsync(copy);
+            var bytes = copy.ToArray();
+            if (damage == "cut") bytes = bytes[..(bytes.Length / 2)];
+            else if (damage == "empty") bytes = [];
+            else Array.Fill(bytes, (byte)0xFF, 1000, 1000);
+            ApiAvailability? Find(string key) => ApiVersionIndex.Load(new MemoryStream(bytes)).ContainsKey(key) ? ApiVersionIndex.Find(key) : null;
+
+            foreach (var kind in new[] { "type", "member" })
+            {
+                var request = new ApiLookupRequest(typeof(Beam).FullName!, kind);
+                var expected = ApiLookup.Lookup([Bench], request, _ => null);
+                var result = ApiLookup.Lookup([Bench], request, _ => null, null, Find);
+                await Assert.That(result.Total).IsGreaterThan(0);
+                await Assert.That(result.Types.Select(type => type.FullName).SequenceEqual(expected.Types.Select(type => type.FullName))).IsTrue();
+                await Assert.That(result.Members.Select(member => member.Signature).SequenceEqual(expected.Members.Select(member => member.Signature))).IsTrue();
+                await Assert.That(result.Types.All(type => type.Availability is null) && result.Members.All(member => member.Availability is null)).IsTrue();
+                await Assert.That(result.Skipped.Count(item => item.What == "availability")).IsEqualTo(1);
+                await Assert.That(result.SkippedCount).IsEqualTo(expected.SkippedCount + 1);
+            }
         }
 
         [Test]

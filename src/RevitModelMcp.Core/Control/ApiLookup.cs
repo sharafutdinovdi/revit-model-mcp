@@ -69,7 +69,11 @@ public static partial class ApiLookup
     private sealed record Ranked(Hit Hit, int Missing, int Score, string Name);
 
     public static ApiLookupResult Lookup(IReadOnlyList<Assembly> assemblies, ApiLookupRequest request,
-        Func<Assembly, string?> xmlDocPathResolver, IReadOnlyList<Type>? extraTypes = null)
+        Func<Assembly, string?> xmlDocPathResolver, IReadOnlyList<Type>? extraTypes = null) =>
+        Lookup(assemblies, request, xmlDocPathResolver, extraTypes, ApiVersionIndex.Find);
+
+    internal static ApiLookupResult Lookup(IReadOnlyList<Assembly> assemblies, ApiLookupRequest request,
+        Func<Assembly, string?> xmlDocPathResolver, IReadOnlyList<Type>? extraTypes, Func<string, ApiAvailability?> findAvailability)
     {
         if (assemblies is null) throw new ArgumentNullException(nameof(assemblies));
         if (request is null) throw new ArgumentNullException(nameof(request));
@@ -170,6 +174,7 @@ public static partial class ApiLookup
         var shown = new HashSet<MemberInfo>(page.Select(hit => hit.Member).OfType<MemberInfo>());
         var siblings = new Dictionary<Type, List<MemberInfo>>();
         var exemplified = new HashSet<ApiUsageRule>();
+        var indexReadable = true;
         HashSet<Type>? known = null;
         if (request.Full && page.Any(hit => hit.Member is null))
             foreach (var index in indexes.Where(index => index.Relations.UnreadableTypes > 0))
@@ -326,6 +331,7 @@ public static partial class ApiLookup
             return (T)(entry with
             {
                 Assembly = AssemblyVersion(member.Module.Assembly.GetName()),
+                Availability = Availability(member),
                 Remarks = documented?.Remarks,
                 RemarksTruncated = documented?.RemarksTruncated ?? false,
                 Exceptions = documented?.Exceptions,
@@ -336,6 +342,31 @@ public static partial class ApiLookup
                 UsageExamples = usage is not null && exemplified.Add(usage) ? usage.UsageExamples : null,
                 TruncatedLists = truncated.Count > 0 ? truncated : null
             });
+        }
+
+        // An inherited member is described by its declaring type, like the other fields. A name the index lacks gets no field.
+        ApiAvailabilityInfo? Availability(MemberInfo member)
+        {
+            ApiAvailability? found = null;
+            try
+            {
+                if (indexReadable) found = findAvailability(DocumentationId(member));
+            }
+            catch (InvalidDataException)
+            {
+                indexReadable = false;
+                result.Skipped.Add(new SkippedRead { What = "availability", Reason = "The Revit API version index could not be read." });
+            }
+            if (found is not { MinYear: int first, MaxYear: int last } item) return null;
+            var gaps = ApiVersionIndex.Years.Where(year => year > first && year < last && item.In(year) == ApiYearStatus.Missing).ToList();
+            return new ApiAvailabilityInfo
+            {
+                MinYear = first,
+                MaxYear = last,
+                ObsoleteSince = item.ObsoleteSince,
+                MissingYears = gaps.Count > 0 ? gaps : null,
+                ReplacementHint = item.ReplacementHint
+            };
         }
 
         DocumentationEntry? Documented(MemberInfo member) =>

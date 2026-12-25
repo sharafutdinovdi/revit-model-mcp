@@ -100,7 +100,7 @@ public static class CodeSource
             ? $"Call revit_api_lookup with query=\"{receiver}\", kind=\"member\" and include_inherited=true."
             : $"Call revit_api_lookup with query=\"{symbol}\".";
 
-    private static string? LastIdentifier(string? text)
+    internal static string? LastIdentifier(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var generic = text!.IndexOf('<');

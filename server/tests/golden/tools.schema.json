@@ -496,6 +496,68 @@
     ],
     "type": "object"
   },
+  "revit_api_versions": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": null,
+      "readOnlyHint": true
+    },
+    "properties": {
+      "from_year": {
+        "anyOf": [
+          {
+            "maximum": 2027,
+            "minimum": 2022,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "limit": {
+        "default": 25,
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "offset": {
+        "default": 0,
+        "maximum": 1000000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "query": {
+        "anyOf": [
+          {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "to_year": {
+        "anyOf": [
+          {
+            "maximum": 2027,
+            "minimum": 2022,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "type": "object"
+  },
   "revit_apply_view_template": {
     "annotations": {
       "destructiveHint": true,
@@ -1197,6 +1259,24 @@
         "anyOf": [
           {
             "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "target_years": {
+        "anyOf": [
+          {
+            "items": {
+              "maximum": 2027,
+              "minimum": 2022,
+              "type": "integer"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "type": "array"
           },
           {
             "type": "null"
