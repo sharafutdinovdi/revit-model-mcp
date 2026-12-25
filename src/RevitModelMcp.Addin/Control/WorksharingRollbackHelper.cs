@@ -55,6 +55,8 @@ internal static class WorksharingRollbackHelper
         }
         application.DocumentChanged -= OnChanged;
         var warning = Finish(data.Committed == true);
+        // The preview only knows the model is workshared; report what the rollback really left behind.
+        if (data.DeleteImpact is not null) data.DeleteImpact.WorksharedRollbackWarning = warning;
         if (warning is not null) data.Warning = data.Warning is null ? warning : data.Warning + " " + warning;
         return data;
     }

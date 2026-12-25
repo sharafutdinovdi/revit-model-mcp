@@ -135,6 +135,12 @@ Cancellation is refused while the workstation read-only lock is on.
 | `revit_execute_code` | `code`, `transaction="auto"`, `dry_run=false`, `confirm_token=null`, `timeout_seconds=600`, `max_seconds=null`, `profile=false` | Compile and run C# on the Revit API thread. Every call except `dry_run` needs a confirmation token. Cannot be used in a batch. |
 | `revit_undo_last` | `document` | Undo the last MCP action through Revit's own undo command; refused unless it is still Revit's last undo entry. |
 
+`revit_delete` with `dry_run=true`, and the `needsConfirmation` response for a large deletion, include `deleteImpact`: `requestedCount`, `totalDeletedCount`, `cascadedCount`, per-category `categories` (count, requested and cascaded counts, sample IDs), `sampleCascadedIds`, `truncated` and `omittedCategoryCount`.
+The preview runs a trial delete inside a rolled-back transaction, so it can list hosted and dependent elements but not elements Revit removes later at commit.
+Counts and `truncated` flags are always present, including zero and `false`.
+When the rolled-back trial delete may leave elements borrowed, `deleteImpact.worksharedRollbackWarning` repeats the borrowing text from `warning`.
+See [Workshared rollbacks and borrowed elements](#workshared-rollbacks-and-borrowed-elements).
+In a batch dry run, only the top-level `warning` reports borrowing.
 `revit_tag_elements` refuses a resolved selection above `max_elements` before creating any tags, for previews and committed runs.
 The refusal reports the matched count; a narrower selection or an explicit higher limit is required.
 The default limit is 500, reduced from 5000; the maximum is 20000.
@@ -800,7 +806,7 @@ For the handshake, call the tool once without `confirm_token`. The first respons
 
 Five more calls use the same two-step flow, with the same response fields (`needsConfirmation`, `confirmationText`, `confirmToken`), the same five-minute lifetime and single use:
 
-- `revit_delete`, only when more than 500 elements would be removed, dependents included. The threshold is fixed at 500 for now. The token is bound to the document, the requested IDs, the dependent count and the document state. One undo entry restores the deletion. `dry_run` returns the count with no token. In `revit_run_actions` and `revit_process_models` steps such a deletion is refused; use `revit_delete` on its own.
+- `revit_delete`, only when more than 500 elements would be removed, dependents included. The threshold is fixed at 500 for now. The token is bound to the document, the requested IDs, the dependent count and the document state. One undo entry restores the deletion. A supplied token is checked at any count, so a token for another document or selection is refused even for a small deletion. `dry_run` returns the count with no token and does not use up a supplied one. In `revit_run_actions` and `revit_process_models` steps such a deletion is refused; use `revit_delete` on its own.
 - `revit_remove_links` without `dry_run`. The token is bound to the document, the exact set of selected link types and the document state.
 - `revit_export` and `revit_export_nwc` with `overwrite=true`, only when at least one target file already exists. The token is bound to the target paths and their size and modification time. `revit_export` also binds the complete planned file set, ordered resolved target IDs, effective content options, format, `overwrite` and `dry_run`; a supplied token is checked even if no target exists. Without an existing target there is no new token.
 - `revit_execute_code` without `dry_run`. The token is bound to the SHA-256 of the code, the transaction mode and the target document.
