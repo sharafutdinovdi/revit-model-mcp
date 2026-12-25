@@ -361,6 +361,7 @@ internal static class ToolShareDialogs
         var updating = false;
         var mixed = false;
         var imported = new List<(ImportRow Row, ToolDefinition Tool)>();
+        var overflowCount = 0;
         void UpdateHeader()
         {
             if (updating) return;
@@ -544,7 +545,8 @@ internal static class ToolShareDialogs
                 if (stopping) break;
                 try
                 {
-                    var definition = ImportOne(application, entry);
+                    var definition = ImportOne(application, entry, out var listOnly);
+                    if (listOnly) overflowCount++;
                     imported.Add((entry, definition));
                     entry.State = "Imported"; entry.Status.Text = entry.State; entry.Status.SetResourceReference(TextBlock.ForegroundProperty, "Success");
                 }
@@ -568,13 +570,15 @@ internal static class ToolShareDialogs
         dialog.Content = root; UpdateStates(defaults: true);
         dialog.ShowDialog();
         if (imported.Count == 0) return (null, finished ? "No tools were imported." : "Import canceled.", finished);
+        var overflowNotice = overflowCount > 0 ? " " + ToolRibbonSlots.ImportOverflowNotice(overflowCount) : "";
         return (imported[0].Tool.Name, imported.Count == 1
-            ? $"Imported {imported[0].Row.Share!.Label} ({imported[0].Tool.Revision[..12]}). The first run asks for review."
-            : $"Imported {imported.Count} tools. The first run of each tool asks for review.", false);
+            ? $"Imported {imported[0].Row.Share!.Label} ({imported[0].Tool.Revision[..12]}). The first run asks for review.{overflowNotice}"
+            : $"Imported {imported.Count} tools. The first run of each tool asks for review.{overflowNotice}", false);
     }
 
-    private static ToolDefinition ImportOne(UIApplication application, ImportRow entry)
+    private static ToolDefinition ImportOne(UIApplication application, ImportRow entry, out bool listOnly)
     {
+        listOnly = false;
         ImportGate();
         ToolStore.ValidateName(entry.Name);
         var share = entry.Share ?? throw new InvalidOperationException("Missing tool content.");
@@ -601,11 +605,14 @@ internal static class ToolShareDialogs
         });
         var presentation = share.ApplyTo(MyTools.Presentation.Get(entry.Name, ToolArguments.Title(share.Parameters)));
         if (previous is null)
+        {
+            listOnly = slots.Count >= ToolRibbonSlots.Capacity;
             presentation = presentation with
             {
-                Hidden = slots.Count >= ToolRibbonSlots.Capacity,
+                Hidden = listOnly,
                 Order = tools.Select(tool => MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters)).Order).DefaultIfEmpty(-1).Max() + 1
             };
+        }
         MyTools.Store.Save(definition);
         MyTools.Presentation.Save(entry.Name, presentation);
         return definition;

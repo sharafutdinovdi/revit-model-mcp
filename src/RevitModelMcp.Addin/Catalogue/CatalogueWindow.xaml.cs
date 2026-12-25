@@ -240,6 +240,13 @@ public partial class CatalogueWindow : Window
         Rows.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         LooseImportButton.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         EmptyState.Text = _packs.Count == 0 ? "No packs installed" : "No matching packs";
+        var summary = ToolRibbonSlots.Summarize(_slots);
+        SlotHeader.Text = ToolRibbonSlots.HeaderText(summary);
+        SlotHeader.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        var slotNotice = ToolRibbonSlots.CapacityNotice(summary);
+        SlotFullText.Text = slotNotice ?? "";
+        SlotFullBanner.SetResourceReference(FrameworkElement.StyleProperty, summary.IsFull ? "BadgeWarning" : "BadgeInfo");
+        SlotFullBanner.Visibility = saved && slotNotice is not null ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         if (saved)
         {
             if (!_savedBuilt) BuildSavedRows(focus);
@@ -349,7 +356,14 @@ public partial class CatalogueWindow : Window
         label.VerticalAlignment = VerticalAlignment.Center;
         label.FontWeight = onRibbon ? FontWeights.SemiBold : FontWeights.Normal;
         label.SetResourceReference(TextBlock.ForegroundProperty, onRibbon ? "TextHeading" : "TextBody");
-        Grid.SetColumn(label, 1); rowContent.Children.Add(label);
+        var placement = ToolRibbonSlots.PlacementFor(row.Name, _slots);
+        var badgeText = new TextBlock { Text = ToolRibbonSlots.PlacementLabel(placement) };
+        var badge = new Border { Child = badgeText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        badge.SetResourceReference(FrameworkElement.StyleProperty, placement == ToolRibbonPlacement.Panel ? "BadgeInfo" : "BadgeNeutral");
+        var labelPanel = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(badge, Dock.Right);
+        labelPanel.Children.Add(badge); labelPanel.Children.Add(label);
+        Grid.SetColumn(labelPanel, 1); rowContent.Children.Add(labelPanel);
         var description = CatalogueChrome.Name(this, row.Description);
         description.VerticalAlignment = VerticalAlignment.Center;
         description.Margin = new Thickness(8, 0, 6, 0);

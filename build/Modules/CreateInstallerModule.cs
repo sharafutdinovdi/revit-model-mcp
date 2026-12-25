@@ -87,7 +87,7 @@ public sealed class CreateInstallerModule(IOptions<BuildOptions> buildOptions) :
                 .CopyTo(yearFolder.GetFile("RevitModelMcp.addin").Path);
             foreach (var name in new[] { "LICENSE", "THIRD-PARTY-NOTICES.md" })
             {
-                SolutionRoot.Directory.GetFile(name).CopyTo(yearFolder.GetFile(name).Path);
+                SolutionRoot.Directory.GetFile(name).CopyTo(assemblyFolder.GetFile(name).Path);
             }
 
             targetDirectories.Add(yearFolder.Path);
