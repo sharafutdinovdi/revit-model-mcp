@@ -47,8 +47,10 @@ jobs:
 
           const { getMcpConfigForManifest } = await import(pathToFileURL(`${process.cwd()}/build/mcpb/node_modules/@anthropic-ai/mcpb/dist/shared/config.js`));
           const manifest = JSON.parse(readFileSync('bundle/manifest.json', 'utf8'));
+          // The generated argument tables can list arguments named revit_*.
+          const generated = /<!-- BEGIN GENERATED TOOL REFERENCE -->[\s\S]*?<!-- END GENERATED TOOL REFERENCE -->/g;
           const documentedTools = [...new Set(['docs/tools.md', 'docs/actions.md'].flatMap(path =>
-            [...readFileSync(path, 'utf8').matchAll(/^\| `(revit_\w+)`/gm)].map(match => match[1])
+            [...readFileSync(path, 'utf8').replace(generated, '').matchAll(/^\| `(revit_\w+)`/gm)].map(match => match[1])
           ))].sort();
           assert.deepEqual(manifest.tools.map(tool => tool.name).sort(), documentedTools);
           assert.equal(manifest.version, '0.0.0');
