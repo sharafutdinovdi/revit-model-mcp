@@ -407,7 +407,9 @@ public sealed class AppConnectorTests
             {
                 servers["revit-model-mcp"] = new JsonObject
                 {
-                    ["type"] = "stdio", ["command"] = Server.Command, ["args"] = new JsonArray(),
+                    ["type"] = "stdio",
+                    ["command"] = Server.Command,
+                    ["args"] = new JsonArray(),
                     ["env"] = new JsonObject(McpServerSpec.Env.Select(pair => KeyValuePair.Create<string, JsonNode?>(pair.Key, pair.Value)))
                 };
             }

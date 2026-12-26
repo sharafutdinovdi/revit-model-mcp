@@ -167,7 +167,8 @@ public static class JsonConfigEditor
                 case "command": command = ReadString(text, member.Value); break;
                 case "args": arguments = ReadStrings(text, member.Value); break;
                 case "env" when member.Value.Kind == NodeKind.Object && member.Value.Members!.All(variable =>
-                    McpServerSpec.Env.Any(own => own.Key == variable.Key && own.Value == ReadString(text, variable.Value))): break;
+                    McpServerSpec.Env.Any(own => own.Key == variable.Key && own.Value == ReadString(text, variable.Value))):
+                    break;
                 default: return null;
             }
         }
