@@ -24,6 +24,7 @@ public sealed class StoreRefreshGateTests
     [Arguments(".pack-registry", true)]
     [Arguments(".pack-acme.lock", true)]
     [Arguments(".presentation/demo_tool.json", true)]
+    [Arguments(".ribbon-layout.json", true)]
     [Arguments(null, true)]
     public async Task OnlyLockAndTemporaryFilesAreIgnored(string? path, bool expected)
     {

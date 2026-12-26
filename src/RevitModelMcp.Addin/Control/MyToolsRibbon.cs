@@ -1,12 +1,10 @@
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using JetBrains.Annotations;
 using Nice3point.Revit.Extensions;
-using Nice3point.Revit.Toolkit.External;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Catalogue;
 using RevitModelMcp.Core.Control;
@@ -15,72 +13,83 @@ using RevitModelMcp.Ui.Kit;
 
 namespace RevitModelMcp.Control;
 
+/// <summary>
+/// Shows the user's own saved tools. Revit can add ribbon items but cannot remove, move or convert them,
+/// so buttons are created when a place first needs them and are then bound to other tools or hidden.
+/// </summary>
 internal static class MyToolsRibbon
 {
-    private static readonly List<PushButton> Buttons = [];
-    private static RibbonPanel? _panel;
-    private static PulldownButton? _moreButton;
-    private static IReadOnlyList<string> _names = [];
+    private sealed record Appearance(string Label, string Description, string Details);
+    private sealed record IconSource(string ToolName, string SmallPng, string LargePng, ToolPresentation Presentation, bool Dark)
+    {
+        internal bool ShowsSameTool(IconSource other) => ToolName == other.ToolName && SmallPng == other.SmallPng && LargePng == other.LargePng;
+        public bool Equals(IconSource? other) => other is not null && ShowsSameTool(other) && Dark == other.Dark;
+        public override int GetHashCode() => ToolName.GetHashCode();
+    }
+
+    private sealed class SlotState(PushButton button)
+    {
+        internal PushButton Button { get; } = button;
+        internal string? Tool { get; set; }
+        internal Appearance? Appearance { get; set; }
+        internal IconSource? Icon { get; set; }
+        internal IconSource? WantedIcon { get; set; }
+        internal bool Queued { get; set; }
+    }
+
+    /// <summary>One group of buttons. A menu has a drop-down button, small buttons have a panel of their own.</summary>
+    private sealed record BlockState(RibbonBlock Block, PulldownButton? Menu, RibbonPanel? Panel);
+
+    private const int IconsPerIdling = 8;
+    private const int ButtonsPerStack = 3;
+    internal const string RestartMessage = "Restart Revit to apply the new layout.";
+    private static readonly SlotState?[] Slots = new SlotState?[RibbonPlan.Capacity];
+    private static readonly List<BlockState> Blocks = [];
+    private static readonly List<PulldownButton> Menus = [];
+    private static readonly Queue<SlotState> Icons = new();
+    private static RibbonPanel? _favorites;
+    private static RibbonPanel? _groups;
+    private static bool? _menuIconDark;
+    private static bool _ready;
     private static bool _stale;
+    private static string? _layoutNotice;
 
     /// <summary>While My tools is open, Refresh waits for the window to share the snapshot it reads after each action.</summary>
     internal static bool Held { get; set; }
 
+    /// <summary>True while a group shows its tools in the old shape because Revit has no free buttons for the new one.</summary>
+    internal static bool NeedsRestart { get; private set; }
+
     internal static void Initialize(UIControlledApplication application, string tabName, PulldownButton menu)
     {
-        // The first 8 slots are large buttons on their own panel so a pinned tool is visible at once. Slots 9-24 sit in the More pulldown on the same panel.
-        _panel = application.CreatePanel("My tools", tabName);
-        _panel.Visible = false;
-        Buttons.Add(_panel.AddPushButton<MyToolSlot01>("Saved tool 1"));
-        Buttons.Add(_panel.AddPushButton<MyToolSlot02>("Saved tool 2"));
-        Buttons.Add(_panel.AddPushButton<MyToolSlot03>("Saved tool 3"));
-        Buttons.Add(_panel.AddPushButton<MyToolSlot04>("Saved tool 4"));
-        Buttons.Add(_panel.AddPushButton<MyToolSlot05>("Saved tool 5"));
-        Buttons.Add(_panel.AddPushButton<MyToolSlot06>("Saved tool 6"));
-        Buttons.Add(_panel.AddPushButton<MyToolSlot07>("Saved tool 7"));
-        Buttons.Add(_panel.AddPushButton<MyToolSlot08>("Saved tool 8"));
-        foreach (var button in Buttons) button.Visible = false;
-        _moreButton = _panel.AddPullDownButton(ToolRibbonSlots.MoreButtonText(0));
-        _moreButton.Visible = false;
-        _moreButton.ToolTip = "Run the saved tools that do not fit on the panel.";
-        _moreButton.LongDescription = "The panel shows the first 8 tools. This menu holds the next 16. Change the order in My tools > Manage my tools.";
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot09>("Saved tool 9"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot10>("Saved tool 10"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot11>("Saved tool 11"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot12>("Saved tool 12"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot13>("Saved tool 13"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot14>("Saved tool 14"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot15>("Saved tool 15"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot16>("Saved tool 16"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot17>("Saved tool 17"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot18>("Saved tool 18"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot19>("Saved tool 19"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot20>("Saved tool 20"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot21>("Saved tool 21"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot22>("Saved tool 22"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot23>("Saved tool 23"));
-        Buttons.Add(_moreButton.AddPushButton<MyToolSlot24>("Saved tool 24"));
-        foreach (var button in Buttons)
-            button.SetAvailabilityController<SavedToolAvailability>();
         menu.AddPushButton<MyToolsCommand>("Manage my tools").SetAvailabilityController<ZeroDocumentAvailability>();
-        menu.AddPushButton<ToolsetSettingsCommand>("Settings").SetAvailabilityController<ZeroDocumentAvailability>();
-        Refresh();
+        menu.AddPushButton<ToolsetSettingsCommand>("What AI can use").SetAvailabilityController<ZeroDocumentAvailability>();
+        _ready = true;
+        Refresh(name => application.CreateRibbonPanel(tabName, name));
         PaneTheme.Changed += Refresh;
     }
 
     internal static void Dispose()
     {
         PaneTheme.Changed -= Refresh;
-        Buttons.Clear();
-        _panel = null;
-        _moreButton = null;
-        _names = [];
+        _ready = false;
+        Array.Clear(Slots, 0, Slots.Length);
+        Blocks.Clear();
+        Menus.Clear();
+        Icons.Clear();
+        _favorites = null;
+        _groups = null;
+        _menuIconDark = null;
+        _layoutNotice = null;
+        NeedsRestart = false;
     }
 
-    internal static void Refresh()
+    internal static void Refresh() => Refresh(null);
+
+    private static void Refresh(Func<string, RibbonPanel>? createPanel)
     {
         PackRibbon.RequestRefresh();
-        if (Buttons.Count == 0) return;
+        if (!_ready) return;
         if (Held)
         {
             _stale = true;
@@ -89,92 +98,272 @@ internal static class MyToolsRibbon
         try
         {
             // When another process holds the store, the request above updates these buttons on a later Idling.
-            if (ToolStoreSnapshot.TryRead(MyTools.Store) is { } snapshot) Apply(snapshot);
+            if (ToolStoreSnapshot.TryRead(MyTools.Store) is { } snapshot) Apply(snapshot, createPanel);
         }
         catch (Exception exception) { Hide(exception); }
     }
 
-    internal static void ApplyHeld(ToolStoreSnapshot snapshot)
+    internal static void ApplyHeld(ToolStoreSnapshot snapshot, Func<string, RibbonPanel> createPanel)
     {
-        if (_stale) Apply(snapshot);
+        if (_stale) Apply(snapshot, createPanel);
     }
 
-    internal static void Apply(ToolStoreSnapshot snapshot)
+    /// <summary>Resolves the saved layout and the switched-on tools that do not belong to a pack.</summary>
+    internal static RibbonPlan Plan(ToolStoreSnapshot snapshot)
     {
-        _stale = false;
-        if (Buttons.Count == 0) return;
+        HashSet<string> managed;
+        try { managed = PackRibbon.ManagedNames(snapshot.Packs); }
+        catch (Exception exception)
+        {
+            managed = [];
+            PluginLog.Warn("Pack catalogue could not be read for the My tools ribbon: " + exception.Message);
+        }
+        return RibbonPlan.Create(snapshot.Layout.Layout, RibbonPlan.Visible(
+            snapshot.Tools.Select(tool => tool.Name).Where(name => !managed.Contains(name)), name => snapshot[name].Presentation));
+    }
+
+    /// <param name="snapshot">The store content to show.</param>
+    /// <param name="createPanel">Adds a panel to the Model MCP tab. Without it, a change that needs a panel waits for the next Idling.</param>
+    internal static void Apply(ToolStoreSnapshot snapshot, Func<string, RibbonPanel>? createPanel)
+    {
+        if (!_ready) return;
         try
         {
-            HashSet<string> managed;
-            try { managed = PackRibbon.ManagedNames(snapshot.Packs); }
-            catch (Exception exception)
+            var plan = Plan(snapshot);
+            var (blocks, needsRestart) = RibbonBlockPlan.Assign(Blocks.Select(state => state.Block).ToArray(), plan.Groups);
+            if (createPanel is null && (_favorites is null && plan.Count > 0 ||
+                blocks.Any(block => block is { Kind: RibbonPlaceKind.SmallButtons } && Blocks.All(state => state.Block != block)))) return;
+            _stale = false;
+            var used = new HashSet<int>();
+            if (plan.Count > 0 && _favorites is null)
             {
-                managed = [];
-                PluginLog.Warn("Pack catalogue could not be read for the My tools ribbon: " + exception.Message);
+                // The panel name stays "My tools": Revit stores shortcuts by it.
+                _favorites = createPanel!("My tools");
+                _favorites.Title = RibbonPlan.FavoritesLabel;
+                _groups = createPanel("My tools groups");
+                _groups.Title = "All tools";
             }
-            var names = ToolRibbonSlots.Assign(snapshot.Tools.Select(tool => tool.Name).Where(name => !managed.Contains(name)),
-                name => snapshot[name].Presentation);
-            for (var index = 0; index < Buttons.Count; index++)
+            for (var index = 0; index < plan.Favorites.Tools.Count; index++)
             {
-                var button = Buttons[index];
-                if (index >= names.Count)
-                {
-                    button.Visible = false;
-                    continue;
-                }
-                var (tool, presentation) = snapshot[names[index]];
-                try
-                {
-                    button.ItemText = presentation.Label;
-                    button.ToolTip = tool.Description;
-                    button.LongDescription = $"{tool.Mode}; revision {tool.Revision[..12]}; tested Revit years: {string.Join(", ", tool.TestedRevitYears)}. Saved C# has full Revit API and user rights.";
-                    button.Image = ToolIcons.Load(presentation, 16, toolName: tool.Name);
-                    button.LargeImage = ToolIcons.Load(presentation, 32, toolName: tool.Name);
-                    button.Visible = true;
-                }
-                catch (Exception exception)
-                {
-                    // One damaged tool must not hide the others; it still gets a visible, labelled button.
-                    button.Visible = true;
-                    PluginLog.Warn($"My tools ribbon button for {tool.Name} is partly unavailable: {exception.Message}");
-                }
+                Slots[index] ??= new SlotState((PushButton)_favorites!.AddItem(ButtonData(index)));
+                Bind(index, snapshot[plan.Favorites.Tools[index]], used);
             }
-            _names = names;
-            var summary = ToolRibbonSlots.Summarize(names);
-            if (_moreButton is not null)
+            var shown = new HashSet<RibbonBlock>();
+            var hasMenu = false;
+            for (var index = 0; index < plan.Groups.Count; index++)
             {
-                _moreButton.ItemText = ToolRibbonSlots.MoreButtonText(summary.MoreCount);
-                _moreButton.Image = BimIconKit.RenderRibbonBitmap("batch-layers", BimAccent.Slate, 16, KitTheme.IsDark);
-                _moreButton.LargeImage = BimIconKit.RenderRibbonBitmap("batch-layers", BimAccent.Slate, 32, KitTheme.IsDark);
-                _moreButton.Visible = summary.MoreCount > 0;
+                var group = plan.Groups[index];
+                if (blocks[index] is not { } block) continue;
+                var state = Blocks.Find(candidate => candidate.Block == block) ?? AddBlock(block, createPanel);
+                shown.Add(state.Block);
+                hasMenu |= state.Menu is not null;
+                AddButtons(state, group.Tools.Count);
+                for (var position = 0; position < group.Tools.Count; position++)
+                    Bind(FirstSlot(state.Block) + position, snapshot[group.Tools[position]], used);
+                if (state.Menu is { } menu)
+                {
+                    if (menu.ItemText != group.Label) menu.ItemText = group.Label;
+                }
+                else
+                {
+                    var title = group.Label.Replace('<', '‹').Replace('>', '›');
+                    if (state.Panel!.Title != title) state.Panel.Title = title;
+                }
             }
-            if (_panel is not null) _panel.Visible = names.Count > 0;
+            for (var index = 0; index < Slots.Length; index++)
+                if (Slots[index] is { } slot && !used.Contains(index)) Unbind(slot);
+            foreach (var state in Blocks)
+            {
+                if (state.Menu is { } menu) Show(menu, shown.Contains(state.Block));
+                else Show(state.Panel!, shown.Contains(state.Block));
+            }
+            for (var index = Blocks.Count(state => state.Menu is not null); index < Menus.Count; index++) Show(Menus[index], false);
+            if (hasMenu) SetMenuIcons();
+            if (_favorites is not null) Show(_favorites, plan.Favorites.Tools.Count > 0);
+            if (_groups is not null) Show(_groups, hasMenu);
+
+            if (needsRestart && !NeedsRestart) ActivityRecorder.RecordSystemNotice(RestartMessage);
+            NeedsRestart = needsRestart;
+            if (snapshot.Layout.Notice is { } notice && notice != _layoutNotice) ActivityRecorder.RecordSystemNotice(notice, failed: true);
+            _layoutNotice = snapshot.Layout.Notice;
         }
         catch (Exception exception) { Hide(exception); }
+    }
+
+    private static int FirstSlot(RibbonBlock block) => RibbonPlan.FavoritesCapacity + block.Index * RibbonPlan.GroupCapacity;
+
+    private static BlockState AddBlock(RibbonBlock block, Func<string, RibbonPanel>? createPanel)
+    {
+        BlockState state;
+        if (block.Kind == RibbonPlaceKind.Menu)
+        {
+            var index = Blocks.Count(candidate => candidate.Menu is not null);
+            // Revit adds small drop-downs only as a full stack, so the next two groups are created hidden.
+            if (index == Menus.Count)
+                foreach (var item in _groups!.AddStackedItems(MenuData(index), MenuData(index + 1), MenuData(index + 2)))
+                {
+                    Menus.Add((PulldownButton)item);
+                    Show(item, false);
+                    _menuIconDark = null;
+                }
+            state = new BlockState(block, Menus[index], null);
+        }
+        else state = new BlockState(block, null, createPanel!($"My tools group {block.Index + 1}"));
+        Blocks.Add(state);
+        return state;
+
+        static PulldownButtonData MenuData(int index) => new($"MyToolsMenu{index + 1:D2}", $"Group {index + 1}") { ToolTip = "Run a saved tool from this group." };
+    }
+
+    private static void AddButtons(BlockState state, int count)
+    {
+        var first = FirstSlot(state.Block);
+        if (state.Menu is { } menu)
+        {
+            for (var index = first; index < first + count; index++)
+                Slots[index] ??= new SlotState(menu.AddPushButton(ButtonData(index)));
+            return;
+        }
+        for (var index = first; index < first + count; index += ButtonsPerStack)
+        {
+            if (Slots[index] is not null) continue;
+            var items = state.Panel!.AddStackedItems(ButtonData(index), ButtonData(index + 1), ButtonData(index + 2));
+            for (var item = 0; item < ButtonsPerStack; item++) Slots[index + item] = new SlotState((PushButton)items[item]);
+        }
+    }
+
+    private static PushButtonData ButtonData(int slot)
+    {
+        var command = typeof(MyToolSlotCommand);
+        var className = $"{command.Namespace}.MyToolSlot{slot + 1:D2}";
+        return new PushButtonData(className, $"Saved tool {slot + 1}", command.Assembly.Location, className)
+        {
+            AvailabilityClassName = typeof(SavedToolAvailability).FullName
+        };
+    }
+
+    private static void Bind(int index, SavedTool saved, HashSet<int> used)
+    {
+        var slot = Slots[index]!;
+        var (tool, presentation) = saved;
+        try
+        {
+            var appearance = new Appearance(presentation.Label, tool.Description,
+                $"{tool.Mode}; revision {tool.Revision[..12]}; tested Revit years: {string.Join(", ", tool.TestedRevitYears)}. Saved C# has full Revit API and user rights.");
+            if (slot.Appearance != appearance)
+            {
+                slot.Button.ItemText = appearance.Label;
+                slot.Button.ToolTip = appearance.Description;
+                slot.Button.LongDescription = appearance.Details;
+                slot.Appearance = appearance;
+            }
+            slot.Tool = tool.Name;
+            used.Add(index);
+        }
+        catch (Exception exception)
+        {
+            // One damaged tool must not hide the others. The button is not bound, so it cannot run a tool it does not name.
+            slot.Appearance = null;
+            PluginLog.Warn($"My tools ribbon button for {tool.Name} is unavailable: {exception.Message}");
+            return;
+        }
+        var icon = new IconSource(tool.Name, presentation.SmallPng, presentation.LargePng, presentation, KitTheme.IsDark);
+        slot.WantedIcon = icon;
+        if (slot.Icon != icon)
+        {
+            // An icon of another tool is replaced at once. A new menu button or a theme change can wait until Revit is idle.
+            if (index < RibbonPlan.FavoritesCapacity || slot.Icon is { } current && !current.ShowsSameTool(icon)) SetIcon(slot);
+            else if (!slot.Queued)
+            {
+                slot.Queued = true;
+                Icons.Enqueue(slot);
+            }
+        }
+        Show(slot.Button, true);
+    }
+
+    private static void Unbind(SlotState slot)
+    {
+        slot.Tool = null;
+        Show(slot.Button, false);
+    }
+
+    /// <summary>Sets the next few waiting icons.</summary>
+    /// <returns>True while more icons wait, so Revit should raise Idling again without delay.</returns>
+    internal static bool LoadWaitingIcons()
+    {
+        for (var count = 0; count < IconsPerIdling && Icons.Count > 0; count++)
+        {
+            var slot = Icons.Dequeue();
+            slot.Queued = false;
+            if (slot.Tool is not null) SetIcon(slot);
+        }
+        return Icons.Count > 0;
+    }
+
+    private static void SetIcon(SlotState slot)
+    {
+        if (slot.WantedIcon is not { } icon || slot.Icon == icon) return;
+        slot.Icon = null;
+        try
+        {
+            slot.Button.Image = ToolIcons.Load(icon.Presentation, 16, icon.Dark, icon.ToolName);
+            slot.Button.LargeImage = ToolIcons.Load(icon.Presentation, 32, icon.Dark, icon.ToolName);
+            slot.Icon = icon;
+        }
+        catch (Exception exception) { PluginLog.Warn($"The ribbon icon for {icon.ToolName} could not be shown: {exception.Message}"); }
+    }
+
+    private static void SetMenuIcons()
+    {
+        if (_menuIconDark == KitTheme.IsDark) return;
+        var dark = KitTheme.IsDark;
+        var small = BimIconKit.RenderRibbonBitmap("batch-layers", BimAccent.Slate, 16, dark);
+        var large = BimIconKit.RenderRibbonBitmap("batch-layers", BimAccent.Slate, 32, dark);
+        foreach (var menu in Menus)
+        {
+            menu.Image = small;
+            menu.LargeImage = large;
+        }
+        _menuIconDark = dark;
+    }
+
+    private static void Show(RibbonItem item, bool show)
+    {
+        if (item.Visible != show) item.Visible = show;
+    }
+
+    private static void Show(RibbonPanel panel, bool show)
+    {
+        if (panel.Visible != show) panel.Visible = show;
     }
 
     internal static void Hide(Exception exception)
     {
-        _names = [];
-        foreach (var button in Buttons) button.Visible = false;
-        if (_moreButton is not null) _moreButton.Visible = false;
-        if (_panel is not null) _panel.Visible = false;
+        foreach (var slot in Slots)
+            if (slot is not null) Unbind(slot);
+        foreach (var menu in Menus) Show(menu, false);
+        foreach (var state in Blocks)
+            if (state.Panel is { } panel) Show(panel, false);
+        if (_favorites is not null) Show(_favorites, false);
+        if (_groups is not null) Show(_groups, false);
         PluginLog.Warn("My tools ribbon could not be refreshed. Open My tools to review the store. " + exception.Message);
     }
 
     internal static void Run(UIApplication application, int slot)
     {
-        if ((uint)slot >= _names.Count) return;
-        var name = _names[slot];
-        try
+        if (Slots[slot]?.Tool is { } name)
         {
-            if (new PackStore(MyTools.Store).Owner(name) is null)
+            try
             {
-                RibbonToolRunner.Run(application, name);
-                return;
+                if (new PackStore(MyTools.Store).Owner(name) is null)
+                {
+                    RibbonToolRunner.Run(application, name);
+                    return;
+                }
             }
+            catch (Exception) { }
         }
-        catch (Exception) { }
         Refresh();
         AppDialog.Show("Saved tool button unavailable", "Review the current tool in My tools.");
     }
@@ -188,7 +377,9 @@ public sealed class SavedToolAvailability : IExternalCommandAvailability
 
 internal static class ToolIcons
 {
-    private static readonly BoundedCache<(string Key, int Size, bool IsDark), ImageSource> Cache = new(256);
+    // Every ribbon button of the user's tools and of the packs in both sizes, plus the default glyphs.
+    private static readonly BoundedCache<(string Key, int Size, bool IsDark), ImageSource> Cache =
+        new((RibbonPlan.Capacity + PackRibbonPlan.CommandCapacity) * 2 + 128);
 
     internal static ImageSource Load(ToolPresentation presentation, int size, bool? isDark = null, string? toolName = null)
     {
@@ -292,172 +483,4 @@ internal static class ToolIcons
             LargePng = Resize(32)
         };
     }
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot01 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 0);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot02 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 1);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot03 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 2);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot04 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 3);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot05 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 4);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot06 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 5);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot07 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 6);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot08 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 7);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot09 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 8);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot10 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 9);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot11 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 10);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot12 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 11);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot13 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 12);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot14 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 13);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot15 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 14);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot16 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 15);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot17 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 16);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot18 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 17);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot19 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 18);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot20 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 19);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot21 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 20);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot22 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 21);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot23 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 22);
-}
-
-[Transaction(TransactionMode.Manual)]
-[UsedImplicitly]
-public sealed class MyToolSlot24 : ExternalCommand
-{
-    public override void Execute() => MyToolsRibbon.Run(Application, 23);
 }

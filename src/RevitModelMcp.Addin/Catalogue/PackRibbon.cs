@@ -127,7 +127,7 @@ internal static class PackRibbon
                 Gate.StoreBusy(DateTime.UtcNow);
                 return BusyMessage;
             }
-            MyToolsRibbon.Apply(snapshot);
+            MyToolsRibbon.Apply(snapshot, name => application.CreateRibbonPanel(RibbonText.TabName, name));
             if (!Gate.Watching)
             {
                 // The first read creates the store folder. Read again to cover the time before the watcher started.

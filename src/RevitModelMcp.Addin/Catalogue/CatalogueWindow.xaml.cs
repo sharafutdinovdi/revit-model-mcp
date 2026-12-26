@@ -1,11 +1,8 @@
-using System.Globalization;
 using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Threading;
 using Autodesk.Revit.UI;
 using RevitModelMcp.Activity;
@@ -16,11 +13,8 @@ using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Policy;
 using RevitModelMcp.Ui.Kit;
 using ContextMenu = System.Windows.Controls.ContextMenu;
-using Grid = System.Windows.Controls.Grid;
 using MenuItem = System.Windows.Controls.MenuItem;
 using Point = System.Windows.Point;
-using TextBox = System.Windows.Controls.TextBox;
-using TextElement = System.Windows.Documents.TextElement;
 using WpfVisibility = System.Windows.Visibility;
 
 namespace RevitModelMcp.Catalogue;
@@ -37,11 +31,15 @@ public partial class CatalogueWindow : Window
     private enum CatalogState { Idle, Loading, Loaded, Failed }
     private List<ToolRow> _rows = [];
     private Dictionary<string, ToolRow> _rowsByName = new(StringComparer.Ordinal);
-    private List<string> _slots = [];
+    private RibbonPlan _plan = RibbonPlan.Create(null, []);
+    private SavedRibbonLayout? _layout;
     private string? _expanded;
-    private readonly Dictionary<string, TextBlock> _descriptions = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Border> _savedRows = new(StringComparer.Ordinal);
-    private bool _savedBuilt;
+    private string? _editRefusal;
+    private string? _layoutRefusal;
+    private string? _deleteRefusal;
+    private string? _exportRefusal;
+    private string? _importToolsRefusal;
+    private string? _runRefusal;
     private static readonly CompileStatusCache CompileCache = new(256, () => CodeExecution.ReferenceVersion);
     private CancellationTokenSource? _compileCts;
     private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
@@ -76,7 +74,6 @@ public partial class CatalogueWindow : Window
             _searchTimer.Stop();
             CancelCompile();
         };
-        SizeChanged += (_, _) => UpdateDescriptionVisibility();
         PreviewKeyDown += WindowKeyDown;
     }
 
@@ -129,15 +126,15 @@ public partial class CatalogueWindow : Window
             if (ConsentSession.Refusal("list-tools", true) is string refusal) throw new InvalidOperationException(refusal);
             var snapshot = ToolStoreSnapshot.Read(MyTools.Store);
             // The ribbon shares this read when the action also changed its buttons.
-            MyToolsRibbon.ApplyHeld(snapshot);
+            MyToolsRibbon.ApplyHeld(snapshot, name => _application.CreateRibbonPanel(RibbonText.TabName, name));
             var tools = snapshot.Tools;
             _packs = snapshot.Packs;
             var owners = _packs.SelectMany(pack => pack.Members.Where(member => member.Disposition == "managed")
                 .Select(member => (member.FinalName, pack.Exchange.Pack))).ToDictionary(member => member.FinalName, member => member.Pack, StringComparer.Ordinal);
-            _slots = ToolRibbonSlots.Assign(tools.Select(tool => tool.Name).Where(name => !owners.ContainsKey(name)), name => snapshot[name].Presentation).ToList();
-            var slotted = new HashSet<string>(_slots, StringComparer.Ordinal);
-            _rows = _slots.Select(name => new ToolRow(name, snapshot[name].Definition, snapshot[name].Presentation))
-                .Concat(tools.Where(tool => !slotted.Contains(tool.Name)).OrderBy(tool => snapshot[tool.Name].Presentation.Label, StringComparer.CurrentCultureIgnoreCase)
+            _layout = snapshot.Layout;
+            _plan = MyToolsRibbon.Plan(snapshot);
+            _rows = _plan.Places.SelectMany(place => place.Tools).Select(name => new ToolRow(name, snapshot[name].Definition, snapshot[name].Presentation))
+                .Concat(tools.Where(tool => _plan.PlaceOf(tool.Name) is null).OrderBy(tool => snapshot[tool.Name].Presentation.Label, StringComparer.CurrentCultureIgnoreCase)
                     .ThenBy(tool => tool.Name, StringComparer.Ordinal).Select(tool => new ToolRow(tool.Name, tool, snapshot[tool.Name].Presentation,
                         Pack: owners.TryGetValue(tool.Name, out var pack) ? pack : null)))
                 .Concat(snapshot.Invalid.Select(entry => new ToolRow(entry.Tool.Name, null, entry.Presentation, entry.Tool.Reason))).ToList();
@@ -145,11 +142,15 @@ public partial class CatalogueWindow : Window
             var importRefusal = PackCatalogueActions.InstallRefusal();
             ImportButton.IsEnabled = importRefusal is null;
             ImportButton.ToolTip = importRefusal;
-            ToolTipService.SetShowOnDisabled(ImportButton, true);
-            LooseImportButton.IsEnabled = EditRefusal("save-tool") is null;
-            ExportButton.IsEnabled = (tools.Count != 0 || _packs.Count != 0) && ConsentSession.Refusal("get-tool", true) is null;
-            ExportButton.ToolTip = ConsentSession.Refusal("get-tool", true);
-            Render(focus, rebuild: true);
+            _editRefusal = EditRefusal();
+            _layoutRefusal = _editRefusal ?? (_layout.Status == RibbonLayoutStatus.Newer ? SavedRibbonLayout.NewerText : null);
+            _deleteRefusal = EditRefusal("delete-tool");
+            _importToolsRefusal = EditRefusal("save-tool");
+            _exportRefusal = ConsentSession.Refusal("get-tool", true);
+            _runRefusal = RunRefusal();
+            ArrangeButton.IsEnabled = _layoutRefusal is null;
+            ArrangeButton.ToolTip = _layoutRefusal;
+            Render(focus);
             _compileCts = new CancellationTokenSource();
             _ = CheckPackToolsAsync(_compileCts.Token);
         }
@@ -223,207 +224,65 @@ public partial class CatalogueWindow : Window
         return button;
     }
 
-    /// <summary>Shows the selected page and applies the search. Rows are built again only after the store was read.</summary>
-    private void Render(string? focus = null, bool rebuild = false)
+    /// <summary>Shows the selected page and applies the search.</summary>
+    /// <param name="focus">The tool whose row takes the keyboard focus.</param>
+    private void Render(string? focus = null)
     {
-        if (Rows is null) return;
-        if (rebuild) _savedBuilt = _packsBuilt = false;
         var query = Search.Text.Trim();
-        var standalone = _rows.Count(row => row.Pack is null);
-        PacksTab.Content = $"Packs ({_packs.Count})";
-        SavedTab.Content = $"Saved ({standalone})";
-        var saved = SavedTab.IsChecked == true;
         var catalog = CatalogTab.IsChecked == true;
-        CatalogTab.Content = _catalog is null ? "Catalog" : $"Catalog ({_catalog.Count})";
-        PackList.Visibility = saved || catalog ? WpfVisibility.Collapsed : WpfVisibility.Visible;
-        CatalogList.Visibility = catalog ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-        Rows.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-        LooseImportButton.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-        EmptyState.Text = _packs.Count == 0 ? "No packs installed" : "No matching packs";
-        var summary = ToolRibbonSlots.Summarize(_slots);
-        SlotHeader.Text = ToolRibbonSlots.HeaderText(summary);
-        SlotHeader.Visibility = saved ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-        var slotNotice = ToolRibbonSlots.CapacityNotice(summary);
-        SlotFullText.Text = slotNotice ?? "";
-        SlotFullBanner.SetResourceReference(FrameworkElement.StyleProperty, summary.IsFull ? "BadgeWarning" : "BadgeInfo");
-        SlotFullBanner.Visibility = saved && slotNotice is not null ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-        if (saved)
+        CatalogPage.Visibility = catalog ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        ToolList.Visibility = ColumnHeadings.Visibility = catalog ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+        SlotHeader.Text = _plan.CounterText;
+        SlotFullText.Text = string.Join("\n", new[] { _layout?.Notice, _plan.OverflowNotice, MyToolsRibbon.NeedsRestart ? MyToolsRibbon.RestartMessage : null }.Where(text => text is not null));
+        SlotFullBanner.Visibility = !catalog && SlotFullText.Text.Length != 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        if (catalog)
         {
-            if (!_savedBuilt) BuildSavedRows(focus);
-            var visible = 0;
-            foreach (var shown in _savedRows)
-            {
-                var matches = Matches(_rowsByName[shown.Key], query);
-                shown.Value.Visibility = matches ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-                if (matches) visible++;
-            }
-            NoMatches.Visibility = visible == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-        }
-        else if (catalog)
-        {
+            NoMatches.Visibility = WpfVisibility.Collapsed;
             RenderCatalog();
-            NoMatches.Visibility = WpfVisibility.Collapsed;
+            return;
         }
-        else
-        {
-            RenderPacks(query, focus);
-            NoMatches.Visibility = WpfVisibility.Collapsed;
-        }
-        UpdateDescriptionVisibility();
-    }
-
-    private void UpdateDescriptionVisibility()
-    {
-        var visibility = ActualWidth < 620 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
-        foreach (var description in _descriptions.Values) description.Visibility = visibility;
-    }
-
-    private void BuildSavedRows(string? focus)
-    {
-        Rows.Children.Clear();
-        _savedRows.Clear();
-        _descriptions.Clear();
-        foreach (var row in _rows)
-        {
-            if (row.Pack is not null) continue;
-            var border = BuildRow(row, focus == row.Name, showIcons: true);
-            _savedRows.Add(row.Name, border);
-            Rows.Children.Add(border);
-        }
-        _savedBuilt = true;
+        var entries = BuildEntries(query);
+        ToolList.Update(entries, focus is null ? null : "Tool." + focus);
+        NoMatches.Visibility = entries.Count == 0 && query.Length != 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
     }
 
     private void ToggleExpanded(string name)
     {
-        var previous = _expanded;
-        _expanded = previous == name ? null : name;
-        if (previous is not null && previous != name) ReplaceSavedRow(previous, focus: false);
-        ReplaceSavedRow(name, focus: true);
-        UpdateDescriptionVisibility();
+        _expanded = _expanded == name ? null : name;
+        Render(name);
     }
 
-    private void ReplaceSavedRow(string name, bool focus)
+    private RibbonDraft CreateDraft() => new(_plan, _layout?.Layout,
+        _rows.Where(row => row.Pack is null && (row.Tool is null || row.Presentation.Hidden)).Select(row => row.Name));
+
+    /// <summary>Changes where tools sit on the ribbon. A layout that was saved elsewhere meanwhile is kept and shown instead.</summary>
+    private void ChangeLayout(string focus, Action<RibbonDraft> change)
     {
-        if (!_savedRows.TryGetValue(name, out var current)) return;
-        var replacement = BuildRow(_rowsByName[name], focus, showIcons: true);
-        replacement.Visibility = current.Visibility;
-        Rows.Children[Rows.Children.IndexOf(current)] = replacement;
-        _savedRows[name] = replacement;
+        EditGate();
+        var draft = CreateDraft();
+        change(draft);
+        try { new RibbonLayoutStore(MyTools.Store).Save(draft.ToLayout(), _layout!.Stamp, draft.HiddenChanges(), () => EditGate()); }
+        catch (RibbonLayoutChangedException)
+        {
+            Refresh(focus);
+            throw;
+        }
+        MyToolsRibbon.Refresh();
+        Refresh(focus);
     }
 
-    private Border BuildRow(ToolRow row, bool focus, bool showIcons)
+    private void ArrangeClick(object sender, RoutedEventArgs args) => Execute(() =>
     {
-        var expanded = _expanded == row.Name;
-        var body = new StackPanel();
-        var outer = new Border
-        {
-            Child = body,
-            BorderThickness = expanded ? new Thickness(0, 1, 0, 1) : new Thickness(0)
-        };
-        outer.SetResourceReference(Border.BorderBrushProperty, "Border");
-        var rail = new Border { Style = (Style)FindResource("RowHover"), BorderThickness = new Thickness(2, 0, 0, 0), Child = outer };
-        if (expanded)
-        {
-            outer.SetResourceReference(Border.BackgroundProperty, "Elevated");
-            rail.SetResourceReference(Border.BorderBrushProperty, "Accent");
-        }
-        else outer.Background = Brushes.Transparent;
-        var line = new Grid { MinHeight = 40, Margin = new Thickness(8, 0, 0, 0) };
-        foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(28) })
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
-        var rowContent = new Grid();
-        foreach (var width in new[] { new GridLength(showIcons ? 28 : 0), new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star), new GridLength(28) })
-            rowContent.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
-        var chevron = new System.Windows.Shapes.Path
-        {
-            Data = (Geometry)FindResource(expanded ? "Icon.ChevronDown" : "Icon.ChevronRight"),
-            Style = (Style)FindResource("KitGlyph"),
-            Width = 8,
-            Height = 8,
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
-        chevron.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty, "Muted");
-        Grid.SetColumn(chevron, 3); rowContent.Children.Add(chevron);
-        if (!string.IsNullOrEmpty(row.Presentation.SmallPng))
-        {
-            var icon = new Image { Width = 20, Height = 20, Source = ToolIcons.Load(row.Presentation, 32, toolName: row.Name), HorizontalAlignment = HorizontalAlignment.Left };
-            RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
-            rowContent.Children.Add(icon);
-        }
-        var onRibbon = _slots.Contains(row.Name);
-        var label = CatalogueChrome.Name(this, row.Label);
-        label.VerticalAlignment = VerticalAlignment.Center;
-        label.FontWeight = onRibbon ? FontWeights.SemiBold : FontWeights.Normal;
-        label.SetResourceReference(TextBlock.ForegroundProperty, onRibbon ? "TextHeading" : "TextBody");
-        var placement = ToolRibbonSlots.PlacementFor(row.Name, _slots);
-        var badgeText = new TextBlock { Text = ToolRibbonSlots.PlacementLabel(placement) };
-        var badge = new Border { Child = badgeText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-        badge.SetResourceReference(FrameworkElement.StyleProperty, placement == ToolRibbonPlacement.Panel ? "BadgeInfo" : "BadgeNeutral");
-        var labelPanel = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(badge, Dock.Right);
-        labelPanel.Children.Add(badge); labelPanel.Children.Add(label);
-        Grid.SetColumn(labelPanel, 1); rowContent.Children.Add(labelPanel);
-        var description = CatalogueChrome.Name(this, row.Description);
-        description.VerticalAlignment = VerticalAlignment.Center;
-        description.Margin = new Thickness(8, 0, 6, 0);
-        description.SetResourceReference(TextBlock.ForegroundProperty, row.Tool is null ? "Warning" : "Muted");
-        Grid.SetColumn(description, 2); rowContent.Children.Add(description); _descriptions[row.Name] = description;
-        var expand = Button(row.Label, () => ToggleExpanded(row.Name), "Tool." + row.Name, "QuietButton");
-        expand.Content = rowContent;
-        expand.Background = Brushes.Transparent;
-        expand.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        expand.Padding = new Thickness(0);
-        Grid.SetColumn(expand, 1); line.Children.Add(expand);
-        if (focus) expand.Loaded += (_, _) => expand.Focus();
-        var ribbon = RibbonSwitch(row, compact: true);
-        line.Children.Add(ribbon);
-        Button menu = null!;
-        menu = Button("⋯", () => OpenMenu(row, menu), $"Tool.{row.Name}.Menu", "IconButton");
-        menu.Background = Brushes.Transparent;
-        AutomationProperties.SetName(menu, "Actions for " + row.Label);
-        Grid.SetColumn(menu, 2); line.Children.Add(menu);
-        line.PreviewKeyDown += (_, args) => RowKeyDown(row, menu, args);
-        outer.MouseRightButtonUp += (_, args) => { OpenMenu(row, menu); args.Handled = true; };
-        body.Children.Add(new Border { Style = (Style)FindResource("RowHover"), Child = line });
-        if (expanded)
-        {
-            var details = new StackPanel { Margin = new Thickness(36 + (showIcons ? 28 : 0), 4, 16, 12) };
-            details.Children.Add(Text(row.Description));
-            if (row.Tool is ToolDefinition tool)
-            {
-                foreach (var field in new ToolParameterForm(tool.Parameters).Fields)
-                {
-                    var parameter = Text("");
-                    parameter.Inlines.Add(new Run(field.Label));
-                    var descriptionSuffix = string.IsNullOrWhiteSpace(field.Description) ? "" : " · " + field.Description;
-                    var requirement = new Run($" {(field.Required ? "required" : "optional")}{descriptionSuffix}");
-                    requirement.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-                    parameter.Inlines.Add(requirement);
-                    details.Children.Add(parameter);
-                }
-                var saved = DateTimeOffset.TryParse(tool.Created, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
-                    ? "Saved " + time.LocalDateTime.ToString("dd MMM yyyy", CultureInfo.GetCultureInfo("en")) : "";
-                var mode = tool.Mode == "read" ? "Read only" : "Changes the model";
-                var meta = Text(saved.Length == 0 ? mode : $"{mode} · {saved}", true);
-                if (row.Presentation.TransactionMode == "group") meta.Text += " · Manages its own transactions";
-                meta.FontSize = 11.5; meta.Margin = new Thickness(0, 8, 0, 8); details.Children.Add(meta);
-                var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-                var code = Button("View code", () =>
-                {
-                    if (ConsentSession.Refusal("get-tool", true) is string refusal) throw new InvalidOperationException(refusal);
-                    new ToolCodeWindow(tool, row.Label) { Owner = this }.ShowDialog();
-                }, $"Tool.{row.Name}.ViewCode");
-                code.IsEnabled = ConsentSession.Refusal("get-tool", true) is null;
-                code.ToolTip = ConsentSession.Refusal("get-tool", true);
-                ToolTipService.SetShowOnDisabled(code, true);
-                buttons.Children.Add(code); details.Children.Add(buttons);
-            }
-            body.Children.Add(details);
-        }
-        return rail;
-    }
-
+        EditGate();
+        if (_layout is null) return;
+        var tools = _rows.Where(row => row.Pack is null && row.Tool is not null)
+            .ToDictionary(row => row.Name, row => new RibbonLayoutTool(row.Name, row.Label, row.Description, row.Presentation), StringComparer.Ordinal);
+        var saved = new RibbonLayoutWindow(CreateDraft(), _layout.Stamp, tools, () => EditGate()) { Owner = this }.ShowDialog() == true;
+        // Another process may have changed the store while the dialog was open, so a canceled dialog is followed by a read too.
+        MyToolsRibbon.Refresh();
+        Refresh();
+        if (saved) SetNotice("The ribbon layout was saved.");
+    });
 
     private void Change(ToolRow row, Func<ToolPresentation, ToolPresentation> change)
     {
@@ -436,28 +295,16 @@ public partial class CatalogueWindow : Window
         MyToolsRibbon.Refresh(); Refresh();
     }
 
-    private void SaveOrder(IReadOnlyList<string> names)
+    private void Move(ToolRow row, int direction)
     {
-        EditGate();
-        var named = new HashSet<string>(names, StringComparer.Ordinal);
-        var remaining = _rows.Where(row => row.Tool is not null && row.Pack is null && !named.Contains(row.Name))
-            .OrderBy(row => row.Presentation.Order).Select(row => row.Name);
-        var ordered = names.Concat(remaining).ToArray();
-        using (MyTools.Store.AcquireStoreLock())
-        {
-            EditGate();
-            var presentations = ordered.Select(name => CurrentPresentation(_rowsByName[name])).ToArray();
-            for (var index = 0; index < ordered.Length; index++)
-                MyTools.Presentation.Save(ordered[index], presentations[index] with { Order = index });
-        }
-        MyToolsRibbon.Refresh();
+        if (_layoutRefusal is not null) throw new InvalidOperationException(_layoutRefusal);
+        if (CanMove(row, direction)) ChangeLayout(row.Name, draft => draft.Move(row.Name, direction));
     }
 
-    private void Move(ToolRow row, int destination)
+    private bool CanMove(ToolRow row, int direction)
     {
-        var ordered = _slots.ToList();
-        if (!ordered.Remove(row.Name) || destination < 0 || destination > ordered.Count) return;
-        ordered.Insert(destination, row.Name); SaveOrder(ordered); Refresh(row.Name);
+        if (row.Pack is not null || _plan.PlaceOf(row.Name) is not { } place) return false;
+        return place.Tools[direction < 0 ? 0 : place.Tools.Count - 1] != row.Name;
     }
 
     private void Edit(ToolRow row)
@@ -530,27 +377,20 @@ public partial class CatalogueWindow : Window
     private void OpenMenu(ToolRow row, FrameworkElement target)
     {
         var menu = CreateMenu(target);
-        MenuItem Item(string label, string id, Action action, string? refusal = null, bool enabled = true)
-        {
-            var item = new MenuItem { Header = label, IsEnabled = enabled && refusal is null, ToolTip = refusal };
-            Identify(item, "Tool.Menu." + id, label);
-            item.Click += (_, _) => Execute(action); menu.Items.Add(item); return item;
-        }
         var valid = row.Tool is not null;
-        Item("Run…", "Run", () => LaunchTool(row.Name), RunRefusal() ?? (BuildError(row) is null ? null : BuildRefusal), valid);
+        AddItem(menu, "Run…", "Tool.Menu.Run", () => LaunchTool(row.Name), _runRefusal ?? (BuildError(row) is null ? null : BuildRefusal), valid);
+        AddItem(menu, _expanded == row.Name ? "Hide details" : "Show details", "Tool.Menu.Details", () => ToggleExpanded(row.Name));
         menu.Items.Add(new Separator());
-        Item("Edit…", "Edit", () => Edit(row), EditRefusal(), valid);
-        Item("Export…", "Export", () => Export(row.Name), ConsentSession.Refusal("get-tool", true), valid);
-        var index = _slots.IndexOf(row.Name);
-        if (index >= 0)
+        AddItem(menu, "Edit…", "Tool.Menu.Edit", () => Edit(row), _editRefusal, valid);
+        AddItem(menu, "Export…", "Tool.Menu.Export", () => Export(row.Name), _exportRefusal, valid);
+        if (row.Pack is null && _plan.PlaceOf(row.Name) is not null)
         {
             menu.Items.Add(new Separator());
-            Item("Move up", "MoveUp", () => Move(row, index - 1), EditRefusal(), index > 0);
-            Item("Move down", "MoveDown", () => Move(row, index + 1), EditRefusal(), index < _slots.Count - 1);
+            AddItem(menu, "Move up", "Tool.Menu.MoveUp", () => Move(row, -1), _layoutRefusal, CanMove(row, -1));
+            AddItem(menu, "Move down", "Tool.Menu.MoveDown", () => Move(row, 1), _layoutRefusal, CanMove(row, 1));
         }
         menu.Items.Add(new Separator());
-        var delete = Item("Delete…", "Delete", () => Delete(row), EditRefusal("delete-tool"));
-        delete.SetResourceReference(MenuItem.ForegroundProperty, "Error");
+        AddItem(menu, "Delete…", "Tool.Menu.Delete", () => Delete(row), _deleteRefusal).SetResourceReference(MenuItem.ForegroundProperty, "Error");
         menu.IsOpen = true;
     }
 
@@ -568,17 +408,22 @@ public partial class CatalogueWindow : Window
         return menu;
     }
 
-    private void RowKeyDown(ToolRow row, Button menu, KeyEventArgs args)
+    private void RowKeyDown(ToolRow row, CatalogueRow control, Button menu, KeyEventArgs args)
     {
-        if (args.Key == Key.F2) { Execute(() => Edit(row)); args.Handled = true; }
+        if (control.IsKeyboardFocused && Keyboard.Modifiers == ModifierKeys.None && args.Key is Key.Enter or Key.Up or Key.Down)
+        {
+            if (args.Key == Key.Enter) Execute(() => LaunchTool(row.Name));
+            else ToolList.FocusNext("Tool." + row.Name, args.Key == Key.Up ? -1 : 1);
+            args.Handled = true;
+        }
+        else if (args.Key == Key.F2) { Execute(() => Edit(row)); args.Handled = true; }
         else if (args.Key == Key.Delete) { Execute(() => Delete(row)); args.Handled = true; }
         else if (Keyboard.Modifiers == ModifierKeys.Alt && (args.Key is Key.Up or Key.Down || args.SystemKey is Key.Up or Key.Down))
         {
-            Execute(() => Move(row, _slots.IndexOf(row.Name) + (args.Key == Key.Up || args.SystemKey == Key.Up ? -1 : 1))); args.Handled = true;
+            Execute(() => Move(row, args.Key == Key.Up || args.SystemKey == Key.Up ? -1 : 1)); args.Handled = true;
         }
         else if (args.Key == Key.Apps) { OpenMenu(row, menu); args.Handled = true; }
     }
-
 
     private void WindowKeyDown(object sender, KeyEventArgs args)
     {
@@ -592,6 +437,7 @@ public partial class CatalogueWindow : Window
     {
         if (RunRefusal() is string refusal) throw new InvalidOperationException(refusal);
         if (!_rowsByName.TryGetValue(name, out var row) || row.Tool is null) throw new InvalidOperationException("The saved tool no longer has a valid definition.");
+        if (BuildError(row) is not null) throw new InvalidOperationException(BuildRefusal);
         if (row.Pack is not null)
         {
             var pack = _packs.First(candidate => candidate.Exchange.Pack.Id == row.Pack.Id);
@@ -618,7 +464,6 @@ public partial class CatalogueWindow : Window
     });
     private void ClearSearchClick(object sender, RoutedEventArgs args) { Search.Clear(); Search.Focus(); }
     private void Export(string? name = null) { SetNotice(ToolShareDialogs.Export(_application, this, name)); Refresh(); }
-    private void ExportClick(object sender, RoutedEventArgs args) => Execute(() => ExportPack());
     private void ImportClick(object sender, RoutedEventArgs args) => Execute(() =>
     {
         var result = PackCatalogueActions.Install(_application, this);
@@ -627,12 +472,12 @@ public partial class CatalogueWindow : Window
         SetNotice(result);
     });
 
-    private void LooseImportClick(object sender, RoutedEventArgs args) => Execute(() =>
+    private void ImportTools()
     {
         var result = ToolShareDialogs.Import(_application, this);
         Refresh();
         SetNotice(result.Status, result.Error);
-    });
+    }
 
     private void SettingsClick(object sender, RoutedEventArgs args) => Execute(() =>
     {
