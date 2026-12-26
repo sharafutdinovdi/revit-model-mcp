@@ -430,7 +430,7 @@ class RevitMCPServer(MCPServer):
                 instructions = result.get("instructions") or ""
                 result["instructions"] = (
                     f"{instructions}\nSwitched-off toolsets: {', '.join(sorted(disabled))}. "
-                    "Enable them in My tools > Settings in Revit."
+                    "Enable them in My tools > What AI can use in Revit."
                 ).lstrip()
             if method == "initialize":
                 result["capabilities"]["tools"]["listChanged"] = True
@@ -504,7 +504,8 @@ class RevitMCPServer(MCPServer):
     async def call_tool(self, name, arguments, context=None):
         if (group := self._disabled_toolset(name)) is not None:
             raise ToolError(
-                f"The {group} toolset is switched off. Enable it in My tools > Settings in Revit."
+                f"The {group} toolset is switched off. "
+                "Enable it in My tools > What AI can use in Revit."
             )
         tool = self._tool_manager.get_tool(name)
         if tool is not None:

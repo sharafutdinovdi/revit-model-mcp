@@ -7,11 +7,15 @@ namespace RevitModelMcp.Catalogue;
 [DataContract]
 internal sealed class DiscoveryCatalogue
 {
+    internal const string CodeSet = "code";
+
     [DataContract]
     internal sealed class Toolset
     {
         [DataMember(Name = "name")] public string Name { get; private set; } = "";
+        [DataMember(Name = "access")] public string Access { get; private set; } = "";
         [DataMember(Name = "tools")] public string[] Tools { get; private set; } = [];
+        public bool IsReadOnly => Access == "read_only";
         public string Label => Name switch
         {
             "core" => "Connection, jobs and My tools",
@@ -24,8 +28,23 @@ internal sealed class DiscoveryCatalogue
             "cad-mep" => "CAD and MEP",
             "export" => "Export and reports",
             "batch" => "Batch processing",
-            "code" => "Run C#",
+            CodeSet => "Run C#",
             _ => Name
+        };
+        public string Description => Name switch
+        {
+            "core" => "Connects to Revit. Runs your saved tools.",
+            "read" => "Finds, counts and checks elements, warnings, links and schedules. Can save reports.",
+            "actions" => "Moves, copies, deletes and changes elements.",
+            "documents" => "Opens, saves, syncs and closes models.",
+            "views-sheets" => "Creates views, sheets, tags and schedules.",
+            "family" => "Loads, places, edits and checks families.",
+            "links" => "Compares levels and grids with a link, matches yours to it, removes links.",
+            "cad-mep" => "Links CAD files. Draws walls, ducts and pipes.",
+            "export" => "Saves PDF, DWG, IFC, NWC and Excel files.",
+            "batch" => "Opens many models in turn. Can edit, run C# code and save.",
+            CodeSet => "Runs code written by the AI. It can change anything you can change.",
+            _ => ""
         };
     }
 

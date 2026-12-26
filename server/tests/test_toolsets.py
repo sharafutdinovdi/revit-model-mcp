@@ -200,14 +200,16 @@ def test_stale_call_refused_and_discoverable_from_always_listed_tool():
         with patch.object(server, "_toolset_instances", instances):
             await server._refresh_toolsets(context, call)
             enabled[:] = ["read"]
-            with pytest.raises(ToolError, match="actions.*switched off.*My tools > Settings"):
+            with pytest.raises(
+                ToolError, match="actions.*switched off.*My tools > What AI can use"
+            ):
                 await server._refresh_toolsets(context, call)
         assert calls == ["moved"]
         assert "actions" in server.toolset_summary()["disabledToolsets"]
         tools = {tool.name: tool for tool in await revit_server.mcp.list_tools()}
         assert "revit_list_tools" in CONTROL_TOOLS
         description = tools["revit_list_tools"].description
-        assert "disabled sets" in description and "My tools > Settings" in description
+        assert "disabled sets" in description and "My tools > What AI can use" in description
         assert "revit_get_tool" in description
 
     asyncio.run(scenario())
@@ -221,3 +223,14 @@ def test_ribbon_settings_list_the_same_tools_as_the_server() -> None:
     expected[data["alwaysOn"]] = always_on
     assert {item["name"]: set(item["tools"]) for item in data["sets"]} == expected
     assert set(data["controls"]) == set(CONTROL_TOOLS)
+    manifest = Path(__file__).parents[2] / "docs/tool-manifest.json"
+    # Read only means "never changes the model": each of these writes only its own report file.
+    never_changes_model = {"revit_model_health", "revit_model_audit"} | {
+        tool["name"]
+        for tool in json.loads(manifest.read_text(encoding="utf-8"))["tools"]
+        if tool["access"] == "read_only"
+    }
+    assert {item["name"]: item["access"] for item in data["sets"]} == {
+        name: "read_only" if tools <= never_changes_model else "modifying"
+        for name, tools in expected.items()
+    }
