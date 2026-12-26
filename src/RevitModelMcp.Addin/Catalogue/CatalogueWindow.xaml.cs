@@ -457,13 +457,17 @@ public partial class CatalogueWindow : Window
     }
 
     // Checked, not Click: assistive technology selects a tab without clicking it.
-    private void PageChecked(object sender, RoutedEventArgs args) => Execute(() =>
+    private void PageChecked(object sender, RoutedEventArgs args)
     {
+        // The first tab is checked while the window is still being built.
         if (!IsLoaded) return;
-        if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Idle) _catalogState = CatalogState.Loading;
-        Render();
-        if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Loading && _catalog is null && _catalogError is null) _ = LoadCatalogAsync();
-    });
+        Execute(() =>
+        {
+            if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Idle) _catalogState = CatalogState.Loading;
+            Render();
+            if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Loading && _catalog is null && _catalogError is null) _ = LoadCatalogAsync();
+        });
+    }
     private void ClearSearchClick(object sender, RoutedEventArgs args) { Search.Clear(); Search.Focus(); }
     private void Export(string? name = null) { SetNotice(ToolShareDialogs.Export(_application, this, name)); Refresh(); }
     private void ImportClick(object sender, RoutedEventArgs args) => Execute(() =>
