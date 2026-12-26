@@ -14,14 +14,14 @@ Use this path on Windows 10 or 11 with Revit 2022-2027 and an installed local MC
    The SingleUser installer needs no administrator rights.
 3. Start Revit, choose **Always Load** for Model MCP, and open a model.
 4. Click **Model MCP > Model MCP > Connect AI app**, then **Connect** for your app.
-   For Claude Code, **Connect** registers the server in one click; **Copy command** is the manual alternative.
+   For Claude, one click connects the Claude app and Claude Code.
    Fully restart the app.
 5. Ask: **Call `revit_ping`, then tell me which model is open.**
    Allow the read tool calls when your app requests permission.
    A successful ping confirms access to Revit; the model response confirms access to the open project.
-   **Configured** alone is not evidence of a live connection.
+   **Connected** alone is not evidence of a live connection.
 
-Connect writes local configuration for Claude Desktop, Cursor, VS Code, Codex and OpenCode.
+Connect writes local configuration for Claude Desktop, Claude Code, Codex, VS Code, Cursor and OpenCode.
 It does not provide a separate ChatGPT Desktop integration.
 Configuration support is not a recorded live test; see [tested clients](tested-clients.md).
 If an app shows **Not installed**, start it once to create its profile, then reopen Connect.
@@ -151,20 +151,23 @@ It appears and disappears instantly; there are no animations, including with red
 
 ### Connect an AI app
 
-**Connect AI app** has one **Connect** button per detected app.
+**Connect AI app** shows one card with one button for each app found on the computer.
+Claude is one card: it covers the Claude app, the Claude app from the Microsoft Store and Claude Code in the terminal, and **Connect** connects every part that is installed.
+Apps that were not found are under **Other supported apps**, each with a link to its official download page.
 **Connect** registers the local server with `REVIT_MCP_HOST=local` and `REVIT_MCP_REDACT_PATHS=1` in an app you explicitly choose.
 When the MSI installed the bundled server, the entry starts that executable directly (`%LocalAppData%\Programs\Model MCP\server\revit-model-mcp.exe` for the single-user MSI, `%ProgramFiles%\Model MCP\server\revit-model-mcp.exe` for the multi-user MSI) and nothing else needs to be installed.
 Without it (add-in bundle or ZIP installs) the entry is `uvx revit-model-mcp`, and uv must be on the PATH.
-The dialog shows which one it will write.
-It does not install the apps or change their configuration until you choose **Connect**, **Update** or **Remove**.
+**Advanced** shows which one the window will write.
+The window does not install the apps or change their configuration until you choose **Connect**, **Update** or **Disconnect**.
 
-**Check connection** reads the local channel state and detected app configurations without changing them, then starts the bundled server briefly to verify its version and MCP tools.
+**Advanced > Test connection** reads the local channel state and detected app configurations without changing them, then starts the bundled server briefly to verify its version and MCP tools.
 Each line starts with **ok**, **not connected**, **warning** or **problem** and gives advice; the startup check stops after about 20 seconds and closes its process.
 **not connected** means the app is installed but has no `revit-model-mcp` entry; it is not an error.
 The `uvx` version cannot be checked offline.
 The modal window cannot serve Revit API requests: close it and ask your AI app to call `revit_ping` for the full connection check.
+**Advanced** also has the agent skill option, the Claude Code command for pasting into a terminal yourself, and **Open backup folder**.
 
-![Connect AI app window with Connect and Check connection results](assets/gallery/connect-check.png)
+![Connect AI app window with Connect buttons and connection test results](assets/gallery/connect-check.png)
 
 The full-UI SingleUser MSI offers a final **Connect AI apps** window without opening Revit, with the same **Connect** choices.
 All boxes start unchecked; only selected apps receive an entry, through the same backup and atomic-write code as the Revit dialog.
@@ -179,27 +182,31 @@ Restart connected apps, open a model in Revit, and ask the app to call `revit_pi
 |---|---|
 | Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json` |
 | Claude Desktop (Microsoft Store) | `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude_desktop_config.json` |
-| Cursor | `%USERPROFILE%\.cursor\mcp.json` |
+| Claude Code | `%USERPROFILE%\.claude.json` (or `%CLAUDE_CONFIG_DIR%\.claude.json` when `CLAUDE_CONFIG_DIR` is set); read only, changed through the `claude` command |
+| Cursor (now called Grok Build) | `%USERPROFILE%\.cursor\mcp.json` |
 | Visual Studio Code | `%APPDATA%\Code\User\mcp.json` |
 | Codex | `%USERPROFILE%\.codex\config.toml` (or `%CODEX_HOME%\config.toml` when `CODEX_HOME` is set) |
 | OpenCode | `%USERPROFILE%\.config\opencode\opencode.json` (or `opencode.jsonc` when only that file exists) |
 
 Each app shows one state:
 
-- **Not installed**: the app's folder does not exist. Nothing can be changed.
-- **Not configured**: the app is there and has no `revit-model-mcp` entry. **Connect** creates it.
-- **Configured**: the entry exists and starts the server the dialog would write (same command and arguments; the environment is not compared). **Remove** deletes it. **Connect** never overwrites an existing entry.
-- **Configured (custom command)**: the entry exists but starts another command, for example `uvx revit-model-mcp==0.6.0` while the bundled executable is installed. **Update** replaces only that entry with the one the dialog would write and keeps the environment variables you added to it, after a backup; **Remove** deletes it. Nothing is changed until you press a button.
-- **Network folder, not checked**: `CODEX_HOME` points to a network folder. The window contacts it only when you press **Check** or **Check connection**. The installer window does not list Codex in this case.
-- **Config unreadable**: the file cannot be read or is not valid JSON or TOML, or the entry uses a layout the add-in does not edit (for example an inline TOML table). The file is left untouched; fix it by hand.
+- **Connect** button: at least one installed part of the app has no `revit-model-mcp` entry, and no part has an entry that starts another command. **Connect** creates the missing entry and never replaces an existing one.
+- **Connected**: every installed part has the entry, and it starts the server the window would write (same command and arguments; the environment is not compared).
+- **Connected to a different version.**: the entry starts another command, for example `uvx revit-model-mcp==0.6.0` while the bundled executable is installed. **Update** replaces only that entry with the one the window would write, keeps the environment variables you added to it, and also connects the parts that have no entry yet. Nothing is changed until you press the button.
+- **Claude Code has its own settings for Model MCP. They were not changed.**: the Claude Code entry has environment variables, headers, a URL or other keys of your own, so **Update** leaves it alone. To replace it, run `claude mcp remove revit-model-mcp --scope user`, then the command from **Advanced > Copy the Claude Code command**.
+- **The change ... could not be confirmed.**: the settings read after the change do not show it. **Show details** says what was found.
+- **Could not connect.** or **The settings file cannot be read.**: the file cannot be read or is not valid JSON or TOML, or the entry uses a layout the add-in does not edit (for example an inline TOML table). The file is left untouched; fix it by hand and press **Try again**. **Show details** has the path and the reason. When only one part of Claude fails, **Try again** repeats only that part.
+- **The settings are in a network folder. Not checked.**: `CODEX_HOME` points to a network folder. The window contacts it only when you press **Check** or **Test connection**. The installer window does not list Codex in this case.
 
-Connect, Update and Remove change only the `revit-model-mcp` entry. Other servers, comments, unknown keys and indentation stay as they were. Before every change the add-in copies the old file next to it as `<file>.<yyyyMMdd-HHmmss>.bak`, then replaces the file in one step. Restart the app to load the change.
+The **⋯** menu of an app has **Disconnect**, **Open settings file** and, when the add-in made a backup, **Show backup**.
+**Disconnect** removes the entry from every part of the app.
 
-The **Claude Code** row has a **Connect** button that registers the server in one click, and a **Copy command** button for pasting the command into a terminal yourself.
-It shows **Not installed** when `claude.exe` is not in a local PATH folder (network folders are skipped), **Installed** when it is, and **Connected** after **Connect** succeeds in this window.
-The window does not read the Claude Code settings, so an earlier registration shows as **Installed**; run `claude mcp list` to see it.
-With an MSI installation, this command uses the bundled executable, not uvx.
-For a remote workstation, a managed install pinned to a release, or settings the dialog does not write, edit the configuration by hand as described above.
+Connect, Update and Disconnect change only the `revit-model-mcp` entry. Other servers, comments, unknown keys and indentation stay as they were. Before every change the add-in copies the old file next to it as `<file>.<yyyyMMdd-HHmmss>.bak`, then replaces the file in one step. Restart the app to load the change.
+
+Claude Code is part of the Claude card when `claude.exe` is in a local PATH folder (network folders are skipped).
+The window reads the user entry in the Claude Code settings to show its state and never writes that file: **Connect**, **Update** and **Disconnect** run `claude mcp` commands with `--scope user`, so there is no backup file for it.
+**Advanced > Copy the Claude Code command** copies the command for a terminal. With an MSI installation it uses the bundled executable, not uvx.
+For a remote workstation, a managed install pinned to a release, or settings the window does not write, edit the configuration by hand as described above.
 
 ### Managed installs
 

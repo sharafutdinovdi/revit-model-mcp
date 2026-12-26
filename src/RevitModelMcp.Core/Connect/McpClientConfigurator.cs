@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using RevitModelMcp.Core.Control;
 
 namespace RevitModelMcp.Core.Connect;
@@ -118,6 +119,28 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
         if (!StrictUtf8.TryDecode(bytes, out var text))
             throw new McpConfigException($"{Path.GetFileName(path)} is not UTF-8 text, so it is left untouched. Save it as UTF-8 and try again.");
         return (hasBom ? text.Substring(1) : text, hasBom);
+    }
+
+    /// <summary>The newest backup this class made of a settings file, or null when there is none or the folder cannot be read.</summary>
+    public static McpConfigBackup? LatestBackup(McpClientTarget target)
+    {
+        var name = Path.GetFileName(target.ConfigPath);
+        try
+        {
+            var folder = Path.GetDirectoryName(target.ConfigPath)!;
+            if (!Directory.Exists(folder)) return null;
+            return Directory.EnumerateFiles(folder, name + ".*.bak")
+                .Select(path => (Path: path, Match: Regex.Match(Path.GetFileName(path), "^" + Regex.Escape(name) + @"\.(\d{8}-\d{6})(?:-(\d+))?\.bak$", RegexOptions.IgnoreCase)))
+                .Where(file => file.Match.Success)
+                .OrderByDescending(file => file.Match.Groups[1].Value, StringComparer.Ordinal)
+                .ThenByDescending(file => file.Match.Groups[2].Success ? file.Match.Groups[2].Value.PadLeft(10, '0') : "", StringComparer.Ordinal)
+                .Select(file => new McpConfigBackup(file.Path, file.Match.Groups[1].Value))
+                .FirstOrDefault();
+        }
+        catch (Exception exception) when (IsFileError(exception))
+        {
+            return null;
+        }
     }
 
     private string Backup(string path)

@@ -60,5 +60,10 @@ public sealed record McpClientStatus(McpClientTarget Target, McpClientState Stat
 /// <param name="BackupPath">The backup of the previous file, or null when none existed or nothing changed.</param>
 public sealed record McpConfigChange(bool Changed, string? BackupPath);
 
+/// <summary>A copy of a settings file made before a change.</summary>
+/// <param name="Path">The backup file.</param>
+/// <param name="Stamp">When it was made, as <c>yyyyMMdd-HHmmss</c>.</param>
+public sealed record McpConfigBackup(string Path, string Stamp);
+
 /// <summary>Raised when the configuration cannot be changed safely.</summary>
 public sealed class McpConfigException(string message) : Exception(message);

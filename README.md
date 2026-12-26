@@ -57,12 +57,11 @@ Use Windows 10 or 11 with Revit 2022-2027 and an installed local MCP client.
    Continue only for a download from the official release.
 3. Open Revit, choose **Always Load** for Model MCP, and open a model.
    This separate Revit prompt permits the unsigned add-in to run inside Revit.
-4. Click **Model MCP > Model MCP > Connect AI app**, then **Add** for your app.
-   For Claude Code, click **Copy command** and run it in a terminal instead.
+4. Click **Model MCP > Model MCP > Connect AI app**, then **Connect** for your app.
    Fully restart the app.
 5. Ask: **Call `revit_ping`, then tell me which model is open.**
    A successful ping proves access to Revit; the model response confirms access to the open project.
-   A **Configured** label alone is not a live connection test.
+   A **Connected** label alone is not a live connection test.
 
 Connect supports Claude Desktop, Cursor, VS Code and local Codex configuration.
 It does not provide a separate ChatGPT Desktop integration.
