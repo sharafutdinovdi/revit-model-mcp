@@ -32,6 +32,7 @@ public partial class RibbonLayoutWindow : Window
         _tools = tools;
         _gate = gate;
         InitializeComponent();
+        Icon = Control.AppDialog.LoadAppIcon();
         HouseTheme.Attach(this);
         Kind.ItemsSource = RibbonLayoutPrompts.KindLabels;
         ShowPlaces(0);

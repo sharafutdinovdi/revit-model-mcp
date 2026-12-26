@@ -86,7 +86,8 @@ internal static class RibbonLayoutPrompts
             Width = 420,
             SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize,
-            ShowInTaskbar = false
+            ShowInTaskbar = false,
+            Icon = Control.AppDialog.LoadAppIcon()
         };
         HouseTheme.Attach(dialog);
         var content = new StackPanel();
