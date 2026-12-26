@@ -21,8 +21,8 @@
                 <DockPanel>
                     <TextBlock x:Name="SlotHeader" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" AutomationProperties.AutomationId="MyTools.SlotSummary"/>
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="ToolsTab" GroupName="CataloguePage" IsChecked="True" Content="My tools" Click="PageClick" Style="{DynamicResource KitTab}" AutomationProperties.AutomationId="MyTools.ToolsTab"/>
-                        <RadioButton x:Name="CatalogTab" GroupName="CataloguePage" Content="Get more" Click="PageClick" Style="{DynamicResource KitTab}" AutomationProperties.AutomationId="MyTools.CatalogTab"/>
+                        <RadioButton x:Name="ToolsTab" GroupName="CataloguePage" IsChecked="True" Content="My tools" Checked="PageChecked" Style="{DynamicResource KitTab}" AutomationProperties.AutomationId="MyTools.ToolsTab"/>
+                        <RadioButton x:Name="CatalogTab" GroupName="CataloguePage" Content="Get more" Checked="PageChecked" Style="{DynamicResource KitTab}" AutomationProperties.AutomationId="MyTools.CatalogTab"/>
                     </StackPanel>
                 </DockPanel>
             </Border>

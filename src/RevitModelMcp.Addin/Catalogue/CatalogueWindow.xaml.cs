@@ -456,8 +456,10 @@ public partial class CatalogueWindow : Window
         _searchTimer.Start();
     }
 
-    private void PageClick(object sender, RoutedEventArgs args) => Execute(() =>
+    // Checked, not Click: assistive technology selects a tab without clicking it.
+    private void PageChecked(object sender, RoutedEventArgs args) => Execute(() =>
     {
+        if (!IsLoaded) return;
         if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Idle) _catalogState = CatalogState.Loading;
         Render();
         if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Loading && _catalog is null && _catalogError is null) _ = LoadCatalogAsync();
