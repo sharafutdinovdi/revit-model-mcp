@@ -972,7 +972,7 @@
     },
     {
       "name": "revit_list_tools",
-      "description": "List saved tools, packs and disabled sets. My tools > Settings enables built-ins. revit_get_tool reviews saved schemas.",
+      "description": "List saved tools, packs and disabled sets. My tools > What AI can use enables built-ins. revit_get_tool reviews saved schemas.",
       "toolset": "core",
       "access": "read_only",
       "annotations": {

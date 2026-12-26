@@ -4,8 +4,8 @@ description: "Model MCP tool reference with toolsets, arguments, response contra
 
 # Tool reference
 
-The default tool list contains 97 tools, about 29,467 tokens.
-The `core,read` selection contains 32 tools, about 8,883 tokens.
+The default tool list contains 97 tools, about 29,469 tokens.
+The `core,read` selection contains 32 tools, about 8,885 tokens.
 These estimates come from `build/tool_size.py`; the [tool list size](#tool-list-size) table lists bytes and counts by toolset.
 
 confirm_token is a two-step handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog. The token does not prove human approval.
@@ -24,7 +24,7 @@ Task presets expand to the toolsets below, with `core` always included.
 The server discovery instructions recommend a preset for each task.
 Set `REVIT_MCP_TOOLSETS=preset:audit` in the client's server environment, or pass `--toolsets preset:audit`, then restart the server connection.
 Deployment selection changes require a server reconnect.
-The **My tools** window (**AI sets**) changes the running workstation selection without a reconnect.
+**My tools > What AI can use** changes the running workstation selection without a reconnect.
 Deployment selection still defines the maximum set exposed to chat.
 `revit_list_tools` reports the current preset and disabled sets.
 Comma-separated selections combine by union, for example `preset:families,views-sheets`; `all` restores full discovery.
@@ -68,7 +68,7 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 
 | Toolset | Tools | Bytes | About tokens |
 | --- | --- | --- | --- |
-| `core` | 15 | 12,894 | 3,223 |
+| `core` | 15 | 12,901 | 3,225 |
 | `read` | 13 | 18,469 | 4,617 |
 | `actions` | 9 | 10,810 | 2,702 |
 | `documents` | 6 | 4,879 | 1,219 |
@@ -79,23 +79,23 @@ The tools/list byte budget in `server/tests/test_toolsets.py` is a context-growt
 | `export` | 4 | 7,083 | 1,770 |
 | `batch` | 7 | 8,136 | 2,034 |
 | `code` | 9 | 12,686 | 3,171 |
-| `all` (default) | 97 | 117,869 | 29,467 |
-| `core,read` | 32 | 35,535 | 8,883 |
+| `all` (default) | 97 | 117,876 | 29,469 |
+| `core,read` | 32 | 35,542 | 8,885 |
 
 ### Preset and full-result costs
 
 | Selection | Tools | Schema baseline bytes | Estimated tokens | Full result bytes |
 | --- | --- | --- | --- | --- |
-| `all` | 97 | 117,869 | 29,467 | 118,034 |
-| `core,read` | 32 | 35,535 | 8,883 | 35,635 |
-| `preset:audit` | 38 | 40,414 | 10,103 | 40,520 |
-| `preset:edit` | 69 | 76,060 | 19,015 | 76,197 |
-| `preset:families` | 48 | 57,490 | 14,372 | 57,606 |
-| `preset:sheets` | 64 | 72,333 | 18,083 | 72,465 |
-| `preset:batch` | 54 | 64,147 | 16,036 | 64,269 |
-| `coordinator` | 52 | 59,535 | 14,883 | 59,655 |
-| `sheets` | 64 | 72,333 | 18,083 | 72,465 |
-| `code-first` | 30 | 30,459 | 7,614 | 30,557 |
+| `all` | 97 | 117,876 | 29,469 | 118,041 |
+| `core,read` | 32 | 35,542 | 8,885 | 35,642 |
+| `preset:audit` | 38 | 40,421 | 10,105 | 40,527 |
+| `preset:edit` | 69 | 76,067 | 19,016 | 76,204 |
+| `preset:families` | 48 | 57,497 | 14,374 | 57,613 |
+| `preset:sheets` | 64 | 72,340 | 18,085 | 72,472 |
+| `preset:batch` | 54 | 64,154 | 16,038 | 64,276 |
+| `coordinator` | 52 | 59,542 | 14,885 | 59,662 |
+| `sheets` | 64 | 72,340 | 18,085 | 72,472 |
+| `code-first` | 30 | 30,466 | 7,616 | 30,564 |
 
 The preset measurements include always-listed controls in both distributions.
 Store adds native consent without changing the discovery schemas.

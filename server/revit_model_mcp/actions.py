@@ -1239,7 +1239,7 @@ def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
 
     @action
     async def revit_list_tools() -> dict[str, Any]:
-        """List saved tools, packs and disabled sets. My tools > Settings enables built-ins. revit_get_tool reviews saved schemas."""
+        """List saved tools, packs and disabled sets. My tools > What AI can use enables built-ins. revit_get_tool reviews saved schemas."""
         result = await send("list-tools")
         if isinstance(data := result.get("data"), dict):
             membership = {entry["name"]: entry for entry in data.pop("packMembership", [])}
