@@ -570,7 +570,7 @@ internal static class ToolShareDialogs
         dialog.Content = root; UpdateStates(defaults: true);
         dialog.ShowDialog();
         if (imported.Count == 0) return (null, finished ? "No tools were imported." : "Import canceled.", finished);
-        var overflowNotice = overflowCount > 0 ? " " + ToolRibbonSlots.ImportOverflowNotice(overflowCount) : "";
+        var overflowNotice = overflowCount > 0 ? " " + RibbonPlan.ImportOverflowNotice(overflowCount) : "";
         return (imported[0].Tool.Name, imported.Count == 1
             ? $"Imported {imported[0].Row.Share!.Label} ({imported[0].Tool.Revision[..12]}). The first run asks for review.{overflowNotice}"
             : $"Imported {imported.Count} tools. The first run of each tool asks for review.{overflowNotice}", false);
@@ -596,21 +596,15 @@ internal static class ToolShareDialogs
         ImportGate();
         if (Installed(entry.Name)?.Revision != entry.ReviewedRevision || new PackStore(MyTools.Store).Owner(entry.Name) != entry.ReviewedOwner)
             throw new InvalidOperationException("The installed tool or owning pack changed during review.");
-        var tools = MyTools.Store.List();
-        var managed = PackRibbon.ManagedNames(new PackStore(MyTools.Store).Catalogue());
-        var slots = ToolRibbonSlots.Assign(tools.Select(tool => tool.Name).Where(name => !managed.Contains(name)), name =>
-        {
-            var tool = tools.First(candidate => candidate.Name == name);
-            return MyTools.Presentation.Get(name, ToolArguments.Title(tool.Parameters));
-        });
         var presentation = share.ApplyTo(MyTools.Presentation.Get(entry.Name, ToolArguments.Title(share.Parameters)));
         if (previous is null)
         {
-            listOnly = slots.Count >= ToolRibbonSlots.Capacity;
+            var snapshot = ToolStoreSnapshot.Read(MyTools.Store);
+            listOnly = !MyToolsRibbon.Plan(snapshot).HasRoomFor(entry.Name);
             presentation = presentation with
             {
                 Hidden = listOnly,
-                Order = tools.Select(tool => MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters)).Order).DefaultIfEmpty(-1).Max() + 1
+                Order = snapshot.Tools.Select(tool => snapshot[tool.Name].Presentation.Order).DefaultIfEmpty(-1).Max() + 1
             };
         }
         MyTools.Store.Save(definition);

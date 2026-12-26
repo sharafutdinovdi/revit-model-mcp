@@ -29,6 +29,7 @@ Paths are relative to `src/RevitModelMcp.Addin/`.
 | `Control/RibbonToolRunner.cs` | Plain saved-tool parameter form, progress, and result |
 | `Catalogue/HouseTheme.cs` | Design Kit attachment and high-contrast overrides for catalogue and pack windows |
 | `Catalogue/PackReviewWindow.xaml` | Install, update, details, and removal review with source and code diff tabs |
+| `Catalogue/RibbonLayoutWindow.xaml` | Arrange ribbon dialog with preview, places and their tools |
 | `PackForms/PackRunWindow.xaml` | Generated pack input, preview, progress, and result shell |
 | `Consent/ConsentWindow.cs` | Runtime approval and source review |
 

@@ -1,0 +1,71 @@
+<Window x:Class="RevitModelMcp.Catalogue.RibbonLayoutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Arrange ribbon" Width="900" Height="700" MinWidth="720" MinHeight="560"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RevitModelMcp;component/Catalogue/RibbonLayoutStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel Margin="20,12,20,0">
+            <DockPanel>
+                <TextBlock x:Name="Counter" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" AutomationProperties.AutomationId="RibbonLayout.Counter"/>
+                <TextBlock Text="Arrange ribbon" Style="{DynamicResource WindowHeading}"/>
+            </DockPanel>
+            <TextBlock Text="Choose where your own tools sit on the Model MCP tab. Packs keep their own panels." Style="{DynamicResource Caption}" Margin="0,2,0,8"/>
+            <Border Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="6">
+                <ScrollViewer x:Name="PreviewScroll" Height="112" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="RibbonLayout.Preview" AutomationProperties.Name="Ribbon preview">
+                    <StackPanel x:Name="Preview" Orientation="Horizontal" Margin="4,6,4,2"/>
+                </ScrollViewer>
+            </Border>
+        </StackPanel>
+        <Grid Grid.Row="1" Margin="20,12,20,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="6*"/></Grid.ColumnDefinitions>
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="Places on the ribbon" Style="{DynamicResource SectionHeading}" Margin="0,0,0,8"/>
+                <StackPanel x:Name="GroupOptions" DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                    <DockPanel>
+                        <TextBlock Text="Show as" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="Kind" SelectionChanged="KindChanged" AutomationProperties.AutomationId="RibbonLayout.Kind" AutomationProperties.Name="Show the group as"/>
+                    </DockPanel>
+                    <TextBlock x:Name="KindHelp" Style="{DynamicResource Caption}" Margin="0,4,0,8"/>
+                    <CheckBox x:Name="TakesNew" Content="Put new tools in this group" Click="TakesNewClick" AutomationProperties.AutomationId="RibbonLayout.TakesNewTools"/>
+                </StackPanel>
+                <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <Button x:Name="AddGroup" Content="Add group…" Click="AddGroupClick" Margin="0,0,6,6" ToolTipService.ShowOnDisabled="True" AutomationProperties.AutomationId="RibbonLayout.AddGroup"/>
+                    <Button x:Name="RenameGroup" Content="Rename…" Click="RenameGroupClick" Margin="0,0,6,6" AutomationProperties.AutomationId="RibbonLayout.RenameGroup"/>
+                    <Button x:Name="DeleteGroup" Content="Delete…" Click="DeleteGroupClick" Margin="0,0,6,6" AutomationProperties.AutomationId="RibbonLayout.DeleteGroup"/>
+                    <Button x:Name="GroupUp" Content="Move up" Click="GroupUpClick" Margin="0,0,6,6" AutomationProperties.AutomationId="RibbonLayout.GroupUp" AutomationProperties.Name="Move group up"/>
+                    <Button x:Name="GroupDown" Content="Move down" Click="GroupDownClick" Margin="0,0,6,6" AutomationProperties.AutomationId="RibbonLayout.GroupDown" AutomationProperties.Name="Move group down"/>
+                </WrapPanel>
+                <ListBox x:Name="PlaceList" SelectionChanged="PlaceSelected" AutomationProperties.AutomationId="RibbonLayout.Places" AutomationProperties.Name="Places on the ribbon"/>
+            </DockPanel>
+            <DockPanel Grid.Column="2">
+                <TextBlock x:Name="ToolsHeading" DockPanel.Dock="Top" Style="{DynamicResource SectionHeading}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
+                <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <Button x:Name="AddTools" Content="Add tools…" Click="AddToolsClick" Margin="0,0,6,6" ToolTipService.ShowOnDisabled="True" AutomationProperties.AutomationId="RibbonLayout.AddTools"/>
+                    <Button x:Name="RemoveTools" Content="Remove" ToolTip="Take the selected tools off the ribbon. They stay in My tools." Click="RemoveToolsClick" Margin="0,0,6,6" AutomationProperties.AutomationId="RibbonLayout.RemoveTools"/>
+                    <Button x:Name="ToolUp" Content="Move up" Click="ToolUpClick" Margin="0,0,6,6" AutomationProperties.AutomationId="RibbonLayout.ToolUp" AutomationProperties.Name="Move tool up"/>
+                    <Button x:Name="ToolDown" Content="Move down" Click="ToolDownClick" Margin="0,0,6,6" AutomationProperties.AutomationId="RibbonLayout.ToolDown" AutomationProperties.Name="Move tool down"/>
+                    <Button x:Name="MoveTools" Content="Move to…" Click="MoveToolsClick" Margin="0,0,6,6" AutomationProperties.AutomationId="RibbonLayout.MoveTools" AutomationProperties.Name="Move to another group"/>
+                </WrapPanel>
+                <Grid>
+                    <ListBox x:Name="ToolItems" SelectionMode="Extended" SelectionChanged="ToolSelected" AutomationProperties.AutomationId="RibbonLayout.Tools" AutomationProperties.Name="Tools in this place"/>
+                    <TextBlock x:Name="NoTools" Text="No tools here yet. Use Add tools." Style="{DynamicResource Caption}" Margin="16,14" IsHitTestVisible="False" VerticalAlignment="Top"/>
+                </Grid>
+            </DockPanel>
+        </Grid>
+        <DockPanel Grid.Row="2" Margin="20,12,20,16">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                <Button Content="Cancel" IsCancel="True" Style="{DynamicResource SecondaryButton}" AutomationProperties.AutomationId="RibbonLayout.Cancel"/>
+                <Button Content="Save" Click="SaveClick" Style="{DynamicResource PrimaryButton}" Margin="8,0,0,0" AutomationProperties.AutomationId="RibbonLayout.Save"/>
+            </StackPanel>
+            <TextBlock x:Name="Error" Foreground="{DynamicResource Error}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="RibbonLayout.Error"/>
+        </DockPanel>
+    </Grid>
+</Window>
