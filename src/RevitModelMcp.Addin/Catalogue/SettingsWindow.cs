@@ -30,6 +30,7 @@ internal sealed class SettingsWindow : Window
     internal SettingsWindow()
     {
         Title = Heading;
+        Icon = Control.AppDialog.LoadAppIcon();
         Width = 900;
         Height = Math.Min(760, SystemParameters.WorkArea.Height);
         MinWidth = 640;
