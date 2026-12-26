@@ -6,6 +6,51 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0](https://github.com/sharafutdinovdi/revit-model-mcp/compare/v3.2.0...v4.0.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **parameters:** refuse numbers with an ambiguous thousands separator ([#555](https://github.com/sharafutdinovdi/revit-model-mcp/issues/555))
+* **script:** stop runaway scripts, check code without running it, warn on real API calls ([#557](https://github.com/sharafutdinovdi/revit-model-mcp/issues/557))
+
+### Features
+
+* **actions:** show what a deletion takes with it before it happens ([#556](https://github.com/sharafutdinovdi/revit-model-mcp/issues/556)) ([a3838a2](https://github.com/sharafutdinovdi/revit-model-mcp/commit/a3838a29d3ee27d93f146ae64fd4ef2101a24224))
+* **api:** check code against Revit 2022-2027 without installing them ([#564](https://github.com/sharafutdinovdi/revit-model-mcp/issues/564)) ([42444b5](https://github.com/sharafutdinovdi/revit-model-mcp/commit/42444b59292bb90f34ef6e4e66dfa08c117e8da5))
+* **connect:** clearer Connect AI window that keeps user settings ([#562](https://github.com/sharafutdinovdi/revit-model-mcp/issues/562)) ([c69825b](https://github.com/sharafutdinovdi/revit-model-mcp/commit/c69825b7a490ded3d3f41aa2d96b38049e6e1847))
+* **lookup:** complete reference data for exact API lookups ([#563](https://github.com/sharafutdinovdi/revit-model-mcp/issues/563)) ([5f9327c](https://github.com/sharafutdinovdi/revit-model-mcp/commit/5f9327c4d2db099c181b43ef6ca6217193c7e134))
+* **schedules:** create area schedules for a chosen area scheme ([#554](https://github.com/sharafutdinovdi/revit-model-mcp/issues/554)) ([7ce0475](https://github.com/sharafutdinovdi/revit-model-mcp/commit/7ce047563699b7dad38d8ad9514e66a2496b9a80))
+* **script:** stop runaway scripts, check code without running it, warn on real API calls ([#557](https://github.com/sharafutdinovdi/revit-model-mcp/issues/557)) ([853aa21](https://github.com/sharafutdinovdi/revit-model-mcp/commit/853aa2152e250dcdd1fc11a815f7743bc5f1c913))
+* **tools:** test saved tools without changing the model ([#565](https://github.com/sharafutdinovdi/revit-model-mcp/issues/565)) ([fc0adbc](https://github.com/sharafutdinovdi/revit-model-mcp/commit/fc0adbc4e0511811b714a2cd1f677b1dc5b65121))
+
+
+### Bug Fixes
+
+* **actions:** show areas in area plans and ignore Project Browser focus ([#559](https://github.com/sharafutdinovdi/revit-model-mcp/issues/559)) ([0effbdf](https://github.com/sharafutdinovdi/revit-model-mcp/commit/0effbdfa7d2378419bf666e8dd1dd81a817218bb))
+* **addin:** show where My Tools buttons go and report duplicate manifests ([#561](https://github.com/sharafutdinovdi/revit-model-mcp/issues/561)) ([6d7aeb7](https://github.com/sharafutdinovdi/revit-model-mcp/commit/6d7aeb7525b15cd2eeeccc8294a1261d0f32a398))
+* **connect:** update the agent skill of an earlier release ([#576](https://github.com/sharafutdinovdi/revit-model-mcp/issues/576)) ([e835ce7](https://github.com/sharafutdinovdi/revit-model-mcp/commit/e835ce7cee7f79c006b5279904e1796ede1c5b22))
+* **parameters:** refuse numbers with an ambiguous thousands separator ([#555](https://github.com/sharafutdinovdi/revit-model-mcp/issues/555)) ([9e85d8a](https://github.com/sharafutdinovdi/revit-model-mcp/commit/9e85d8ac42c504f0654d50bb8014363b7d712ffd))
+* **server:** compact results, stable client identity and reliable policy lookup ([#558](https://github.com/sharafutdinovdi/revit-model-mcp/issues/558)) ([0d34ee9](https://github.com/sharafutdinovdi/revit-model-mcp/commit/0d34ee980b6709a51a6aac0bbbe68191631db088))
+
+
+### Performance
+
+* **addin:** open and search My Tools without freezing Revit ([#560](https://github.com/sharafutdinovdi/revit-model-mcp/issues/560)) ([9a26a0c](https://github.com/sharafutdinovdi/revit-model-mcp/commit/9a26a0cb13eb4e36159d1a0764dd64b594125f25))
+
+
+### Documentation
+
+* generate tool argument tables from the tool registry ([#571](https://github.com/sharafutdinovdi/revit-model-mcp/issues/571)) ([9a481d4](https://github.com/sharafutdinovdi/revit-model-mcp/commit/9a481d492a53d7c1579c78a002df6ab71624f02b))
+* link the Model Motion guide ([#569](https://github.com/sharafutdinovdi/revit-model-mcp/issues/569)) ([1bfdce4](https://github.com/sharafutdinovdi/revit-model-mcp/commit/1bfdce4d8d7e16c73af4b481ea12ca83f0ad8f71))
+
+
+### Dependencies
+
+* **deps:** Bump node-forge from 1.4.3 to 1.4.4 in /build/mcpb ([#510](https://github.com/sharafutdinovdi/revit-model-mcp/issues/510)) ([df74afc](https://github.com/sharafutdinovdi/revit-model-mcp/commit/df74afc496320376d3a017a24e2f3c498fa67d7a))
+* **deps:** Bump python from `94d3426` to `08a4c22` ([#492](https://github.com/sharafutdinovdi/revit-model-mcp/issues/492)) ([98182fd](https://github.com/sharafutdinovdi/revit-model-mcp/commit/98182fd0951f7e86d8c4b0682da0f274c4e608df))
+* **deps:** update Ruff, uv, documentation and server packages ([#572](https://github.com/sharafutdinovdi/revit-model-mcp/issues/572)) ([196d5d6](https://github.com/sharafutdinovdi/revit-model-mcp/commit/196d5d60707b532eb52f2b848df5be02ccd0189e))
+
 ## [3.2.0](https://github.com/sharafutdinovdi/revit-model-mcp/compare/v3.1.0...v3.2.0) (2026-12-14)
 
 
