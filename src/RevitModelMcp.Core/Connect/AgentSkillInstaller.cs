@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace RevitModelMcp.Core.Connect;
 
 /// <summary>What happened to one client's <c>SKILL.md</c>.</summary>
@@ -6,7 +8,7 @@ public enum AgentSkillStatus
     /// <summary>The file was created.</summary>
     Installed,
 
-    /// <summary>A modified file was replaced because force was set.</summary>
+    /// <summary>A file of an earlier release was replaced, or a modified one because force was set.</summary>
     Updated,
 
     /// <summary>The file already has the bundled content.</summary>
@@ -33,6 +35,16 @@ public sealed class AgentSkillInstaller(string home, string? codexHome = null)
     public static IReadOnlyList<string> Clients { get; } = ["claude", "codex", "cursor", "antigravity", "vscode"];
 
     private const string SkillName = "revit-model-mcp";
+
+    // SHA-256 of the skill in every release, also in install_skills.py. A file with one of these was not edited by the user.
+    // When SKILL.md changes, add its hash and keep the earlier ones.
+    private static readonly string[] ReleasedContent =
+    [
+        "9C0B24007DA97B4CDF9CCB9029E535215F084E0B2503C2754A6D9B8B7D8BF7C6", // 3.1.0
+        "0BA35DD787E6ED434B07977ABF43760800A1011D827F322470CFBC2E5179DF50", // 3.2.0
+        "005326EBCA25375DAA288F9BA6704D31E28024A937C3FC21DCBF46C653F260F5" // 4.0.0
+    ];
+
     private readonly string _codexFolder = McpClientLocator.CodexFolder(home, codexHome);
 
     /// <summary>The bundled skill bytes.</summary>
@@ -43,6 +55,13 @@ public sealed class AgentSkillInstaller(string home, string? codexHome = null)
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
         return buffer.ToArray();
+    }
+
+    /// <summary>Whether these bytes are the skill of some release, so replacing them loses no user change.</summary>
+    internal static bool IsReleased(byte[] content)
+    {
+        using var sha = SHA256.Create();
+        return ReleasedContent.Contains(BitConverter.ToString(sha.ComputeHash(content)).Replace("-", ""));
     }
 
     /// <summary>Resolves the <c>SKILL.md</c> path for a client.</summary>
@@ -60,7 +79,7 @@ public sealed class AgentSkillInstaller(string home, string? codexHome = null)
         return Path.Combine([client == "codex" ? _codexFolder : home, .. parts, SkillName, "SKILL.md"]);
     }
 
-    /// <summary>Installs the skill for one client. Never overwrites a modified file unless forced; never follows links.</summary>
+    /// <summary>Installs the skill for one client. Replaces a file of an earlier release. Never overwrites a modified file unless forced; never follows links.</summary>
     public AgentSkillResult Install(string client, bool force = false)
     {
         var target = SkillPath(client);
@@ -71,8 +90,9 @@ public sealed class AgentSkillInstaller(string home, string? codexHome = null)
             var exists = File.Exists(target);
             if (exists)
             {
-                if (File.ReadAllBytes(target).SequenceEqual(content)) return new(client, AgentSkillStatus.UpToDate, target);
-                if (!force) return new(client, AgentSkillStatus.SkippedModified, target);
+                var current = File.ReadAllBytes(target);
+                if (current.SequenceEqual(content)) return new(client, AgentSkillStatus.UpToDate, target);
+                if (!force && !IsReleased(current)) return new(client, AgentSkillStatus.SkippedModified, target);
             }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             RejectLinks(client, target);
@@ -111,10 +131,20 @@ public sealed class AgentSkillInstaller(string home, string? codexHome = null)
     /// <summary>One calm sentence for the dialog.</summary>
     public static string Describe(AgentSkillResult result) => result.Status switch
     {
-        AgentSkillStatus.Installed => $"Agent skill installed for {result.Client}.",
-        AgentSkillStatus.Updated => $"Agent skill updated for {result.Client}.",
-        AgentSkillStatus.UpToDate => $"Agent skill for {result.Client} is up to date.",
-        AgentSkillStatus.SkippedModified => $"Agent skill for {result.Client} was edited by you and was left unchanged.",
-        _ => $"Agent skill for {result.Client} was not installed: {result.Detail}"
+        AgentSkillStatus.Installed => $"Agent skill installed for {DisplayName(result.Client)}.",
+        AgentSkillStatus.Updated => $"Agent skill updated for {DisplayName(result.Client)}.",
+        AgentSkillStatus.UpToDate => $"Agent skill for {DisplayName(result.Client)} is up to date.",
+        AgentSkillStatus.SkippedModified => $"You changed the agent skill for {DisplayName(result.Client)}, so it was not updated.",
+        _ => $"Agent skill for {DisplayName(result.Client)} was not installed: {result.Detail}"
+    };
+
+    private static string DisplayName(string client) => client switch
+    {
+        "claude" => "Claude",
+        "codex" => "Codex",
+        "cursor" => "Cursor",
+        "antigravity" => "Antigravity",
+        "vscode" => "Visual Studio Code",
+        _ => client
     };
 }

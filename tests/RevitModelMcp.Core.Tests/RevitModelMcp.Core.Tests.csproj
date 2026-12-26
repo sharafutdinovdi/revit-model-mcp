@@ -44,4 +44,7 @@
              Targets="Publish"
              Properties="Configuration=$(Configuration);TargetFramework=net8.0;PublishDir=$(TargetDir)roslyn/"/>
   </Target>
+  <ItemGroup>
+    <EmbeddedResource Include="../../server/tests/data/agent-skill-3.1.0.md" LogicalName="agent-skill-3.1.0.md" />
+  </ItemGroup>
 </Project>
