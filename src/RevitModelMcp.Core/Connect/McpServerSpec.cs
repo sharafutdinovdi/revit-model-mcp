@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace RevitModelMcp.Core.Connect;
 
 /// <summary>
@@ -102,6 +104,26 @@ public sealed record McpServerSpec(string Command, IReadOnlyList<string> Args)
     public string ClaudeCodeArguments =>
         "mcp add " + Name + " --scope user " + string.Join(" ", Env.Select(pair => "-e " + pair.Key + "=" + pair.Value)) +
         " -- " + string.Join(" ", new[] { Command }.Concat(Args).Select(ShellQuote));
+
+    /// <summary>Removes the user scope entry through the Claude Code command.</summary>
+    internal static string ClaudeCodeRemoveArguments => "mcp remove " + Name + " --scope user";
+
+    /// <summary>Adds a complete JSON entry for the user through the Claude Code command.</summary>
+    internal static string ClaudeCodeAddJsonArguments(string json) => "mcp add-json --scope user " + Name + " " + QuoteArgument(json);
+
+    /// <summary>One argument in the quoting rules of Windows programs: backslashes count only before a quote.</summary>
+    internal static string QuoteArgument(string value)
+    {
+        var builder = new StringBuilder("\"");
+        var backslashes = 0;
+        foreach (var character in value)
+        {
+            if (character == '\\') { backslashes++; continue; }
+            builder.Append('\\', character == '"' ? backslashes * 2 + 1 : backslashes).Append(character);
+            backslashes = 0;
+        }
+        return builder.Append('\\', backslashes * 2).Append('"').ToString();
+    }
 
     /// <summary>
     ///     Whether an existing entry launches the same program with the same arguments as <paramref name="spec" />.

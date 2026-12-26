@@ -28,11 +28,19 @@ public static class ConnectionCheck
                 ? new("Server file", ConnectionCheckLevel.Ok, "The bundled executable exists; its version is checked when it starts below.")
                 : new("Server file", ConnectionCheckLevel.Problem, "The configured executable is missing; reinstall Model MCP.");
 
-    public static IReadOnlyList<ConnectionCheckResult> Clients(IEnumerable<McpClientTarget> targets, McpServerSpec? spec)
+    /// <param name="targets">The apps to check.</param>
+    /// <param name="spec">The expected entry.</param>
+    /// <param name="claudeConfigFolder">The <c>CLAUDE_CONFIG_DIR</c> folder, or null. A network folder is not read.</param>
+    public static IReadOnlyList<ConnectionCheckResult> Clients(IEnumerable<McpClientTarget> targets, McpServerSpec? spec, string? claudeConfigFolder = null)
     {
         var results = new List<ConnectionCheckResult>();
         foreach (var target in targets.Where(target => Directory.Exists(target.InstallProbe)))
         {
+            if (McpClientLocator.IsNetworkClaudeCode(target, claudeConfigFolder))
+            {
+                results.Add(new(target.DisplayName, ConnectionCheckLevel.Warning, "CLAUDE_CONFIG_DIR is a network folder, so the settings were not read; run claude mcp list to check them."));
+                continue;
+            }
             try
             {
                 var text = File.Exists(target.ConfigPath) ? McpClientConfigurator.Read(target.ConfigPath).Text : string.Empty;
