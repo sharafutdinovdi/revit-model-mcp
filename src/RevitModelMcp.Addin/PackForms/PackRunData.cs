@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using Autodesk.Revit.DB;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
@@ -17,10 +18,11 @@ internal sealed class PackField(ToolFormBlock block)
     internal string? Error { get; set; }
     internal long[]? Elements { get; set; }
     internal object? Option { get; set; } = block.Default ?? block.Choices?.FirstOrDefault();
+    private readonly string _scope = block.Kind == "elements" ? ScopeText(block.Category) : "";
     internal string Summary => Block.Kind switch
     {
         "file" => Path.GetFileName(InputPath) ?? Loc.T("No file selected"),
-        "elements" => Elements is null ? ScopeText(Block.Category) : Loc.N("{0:N0} selected", "{0:N0} selected", Elements.Length),
+        "elements" => Elements is null ? _scope : Loc.N("{0:N0} selected", "{0:N0} selected", Elements.Length),
         _ => Option is bool enabled ? enabled ? Loc.T("On") : Loc.T("Off") : Convert.ToString(Option, CultureInfo.CurrentCulture) ?? ""
     };
 
@@ -30,8 +32,22 @@ internal sealed class PackField(ToolFormBlock block)
     {
         null => Loc.T("All eligible elements in this model"),
         "OST_Doors" => Loc.T("All doors in this model"),
-        _ => Loc.F("All {0} in this model", category.StartsWith("OST_", StringComparison.Ordinal) ? category.Substring(4) : category)
+        _ => Loc.F("All {0} in this model", CategoryName(category))
     };
+
+    /// <summary>The name of a category in the language of Revit, or its code when Revit has no name for it.</summary>
+    private static string CategoryName(string category)
+    {
+        try
+        {
+            if (Enum.TryParse<BuiltInCategory>(category, out var code) && LabelUtils.GetLabelFor(code) is { Length: > 0 } name) return name;
+        }
+        catch (Exception exception)
+        {
+            PluginLog.Skipped($"category {category} display label", exception);
+        }
+        return category.StartsWith("OST_", StringComparison.Ordinal) ? category.Substring(4) : category;
+    }
 }
 
 internal sealed class PackRunArguments(string json, PackRunInputs inputs, string? outputRoot = null)
@@ -86,12 +102,14 @@ internal sealed class PackChangedInputException(PackField field) : IOException(L
 
 internal sealed record PackRunRow(string Row, string Element, string Status, string Detail, IReadOnlyList<string>? Cells = null)
 {
-    public string StatusText => Status switch
+    public string StatusText => ShownStatus(Status);
+
+    internal static string ShownStatus(string status) => status switch
     {
         "Accepted" => Loc.T("Accepted"),
         "Ready" => Loc.T("Ready"),
         "Skipped" => Loc.T("Skipped"),
-        _ => Status
+        _ => status
     };
 }
 
@@ -137,7 +155,9 @@ internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, str
                 var element = Array.FindIndex(columns, name => name.Equals("Element ID", StringComparison.OrdinalIgnoreCase));
                 var status = Array.FindIndex(columns, name => name.Equals("Status", StringComparison.OrdinalIgnoreCase));
                 if (status < 0 && texts.Length > 2) status = 2;
-                return new PackRunRow(texts[0], element < 0 ? "" : texts[element], status < 0 ? "" : texts[status], texts[^1], texts);
+                var shown = texts.Select((text, index) =>
+                    columns[index].Equals("Status", StringComparison.OrdinalIgnoreCase) ? PackRunRow.ShownStatus(text) : text).ToArray();
+                return new PackRunRow(texts[0], element < 0 ? "" : texts[element], status < 0 ? "" : texts[status], texts[^1], shown);
             }).ToArray()
             : [];
         var omittedRows = Math.Max(0, checkedCount - rows.Length);

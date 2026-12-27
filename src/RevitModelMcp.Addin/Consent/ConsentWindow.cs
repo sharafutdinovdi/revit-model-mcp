@@ -46,7 +46,7 @@ internal sealed class ConsentWindow : Window
         RefreshIcon();
         KitTheme.ThemeChanged += RefreshIcon;
         title.Children.Add(iconHost);
-        title.Children.Add(KitTheme.Heading(Loc.Message(heading), 22));
+        title.Children.Add(KitTheme.Heading(heading, 22));
         header.Children.Add(title);
         var warning = new Border
         {
@@ -75,7 +75,7 @@ internal sealed class ConsentWindow : Window
         _deny.Click += (_, _) => Close();
         _approve = new PhysicalApprovalButton
         {
-            Content = Loc.Message(action),
+            Content = action,
             IsEnabled = false,
             MinHeight = 32,
             Margin = new Thickness(8, 0, 0, 0),
@@ -98,7 +98,7 @@ internal sealed class ConsentWindow : Window
         {
             MaxHeight = source is null ? 180 : 148,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new TextBlock { Text = Loc.Message(details), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 8, 8) }
+            Content = new TextBlock { Text = details, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 8, 8) }
         };
         DockPanel.SetDock(facts, Dock.Top);
         body.Children.Add(facts);

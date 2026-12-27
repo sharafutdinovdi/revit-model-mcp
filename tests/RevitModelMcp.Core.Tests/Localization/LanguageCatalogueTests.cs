@@ -19,6 +19,7 @@ public sealed class LanguageCatalogueTests
                 ["Failed: the file {0} is locked."] = "Файл {0} занят.",
                 ["The view {0} on sheet {1} was not found."] = "На листе {1} нет вида {0}.",
                 ["Restart the app."] = "Перезапустите приложение.",
+                ["Testing..."] = "Проверяю...",
                 ["Merge this:\n{0}"] = "Добавьте это:\n{0}",
                 ["{0}: {1}"] = "{0} = {1}"
             },
@@ -65,6 +66,11 @@ public sealed class LanguageCatalogueTests
     [Arguments("Failed: the file A.rvt is locked.", "Файл A.rvt занят.")]
     [Arguments("The view Plan on sheet A1 was not found.", "На листе A1 нет вида Plan.")]
     [Arguments("Failed: Restart the app.", "Не получилось: Перезапустите приложение.")]
+    [Arguments("Failed: Close", "Не получилось: Close")]
+    [Arguments("The view Check on sheet Close was not found.", "На листе Close нет вида Check.")]
+    [Arguments("x. Testing... Testing... Restart the app.", "x. Проверяю... Проверяю... Перезапустите приложение.")]
+    [Arguments("x. Testing... Testing... Testing... Testing... Testing...",
+        "x. Testing... Проверяю... Проверяю... Проверяю... Проверяю...")]
     [Arguments("Merge this:\n{\n  \"a\": 1\n}", "Добавьте это:\n{\n  \"a\": 1\n}")]
     [Arguments("1 view changed in Tower.", "1 вид изменён в Tower.")]
     [Arguments("22 views changed in Tower.", "22 вида изменено в Tower.")]
@@ -90,7 +96,9 @@ public sealed class LanguageCatalogueTests
     {
         var unknown = new string('x', 100_000);
         var nearMatch = "The view " + string.Concat(Enumerable.Repeat(" on sheet ", 10_000)) + "was not foun";
+        var repeated = string.Concat(Enumerable.Repeat("Testing... ", 10_000)) + "Testing...";
         var watch = Stopwatch.StartNew();
+        await Assert.That(Russian.Message(repeated)).IsEqualTo(repeated);
         await Assert.That(Russian.Message(unknown)).IsEqualTo(unknown);
         await Assert.That(Russian.Message(nearMatch)).IsEqualTo(nearMatch);
         await Assert.That(Russian.Message("Failed: " + unknown)).IsEqualTo("Не получилось: " + unknown);

@@ -48,7 +48,8 @@ public static class ActionSummaryBuilder
     {
         if (context is null) throw new ArgumentNullException(nameof(context));
         if (context.NeedsConfirmation) return Loc.Source("Needs confirmation: {0}", context.ConfirmationText);
-        var doc = string.IsNullOrWhiteSpace(context.DocumentTitle) ? Loc.Source("the model") : context.DocumentTitle;
+        if (context.Command == "execute-code") return CodeSummary(context);
+        var doc = string.IsNullOrWhiteSpace(context.DocumentTitle) ? "the model" : context.DocumentTitle;
         var count = context.Count;
         return context.Command switch
         {
@@ -175,11 +176,24 @@ public static class ActionSummaryBuilder
             "remove-links" => context.DryRun
                 ? Loc.SourceN("Would remove {0} link in {1}.", "Would remove {0} links in {1}.", count, doc)
                 : Loc.SourceN("Removed {0} link in {1}.", "Removed {0} links in {1}.", count, doc),
-            "execute-code" when context.CodeFailure == CodeFailureKind.Compilation => Loc.Source("Code failed to compile in {0}.", doc),
-            "execute-code" when context.CodeFailure == CodeFailureKind.Execution => Loc.Source("Code failed in {0}.", doc),
-            "execute-code" when context.NoChanges && !context.DryRun => Loc.Source("Executed code in {0}. It changed nothing, so no undo entry was kept.", doc),
-            "execute-code" => context.DryRun ? Loc.Source("Ran a code preview in {0}.", doc) : Loc.Source("Executed code in {0}.", doc),
             _ => Loc.Source("Ran {0} in {1}.", context.Command, doc)
+        };
+    }
+
+    /// <summary>Code is the only action that can run without an open document.</summary>
+    private static string CodeSummary(ActionSummaryContext context)
+    {
+        var doc = context.DocumentTitle;
+        var hasDocument = !string.IsNullOrWhiteSpace(doc);
+        return context.CodeFailure switch
+        {
+            CodeFailureKind.Compilation => hasDocument ? Loc.Source("Code failed to compile in {0}.", doc) : Loc.Source("Code failed to compile in the model."),
+            CodeFailureKind.Execution => hasDocument ? Loc.Source("Code failed in {0}.", doc) : Loc.Source("Code failed in the model."),
+            _ when context.DryRun => hasDocument ? Loc.Source("Ran a code preview in {0}.", doc) : Loc.Source("Ran a code preview in the model."),
+            _ when context.NoChanges => hasDocument
+                ? Loc.Source("Executed code in {0}. It changed nothing, so no undo entry was kept.", doc)
+                : Loc.Source("Executed code in the model. It changed nothing, so no undo entry was kept."),
+            _ => hasDocument ? Loc.Source("Executed code in {0}.", doc) : Loc.Source("Executed code in the model.")
         };
     }
 

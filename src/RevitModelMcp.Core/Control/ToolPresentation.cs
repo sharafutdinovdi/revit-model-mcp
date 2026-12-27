@@ -125,7 +125,10 @@ public sealed class ToolPresentationStore(string directory)
     public static void Validate(ToolPresentation presentation)
     {
         if (presentation is null) throw new ArgumentNullException(nameof(presentation));
-        ValidateLabel(presentation.Label, Loc.Source("Display label"), 80);
+        PackCanonicalJson.ValidateDisplayText(presentation.Label);
+        if (string.IsNullOrWhiteSpace(presentation.Label) || presentation.Label.Length > 80)
+            throw new ArgumentException(Loc.Source("Display label must contain 1 to {0} characters.", 80));
+        if (presentation.Label.Any(char.IsControl)) throw new ArgumentException(Loc.Source("Display label cannot contain control characters."));
         if (presentation.TransactionMode is not ("auto" or "group")) throw new ArgumentException(Loc.Source("Transaction mode must be auto or group."));
         if (presentation.LastArguments is null || Encoding.UTF8.GetByteCount(presentation.LastArguments) > 65536)
             throw new ArgumentException(Loc.Source("Last arguments exceed 64 KB."));
@@ -136,14 +139,6 @@ public sealed class ToolPresentationStore(string directory)
             if (png is null || png.Length > 400000) throw new ArgumentException(Loc.Source("Stored icon is too large."));
             if (png.Length != 0) Convert.FromBase64String(png);
         }
-    }
-
-    internal static void ValidateLabel(string? label, string what, int maxLength)
-    {
-        PackCanonicalJson.ValidateDisplayText(label);
-        if (string.IsNullOrWhiteSpace(label) || label!.Length > maxLength)
-            throw new ArgumentException(Loc.Source("{0} must contain 1 to {1} characters.", what, maxLength));
-        if (label.Any(char.IsControl)) throw new ArgumentException(Loc.Source("{0} cannot contain control characters.", what));
     }
 
     private const int MaxPackIconBytes = 64 * 1024;

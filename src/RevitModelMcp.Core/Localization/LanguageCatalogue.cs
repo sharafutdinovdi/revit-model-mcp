@@ -47,9 +47,16 @@ internal sealed class LanguageCatalogue
     private bool IsEnglish => Language == "en";
 
     private const int LongestAddedSentence = 300;
+    private const int MostAddedSentences = 4;
+    private const int LongestTextWithAddedSentences = 4000;
 
-    internal static LanguageCatalogue Load(string language) =>
-        language == "en" ? English : new(LanguageFile.Read(language), () => LanguageFile.Read("en").Plurals);
+    internal static LanguageCatalogue Load(string language)
+    {
+        if (language == "en") return English;
+        // Read here, so a broken file fails in Load and not in a later message.
+        var englishPlurals = LanguageFile.Read("en").Plurals;
+        return new(LanguageFile.Read(language), () => englishPlurals);
+    }
 
     internal string T(string text, string? context = null) =>
         !IsEnglish && _strings.TryGetValue(context is null ? text : text + " @" + context, out var translation) ? translation : text;
@@ -87,18 +94,29 @@ internal sealed class LanguageCatalogue
 
     private string? Find(string english)
     {
-        if (_strings.TryGetValue(english, out var exact)) return exact;
-        // A fixed sentence added after another one, before a template takes it as a value.
-        for (var stop = english.LastIndexOf(". ", StringComparison.Ordinal);
-             stop > 0 && english.Length - stop <= LongestAddedSentence;
-             stop = english.LastIndexOf(". ", stop - 1, StringComparison.Ordinal))
-            if (_strings.TryGetValue(english.Substring(stop + 2), out var added))
-            {
-                var first = english.Substring(0, stop + 1);
-                return (Find(first) ?? first) + " " + added;
-            }
+        var rest = english;
+        var added = "";
+        for (var count = 0; ; count++)
+        {
+            if (_strings.TryGetValue(rest, out var exact)) return exact + added;
+            // A fixed sentence added after another one, before a template takes it as a value.
+            if (count == MostAddedSentences || english.Length > LongestTextWithAddedSentences ||
+                AddedSentence(rest) is not { } sentence) break;
+            added = " " + sentence.Translation + added;
+            rest = rest.Substring(0, sentence.Start);
+        }
         foreach (var template in _templates.Value)
-            if (template.Translate(english, Language, _strings) is { } translation) return translation;
+            if (template.Translate(rest, Language, _strings) is { } translation) return translation + added;
+        return added.Length == 0 ? null : rest + added;
+    }
+
+    /// <summary>The known sentence at the end of a text, and the length of the text before it.</summary>
+    private (int Start, string Translation)? AddedSentence(string text)
+    {
+        for (var stop = text.LastIndexOf(". ", StringComparison.Ordinal);
+             stop > 0 && text.Length - stop <= LongestAddedSentence;
+             stop = text.LastIndexOf(". ", stop - 1, StringComparison.Ordinal))
+            if (_strings.TryGetValue(text.Substring(stop + 2), out var translation)) return (stop + 1, translation);
         return null;
     }
 }

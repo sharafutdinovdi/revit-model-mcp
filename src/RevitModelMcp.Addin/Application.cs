@@ -88,7 +88,14 @@ public sealed class Application : ExternalApplication
     private static void SelectLanguage(string revitLanguage)
     {
         var setting = new LanguageStore(LanguageStore.DefaultPath).Load(out var diagnostic);
-        Loc.Use(Loc.Resolve(setting, revitLanguage));
+        try
+        {
+            Loc.Use(Loc.Resolve(setting, revitLanguage));
+        }
+        catch (Exception exception)
+        {
+            PluginLog.Warn($"The language file could not be read. The interface stays English. {exception.GetType().Name}: {exception.Message}");
+        }
         var reason = setting is not null ? "language.json" : $"Revit language {revitLanguage}";
         PluginLog.Info($"Interface language: {Loc.Language}. Reason: {reason}.{(diagnostic is null ? "" : " " + diagnostic)}");
     }

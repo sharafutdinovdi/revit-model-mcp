@@ -5,6 +5,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using RevitModelMcp.Core.Localization;
+using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Core.Control;
 
@@ -193,7 +194,10 @@ internal sealed class RibbonLayoutStore(ToolStore store)
 
     internal static string ValidateLabel(string? label)
     {
-        ToolPresentationStore.ValidateLabel(label, Loc.Source("Group name"), MaxLabelLength);
-        return label!;
+        PackCanonicalJson.ValidateDisplayText(label);
+        if (string.IsNullOrWhiteSpace(label) || label!.Length > MaxLabelLength)
+            throw new ArgumentException(Loc.Source("Group name must contain 1 to {0} characters.", MaxLabelLength));
+        if (label.Any(char.IsControl)) throw new ArgumentException(Loc.Source("Group name cannot contain control characters."));
+        return label;
     }
 }

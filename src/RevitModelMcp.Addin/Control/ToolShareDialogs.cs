@@ -296,11 +296,12 @@ internal static class ToolShareDialogs
         catch (InvalidOperationException) { return null; }
     }
 
-    private sealed class ImportRow(ToolShare? share, string name, string? refusal)
+    private sealed class ImportRow(ToolShare? share, string name, string? refusal, string? shownName = null)
     {
         internal ToolShare? Share { get; } = share;
         internal string Name { get; set; } = name;
         internal string Id { get; } = name.Replace("entry ", "entry-");
+        internal string ShownName { get; } = share?.Label ?? shownName ?? name;
         internal string? Refusal { get; } = refusal;
         internal string? Error { get; set; }
         internal string State { get; set; } = "";
@@ -341,7 +342,7 @@ internal static class ToolShareDialogs
                 {
                     var reason = entry.Refusal;
                     if (!names.Add(entry.Name)) reason = Loc.Source("Duplicate of another selected tool.");
-                    entries.Add(new ImportRow(entry.Share, entry.Name, reason));
+                    entries.Add(new ImportRow(entry.Share, entry.Name, reason, entry.ShownName));
                 }
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
@@ -353,7 +354,7 @@ internal static class ToolShareDialogs
         }
         if (entries.All(entry => entry.Share is null))
             return (null, Loc.T("No tools were imported. Check the selected file and try again.") + " " +
-                string.Join(" ", entries.Select(entry => $"{Loc.Message(entry.Name)}: {Loc.Message(entry.Refusal)}")), true);
+                string.Join(" ", entries.Select(entry => $"{entry.ShownName}: {Loc.Message(entry.Refusal)}")), true);
         var dialog = Dialog(owner, Loc.T("Import tools"), 720, 620);
         var root = new DockPanel { Margin = new Thickness(20) };
         var action = new Button { Style = (Style)dialog.FindResource("PrimaryButton"), IsDefault = true };
@@ -445,7 +446,7 @@ internal static class ToolShareDialogs
         foreach (var entry in entries)
         {
             var body = new StackPanel();
-            var shownName = entry.Share?.Label ?? Loc.Message(entry.Name);
+            var shownName = entry.ShownName;
             var line = new Grid { MinHeight = 36 };
             foreach (var width in new[] { new GridLength(28), new GridLength(240), new GridLength(1, GridUnitType.Star), new GridLength(130) })
                 line.ColumnDefinitions.Add(new ColumnDefinition { Width = width });

@@ -431,11 +431,10 @@ internal sealed partial class PackRunWindow
             for (var index = 0; index < columns.Count; index++)
             {
                 var header = columns[index];
-                var status = header.Equals("Status", StringComparison.OrdinalIgnoreCase);
-                var known = status || header.Equals("Element ID", StringComparison.OrdinalIgnoreCase);
+                var known = header.Equals("Status", StringComparison.OrdinalIgnoreCase) || header.Equals("Element ID", StringComparison.OrdinalIgnoreCase);
                 var last = index == columns.Count - 1;
                 table.Columns.Add(Column(known ? Loc.Message(header) : header,
-                    status ? nameof(PackRunRow.StatusText) : $"{nameof(PackRunRow.Cells)}[{index}]",
+                    $"{nameof(PackRunRow.Cells)}[{index}]",
                     last ? new DataGridLength(1, DataGridLengthUnitType.Star) : known ? DataGridLength.SizeToHeader : 110,
                     known && !last ? 110 : 96, false));
             }

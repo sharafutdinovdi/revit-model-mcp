@@ -15,6 +15,9 @@
     "(optional)": [
       "RibbonToolRunner.cs"
     ],
+    "A FilteredElementCollector created inside a loop scans the model on every iteration.": [
+      "gotchas.json"
+    ],
     "A catalog entry has missing or unknown fields.": [
       "PackCatalog.cs"
     ],
@@ -253,6 +256,9 @@
     "An action with managed inputs requires a preview.": [
       "PackModels.cs"
     ],
+    "An inactive FamilySymbol places with missing geometry. Call FamilySymbol.Activate before placing instances.": [
+      "gotchas.json"
+    ],
     "An input file can have only one table declaration.": [
       "PackModels.cs"
     ],
@@ -366,6 +372,9 @@
     ],
     "CSV quoting is invalid.": [
       "Spreadsheet.Csv.cs"
+    ],
+    "Call Document.Regenerate before reading geometry or bounding boxes changed earlier in the same transaction.": [
+      "gotchas.json"
     ],
     "Can change the model": [
       "SettingsWindow.cs"
@@ -694,7 +703,13 @@
     "Code execution is managed by the administrator's ExecuteCode policy.": [
       "ConsentSession.cs"
     ],
+    "Code failed in the model.": [
+      "ActionSummaryBuilder.cs"
+    ],
     "Code failed in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Code failed to compile in the model.": [
       "ActionSummaryBuilder.cs"
     ],
     "Code failed to compile in {0}.": [
@@ -711,6 +726,12 @@
     ],
     "Code requests can ask for approval in Revit.": [
       "CodeConsentRibbon.cs"
+    ],
+    "Code review: {0}; client {1}; request {2}; approved; binding {3}.": [
+      "ConsentSession.cs"
+    ],
+    "Code review: {0}; client {1}; request {2}; waiting for approval; binding {3}.": [
+      "ConsentSession.cs"
     ],
     "Code review: {0}; client {1}; request {2}; {3}; binding {4}.": [
       "ConsentSession.cs"
@@ -931,6 +952,9 @@
     "Default folder": [
       "PackRunWindow.Cards.cs"
     ],
+    "Delete cascades to dependent elements such as hosted elements, dimensions, tags and constraints. Run with dry_run and inspect the returned IDs and blastRadius.": [
+      "gotchas.json"
+    ],
     "Delete group": [
       "RibbonLayoutPrompts.cs"
     ],
@@ -1026,11 +1050,17 @@
     "Dismissed Revit's save reminder without saving.": [
       "ActivityRecorder.cs"
     ],
-    "Display label": [
+    "Display label cannot contain control characters.": [
+      "ToolPresentation.cs"
+    ],
+    "Display label must contain 1 to {0} characters.": [
       "ToolPresentation.cs"
     ],
     "Document outcomes differ. Committed changes remain; inspect documentReceipts.": [
       "CodeDocumentReceipt.cs"
+    ],
+    "Document.Regenerate inside a loop regenerates the model on every iteration and can be very slow.": [
+      "gotchas.json"
     ],
     "Documentation": [
       "AboutWindow.xaml",
@@ -1107,6 +1137,9 @@
     "Element inputs:": [
       "CodeReviews.cs"
     ],
+    "ElementId.IntegerValue is deprecated from Revit 2024 and can overflow. Use ElementId.Value.": [
+      "gotchas.json"
+    ],
     "Error": [
       "RibbonToolRunner.cs",
       "ToolEditDialog.cs"
@@ -1137,6 +1170,12 @@
     ],
     "Executed code": [
       "ActivityTitleBuilder.cs"
+    ],
+    "Executed code in the model.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Executed code in the model. It changed nothing, so no undo entry was kept.": [
+      "ActionSummaryBuilder.cs"
     ],
     "Executed code in {0}.": [
       "ActionSummaryBuilder.cs"
@@ -1227,6 +1266,9 @@
       "DiscoveryCatalogue.cs",
       "ToolsetSettingsStore.cs"
     ],
+    "FamilyManager.Set needs an active CurrentType. Create or select a type before setting parameter values.": [
+      "gotchas.json"
+    ],
     "Favorites": [
       "RibbonPlan.cs"
     ],
@@ -1294,8 +1336,13 @@
       "ConnectText.cs"
     ],
     "Group name": [
-      "RibbonLayout.cs",
       "RibbonLayoutPrompts.cs"
+    ],
+    "Group name cannot contain control characters.": [
+      "RibbonLayout.cs"
+    ],
+    "Group name must contain 1 to {0} characters.": [
+      "RibbonLayout.cs"
     ],
     "Group on ribbon": [
       "CatalogueWindow.Cards.cs"
@@ -1459,6 +1506,9 @@
     "Job processing failed ({0}).": [
       "ControlChannel.cs"
     ],
+    "Keep SubTransaction and TransactionGroup nesting balanced, and roll back instead of committing partial state on failure.": [
+      "gotchas.json"
+    ],
     "Label": [
       "ToolEditDialog.cs"
     ],
@@ -1527,6 +1577,9 @@
     "Load, place, edit and check families.": [
       "ToolsetSettingsStore.cs"
     ],
+    "LoadFamily, Save, SaveAs and Close cannot run inside an open transaction. Use transaction=\"group\" or the dedicated document tools.": [
+      "gotchas.json"
+    ],
     "Loads, places, edits and checks families.": [
       "DiscoveryCatalogue.cs"
     ],
@@ -1541,6 +1594,9 @@
     ],
     "Looking for AI apps...": [
       "ConnectText.cs"
+    ],
+    "LookupParameter returns the first parameter with that name, depends on the UI language and returns null when missing. Prefer BuiltInParameter or a shared parameter GUID, and check for null.": [
+      "gotchas.json"
     ],
     "MCP activity": [
       "PaneText.cs"
@@ -2114,6 +2170,9 @@
       "ConsentSession.cs",
       "PackBridgeHandlers.cs"
     ],
+    "Parameter.Set(double) expects internal units (feet, radians). Convert with UnitUtils.ConvertToInternalUnits.": [
+      "gotchas.json"
+    ],
     "Parameters exceed 64 KB.": [
       "ToolShare.cs"
     ],
@@ -2125,6 +2184,9 @@
     ],
     "Pick…": [
       "PackRunWindow.Cards.cs"
+    ],
+    "Pinned elements and group members fail to move or break group consistency. Check Pinned and GroupId first.": [
+      "gotchas.json"
     ],
     "Pinned first-party pack": [
       "PackReviewWindow.xaml.cs"
@@ -2149,6 +2211,9 @@
     ],
     "Portfolio reporting": [
       "ToolsetSettingsStore.cs"
+    ],
+    "PostCommand only queues the command. Revit runs it after the script returns, outside the script's transaction and undo entry, so a rollback cannot stop it.": [
+      "gotchas.json"
     ],
     "Preparing preview details": [
       "PackRunWindow.xaml.cs"
@@ -2234,6 +2299,9 @@
     "Ran a batch": [
       "ActivityTitleBuilder.cs"
     ],
+    "Ran a code preview in the model.": [
+      "ActionSummaryBuilder.cs"
+    ],
     "Ran a code preview in {0}.": [
       "ActionSummaryBuilder.cs"
     ],
@@ -2242,6 +2310,9 @@
     ],
     "Ran {0} in {1}.": [
       "ActionSummaryBuilder.cs"
+    ],
+    "ReInsert silently resets VariesAcrossGroups and can clear or unify per-group-instance values. Check InternalDefinition.VariesAcrossGroups first, and back up and restore group values or toggle it on purpose.": [
+      "gotchas.json"
     ],
     "Read job cancelled by its client.": [
       "ControlChannel.cs"
@@ -2857,11 +2928,16 @@
       "RibbonToolRunner.cs"
     ],
     "Support": [
-      "CatalogueChrome.cs",
+      "CatalogueChrome.cs"
+    ],
+    "Support @pack contact": [
       "PackReviewWindow.xaml.cs"
     ],
     "Support developer": [
       "AboutWindow.xaml"
+    ],
+    "Switching from true to false silently overwrites differing values across group instances, and some parameter types do not support it.": [
+      "gotchas.json"
     ],
     "Synchronized '{0}' with its central model.": [
       "ActionSummaryBuilder.cs"
@@ -4070,9 +4146,6 @@
       "ChannelAclPolicy.cs",
       "ToolShareDialogs.cs"
     ],
-    "approved": [
-      "ConsentSession.cs"
-    ],
     "changed": [
       "PackReviewWindow.xaml.cs"
     ],
@@ -4295,9 +4368,6 @@
     "the last change in Revit is not ours: {0}": [
       "UndoEligibility.cs"
     ],
-    "the model": [
-      "ActionSummaryBuilder.cs"
-    ],
     "the target document is not the active document": [
       "UndoEligibility.cs"
     ],
@@ -4313,9 +4383,6 @@
     "user or computer name": [
       "ToolShareDialogs.cs"
     ],
-    "waiting for approval": [
-      "ConsentSession.cs"
-    ],
     "warning": [
       "ConnectionCheck.cs"
     ],
@@ -4327,9 +4394,6 @@
     ],
     "{0} already exists. Choose another name.": [
       "RibbonDraft.cs"
-    ],
-    "{0} cannot contain control characters.": [
-      "ToolPresentation.cs"
     ],
     "{0} connected.": [
       "ConnectRow.cs"
@@ -4388,9 +4452,6 @@
     ],
     "{0} is not installed.": [
       "McpClientConfigurator.cs"
-    ],
-    "{0} must contain 1 to {1} characters.": [
-      "ToolPresentation.cs"
     ],
     "{0} of {1} on ribbon": [
       "RibbonLayoutWindow.xaml.cs",

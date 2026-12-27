@@ -509,7 +509,11 @@ internal sealed record ToolShare
         return text;
     }
 
-    internal sealed record ShareEntry(ToolShare? Share, string Name, string? Refusal);
+    /// <param name="Share">The tool; null when it cannot be imported.</param>
+    /// <param name="Name">The tool name, or the number of the entry in English.</param>
+    /// <param name="Refusal">Why the tool cannot be imported.</param>
+    /// <param name="ShownName">The number of an entry without a valid name, in the interface language.</param>
+    internal sealed record ShareEntry(ToolShare? Share, string Name, string? Refusal, string? ShownName = null);
 
     internal static string? ImportCountRefusal(int count) => count > ToolStore.MaxTools
         ? Loc.Source("Too many tools in one import. Select fewer files.")
@@ -565,15 +569,17 @@ internal sealed record ToolShare
         {
             var name = entry.Elements().FirstOrDefault(member => Key(member) == "name" && Kind(member) == "string")?.Value;
             var displayName = Loc.Source("entry {0}", result.Count + 1);
+            var shownName = Loc.F("entry {0}", result.Count + 1);
             try
             {
                 ToolStore.ValidateName(name!);
                 displayName = name!;
+                shownName = null;
             }
             catch (ArgumentException) { }
             if (name is not null && !names.Add(name))
             {
-                result.Add(new ShareEntry(null, displayName, Loc.Source("Duplicate tool name in the file.")));
+                result.Add(new ShareEntry(null, displayName, Loc.Source("Duplicate tool name in the file."), shownName));
                 continue;
             }
             try
@@ -590,7 +596,7 @@ internal sealed record ToolShare
             }
             catch (Exception exception) when (exception is ArgumentException or XmlException or InvalidOperationException)
             {
-                result.Add(new ShareEntry(null, displayName, exception is ArgumentException ? exception.Message : Loc.Source("Invalid tool entry.")));
+                result.Add(new ShareEntry(null, displayName, exception is ArgumentException ? exception.Message : Loc.Source("Invalid tool entry."), shownName));
             }
         }
         return result;

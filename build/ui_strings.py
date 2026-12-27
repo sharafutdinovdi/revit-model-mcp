@@ -28,6 +28,7 @@ LANGUAGES = {
     "ko": 1,
 }
 CALLS = {"T", "F", "N", "Source", "SourceN"}
+GOTCHAS = Path("src/RevitModelMcp.Core/Control/gotchas.json")
 XAML_EXTENSION = Path("src/RevitModelMcp.Addin/Localization/TExtension.cs")
 XAML_ELEMENT = "{clr-namespace:RevitModelMcp.Localization}T"
 PLACEHOLDER = re.compile(r"\{\d+(?:[,:][^{}]*)?\}")
@@ -310,6 +311,9 @@ def collect(root: Path) -> Texts:
             collect_csharp(source, file, texts)
         elif path.suffix == ".xaml" and "RevitModelMcp.Localization" in source:
             collect_xaml(source, file, texts)
+    if (root / GOTCHAS).exists():
+        for rule in json.loads((root / GOTCHAS).read_text(encoding="utf-8-sig")):
+            texts.add(rule["message"], GOTCHAS)
     return texts
 
 

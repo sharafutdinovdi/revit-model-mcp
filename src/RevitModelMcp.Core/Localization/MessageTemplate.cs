@@ -54,7 +54,7 @@ internal sealed class MessageTemplate
     /// <summary>The translation of a text made from this template, or null.</summary>
     /// <param name="text">The finished English text.</param>
     /// <param name="language">The language of the forms.</param>
-    /// <param name="strings">Translates a value that is a known text itself.</param>
+    /// <param name="strings">Translates a value that is a known sentence. A single word stays as it is, because it can be a name that the user chose.</param>
     internal string? Translate(string text, string language, IReadOnlyDictionary<string, string> strings)
     {
         var first = _literals[0];
@@ -88,7 +88,8 @@ internal sealed class MessageTemplate
             form = PluralRules.Form(language, count);
         }
         for (var index = 0; index < values.Length; index++)
-            if (values[index] is { } value && strings.TryGetValue(value, out var translation)) values[index] = translation;
+            if (values[index] is { Length: > 0 } value && ".…!?".IndexOf(value[value.Length - 1]) >= 0 &&
+                strings.TryGetValue(value, out var translation)) values[index] = translation;
         return string.Format(CultureInfo.CurrentCulture, _forms[form], values);
     }
 

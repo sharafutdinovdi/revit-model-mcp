@@ -641,6 +641,7 @@ Revit runs the batch on its API thread; no messages are pumped while a transacti
 Native regeneration and auto-join can still make the Revit window unresponsive, including parameter-only batches.
 
 A successful batch assimilates its transactions into one undo entry named `MCP (<clientName>): <short summary>`; a dry run assimilates nothing and `undoName` is absent.
+`undoName` is the name shown in Revit's Undo list, so it follows the interface language.
 The first failed step rolls back the entire batch; every attempted step, including the failing one, carries `rolledBack:true`.
 The error names the zero-based step index and command; a final commit failure identifies the last attempted step as a batch completion failure.
 An `Assimilate` failure is reported on the last step with `failedStep` pointing at it.

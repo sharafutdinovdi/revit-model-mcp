@@ -122,7 +122,7 @@ public partial class PackReviewWindow : Window
             AddDetail(Loc.T("Description"), pack.Description);
             AddDetail(Loc.T("Publisher URL"), pack.PublisherUrl);
             AddDetail(Loc.T("Homepage"), pack.Homepage);
-            AddDetail(Loc.T("Support"), pack.Support);
+            AddDetail(Loc.T("Support", "pack contact"), pack.Support);
             AddDetail(Loc.T("Licence"), pack.Licence);
             AddDetail(Loc.T("Pack author’s instructions (untrusted)"), pack.AiInstruction);
         }

@@ -142,12 +142,12 @@ public static class ApiGotchas
                 : Loc.Source("The script did not run: {0} queues a command that Revit runs after the rollback, " +
                     "so a dry run or read-mode tool would still change Revit. Remove the call.", deferred.Member);
 
-    /// <summary>Lists warnings as plain text for an approval window, or returns an empty string. The rule texts stay in English.</summary>
+    /// <summary>Lists warnings as plain text for an approval window, or returns an empty string.</summary>
     public static string ReviewText(IReadOnlyCollection<ScriptWarning>? warnings) => warnings is not { Count: > 0 } ? string.Empty
         : "\n" + Loc.T("API warnings:") + string.Concat(warnings.Select(warning =>
             "\n- " + (warning.Line is int line
-                ? Loc.F("Line {0}: {1}", line, $"{warning.Member} ({warning.RuleId}): {warning.Message}")
-                : $"{warning.Member} ({warning.RuleId}): {warning.Message}")));
+                ? Loc.F("Line {0}: {1}", line, $"{warning.Member} ({warning.RuleId}): {Loc.Message(warning.Message)}")
+                : $"{warning.Member} ({warning.RuleId}): {Loc.Message(warning.Message)}")));
 
     /// <summary>Builds a warning for one rule; the semantic analyzer path supplies its own line and member.</summary>
     public static ScriptWarning ToWarning(ApiGotcha rule, string member, int? line) => new()

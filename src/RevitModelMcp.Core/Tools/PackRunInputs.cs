@@ -61,7 +61,7 @@ internal sealed class PackRunInputs
         if (!extensions.Contains(extension, StringComparer.Ordinal))
             throw new InvalidDataException(extensions.Count == 2
                 ? Loc.Source("Choose a {0} or {1} spreadsheet.", extensions.First(), extensions.Last())
-                : Loc.Source("Choose a {0} spreadsheet.", string.Join(" or ", extensions)));
+                : Loc.Source("Choose a {0} spreadsheet.", string.Join(", ", extensions)));
         using var input = OpenSelected(path);
         return StageCore(input, extension, null, token);
     }

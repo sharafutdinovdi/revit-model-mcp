@@ -137,7 +137,8 @@ internal sealed class ConsentSession
             if (review is null) continue;
             _window = new ConsentWindow(review.Heading, review.Details, review.Source, review.Verb, deadline, application.MainWindowHandle, poll: poll);
             ActivityPaneAutoShow.EnsureShown();
-            Audit(job, review, Loc.Source("waiting for approval"));
+            Audit(Loc.Source("Code review: {0}; client {1}; request {2}; waiting for approval; binding {3}.",
+                job.Command, job.ClientName, job.JobId, review.Binding[..12]));
             var window = _window;
             window.Closed += (_, _) =>
             {
@@ -146,14 +147,17 @@ internal sealed class ConsentSession
                 var changedGate = refusal(job);
                 if (window.Approved && changedGate is null && _grants.Approve(job.JobId, review.Binding, deadline))
                 {
-                    if (scheduler.Approve(job.JobId)) Audit(job, review, Loc.Source("approved"));
+                    if (scheduler.Approve(job.JobId))
+                        Audit(Loc.Source("Code review: {0}; client {1}; request {2}; approved; binding {3}.",
+                            job.Command, job.ClientName, job.JobId, review.Binding[..12]));
                     else _grants.Forget(job.JobId);
                 }
                 else
                 {
                     var expired = window.Expired || DateTimeOffset.UtcNow >= deadline;
                     var outcome = expired ? "approval_expired" : "denied_in_revit";
-                    Audit(job, review, outcome);
+                    Audit(Loc.Source("Code review: {0}; client {1}; request {2}; {3}; binding {4}.",
+                        job.Command, job.ClientName, job.JobId, outcome, review.Binding[..12]));
                     end(job, outcome, changedGate ?? (expired
                         ? Loc.Source("Approval in Revit expired. Nothing ran.")
                         : Loc.Source("Approval was denied in Revit. Nothing ran.")));
@@ -166,9 +170,7 @@ internal sealed class ConsentSession
         }
     }
 
-    private static void Audit(ScheduledJob job, ConsentReview review, string outcome) =>
-        ActivityRecorder.RecordSystemNotice(Loc.Source("Code review: {0}; client {1}; request {2}; {3}; binding {4}.",
-            job.Command, job.ClientName, job.JobId, outcome, review.Binding[..12]));
+    private static void Audit(string message) => ActivityRecorder.RecordSystemNotice(message);
 
     internal void DismissWindow() => _window?.Close();
     internal void ActivateWindow() => _window?.Activate();

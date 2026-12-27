@@ -43,7 +43,11 @@ public sealed class ActivityEntry
     /// </summary>
     public string DisplaySummary
     {
-        get => _displaySummary ?? Loc.Message(Summary);
+        get => _displaySummary ??
+            // A saved tool puts its own name before the message.
+            (ToolName is { Length: > 0 } && Summary.StartsWith(ToolName + ": ", StringComparison.Ordinal)
+                ? ToolName + ": " + Loc.Message(Summary.Substring(ToolName.Length + 2))
+                : Loc.Message(Summary));
         set => _displaySummary = value;
     }
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
@@ -14,7 +15,14 @@ internal static class Program
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Loc.Use(Loc.Resolve(new LanguageStore(LanguageStore.DefaultPath).Load(out _), CultureInfo.CurrentUICulture));
+        try
+        {
+            Loc.Use(Loc.Resolve(new LanguageStore(LanguageStore.DefaultPath).Load(out _), CultureInfo.CurrentUICulture));
+        }
+        catch (Exception exception)
+        {
+            Trace.TraceWarning($"The language file could not be read. The interface stays English. {exception.GetType().Name}: {exception.Message}");
+        }
         try
         {
             var server = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "server", McpServerSpec.ExecutableName));

@@ -73,6 +73,18 @@ def test_xaml_texts(collect):
     assert set(texts.strings) == {"Close", "Save, then close", "Don't save @verb", "An element"}
 
 
+def test_warnings_of_the_api_rules(tmp_path, collect):
+    path = tmp_path / SCRIPT["GOTCHAS"]
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        '[{"ruleId": "a", "message": "Delete cascades.", "suggestedFix": "Preview first."}]'
+    )
+    assert collect("A.cs", 'Loc.T("Save");').strings == {
+        "Save": {"A.cs"},
+        "Delete cascades.": {"gotchas.json"},
+    }
+
+
 def test_language_errors(tmp_path, collect):
     texts = collect(
         "A.cs", 'Loc.F("Restart {0}"); Loc.T("Save"); Loc.N("{0} view", "{0} views", 2);'
