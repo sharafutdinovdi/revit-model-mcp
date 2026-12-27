@@ -460,13 +460,20 @@ public partial class CatalogueWindow
 
     private void SetPackButtonSize(PackManifest manifest, ToolRow[] rows, bool compact)
     {
-        using (MyTools.Store.AcquireStoreLock())
+        try
         {
+            using var storeLock = MyTools.Store.AcquireStoreLock();
             EditGate();
             var stored = rows.Select(row => (row.Name, Presentation: CurrentPresentation(row))).ToArray();
             if (stored.All(tool => tool.Presentation.CompactRibbon == compact)) return;
             foreach (var (name, current) in stored)
                 if (current.CompactRibbon != compact) MyTools.Presentation.Save(name, current with { CompactRibbon = compact });
+        }
+        catch
+        {
+            // Some tools can already have the new size.
+            Refresh();
+            throw;
         }
         PackRibbon.RequestRefresh();
         Refresh();

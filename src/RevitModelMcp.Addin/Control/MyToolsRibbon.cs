@@ -54,6 +54,9 @@ internal static class MyToolsRibbon
     private static bool _stale;
     private static string? _layoutNotice;
 
+    /// <summary>Panels on the Model MCP tab that belong to the user's own tools. Revit allows 100 panels on a tab.</summary>
+    internal static int PanelCount => (_favorites is null ? 0 : 2) + Blocks.Count(state => state.Panel is not null);
+
     /// <summary>While My tools is open, Refresh waits for the window to share the snapshot it reads after each action.</summary>
     internal static bool Held { get; set; }
 

@@ -364,14 +364,9 @@ public partial class RibbonLayoutWindow : Window
                         "Replace it with your layout, or cancel to keep editing. Close this window without saving to see the other layout.", "Replace with my layout", this)) return;
                 _stamp = changed.Stamp;
             }
-            catch (System.IO.IOException exception)
+            catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException)
             {
-                Error.Text = "The layout could not be saved. Try again. " + exception.Message;
-                return;
-            }
-            catch (UnauthorizedAccessException exception)
-            {
-                Error.Text = "The layout could not be saved. Try again. " + exception.Message;
+                Error.Text = "The layout could not be saved, but some On ribbon switches may be. Try again. " + exception.Message;
                 return;
             }
         }
