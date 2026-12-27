@@ -8,18 +8,22 @@ description: "Model MCP connects AI assistants to live Revit 2022-2027 models fo
 Model MCP connects AI assistants to live Autodesk Revit models for queries, BIM coordination, and model edits with one named Undo entry per committed transactional change.
 Supports **Revit 2022-2027 on Windows** with optional read-only mode.
 
-![Model MCP 3.0.0: the Design Kit UI for Revit](assets/social-card.png)
+![Model MCP for Autodesk Revit: ribbon, result window and activity list](assets/social-card.png)
 
-## What is new in 3.0.0
+## What is new in 4.0.0
 
-- **Design Kit UI.** Every Revit window follows one calm engineering look in Light and Dark themes. See the [Design Kit](design/ui-kit.md).
-- **One ribbon tab.** Everything lives on the `Model MCP` tab. Tool packs sit next to the product panel in `Large` or `Compact` layouts.
-- **Shareable packs.** Export tools to a `.mcptools.json` pack and install it after review. Try [`model-qa-starter.mcptools.json`](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/examples/model-qa-starter.mcptools.json).
-- **Result cards and tables.** Tool results show as clean cards and a sortable `DataGrid`.
-- **Pack builder skill.** [`revit-tool-pack-builder`](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/skills/revit-tool-pack-builder/SKILL.md) guides you from an idea to a tested pack.
+- **My tools.** One list for your own tools and packs, with search, an **On ribbon** switch and a **Run** button for every tool. See the [My tools guide](my-tools.md).
+- **Your ribbon.** Choose up to 8 favorites and put the other tools in your own groups. See [Arrange the ribbon](my-tools.md#arrange-the-ribbon).
+- **Connect AI app.** One row for each AI app shows if it is connected. Your own settings stay as they are.
+- **Safer scripts.** Check code without running it, test saved tools without changing the model, and stop a runaway loop. See [the limits](actions.md#execute-c-code).
+- **Revit API reference.** Check which Revit versions from 2022 to 2027 have an API member.
 
-![Model MCP ribbon tab in Revit 2026 with tool packs next to the Model MCP panel](assets/v3/ribbon-packs.png)
-![My tools window with Large and Compact pack layouts](assets/v3/my-tools-layout.png)
+See the [full list](roadmap.md#version-400).
+The server and the add-in must have the same major version: update both.
+
+![Model MCP ribbon tab in Revit 2026 with favorites, groups and small buttons](assets/v4/ribbon.png)
+![My tools window with a search box and an On ribbon switch for every tool](assets/v4/my-tools.png)
+![Arrange ribbon window with favorites and groups](assets/v4/arrange-ribbon.png)
 ![Install pack review window](assets/v3/install-pack.png)
 ![Result card](assets/v3/result-cards.png)
 ![Result table](assets/v3/result-table.png)

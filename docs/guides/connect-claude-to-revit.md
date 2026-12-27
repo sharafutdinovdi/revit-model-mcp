@@ -19,7 +19,7 @@ As a fallback for Claude Code, use **Advanced > Copy the Claude Code command** a
 Click **Advanced > Test connection** to see **ok**, **warning** or **problem** for the server and each app.
 The full-UI MSI also offers a **Connect AI apps** step at the end of installation, with Claude Code listed when `claude.exe` is on PATH.
 
-![Connect AI app window with Connect buttons and connection test results](../assets/v3/connect-ai-app.png)
+![Connect AI app window with one row for each AI app](../assets/v4/connect-ai-app.png)
 Fully restart Claude, then ask: **Call `revit_ping`, then tell me which model is open.**
 
 For installation through a local agent, use [Install with an AI agent](../agent-install.md) and explicitly select Claude Desktop or Claude Code.

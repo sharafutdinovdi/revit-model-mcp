@@ -116,7 +116,7 @@ Since 3.0.0 the product has a single **Model MCP** tab.
 Tool packs you show on the ribbon sit right next to the **Model MCP** panel, and there is no separate **My tools** tab.
 Manage packs in the [My tools window](my-tools.md#the-my-tools-window-in-30).
 
-![Model MCP ribbon tab in Revit 2026 with the Model MCP panel and installed packs](assets/v3/ribbon-packs.png)
+![Model MCP ribbon tab in Revit 2026 with favorites, groups and small buttons](assets/v4/ribbon.png)
 
 The **Model MCP** tab contains the **Model MCP** panel.
 Command buttons provide contextual help through F1.
@@ -167,7 +167,7 @@ The `uvx` version cannot be checked offline.
 The modal window cannot serve Revit API requests: close it and ask your AI app to call `revit_ping` for the full connection check.
 **Advanced** also has the agent skill option, the Claude Code command for pasting into a terminal yourself, and **Open backup folder**.
 
-![Connect AI app window with Connect buttons and connection test results](assets/gallery/connect-check.png)
+![Connect AI app window with one row for each AI app](assets/v4/connect-ai-app.png)
 
 The full-UI SingleUser MSI offers a final **Connect AI apps** window without opening Revit, with the same **Connect** choices.
 All boxes start unchecked; only selected apps receive an entry, through the same backup and atomic-write code as the Revit dialog.

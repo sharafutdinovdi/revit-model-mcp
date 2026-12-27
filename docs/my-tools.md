@@ -15,6 +15,8 @@ The **My tools** window has two tabs.
 - **My tools** lists your own tools under **Made by you**, then each installed pack as a section.
 - **Get more** lists the packs in the online catalog.
 
+![My tools window with a search box and an On ribbon switch for every tool](assets/v4/my-tools.png)
+
 The search box looks in the names and descriptions of all tools.
 Each row has an **On ribbon** switch, a **Run** button and a **⋯** menu.
 Your own tools also have a **Group** list that says where the button sits on the ribbon.
@@ -320,7 +322,7 @@ The ribbon refreshes at startup, after a save or deletion through MCP in this pr
 Each refresh reads the shared per-user store, including changes made by another Revit process.
 The **My tools** window opens without a document; tool buttons require an active document.
 
-![Model MCP ribbon tab in Revit 2026 with installed packs next to the Model MCP panel](assets/v3/ribbon-packs.png)
+![Model MCP ribbon tab in Revit 2026 with favorites, groups and small buttons](assets/v4/ribbon.png)
 
 Your own tools that are on the ribbon come first in **Made by you**, in ribbon order.
 Other valid tools follow by label; invalid tools appear last with a reason.
