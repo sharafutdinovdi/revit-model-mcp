@@ -11,19 +11,18 @@ internal sealed class ToolsetSettingsStore(string path)
         "core", "read", "actions", "documents", "views-sheets", "family", "links", "cad-mep", "export", "batch", "code"
     ];
 
-
-    internal sealed record Preset(string Label, IReadOnlyCollection<string>? Sets);
+    internal sealed record Preset(string Label, IReadOnlyCollection<string>? Sets, string Description);
 
     internal static IReadOnlyList<Preset> Presets { get; } =
     [
-        new("All", null),
-        new("BIM coordinator", ["core", "read", "documents", "links", "export", "batch"]),
-        new("Modeller", ["core", "read", "actions", "documents", "views-sheets", "cad-mep"]),
-        new("Sheets and documentation", ["core", "read", "documents", "views-sheets", "export"]),
-        new("Families", ["core", "read", "documents", "family"]),
-        new("Model exchange", ["core", "documents", "links", "cad-mep", "export"]),
-        new("Portfolio reporting", ["core", "read", "documents", "export", "batch"]),
-        new("Code first", ["core", "documents", "code"])
+        new("All", null, "Every tool is on."),
+        new("BIM coordinator", ["core", "read", "documents", "links", "export", "batch"], "Check models and links, export files, work with many models."),
+        new("Modeller", ["core", "read", "actions", "documents", "views-sheets", "cad-mep"], "Edit elements, views, sheets, CAD and MEP."),
+        new("Sheets and documentation", ["core", "read", "documents", "views-sheets", "export"], "Make views and sheets, then export them."),
+        new("Families", ["core", "read", "documents", "family"], "Load, place, edit and check families."),
+        new("Model exchange", ["core", "documents", "links", "cad-mep", "export"], "Bring in links and CAD files, send out models."),
+        new("Portfolio reporting", ["core", "read", "documents", "export", "batch"], "Check many models and make reports."),
+        new("Code first", ["core", "documents", "code"], "Let the AI write and run C# code.")
     ];
     private readonly string _path = Path.GetFullPath(path);
 

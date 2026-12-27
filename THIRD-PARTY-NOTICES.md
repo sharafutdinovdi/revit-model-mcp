@@ -107,6 +107,20 @@ Archivo: Copyright 2020 The Archivo Project Authors ([source](https://github.com
 Inter: Copyright 2016 The Inter Project Authors ([source](https://github.com/rsms/inter)).
 The full license text is in `src/RevitModelMcp.Addin/Resources/Fonts/OFL-NOTICE.txt`.
 
+## App logos
+
+The **Connect AI app** window shows the official logos of the apps it can connect, unmodified, only to identify those apps.
+The names and logos are trademarks of their owners and are not covered by the MIT license of this project.
+Their use does not mean that the owners endorse or sponsor Model MCP.
+
+| Logo | Owner | Source |
+|---|---|---|
+| Claude, Claude Code | Anthropic, PBC | [Anthropic press kit](https://www.anthropic.com/press-kit) |
+| OpenAI Blossom (shown for Codex) | OpenAI | [OpenAI brand guidelines](https://openai.com/brand/) |
+| Visual Studio Code | Microsoft Corporation | [Visual Studio Code icons](https://code.visualstudio.com/assets/branding/visual-studio-code-icons.zip) and [brand guidelines](https://code.visualstudio.com/brand) |
+| Cursor (now Grok Build) | Anysphere, Inc. | [Cursor brand assets](https://cursor.com/brand) |
+| OpenCode | Anomaly | [OpenCode brand assets](https://opencode.ai/brand) |
+
 ## Release verification
 
 Sourcy.DotNet 1.1.1 has no license element in its NuGet metadata.

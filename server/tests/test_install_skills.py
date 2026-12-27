@@ -1,3 +1,4 @@
+import hashlib
 import shutil
 import subprocess
 import zipfile
@@ -103,6 +104,20 @@ def test_modified_file_skipped_then_forced(tmp_path, capsys):
     assert target.read_text() == "mine"
     assert run(tmp_path, "--client", "claude", "--force") == 0
     assert target.read_bytes() == SKILL_SOURCE.read_bytes()
+
+
+def test_file_of_an_earlier_release_is_updated(tmp_path, capsys):
+    target = skill_path(tmp_path, "claude")
+    target.parent.mkdir(parents=True)
+    target.write_bytes((Path(__file__).parent / "data" / "agent-skill-3.1.0.md").read_bytes())
+    assert run(tmp_path, "--client", "claude") == 0
+    assert "claude: updated" in capsys.readouterr().out
+    assert target.read_bytes() == SKILL_SOURCE.read_bytes()
+
+
+def test_current_skill_will_be_recognised_by_later_releases():
+    content = SKILL_SOURCE.read_bytes()
+    assert hashlib.sha256(content).hexdigest() in install_skills.RELEASED_CONTENT
 
 
 def test_dry_run_writes_nothing(tmp_path, capsys):

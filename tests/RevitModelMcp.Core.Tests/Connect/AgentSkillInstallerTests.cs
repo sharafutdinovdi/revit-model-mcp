@@ -82,6 +82,27 @@ public sealed class AgentSkillInstallerTests
     }
 
     [Test]
+    public async Task FileOfAnEarlierReleaseIsUpdatedAndAnEditedOneIsKept()
+    {
+        using var home = new TempDirectory();
+        using var resource = typeof(AgentSkillInstallerTests).Assembly.GetManifestResourceStream("agent-skill-3.1.0.md")!;
+        using var buffer = new MemoryStream();
+        resource.CopyTo(buffer);
+        var installer = new AgentSkillInstaller(home.Path);
+        var target = installer.SkillPath("claude");
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.WriteAllBytes(target, [.. buffer.ToArray(), (byte)'x']);
+        await Assert.That(installer.Install("claude").Status).IsEqualTo(AgentSkillStatus.SkippedModified);
+        File.WriteAllBytes(target, buffer.ToArray());
+        await Assert.That(installer.Install("claude").Status).IsEqualTo(AgentSkillStatus.Updated);
+        await Assert.That(File.ReadAllBytes(target)).IsEquivalentTo(AgentSkillInstaller.Content());
+    }
+
+    [Test]
+    public async Task CurrentSkillWillBeRecognisedByLaterReleases() =>
+        await Assert.That(AgentSkillInstaller.IsReleased(AgentSkillInstaller.Content())).IsTrue();
+
+    [Test]
     public async Task InstallsBundledContentForEveryClientThenReportsUpToDate()
     {
         using var home = new TempDirectory();

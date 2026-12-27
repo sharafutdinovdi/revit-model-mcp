@@ -48,9 +48,9 @@ For checksum provenance verification, see [Verify downloads](security.md#verify-
 
 Start Revit, choose **Always Load** for Model MCP on first start, and open a model.
 In Revit, **Model MCP > Model MCP > Connect AI app** registers the bundled executable in the selected client when you click **Connect**.
-Claude Code registers in one click, and **Copy command** stays as a fallback.
+One click on **Claude** connects the Claude app and Claude Code; **Advanced > Copy the Claude Code command** stays as a fallback.
 The full-UI SingleUser MSI also offers a **Connect AI apps** step at the end of installation; silent installs skip it.
-**Check connection** reads the channel state and starts the bundled server briefly to verify its version and tools.
+**Advanced > Test connection** reads the channel state and starts the bundled server briefly to verify its version and tools.
 Restart the client after registration.
 The bundled executable needs no separate Python or uv installation.
 
