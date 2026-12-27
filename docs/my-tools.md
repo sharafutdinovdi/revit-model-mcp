@@ -8,25 +8,32 @@ My tools saves an approved C# procedure with parameters on the Revit workstation
 The MCP catalog stays fixed: saved procedures run through `revit_run_tool`, without dynamic tool registration.
 The `code` toolset contains the saved tool commands.
 
-## The My tools window in 3.0
+## The My tools window { #the-my-tools-window-in-30 }
 
-The **My tools** window has three areas.
+The **My tools** window has two tabs.
 
-- **Packs** lists installed tool packs. Each pack card has **Show on ribbon** and a **Large / Compact** layout selector.
-- **Saved** lists standalone tools that are not part of a pack, with search, **Import…** and **Export…**.
-- **AI sets** opens the settings for the tool sets your AI app can use.
+- **My tools** lists your own tools under **Made by you**, then each installed pack as a section.
+- **Get more** lists the packs in the online catalog.
 
-**Show on ribbon** puts the pack buttons on the `Model MCP` tab.
-**Large** gives each tool a large button, or a menu when a pack has three or more buttons.
-**Compact** packs the same buttons into small stacked buttons.
-The choice applies to the whole pack.
+The search box looks in the names and descriptions of all tools.
+Each row has an **On ribbon** switch, a **Run** button and a **⋯** menu.
+Your own tools also have a **Group** list that says where the button sits on the ribbon.
 
-![My tools window with pack cards and the Large and Compact layout selector](assets/v3/my-tools-layout.png)
+The buttons at the top open the other windows:
+
+- **Arrange ribbon** sets up the ribbon for your own tools. See [Arrange the ribbon](#arrange-the-ribbon).
+- **What AI can use** opens the settings for the tool sets your AI app can use.
+- **Add from file** installs a pack from a file.
+
+The switch in a pack heading shows or hides all buttons of the pack.
+**Small ribbon buttons** and **Large ribbon buttons** in the **⋯** menu of the pack set the button size for the whole pack.
+Large buttons become a menu when a pack has three or more buttons.
+Small buttons are stacked by three.
 
 ### Export and install a pack
 
-Use **Export** to write selected tools to a `.mcptools.json` pack.
-Use **Install pack** to review and install a pack from a colleague.
+Use **Export as pack…** in the **⋯** menu of **Made by you** to write selected tools to a `.mcptools.json` pack.
+Use **Add from file** to review and install a pack from a colleague.
 The review lists every tool, its source and its fingerprint before anything is saved.
 Installing never runs the code and never grants approval to run it.
 
@@ -80,7 +87,7 @@ Revit validates the pack again before it installs it.
 ### Model QA Starter example pack
 
 [`examples/model-qa-starter.mcptools.json`](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/examples/model-qa-starter.mcptools.json) is a ready pack with three QA tools: a linked clash check, a pre-issue model cleanup and a hidden element diagnostic.
-Copy it into the exchange folder, then ask your AI app to review and install it, or use **Install pack** in the window.
+Copy it into the exchange folder, then ask your AI app to review and install it, or use **Add from file** in the window.
 To build your own pack, use the [tool pack builder skill](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/skills/revit-tool-pack-builder/SKILL.md).
 
 ### Result cards and tables
@@ -309,28 +316,20 @@ MCP clients read the same rules at `revit://guides/ui-kit`.
 
 Packs and saved tools that you put on the ribbon appear on the single **Model MCP** tab, right next to the **Model MCP** panel.
 There is no separate **My tools** tab.
-Buttons are ordered by presentation order, then by the MCP tool name.
 The ribbon refreshes at startup, after a save or deletion through MCP in this process, and after the **My tools** window closes.
 Each refresh reads the shared per-user store, including changes made by another Revit process.
 The **My tools** window opens without a document; tool buttons require an active document.
 
 ![Model MCP ribbon tab in Revit 2026 with installed packs next to the Model MCP panel](assets/v3/ribbon-packs.png)
 
-The **Saved** page shows one list of every saved tool.
-Its toolbar contains search, **Import…** and **Export…**.
-Search matches the tool identifier, label or description.
-A ticked checkbox puts the tool on the ribbon.
-When all 24 slots are occupied, the other checkboxes are disabled until a tool is unticked.
-Unticked tools are greyed and remain available to AI apps and **Run…**.
-Ribbon tools appear first in ribbon order.
+Your own tools that are on the ribbon come first in **Made by you**, in ribbon order.
 Other valid tools follow by label; invalid tools appear last with a reason.
-A click on a row expands its description, inputs, read or action mode, saved date and **View code**.
+A tool that is switched off stays available to AI apps and **Run**.
+**Show details** in the **⋯** menu expands the inputs, read or action mode, saved date and **View code**.
 **View code** opens a read-only source viewer with metadata and **Copy code**.
 
-![My tools window with the Packs and Saved pages and the Show on ribbon option](assets/v3/my-tools-layout.png)
-
 The **⋯** button or a right click opens **Run…**, **Edit…**, **Export…** and **Delete…**.
-Ribbon tools also have **Move up** and **Move down**.
+Your own ribbon tools also have **Move up** and **Move down** for the order inside their place.
 **Edit…** opens **Edit tool** with a label of 1 to 80 characters, **Load PNG…**, **Use default** and **The tool manages its own transactions**.
 The label overrides the schema root title; the MCP name remains the identifier.
 The transaction checkbox stores `group` when ticked and `auto` otherwise.
@@ -340,7 +339,7 @@ Imported icons are resized into 16 px and 32 px copies.
 Stored and imported PNG dimensions are checked before full pixel decoding.
 
 `Ctrl+F` focuses search; `Esc` clears a nonempty search.
-On a focused row, `F2` opens **Edit tool**, `Delete` requests deletion, `Alt+Up` and `Alt+Down` move ribbon tools, and the menu key opens actions.
+On a focused row, `Enter` runs the tool, `F2` opens **Edit tool**, `Delete` requests deletion, `Alt+Up` and `Alt+Down` move ribbon tools, and the menu key opens actions.
 The read-only lock disables changes to presentation, import, deletion and execution.
 Policy refusals disable the corresponding import, export, source-view, run and delete controls.
 Disabled controls carry the refusal as a tooltip.
@@ -354,19 +353,57 @@ Load errors appear in the window.
 A confirmed repeat deletes the tool and all its revisions.
 Deletion cannot be undone in Revit.
 
-### Panel and More menu
+### Arrange the ribbon
 
-The ribbon has 24 slots for saved tools: 8 on the **My tools** panel and 16 in its **More** menu.
-Tools fill the slots in ribbon order, so the first 8 are large buttons and the next 16 go to **More**.
-The button shows how many tools it holds, for example **More (+3)**, and is hidden when the panel has room for all of them.
-The **Saved** page shows the used slots and marks each tool as **Panel**, **More menu** or **List only**.
-A notice appears when the panel is full and again when all 24 slots are taken.
-Use **Move up** and **Move down** to choose which tools stay on the panel.
-Tool packs have their own buttons and do not use these slots.
+You choose the places, their names and their tools.
+There are three kinds of places for your own tools:
+
+| Place | Looks like | Room |
+| --- | --- | --- |
+| **Favorites** | Large buttons on the **Favorites** panel | 8 tools |
+| Menu group | One drop-down button with your label on the **All tools** panel | 15 tools |
+| Small button group | A panel with your label and small buttons stacked by three | 15 tools |
+
+You can have up to 12 groups in any mix, so the ribbon holds up to 188 of your own tools.
+A tool sits in one place.
+Tool packs have their own panels and do not use these places.
+
+Select **Arrange ribbon** in the **My tools** window.
+The left side lists the places with counts such as `12 / 15`.
+There you add, rename, delete and move groups, and choose **Menu** or **Small buttons**.
+The right side lists the tools of the selected place.
+There you add, remove and move tools.
+When you delete a group with tools, choose whether they move to another group or leave the ribbon.
+The preview at the top shows the result.
+Nothing is saved until you select **Save**.
+If another window or another Revit saved a layout in the meantime, the dialog asks before it replaces that layout.
+
+For one tool, the **Group** list in the **My tools** window does the same.
+**New group…** in that list adds a group.
+
+Until you arrange anything, the first 8 tools on the ribbon are favorites and the rest go to the menus **More**, **More 2** and so on.
+This is also what you see after an update from version 3.
+After you save a layout, a new tool goes to the group marked **Put new tools in this group**.
+If no group is marked or it is full, the tool goes to an automatic **More** menu.
+When there is no free place, the tool stays in the list only and the window says so.
+
+#### Which changes need a restart
+
+| Change | When it applies |
+| --- | --- |
+| Names, order and tools of Favorites and groups | At once |
+| New and deleted groups | At once |
+| **Menu** to **Small buttons** or back | At once while Revit still has a free group place in this session |
+| The same change when all 12 group places were already used in this session | After a Revit restart |
+| Position of a new small button panel next to pack panels | After a Revit restart |
+
+Revit cannot remove or convert a button that it already shows.
+When a restart is needed, the window says **Restart Revit to apply the new layout.**
+Until then the tools stay in the old kind of group and keep working.
 
 ## Share a tool
 
-**Export…** on the **Saved** page lists every valid tool with checkboxes and **Select all**.
+**Export as pack…** in the **⋯** menu of **Made by you** lists every valid tool with checkboxes and **Select all**.
 All tools are selected by default.
 **Export…** in a tool's actions opens the same list with only that tool selected.
 One selected tool is written to `<name>.mcptool.json`.
@@ -377,7 +414,7 @@ The scan is a heuristic, not a privacy guarantee; the author still reads the lab
 An unfinished scan is reported explicitly; export still requires confirmation when the scan cannot finish.
 Cancel is the default when the warning appears.
 
-**Import…** accepts several single-tool files and packs at once, even with an empty list or no open document.
+**Import tools…** in the **⋯** menu of **Made by you** accepts several single-tool files and packs at once, even with an empty list or no open document.
 Import follows `save-tool` policy and the workstation read-only lock.
 Before anything is saved, the review lists each tool with a checkbox and a state:
 
@@ -398,7 +435,7 @@ Import saves the ticked tools individually as new local saves.
 Stopping import leaves completed saves in place; a failed entry does not undo other imports.
 Import signs each save with the importing Windows user's local approval key.
 Replacement preserves existing visibility, order and remembered arguments.
-New tools appear at the end of the ribbon if a slot is free; otherwise, they remain unticked.
+New tools go on the ribbon while it has room; the others stay in the list only, and the window says how many.
 Approval data is not transferred.
 The first local run of an unreviewed name and revision still requires review, and the first MCP run still requires its independent confirmation token.
 Imported C# retains the Windows user's file, network and Revit API rights.
@@ -455,7 +492,7 @@ Lock acquisition retries for up to two seconds and then reports `My tools store 
 The revision hash covers source normalized to LF line endings with outer whitespace removed and one final newline.
 Approval also covers metadata and schema with a store-local HMAC signature.
 A changed source, signature, schema, mode, or pointer causes `revision not approved` at run time.
-Copying revision files from another store does not approve them; use **Import…** or **Install pack** with source review or the MCP save confirmation flow.
+Copying revision files from another store does not approve them; use **Import tools…** or **Add from file** with source review or the MCP save confirmation flow.
 The local approval key remains in the per-user tools directory.
 
 Presentation lives separately under `%LOCALAPPDATA%\RevitModelMcp\tool-presentation\<name>.json`.
@@ -463,6 +500,10 @@ It contains the display label, resized PNG copies, hidden flag, sort order, tran
 The default label uses the schema root `title` when present; otherwise, it replaces underscores in the internal name with spaces and capitalizes the first letter.
 An existing presentation label takes precedence over the root title.
 Saving a presentation change, such as visibility or order, preserves the current label.
+The ribbon layout is one file in the tool store, `%LOCALAPPDATA%\RevitModelMcp\tools-v2\.ribbon-layout.json`, of at most 64 KB.
+It holds the groups, their labels and the order of tools; the hidden flag stays in the presentation file.
+A damaged layout file gives the default arrangement and a notice; the next save keeps a copy as `.ribbon-layout.damaged.json`.
+A layout file from a newer version is never overwritten.
 Presentation never changes an approved revision, its hash or its signature.
 Missing or corrupt presentation files use defaults and do not damage the approved catalog.
 Deleting a tool also attempts to delete its presentation file.
@@ -507,15 +548,15 @@ Saved C# retains full Revit API access and the Windows user's file, network and 
 
 ## Verification
 
-Core tests cover normalized hashes, argument validation, approval binding, tamper refusal, persistence, atomic file cleanup, catalog limits, presentation defaults and corruption, slot assignment, form validation, independent session confirmations, refusal mapping, cross-store sharing, canonical fingerprints, malformed share refusals and private-data scan limits.
+Core tests cover normalized hashes, argument validation, approval binding, tamper refusal, persistence, atomic file cleanup, catalog limits, presentation defaults and corruption, ribbon layout and limits, form validation, independent session confirmations, refusal mapping, cross-store sharing, canonical fingerprints, malformed share refusals and private-data scan limits.
 Python tests cover schemas, confirmation forwarding, annotations, policy refusals, and the test case runner.
 Run the following workstation checklist in Revit 2022 and 2026 at minimum; other supported years also require workstation verification.
 
-1. Check all 24 slot commands, hidden and overflow tools, zero-document **My tools** window, and refresh after MCP save/delete, **My tools** close and changes in another Revit process.
+1. Check Favorites, menu groups and small button groups at 0, 24 and 120 tools, the restart message, hidden and overflow tools, zero-document **My tools** window, and refresh after MCP save/delete, **My tools** close and changes in another Revit process.
 2. Check first-use revision review, tested-year warnings, independent MCP tokens and ribbon review, and confirmation of every action run.
 3. Check typed fields, named validation errors, remembered arguments, Preview rollback, and stored `auto`/`group` modes both with and without a parameter form.
 4. Check the workstation lock, `ExecuteCode=off`, `ToolDeny` for `run-tool`, ToolAllow, and both Store authorization routes.
-5. Check label editing, Move up/down, ribbon checkboxes, default and custom icons, oversized or corrupt stored/imported PNG rejection before pixel decoding, keyboard order, both themes and no animation.
+5. Check **Arrange ribbon** by keyboard, a layout change in a second Revit process, label editing, Move up/down, ribbon switches, default and custom icons, oversized or corrupt stored/imported PNG rejection before pixel decoding, keyboard order, both themes and no animation.
 6. Delete through MCP and the **My tools** window without prior presentation data, then with locked or read-only presentation data; verify successful deletion, a neutral note without local paths, and immediate ribbon refresh.
 7. Check named Activity rows, one named Undo entry, audit source without argument values, result copying and truncation, and wait feedback during long execution.
 8. Export under one Revit year and Windows user, then import under another year and user; check source, parameters, icons and local approval.

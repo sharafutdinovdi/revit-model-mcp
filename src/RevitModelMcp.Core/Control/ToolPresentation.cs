@@ -124,10 +124,7 @@ public sealed class ToolPresentationStore(string directory)
     public static void Validate(ToolPresentation presentation)
     {
         if (presentation is null) throw new ArgumentNullException(nameof(presentation));
-        PackCanonicalJson.ValidateDisplayText(presentation.Label);
-        if (string.IsNullOrWhiteSpace(presentation.Label) || presentation.Label.Length > 80)
-            throw new ArgumentException("Display label must contain 1 to 80 characters.");
-        if (presentation.Label.Any(char.IsControl)) throw new ArgumentException("Display label cannot contain control characters.");
+        ValidateLabel(presentation.Label, "Display label", 80);
         if (presentation.TransactionMode is not ("auto" or "group")) throw new ArgumentException("Transaction mode must be auto or group.");
         if (presentation.LastArguments is null || Encoding.UTF8.GetByteCount(presentation.LastArguments) > 65536)
             throw new ArgumentException("Last arguments exceed 64 KB.");
@@ -138,6 +135,14 @@ public sealed class ToolPresentationStore(string directory)
             if (png is null || png.Length > 400000) throw new ArgumentException("Stored icon is too large.");
             if (png.Length != 0) Convert.FromBase64String(png);
         }
+    }
+
+    internal static void ValidateLabel(string? label, string what, int maxLength)
+    {
+        PackCanonicalJson.ValidateDisplayText(label);
+        if (string.IsNullOrWhiteSpace(label) || label!.Length > maxLength)
+            throw new ArgumentException($"{what} must contain 1 to {maxLength} characters.");
+        if (label.Any(char.IsControl)) throw new ArgumentException($"{what} cannot contain control characters.");
     }
 
     private const int MaxPackIconBytes = 64 * 1024;
@@ -336,76 +341,6 @@ public sealed class ToolPresentationStore(string directory)
         return table;
     }
 }
-
-public static class ToolRibbonSlots
-{
-    public const int Capacity = 24;
-    public const int PanelCapacity = 8;
-    public const int MoreCapacity = 16;
-
-    public const string FullBannerText = "Ribbon is full (24/24). Take a tool off the ribbon to make room for another.";
-    public const string PanelFullText = "Panel is full (8/8). The More menu still has free slots.";
-    public const string LimitMessage = "All 24 ribbon slots are full (8 on the panel, 16 in More). Take one off the ribbon first.";
-
-    public static ToolRibbonSummary Summarize(IReadOnlyList<string> assignedSlots)
-    {
-        if (assignedSlots is null) throw new ArgumentNullException(nameof(assignedSlots));
-        var total = Math.Min(assignedSlots.Count, Capacity);
-        var panel = Math.Min(total, PanelCapacity);
-        return new ToolRibbonSummary(panel, Math.Max(0, total - PanelCapacity), total, Capacity, PanelCapacity, MoreCapacity, total >= Capacity);
-    }
-
-    public static ToolRibbonPlacement PlacementFor(string name, IReadOnlyList<string> assignedSlots)
-    {
-        if (assignedSlots is null) throw new ArgumentNullException(nameof(assignedSlots));
-        for (var index = 0; index < assignedSlots.Count && index < Capacity; index++)
-        {
-            if (!string.Equals(assignedSlots[index], name, StringComparison.OrdinalIgnoreCase)) continue;
-            return index < PanelCapacity ? ToolRibbonPlacement.Panel : ToolRibbonPlacement.MoreMenu;
-        }
-        return ToolRibbonPlacement.ListOnly;
-    }
-
-    public static string PlacementLabel(ToolRibbonPlacement placement) => placement switch
-    {
-        ToolRibbonPlacement.Panel => "Panel",
-        ToolRibbonPlacement.MoreMenu => "More menu",
-        _ => "List only"
-    };
-
-    public static string HeaderText(ToolRibbonSummary summary)
-    {
-        if (summary is null) throw new ArgumentNullException(nameof(summary));
-        return $"{summary.TotalCount} of {summary.Capacity} on ribbon ({summary.PanelCount}/{summary.PanelCapacity} panel, {summary.MoreCount}/{summary.MoreCapacity} in More)";
-    }
-
-    public static string? CapacityNotice(ToolRibbonSummary summary)
-    {
-        if (summary is null) throw new ArgumentNullException(nameof(summary));
-        if (summary.IsFull) return FullBannerText;
-        return summary.PanelCount >= summary.PanelCapacity ? PanelFullText : null;
-    }
-
-    public static string MoreButtonText(int moreCount) => moreCount > 0 ? $"More (+{moreCount})" : "More";
-
-    public static string ImportOverflowNotice(int listOnlyCount) => listOnlyCount == 1
-        ? "1 imported tool was saved as List only because all 24 ribbon slots are full."
-        : $"{listOnlyCount} imported tools were saved as List only because all 24 ribbon slots are full.";
-
-    public static IReadOnlyList<string> Assign(IEnumerable<string> names, Func<string, ToolPresentation> presentation)
-    {
-        if (names is null) throw new ArgumentNullException(nameof(names));
-        if (presentation is null) throw new ArgumentNullException(nameof(presentation));
-        return names.Distinct(StringComparer.Ordinal).Select(name => (Name: name, Presentation: presentation(name)))
-            .Where(tool => !tool.Presentation.Hidden)
-            .OrderBy(tool => tool.Presentation.Order).ThenBy(tool => tool.Name, StringComparer.Ordinal)
-            .Take(Capacity).Select(tool => tool.Name).ToArray();
-    }
-}
-
-public enum ToolRibbonPlacement { Panel, MoreMenu, ListOnly }
-
-public sealed record ToolRibbonSummary(int PanelCount, int MoreCount, int TotalCount, int Capacity, int PanelCapacity, int MoreCapacity, bool IsFull);
 
 public sealed record ToolParameterField(string Name, string Label, string Type, string Description, bool Required,
     IReadOnlyList<object> Choices, string? Minimum, string? Maximum, int? MaxLength);

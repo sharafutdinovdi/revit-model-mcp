@@ -347,10 +347,10 @@ public sealed class Application : ExternalApplication
             RibbonText.ActivityToolTip, RibbonText.ActivityDescription, HelpLinks.AddinHelpUrl);
         var myTools = panel.AddPullDownButton("My tools");
         ConfigureRibbonButton(myTools, "Mytools", "Run and manage approved saved C# tools.",
-            "Run a saved tool locally, or open Settings to review code and customize its ribbon button. Saved tools follow the ExecuteCode policy and workstation read-only lock.", HelpLinks.AddinHelpUrl);
+            "Run, edit and share your saved tools, and arrange them on the ribbon. Saved tools follow the ExecuteCode policy and workstation read-only lock.", HelpLinks.AddinHelpUrl);
         MyToolsRibbon.Initialize(Application, RibbonText.TabName, myTools);
         var items = panel.AddStackedItems(
-            UrlButtonData<ToolsetSettingsCommand>("Settings"),
+            UrlButtonData<ToolsetSettingsCommand>("What AI can use"),
             UrlButtonData<HelpCommand>("Help"),
             UrlButtonData<ReportIssueCommand>("Report issue"));
         ConfigureRibbonButton((RibbonButton)items[0], "Settings", "Choose which built-in tools your AI app can see.",
@@ -551,6 +551,7 @@ public sealed class Application : ExternalApplication
         if (_requestQueue?.HasPendingRequest == true)
             _eventHandler?.ExecuteFromIdling(application);
         Catalogue.PackRibbon.Reconcile(application);
+        if (MyToolsRibbon.LoadWaitingIcons()) args.SetRaiseWithoutDelay();
     }
 
     private void RequestExecution()

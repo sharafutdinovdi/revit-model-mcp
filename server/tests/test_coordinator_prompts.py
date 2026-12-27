@@ -226,7 +226,7 @@ def test_ui_kit_guide_resource_matches_source():
     assert contents[0].mime_type == "text/markdown"
     assert contents[0].content == UI_KIT_GUIDE.read_text(encoding="utf-8")
     guide = contents[0].content
-    assert "My tools > Saved" in guide
+    assert "Made by you" in guide
     assert "Never use desktop or GUI automation to pin a button" in guide
     assert "`Lib.Receipt`" in guide
     for heading in (
