@@ -5,6 +5,7 @@ using System.Runtime.Serialization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Control;
 
@@ -42,7 +43,7 @@ public static class CodeSource
                 char.IsLowSurrogate(character) ||
                 char.IsHighSurrogate(character) && (index + 1 == value.Length || !char.IsLowSurrogate(value[index + 1])) ||
                 CharUnicodeInfo.GetUnicodeCategory(value, index) == UnicodeCategory.Format)
-                throw new InvalidDataException($"Source or review text contains an unsupported character at position {index + 1}.");
+                throw new InvalidDataException(Loc.Source("Source or review text contains an unsupported character at position {0}.", index + 1));
             if (char.IsHighSurrogate(character)) index++;
         }
     }
@@ -56,9 +57,11 @@ public static class CodeSource
     public static void ThrowIfCancellationRequested(bool requested, TimeSpan elapsed, int? maxSeconds)
     {
         if (requested)
-            throw new OperationCanceledException($"Script cancelled after {elapsed.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture)} seconds.");
+            throw new OperationCanceledException(Loc.Source("Script cancelled after {0} seconds.",
+                elapsed.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture)));
         if (maxSeconds.HasValue && elapsed.TotalSeconds >= maxSeconds.Value)
-            throw new OperationCanceledException($"Script exceeded max_seconds={maxSeconds.Value} after {elapsed.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture)} seconds.");
+            throw new OperationCanceledException(Loc.Source("Script exceeded max_seconds={0} after {1} seconds.",
+                maxSeconds.Value, elapsed.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture)));
     }
 
     /// <summary>Returns the cancellation behind a failed wait on script tasks, or the exception itself.</summary>
@@ -339,7 +342,7 @@ public static class CodeResultLimiter
         if (value is null or string or bool or byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal)
             return value;
         if (depth >= 128 || ancestors.Any(ancestor => ReferenceEquals(ancestor, value)))
-            throw new InvalidOperationException("Result serialization does not support cycles or nesting of 128 levels.");
+            throw new InvalidOperationException(Loc.Source("Result serialization does not support cycles or nesting of 128 levels."));
         ancestors.Add(value);
         try
         {
@@ -354,7 +357,7 @@ public static class CodeResultLimiter
                     ScriptExecutionGuard.Check();
                     var key = FormatKey(entry.Key);
                     if (result.ContainsKey(key))
-                        throw new InvalidOperationException("Result dictionary keys collide after string conversion.");
+                        throw new InvalidOperationException(Loc.Source("Result dictionary keys collide after string conversion."));
                     result.Add(key, Normalize(entry.Value, convertSpecial, ancestors, depth + 1));
                 }
                 return result;

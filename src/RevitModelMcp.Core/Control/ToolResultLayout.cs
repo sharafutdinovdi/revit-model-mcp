@@ -2,6 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Control;
 
@@ -92,7 +93,7 @@ internal static class ToolResultLayout
         if (raw is { Length: > 0 } && structured && returnValue is not IDictionary) details.Add(raw);
         if (log is { Count: > 0 }) details.Add(string.Join("\n", log));
         var detailText = string.Join("\n\n", details);
-        if (detailText.Length > MaxDetails) detailText = detailText[..MaxDetails] + "\n[Display truncated.]";
+        if (detailText.Length > MaxDetails) detailText = detailText[..MaxDetails] + "\n" + Loc.T("[Display truncated.]");
 
         ScanIds(lead, state);
         return new ToolResultDocument(
@@ -132,7 +133,7 @@ internal static class ToolResultLayout
                 {
                     foreach (var item in items) if (TryLong(item, out var id)) state.AddId(id);
                     var shown = string.Join(", ", items.Take(20).Select(Flatten));
-                    state.Properties.Add(new ToolResultProperty(label, items.Count > 20 ? shown + $" (+{items.Count - 20} more)" : shown));
+                    state.Properties.Add(new ToolResultProperty(label, items.Count > 20 ? Loc.F("{0} (+{1} more)", shown, items.Count - 20) : shown));
                     continue;
                 }
                 if (state.Table is null && items.All(item => item is IDictionary)) { BuildObjectTable(items, state); continue; }
@@ -147,7 +148,8 @@ internal static class ToolResultLayout
             {
                 var words = Humanize(count.Groups["w"].Value).ToLowerInvariant();
                 var tone = number > 0 && ErrorWords.IsMatch(words) ? "error" : number > 0 && WarningWords.IsMatch(words) ? "warning" : "neutral";
-                state.Badges.Add(new ToolResultBadge($"{number.ToString("N0", CultureInfo.InvariantCulture)} {(words.Length == 0 ? "items" : words)}", tone));
+                var amount = number.ToString("N0", CultureInfo.InvariantCulture);
+                state.Badges.Add(new ToolResultBadge(words.Length == 0 ? Loc.N("{1} items", "{1} items", number, amount) : $"{amount} {words}", tone));
                 continue;
             }
             var text = Scalar(value);
@@ -215,7 +217,7 @@ internal static class ToolResultLayout
                 else ScanIds(row[column], state);
             }
         }
-        state.Badges.Add(new ToolResultBadge($"{rows.Count.ToString("N0", CultureInfo.InvariantCulture)} {(rows.Count == 1 ? "row" : "rows")}", "neutral"));
+        state.Badges.Add(new ToolResultBadge(Loc.N("{1} row", "{1} rows", rows.Count, rows.Count.ToString("N0", CultureInfo.InvariantCulture)), "neutral"));
     }
 
     private static void ParseText(string text, State state)
@@ -314,7 +316,7 @@ internal static class ToolResultLayout
         string[] columns;
         if (header)
         {
-            columns = first.Select((cell, column) => cell.Length == 0 ? $"Column {column + 1}" : cell).ToArray();
+            columns = first.Select((cell, column) => cell.Length == 0 ? Loc.F("Column {0}", column + 1) : cell).ToArray();
             rows.RemoveAt(0);
         }
         else
@@ -420,7 +422,7 @@ internal static class ToolResultLayout
     private static string Scalar(object? value) => value switch
     {
         null => "",
-        bool flag => flag ? "Yes" : "No",
+        bool flag => flag ? Loc.T("Yes") : Loc.T("No"),
         string text => text,
         IFormattable number => number.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString() ?? ""
@@ -432,6 +434,16 @@ internal static class ToolResultLayout
             .Select(entry => Humanize(Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? "") + ": " + Flatten(entry.Value))),
         IEnumerable items when value is not string => string.Join(", ", items.Cast<object?>().Select(Flatten)),
         _ => Scalar(value)
+    };
+
+    /// <summary>The label a person sees. The data keeps the English id labels because the code finds ids by them; other labels belong to the tool.</summary>
+    internal static string DisplayLabel(string label) => label switch
+    {
+        "Element ID" => Loc.T("Element ID"),
+        "Element IDs" => Loc.T("Element IDs"),
+        "ID" => Loc.T("ID"),
+        "IDs" => Loc.T("IDs"),
+        _ => label
     };
 
     /// <summary>"elementId" becomes "Element ID"; a trailing "name" word is dropped from multi-word keys ("viewName" becomes "View").</summary>

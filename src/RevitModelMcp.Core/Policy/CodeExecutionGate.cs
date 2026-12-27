@@ -1,3 +1,4 @@
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Updates;
 
 namespace RevitModelMcp.Core.Policy;
@@ -30,9 +31,9 @@ public static class CodeExecutionGate
 {
     public const string SettingsPath = @"%LOCALAPPDATA%\RevitModelMcp\settings.json";
 
-    public const string StoreRefusal =
+    public static string StoreRefusal => Loc.Source(
         "Running C# code is off in the Autodesk App Store build. Ask your administrator to set the ExecuteCode policy to confirm. "
-        + "The user executeCode setting is ignored.";
+        + "The user executeCode setting is ignored.");
 
     /// <summary>User settings never decide code execution.</summary>
     public static bool NeedsUserSetting(UpdateChannel channel, MachinePolicy policy) => false;

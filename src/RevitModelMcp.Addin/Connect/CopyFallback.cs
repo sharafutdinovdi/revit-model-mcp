@@ -17,7 +17,7 @@ internal sealed class CopyFallback : StackPanel
     internal CopyFallback(string text)
     {
         _text = text;
-        _box = ReadOnlyBox(text, "Text to copy");
+        _box = ReadOnlyBox(text, ConnectText.TextToCopy);
         Visibility = WpfVisibility.Collapsed;
         var message = new TextBlock { Text = ConnectText.CopyFailed, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
         message.SetResourceReference(TextBlock.ForegroundProperty, "Error");

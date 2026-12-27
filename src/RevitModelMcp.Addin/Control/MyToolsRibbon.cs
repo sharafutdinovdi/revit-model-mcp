@@ -8,6 +8,7 @@ using Nice3point.Revit.Extensions;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Catalogue;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Ui.Kit;
 
@@ -42,7 +43,8 @@ internal static class MyToolsRibbon
 
     private const int IconsPerIdling = 8;
     private const int ButtonsPerStack = 3;
-    internal const string RestartMessage = "Restart Revit to apply the new layout.";
+    /// <summary>English, because the activity log stores it. Show it with <see cref="Loc.Message"/>.</summary>
+    internal static string RestartMessage => Loc.Source("Restart Revit to apply the new layout.");
     private static readonly SlotState?[] Slots = new SlotState?[RibbonPlan.Capacity];
     private static readonly List<BlockState> Blocks = [];
     private static readonly List<PulldownButton> Menus = [];
@@ -65,8 +67,8 @@ internal static class MyToolsRibbon
 
     internal static void Initialize(UIControlledApplication application, string tabName, PulldownButton menu)
     {
-        menu.AddPushButton<MyToolsCommand>("Manage my tools").SetAvailabilityController<ZeroDocumentAvailability>();
-        menu.AddPushButton<ToolsetSettingsCommand>("What AI can use").SetAvailabilityController<ZeroDocumentAvailability>();
+        menu.AddPushButton<MyToolsCommand>(Loc.T("Manage my tools")).SetAvailabilityController<ZeroDocumentAvailability>();
+        menu.AddPushButton<ToolsetSettingsCommand>(Loc.T("What AI can use")).SetAvailabilityController<ZeroDocumentAvailability>();
         _ready = true;
         Refresh(name => application.CreateRibbonPanel(tabName, name));
         PaneTheme.Changed += Refresh;
@@ -142,9 +144,9 @@ internal static class MyToolsRibbon
             {
                 // The panel name stays "My tools": Revit stores shortcuts by it.
                 _favorites = createPanel!("My tools");
-                _favorites.Title = RibbonPlan.FavoritesLabel;
+                _favorites.Title = plan.Favorites.DisplayLabel;
                 _groups = createPanel("My tools groups");
-                _groups.Title = "All tools";
+                _groups.Title = Loc.T("All tools");
             }
             for (var index = 0; index < plan.Favorites.Tools.Count; index++)
             {
@@ -165,11 +167,12 @@ internal static class MyToolsRibbon
                     Bind(FirstSlot(state.Block) + position, snapshot[group.Tools[position]], used);
                 if (state.Menu is { } menu)
                 {
-                    if (menu.ItemText != group.Label) menu.ItemText = group.Label;
+                    var text = group.DisplayLabel;
+                    if (menu.ItemText != text) menu.ItemText = text;
                 }
                 else
                 {
-                    var title = group.Label.Replace('<', '‹').Replace('>', '›');
+                    var title = group.DisplayLabel.Replace('<', '‹').Replace('>', '›');
                     if (state.Panel!.Title != title) state.Panel.Title = title;
                 }
             }
@@ -215,7 +218,7 @@ internal static class MyToolsRibbon
         Blocks.Add(state);
         return state;
 
-        static PulldownButtonData MenuData(int index) => new($"MyToolsMenu{index + 1:D2}", $"Group {index + 1}") { ToolTip = "Run a saved tool from this group." };
+        static PulldownButtonData MenuData(int index) => new($"MyToolsMenu{index + 1:D2}", Loc.F("Group {0}", index + 1)) { ToolTip = Loc.T("Run a saved tool from this group.") };
     }
 
     private static void AddButtons(BlockState state, int count)
@@ -239,7 +242,7 @@ internal static class MyToolsRibbon
     {
         var command = typeof(MyToolSlotCommand);
         var className = $"{command.Namespace}.MyToolSlot{slot + 1:D2}";
-        return new PushButtonData(className, $"Saved tool {slot + 1}", command.Assembly.Location, className)
+        return new PushButtonData(className, Loc.F("Saved tool {0}", slot + 1), command.Assembly.Location, className)
         {
             AvailabilityClassName = typeof(SavedToolAvailability).FullName
         };
@@ -252,7 +255,7 @@ internal static class MyToolsRibbon
         try
         {
             var appearance = new Appearance(presentation.Label, tool.Description,
-                $"{tool.Mode}; revision {tool.Revision[..12]}; tested Revit years: {string.Join(", ", tool.TestedRevitYears)}. Saved C# has full Revit API and user rights.");
+                Details(tool.Mode, tool.Revision[..12], string.Join(", ", tool.TestedRevitYears)));
             if (slot.Appearance != appearance)
             {
                 slot.Button.ItemText = appearance.Label;
@@ -284,6 +287,13 @@ internal static class MyToolsRibbon
         }
         Show(slot.Button, true);
     }
+
+    private static string Details(string mode, string revision, string years) => mode switch
+    {
+        "read" => Loc.F("read; revision {0}; tested Revit years: {1}. Saved C# has full Revit API and user rights.", revision, years),
+        "action" => Loc.F("action; revision {0}; tested Revit years: {1}. Saved C# has full Revit API and user rights.", revision, years),
+        _ => Loc.F("{0}; revision {1}; tested Revit years: {2}. Saved C# has full Revit API and user rights.", mode, revision, years)
+    };
 
     private static void Unbind(SlotState slot)
     {
@@ -368,7 +378,7 @@ internal static class MyToolsRibbon
             catch (Exception) { }
         }
         Refresh();
-        AppDialog.Show("Saved tool button unavailable", "Review the current tool in My tools.");
+        AppDialog.Show(Loc.T("Saved tool button unavailable"), Loc.T("Review the current tool in My tools."));
     }
 }
 
@@ -442,7 +452,7 @@ internal static class ToolIcons
     {
         using var stream = new MemoryStream(ToolShare.StoredPng(png, size));
         var decoder = new PngBitmapDecoder(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
-        if (decoder.Frames.Count != 1) throw new ArgumentException("Choose a single-frame PNG image.");
+        if (decoder.Frames.Count != 1) throw new ArgumentException(Loc.Source("Choose a single-frame PNG image."));
         var image = new WriteableBitmap(decoder.Frames[0]);
         image.Freeze();
         return image;
@@ -450,18 +460,18 @@ internal static class ToolIcons
 
     internal static ToolPresentation Import(string path, ToolPresentation presentation)
     {
-        if (new FileInfo(path).Length > 256 * 1024) throw new ArgumentException("Choose a PNG no larger than 256 KB.");
+        if (new FileInfo(path).Length > 256 * 1024) throw new ArgumentException(Loc.Source("Choose a PNG no larger than 256 KB."));
         using var stream = File.OpenRead(path);
         BitmapDecoder decoder;
         try { decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None); }
         catch (Exception exception) when (exception is IOException or ArgumentException or NotSupportedException)
         {
-            throw new ArgumentException("The file cannot be decoded as a PNG.");
+            throw new ArgumentException(Loc.Source("The file cannot be decoded as a PNG."));
         }
-        if (decoder is not PngBitmapDecoder || decoder.Frames.Count != 1) throw new ArgumentException("Choose a single-frame PNG image.");
+        if (decoder is not PngBitmapDecoder || decoder.Frames.Count != 1) throw new ArgumentException(Loc.Source("Choose a single-frame PNG image."));
         var frame = decoder.Frames[0];
         if (frame.PixelWidth is < 1 or > 1024 || frame.PixelHeight is < 1 or > 1024)
-            throw new ArgumentException("PNG dimensions must be between 1 and 1024 pixels.");
+            throw new ArgumentException(Loc.Source("PNG dimensions must be between 1 and 1024 pixels."));
         string Resize(int size)
         {
             var visual = new DrawingVisual();

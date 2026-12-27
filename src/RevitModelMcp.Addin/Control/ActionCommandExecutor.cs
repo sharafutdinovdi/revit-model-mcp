@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
@@ -16,6 +17,7 @@ using RevitModelMcp.Core.Batch;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Export;
 using RevitModelMcp.Core.Formatting;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Output;
 using RevitModelMcp.Policy;
@@ -389,9 +391,12 @@ internal static class ActionCommandExecutor
                         Total = paths.Count + refused.Count,
                         ConfirmationText = confirmationText,
                         ConfirmToken = ConfirmationStore.Tokens.Issue("process-models", identity, arguments, state),
-                        Summary = request.Save?.Mode == "in_place"
-                            ? $"Needs confirmation to save {paths.Count} models in place{(request.Code is null ? "" : " and run code")}."
-                            : $"Needs confirmation to run code on {paths.Count} models."
+                        // The English texts have one form. The plural call lets other languages have more.
+                        Summary = request.Save?.Mode != "in_place"
+                            ? Loc.SourceN("Needs confirmation to run code on {0} models.", "Needs confirmation to run code on {0} models.", paths.Count)
+                            : request.Code is null
+                            ? Loc.SourceN("Needs confirmation to save {0} models in place.", "Needs confirmation to save {0} models in place.", paths.Count)
+                            : Loc.SourceN("Needs confirmation to save {0} models in place and run code.", "Needs confirmation to save {0} models in place and run code.", paths.Count)
                     };
                     response = CommandResponse<ActionResultData>.Ok(job.Command, data, stopwatch.ElapsedMilliseconds);
                     WriteProcessResponse(application, job, startedAt, response);
@@ -439,7 +444,7 @@ internal static class ActionCommandExecutor
                 ProcessCancelled = data.Models.Count(model => model.Status == "cancelled"),
                 DryRun = request.DryRun
             });
-            if (data.Cancelled == true) data.Summary += " Cancelled before the next model; completed changes remain committed.";
+            if (data.Cancelled == true) data.Summary += " " + Loc.Source("Cancelled before the next model; completed changes remain committed.");
             response = (int)data.Failed! > 0 || data.Cancelled == true
                 ? CommandResponse<ActionResultData>.PartialResult(job.Command, data, data.Summary, stopwatch.ElapsedMilliseconds)
                 : CommandResponse<ActionResultData>.Ok(job.Command, data, stopwatch.ElapsedMilliseconds);
@@ -602,7 +607,8 @@ internal static class ActionCommandExecutor
                 }
                 else
                 {
-                    undoName = ActionSummaryBuilder.BuildGroupName(job.ClientName, $"Process {modelName}");
+                    undoName = ActionSummaryBuilder.BuildGroupName(job.ClientName,
+                        string.Format(CultureInfo.CurrentCulture, Loc.T("Process {0}", "undo entry"), modelName));
                     group.SetName(undoName);
                     if (group.Assimilate() != TransactionStatus.Committed)
                         throw new InvalidOperationException("Could not commit the model changes.");
@@ -1342,7 +1348,7 @@ internal static class ActionCommandExecutor
                             data.Verification.Changed = [];
                             data.Summary = CopyResultReconciler.NothingCreatedSummary(command, document.Title);
                         }
-                        data.Summary += " It changed nothing, so no undo entry was kept.";
+                        data.Summary += " " + Loc.Source("It changed nothing, so no undo entry was kept.");
                         return data;
                     }
                     data.Verification.After = null;
@@ -1364,7 +1370,9 @@ internal static class ActionCommandExecutor
                     }
                     if (group is not null)
                     {
-                        var undoSummary = command == "place-families" ? $"Place {data.Placed} families" : data.Summary;
+                        var undoSummary = command == "place-families"
+                            ? Loc.N("Place {0} families", "Place {0} families", data.Placed ?? 0)
+                            : data.Summary;
                         var groupName = ActionSummaryBuilder.BuildGroupName(clientName, undoSummary!);
                         group.SetName(groupName);
                         if (group.Assimilate() != TransactionStatus.Committed)

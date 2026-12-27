@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Ui.Kit;
 using TextBox = System.Windows.Controls.TextBox;
 using Visibility = System.Windows.Visibility;
@@ -15,7 +16,7 @@ internal static class ToolEditDialog
     {
         var dialog = new Window
         {
-            Title = "Edit tool",
+            Title = Loc.T("Edit tool"),
             Owner = owner,
             Icon = AppDialog.LoadAppIcon(),
             Width = 440,
@@ -39,9 +40,9 @@ internal static class ToolEditDialog
         }
         var root = new DockPanel { Margin = new Thickness(20) };
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
-        var cancel = new Button { Content = "Cancel", IsCancel = true };
-        var save = new Button { Content = "Save", IsDefault = true, Style = (Style)dialog.FindResource("PrimaryButton"), Margin = new Thickness(8, 0, 0, 0) };
-        Identify(cancel, "Cancel", "Cancel"); Identify(save, "Save", "Save");
+        var cancel = new Button { Content = Loc.T("Cancel"), IsCancel = true };
+        var save = new Button { Content = Loc.T("Save"), IsDefault = true, Style = (Style)dialog.FindResource("PrimaryButton"), Margin = new Thickness(8, 0, 0, 0) };
+        Identify(cancel, "Cancel", Loc.T("Cancel")); Identify(save, "Save", Loc.T("Save"));
         footer.Children.Add(cancel); footer.Children.Add(save);
         DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
         var content = new StackPanel();
@@ -53,22 +54,22 @@ internal static class ToolEditDialog
         RenderOptions.SetBitmapScalingMode(preview, BitmapScalingMode.HighQuality);
         DockPanel.SetDock(preview, Dock.Left); labelRow.Children.Add(preview);
         var labelPanel = new StackPanel();
-        var caption = Caption("Label"); caption.Margin = new Thickness(0, 0, 0, 4);
+        var caption = Caption(Loc.T("Label")); caption.Margin = new Thickness(0, 0, 0, 4);
         labelPanel.Children.Add(caption);
         var box = new TextBox { Text = presentation.Label, MaxLength = 80 };
-        Identify(box, "Label", "Label"); labelPanel.Children.Add(box); labelRow.Children.Add(labelPanel); content.Children.Add(labelRow);
-        content.Children.Add(Caption("Icon"));
+        Identify(box, "Label", Loc.T("Label")); labelPanel.Children.Add(box); labelRow.Children.Add(labelPanel); content.Children.Add(labelRow);
+        content.Children.Add(Caption(Loc.T("Icon")));
         var choices = new StackPanel { Orientation = Orientation.Horizontal };
-        var load = new Button { Content = "Load PNG…" };
-        var reset = new Button { Content = "Use default", Margin = new Thickness(8, 0, 0, 0) };
-        Identify(load, "LoadIcon", "Load PNG…"); Identify(reset, "DefaultIcon", "Use default");
+        var load = new Button { Content = Loc.T("Load PNG…") };
+        var reset = new Button { Content = Loc.T("Use default"), Margin = new Thickness(8, 0, 0, 0) };
+        Identify(load, "LoadIcon", Loc.T("Load PNG…")); Identify(reset, "DefaultIcon", Loc.T("Use default"));
         choices.Children.Add(load); choices.Children.Add(reset); content.Children.Add(choices);
-        var hint = Caption("PNG up to 256 KB."); hint.Margin = new Thickness(0, 4, 0, 12); content.Children.Add(hint);
-        var own = new CheckBox { Content = "The tool manages its own transactions", IsChecked = presentation.TransactionMode == "group", FontSize = 12.5 };
-        Identify(own, "OwnTransactions", "The tool manages its own transactions"); content.Children.Add(own);
-        var transactionHint = Caption("Leave this off unless the tool was written to open its own transactions."); transactionHint.Margin = new Thickness(0, 4, 0, 0); content.Children.Add(transactionHint);
+        var hint = Caption(Loc.T("PNG up to 256 KB.")); hint.Margin = new Thickness(0, 4, 0, 12); content.Children.Add(hint);
+        var own = new CheckBox { Content = Loc.T("The tool manages its own transactions"), IsChecked = presentation.TransactionMode == "group", FontSize = 12.5 };
+        Identify(own, "OwnTransactions", Loc.T("The tool manages its own transactions")); content.Children.Add(own);
+        var transactionHint = Caption(Loc.T("Leave this off unless the tool was written to open its own transactions.")); transactionHint.Margin = new Thickness(0, 4, 0, 0); content.Children.Add(transactionHint);
         var errorLine = new TextBlock { Text = error ?? "", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Visibility = string.IsNullOrEmpty(error) ? Visibility.Collapsed : Visibility.Visible };
-        errorLine.SetResourceReference(TextBlock.ForegroundProperty, "Error"); Identify(errorLine, "Error", "Error"); content.Children.Add(errorLine);
+        errorLine.SetResourceReference(TextBlock.ForegroundProperty, "Error"); Identify(errorLine, "Error", Loc.T("Error")); content.Children.Add(errorLine);
         box.TextChanged += (_, _) =>
         {
             errorLine.Text = "";
@@ -76,7 +77,7 @@ internal static class ToolEditDialog
         };
         load.Click += (_, _) =>
         {
-            var picker = new Microsoft.Win32.OpenFileDialog { Filter = "PNG image (*.png)|*.png", CheckFileExists = true };
+            var picker = new Microsoft.Win32.OpenFileDialog { Filter = Loc.T("PNG image") + " (*.png)|*.png", CheckFileExists = true };
             if (picker.ShowDialog(dialog) != true) return;
             try
             {
@@ -84,7 +85,7 @@ internal static class ToolEditDialog
                 preview.Source = ToolIcons.Load(chosen, 32, false);
                 errorLine.Text = ""; errorLine.Visibility = Visibility.Collapsed;
             }
-            catch (Exception exception) { errorLine.Text = exception.Message; errorLine.Visibility = Visibility.Visible; }
+            catch (Exception exception) { errorLine.Text = Loc.Message(exception.Message); errorLine.Visibility = Visibility.Visible; }
         };
         reset.Click += (_, _) => { chosen = chosen with { SmallPng = "", LargePng = "" }; preview.Source = ToolIcons.Load(chosen, 32, false); };
         save.Click += (_, _) =>

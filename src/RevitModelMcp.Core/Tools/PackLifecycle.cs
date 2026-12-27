@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Tools;
 
@@ -39,7 +40,7 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
     {
         CheckGate();
         if (acceptedBytes is null) throw new ArgumentNullException(nameof(acceptedBytes));
-        if (acceptedBytes.Length > ToolShare.MaxPackBytes) throw new ArgumentException("The pack is larger than 16 MiB.");
+        if (acceptedBytes.Length > ToolShare.MaxPackBytes) throw new ArgumentException(Loc.Source("The pack is larger than 16 MiB."));
         var bytes = (byte[])acceptedBytes.Clone();
         return ReviewInstall(ToolShare.ParsePack(bytes), Encoding.UTF8.GetString(bytes), allowDowngrade, replaceModified);
     }
@@ -49,7 +50,7 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
     {
         var replacements = replaceModified?.OrderBy(name => name, StringComparer.Ordinal).ToArray() ?? [];
         if (replacements.Distinct(StringComparer.Ordinal).Count() != replacements.Length)
-            throw new ArgumentException("Modified member choices must not be repeated.");
+            throw new ArgumentException(Loc.Source("Modified member choices must not be repeated."));
         foreach (var name in replacements) ToolStore.ValidateName(name);
         var snapshotHash = CodeSource.CodeHash(snapshot);
         using var storeLock = store.AcquireStoreLock();
@@ -96,7 +97,7 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
         if (plan.StorePath != store.DirectoryPath || plan.RevitYear != revitYear || plan.ProductVersion != productVersion)
             throw StaleReview();
         if (plan.Review.Status is not ("install" or "update" or "remove"))
-            throw new InvalidOperationException("The review does not authorize a pack change.");
+            throw new InvalidOperationException(Loc.Source("The review does not authorize a pack change."));
 
         var exchange = plan.Snapshot is null ? null : Parse(plan.Snapshot);
         if (exchange is not null)
@@ -139,12 +140,12 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
         var status = identityBefore is null ? "install" : identityBefore.Fingerprint == identity.Fingerprint ? "alreadyInstalled" :
             comparison == 0 ? "conflict" : comparison < 0 && !allowDowngrade ? "downgradeRequired" : "update";
         if (status == "install" && !PackRibbonPlan.FitsPermanently(entries.Length, addsPack: true))
-            throw new InvalidOperationException($"The installed pack panel limit is {PackRibbonPlan.PackCapacity}.");
+            throw new InvalidOperationException(Loc.Source("The installed pack panel limit is {0}.", PackRibbonPlan.PackCapacity));
         var incoming = exchange.Tools.Select(member => member.Name).ToArray();
         var allowedChoices = matches.Where(entry => entry.Value.Exists && !entry.Value.Matches && entry.Value.Exchange is not null &&
                 incoming.Contains(entry.Key, StringComparer.Ordinal)).Select(entry => entry.Key);
         if (replacements.Except(allowedChoices, StringComparer.Ordinal).Any())
-            throw new InvalidOperationException("Only a reviewed modified member present in the incoming pack can be replaced.");
+            throw new InvalidOperationException(Loc.Source("Only a reviewed modified member present in the incoming pack can be replaced."));
 
         var names = status is "install" or "update"
             ? AllocateNames(identity.Id, incoming, installedBindings, entries)
@@ -232,7 +233,7 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
                 names.Add(original, candidate);
                 break;
             }
-            if (!names.ContainsKey(original)) throw new InvalidOperationException("No available tool name remains for " + original + ".");
+            if (!names.ContainsKey(original)) throw new InvalidOperationException(Loc.Source("No available tool name remains for {0}.", original));
         }
         return names;
     }
@@ -247,7 +248,7 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
             if (member.Review.Disposition == "remove") removed++;
         }
         if (added != 0 && store.ActiveCount() + added - removed > ToolStore.MaxTools)
-            throw new InvalidOperationException("The saved tool limit is 200.");
+            throw new InvalidOperationException(Loc.Source("The saved tool limit is 200."));
     }
 
     private PackReceipt Commit(PlannedChange plan, PackExchange? exchange, string? snapshot, string? snapshotHash,
@@ -379,7 +380,7 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
         IsPinned(PackStore.Identity(exchange)) ? exchange.Fingerprint : null).Concat(LegacyWarning()).ToArray();
 
     private string[] LegacyWarning() => _packs.HasLegacyEpoch
-        ? ["Older product versions use a separate tool store. Later changes in that store are not imported."] : [];
+        ? [Loc.Source("Older product versions use a separate tool store. Later changes in that store are not imported.")] : [];
 
     private void CheckGate(CancellationToken cancellationToken = default)
     {
@@ -387,7 +388,7 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
         if (mutationRefusal() is string refusal) throw new InvalidOperationException(refusal);
     }
 
-    private static InvalidOperationException StaleReview() => new("The pack or its tools changed. Review it again before applying.");
+    private static InvalidOperationException StaleReview() => new(Loc.Source("The pack or its tools changed. Review it again before applying."));
 
     private static DiffSide ExchangeSide(PackExchange exchange) =>
         new(exchange, exchange.Tools.Select(member => new DiffDefinition(member.Name, member, false)).ToArray());

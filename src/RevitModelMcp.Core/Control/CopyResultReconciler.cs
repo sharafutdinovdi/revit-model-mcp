@@ -1,3 +1,5 @@
+using RevitModelMcp.Core.Localization;
+
 namespace RevitModelMcp.Core.Control;
 
 /// <summary>Drops copies that Revit reported at creation but removed again at commit (for example unhostable doors).</summary>
@@ -29,5 +31,7 @@ public static class CopyResultReconciler
 
     /// <summary>Summary for a copy or mirror whose copies were all removed or rolled back by Revit.</summary>
     public static string NothingCreatedSummary(string command, string documentTitle) =>
-        $"{(command == "mirror" ? "Mirror" : "Copy")} created nothing in {documentTitle}: Revit removed every copy.";
+        command == "mirror"
+            ? Loc.Source("Mirror created nothing in {0}: Revit removed every copy.", documentTitle)
+            : Loc.Source("Copy created nothing in {0}: Revit removed every copy.", documentTitle);
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http;
 using System.Security.Cryptography;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Tools;
 
@@ -48,26 +49,26 @@ internal static class PackCatalog
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.Host.Length == 0 ||
             !uri.IsWellFormedOriginalString() || uri.UserInfo.Length != 0 || url!.IndexOf('#') >= 0 ||
             url.Substring(8).Split('/', '?')[0].IndexOf('@') >= 0)
-            throw new ArgumentException("Catalog URLs must be absolute HTTPS URLs without credentials or fragments.");
+            throw new ArgumentException(Loc.Source("Catalog URLs must be absolute HTTPS URLs without credentials or fragments."));
     }
 
     internal static IReadOnlyList<PackCatalogIndexEntry> Parse(byte[] bytes)
     {
         if (bytes is null) throw new ArgumentNullException(nameof(bytes));
-        if (bytes.Length > MaxCatalogBytes) throw new ArgumentException("The pack catalog exceeds 2 MB.");
+        if (bytes.Length > MaxCatalogBytes) throw new ArgumentException(Loc.Source("The pack catalog exceeds 2 MB."));
         object? root;
         try { root = PackCanonicalJson.Parse(PackCanonicalJson.Decode(bytes, MaxCatalogBytes)); }
-        catch (ArgumentException exception) { throw new ArgumentException("The pack catalog is not valid JSON: " + exception.Message, exception); }
+        catch (ArgumentException exception) { throw new ArgumentException(Loc.Source("The pack catalog is not valid JSON: {0}", exception.Message), exception); }
         if (root is not Dictionary<string, object?> fields || fields.Keys.Any(key => key is not ("format" or "formatVersion" or "packs") && Array.IndexOf(OptionalRoot, key) < 0) ||
             !fields.TryGetValue("format", out var format) || !Equals(format, Format) ||
             !fields.TryGetValue("formatVersion", out var version) || version is not PackCanonicalJson.JsonNumber { Text: "1" } ||
             !fields.TryGetValue("packs", out var packs) || packs is not List<object?> list)
-            throw new ArgumentException("The pack catalog must be a " + Format + " version 1 object with a packs array.");
+            throw new ArgumentException(Loc.Source("The pack catalog must be a {0} version 1 object with a packs array.", Format));
         foreach (var key in OptionalRoot) if (fields.TryGetValue(key, out var meta)) Text(fields, key);
-        if (list.Count > MaxPacks) throw new ArgumentException($"The pack catalog can list at most {MaxPacks} packs.");
+        if (list.Count > MaxPacks) throw new ArgumentException(Loc.Source("The pack catalog can list at most {0} packs.", MaxPacks));
         var entries = list.Select(ReadEntry).ToArray();
         if (entries.Select(entry => entry.Id).Distinct(StringComparer.Ordinal).Count() != entries.Length)
-            throw new ArgumentException("The pack catalog lists a pack id more than once.");
+            throw new ArgumentException(Loc.Source("The pack catalog lists a pack id more than once."));
         return entries;
     }
 
@@ -75,12 +76,12 @@ internal static class PackCatalog
     {
         if (entry is null) throw new ArgumentNullException(nameof(entry));
         if (bytes is null) throw new ArgumentNullException(nameof(bytes));
-        if (bytes.Length > MaxPackBytes) throw new ArgumentException("The downloaded pack exceeds 16 MB.");
-        if (bytes.Length != entry.SizeBytes) throw new ArgumentException("The downloaded pack size does not match the catalog.");
+        if (bytes.Length > MaxPackBytes) throw new ArgumentException(Loc.Source("The downloaded pack exceeds 16 MB."));
+        if (bytes.Length != entry.SizeBytes) throw new ArgumentException(Loc.Source("The downloaded pack size does not match the catalog."));
         string hash;
         using (var sha = SHA256.Create()) hash = ToHex(sha.ComputeHash(bytes));
         if (!string.Equals(hash, entry.Sha256, StringComparison.Ordinal))
-            throw new ArgumentException("The downloaded pack does not match the catalog SHA-256 and was discarded.");
+            throw new ArgumentException(Loc.Source("The downloaded pack does not match the catalog SHA-256 and was discarded."));
         return bytes;
     }
 
@@ -91,7 +92,7 @@ internal static class PackCatalog
         if (!string.Equals(exchange.Pack.Id, entry.Id, StringComparison.Ordinal) ||
             !string.Equals(exchange.Pack.Version, entry.Version, StringComparison.Ordinal) ||
             !string.Equals(exchange.Fingerprint, entry.Fingerprint, StringComparison.Ordinal))
-            throw new ArgumentException("The downloaded pack does not match the id, version or fingerprint listed in the catalog.");
+            throw new ArgumentException(Loc.Source("The downloaded pack does not match the id, version or fingerprint listed in the catalog."));
         return exchange;
     }
 
@@ -111,8 +112,8 @@ internal static class PackCatalog
     internal static string CapabilitySummary(IReadOnlyCollection<string> capabilities)
     {
         if (capabilities is null) throw new ArgumentNullException(nameof(capabilities));
-        var parts = new List<string> { capabilities.Contains("action") ? "Edits model" : "Read-only" };
-        if (capabilities.Contains("file-io")) parts.Add("File I/O");
+        var parts = new List<string> { capabilities.Contains("action") ? Loc.T("Edits model") : Loc.T("Read-only") };
+        if (capabilities.Contains("file-io")) parts.Add(Loc.T("File I/O"));
         return string.Join(", ", parts);
     }
 
@@ -122,8 +123,8 @@ internal static class PackCatalog
         if (entry is null) throw new ArgumentNullException(nameof(entry));
         var years = entry.RevitYears.Length == 0 ? "" : entry.RevitYears.Length == 1 || entry.RevitYears.Min() == entry.RevitYears.Max()
             ? $" · Revit {entry.RevitYears[0]}" : $" · Revit {entry.RevitYears.Min()}-{entry.RevitYears.Max()}";
-        var tested = entry.TestedRevitYears is { Length: > 0 } ? " · Tested: " + string.Join(", ", entry.TestedRevitYears) : "";
-        return $"v{entry.Version} · {entry.ToolCount} {(entry.ToolCount == 1 ? "tool" : "tools")}{years}{tested}";
+        var tested = entry.TestedRevitYears is { Length: > 0 } ? " · " + Loc.F("Tested: {0}", string.Join(", ", entry.TestedRevitYears)) : "";
+        return $"v{entry.Version} · {Loc.N("{0} tool", "{0} tools", entry.ToolCount)}{years}{tested}";
     }
 
     internal static PackCatalogStatus Status(PackCatalogIndexEntry entry, string? installedVersion)
@@ -152,25 +153,25 @@ internal static class PackCatalog
                 current = next;
                 continue;
             }
-            if (!response.IsSuccessStatusCode) throw new IOException($"The server answered HTTP {(int)response.StatusCode}.");
-            if (response.Content.Headers.ContentLength > maxBytes) throw new ArgumentException("The download is larger than allowed.");
+            if (!response.IsSuccessStatusCode) throw new IOException(Loc.Source("The server answered HTTP {0}.", (int)response.StatusCode));
+            if (response.Content.Headers.ContentLength > maxBytes) throw new ArgumentException(Loc.Source("The download is larger than allowed."));
             using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
             var body = await BoundedBodyReader.ReadAsync(stream, maxBytes, FetchTimeout, timeout.Token).ConfigureAwait(false);
             return body.Status switch
             {
                 BodyReadStatus.Complete => body.Body,
-                BodyReadStatus.TooLarge => throw new ArgumentException("The download is larger than allowed."),
-                _ => throw new TimeoutException("The download timed out.")
+                BodyReadStatus.TooLarge => throw new ArgumentException(Loc.Source("The download is larger than allowed.")),
+                _ => throw new TimeoutException(Loc.Source("The download timed out."))
             };
         }
-        throw new IOException("Too many redirects.");
+        throw new IOException(Loc.Source("Too many redirects."));
     }
 
     private static PackCatalogIndexEntry ReadEntry(object? value)
     {
         if (value is not Dictionary<string, object?> fields || Required.Any(key => !fields.ContainsKey(key)) ||
             fields.Keys.Any(key => key is not ("source" or "testedRevitYears") && Array.IndexOf(Required, key) < 0))
-            throw new ArgumentException("A catalog entry has missing or unknown fields.");
+            throw new ArgumentException(Loc.Source("A catalog entry has missing or unknown fields."));
         var id = Text(fields, "id");
         var entry = new PackCatalogIndexEntry(id, Text(fields, "name"), Text(fields, "version"), Text(fields, "description"),
             Text(fields, "publisher"), Text(fields, "minProductVersion"), Integers(fields, "revitYears"),
@@ -191,7 +192,7 @@ internal static class PackCatalog
             Capabilities = entry.Capabilities
         }.ValidateV2();
         if (entry.TestedRevitYears is { } tested && (tested.Length == 0 || tested.Any(year => Array.IndexOf(entry.RevitYears, year) < 0)))
-            throw new ArgumentException("Catalog field testedRevitYears must be a non-empty subset of revitYears.");
+            throw new ArgumentException(Loc.Source("Catalog field testedRevitYears must be a non-empty subset of revitYears."));
         ValidateDownloadUrl(entry.DownloadUrl);
         return entry;
     }
@@ -200,35 +201,35 @@ internal static class PackCatalog
     {
         if (value is not Dictionary<string, object?> source || !source.ContainsKey("repository") || !source.ContainsKey("path") ||
             source.Keys.Any(key => key is not ("repository" or "path" or "commit")))
-            throw new ArgumentException("Catalog field source must list repository, path and optional commit.");
+            throw new ArgumentException(Loc.Source("Catalog field source must list repository, path and optional commit."));
         return new PackCatalogSource(Text(source, "repository"), Text(source, "path"), source.ContainsKey("commit") ? Text(source, "commit") : null);
     }
 
     private static string Text(Dictionary<string, object?> fields, string name) =>
-        fields[name] as string ?? throw new ArgumentException($"Catalog field {name} must be a string.");
+        fields[name] as string ?? throw new ArgumentException(Loc.Source("Catalog field {0} must be a string.", name));
 
     private static string Hex(Dictionary<string, object?> fields, string name)
     {
         var text = Text(fields, name);
         if (text.Length != 64 || text.Any(character => character is not ((>= '0' and <= '9') or (>= 'a' and <= 'f'))))
-            throw new ArgumentException($"Catalog field {name} must be 64 lowercase hexadecimal characters.");
+            throw new ArgumentException(Loc.Source("Catalog field {0} must be 64 lowercase hexadecimal characters.", name));
         return text;
     }
 
     private static long Number(Dictionary<string, object?> fields, string name, long min, long max) =>
         fields[name] is PackCanonicalJson.JsonNumber number && long.TryParse(number.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) &&
-        parsed >= min && parsed <= max ? parsed : throw new ArgumentException($"Catalog field {name} must be an integer from {min} to {max}.");
+        parsed >= min && parsed <= max ? parsed : throw new ArgumentException(Loc.Source("Catalog field {0} must be an integer from {1} to {2}.", name, min, max));
 
     private static int[] Integers(Dictionary<string, object?> fields, string name) =>
         fields[name] is List<object?> items ? items.Select(item => item is PackCanonicalJson.JsonNumber number &&
             int.TryParse(number.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed :
-            throw new ArgumentException($"Catalog field {name} must contain integers.")).ToArray() :
-        throw new ArgumentException($"Catalog field {name} must be an array.");
+            throw new ArgumentException(Loc.Source("Catalog field {0} must contain integers.", name))).ToArray() :
+        throw new ArgumentException(Loc.Source("Catalog field {0} must be an array.", name));
 
     private static string[] Strings(Dictionary<string, object?> fields, string name) =>
         fields[name] is List<object?> items ? items.Select(item => item as string ??
-            throw new ArgumentException($"Catalog field {name} must contain strings.")).ToArray() :
-        throw new ArgumentException($"Catalog field {name} must be an array.");
+            throw new ArgumentException(Loc.Source("Catalog field {0} must contain strings.", name))).ToArray() :
+        throw new ArgumentException(Loc.Source("Catalog field {0} must be an array.", name));
 
     private static string ToHex(byte[] hash)
     {

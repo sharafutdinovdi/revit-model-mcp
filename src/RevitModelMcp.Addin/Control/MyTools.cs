@@ -3,6 +3,7 @@ using RevitModelMcp.Activity;
 using RevitModelMcp.Capture;
 using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Output;
@@ -19,7 +20,7 @@ internal static class MyTools
 
     internal static void PrepareRun(ActionJobContract action)
     {
-        var tool = Store.Get(action.Name ?? throw new ArgumentException("name is required."));
+        var tool = Store.Get(action.Name ?? throw new ArgumentException(Loc.Source("name is required.")));
         tool.RequireBinding(action.ToolBinding);
         if (tool.PackTransaction is not null) action.TransactionMode = tool.PackTransaction;
         action.Args = ToolArguments.Validate(tool.Parameters, action.ToolArgs);
@@ -47,14 +48,14 @@ internal static class MyTools
                     throw new InvalidOperationException(PolicyProvider.ReadOnlyMessage);
             }
             if (job.Error is not null) throw new ArgumentException(job.Error);
-            var action = job.Action ?? throw new ArgumentException("Missing tool arguments.");
+            var action = job.Action ?? throw new ArgumentException(Loc.Source("Missing tool arguments."));
             data = job.Command switch
             {
                 "list-tools" => List(),
                 "get-tool" => Get(action.Name ?? ""),
                 "save-tool" => Save(application, action, job),
                 "delete-tool" => Delete(action),
-                _ => throw new ArgumentException("Unknown tool command.")
+                _ => throw new ArgumentException(Loc.Source("Unknown tool command."))
             };
             response = data.CodeError is null
                 ? CommandResponse<ActionResultData>.Ok(job.Command, data, 0)
@@ -79,7 +80,7 @@ internal static class MyTools
             ToolBinding = tool.ApprovalBinding(),
             // Path redaction can rewrite the cases in this response. The hash shows the reader whether they are original.
             TestsHash = tool.Tests is null ? null : CodeSource.CodeHash(tool.Tests),
-            Summary = "Retrieved saved tool for review."
+            Summary = Loc.Source("Retrieved saved tool for review.")
         };
     }
 
@@ -98,14 +99,14 @@ internal static class MyTools
                 .Select(member => member.Disposition == "managed"
                     ? new PackToolMembership(member.FinalName, pack.Exchange.Pack.Id, pack.Exchange.Pack.Name, pack.Exchange.Pack.Version)
                     : new PackToolMembership(member.FinalName, Membership: $"modified, was {pack.Exchange.Pack.Id}"))).ToArray(),
-            Summary = "Listed saved tools and installed packs."
+            Summary = Loc.Source("Listed saved tools and installed packs.")
         };
     }
 
     private static ActionResultData Save(UIApplication application, ActionJobContract action, ControlJobParseResult job)
     {
         var mode = ConsentSession.Mode;
-        var (definition, _, binding, reviewText) = DescribeSave(action, job.ClientName);
+        var (definition, _, binding, review) = DescribeSave(action, job.ClientName);
         CheckSaveGate(mode);
         ConsentSession.RequireExecutionAdmission("save-tool", ribbon: false);
         if (mode == CodeConsentMode.Ask) ConsentSession.Consume(binding);
@@ -116,8 +117,8 @@ internal static class MyTools
         if (compilation.CodeError is not null) return compilation;
         if (mode != CodeConsentMode.Ask)
         {
-            var confirmation = ConfirmationStore.Gate("save-tool", definition.Name, binding, "", action.ConfirmToken, reviewText,
-                $"Needs confirmation to save {definition.Name} ({definition.Revision}).", "The tool definition changed. Review it again.");
+            var confirmation = ConfirmationStore.Gate("save-tool", definition.Name, binding, "", action.ConfirmToken, string.Join(" ", review),
+                Loc.Source("Needs confirmation to save {0} ({1}).", definition.Name, definition.Revision), Loc.Source("The tool definition changed. Review it again."));
             if (confirmation is not null)
             {
                 confirmation.Tool = definition;
@@ -129,13 +130,13 @@ internal static class MyTools
         {
             CheckSaveGate(mode);
             if (DescribeSave(action, job.ClientName).Binding != binding)
-                throw new InvalidOperationException("The saved tool or its pack changed. Review it again.");
+                throw new InvalidOperationException(Loc.Source("The saved tool or its pack changed. Review it again."));
         });
         MyToolsRibbon.Refresh();
         return new ActionResultData
         {
             Tool = definition,
-            Summary = $"Saved {definition.Name} ({definition.Revision}).",
+            Summary = Loc.Source("Saved {0} ({1}).", definition.Name, definition.Revision),
             ScriptWarnings = compilation.ScriptWarnings
         };
     }
@@ -143,14 +144,15 @@ internal static class MyTools
     private static void CheckSaveGate(CodeConsentMode expectedMode)
     {
         if (ResponseDelivery.CancellationRequested?.Invoke() == true)
-            throw new OperationCanceledException("Job cancelled before saving.");
+            throw new OperationCanceledException(Loc.Source("Job cancelled before saving."));
         if (ConsentSession.ExecutionRefusal("save-tool", ConsentSession.CurrentOrigin ?? JobOrigin.Http) is string refusal)
             throw new InvalidOperationException(refusal);
         if (ConsentSession.Mode != expectedMode)
-            throw new InvalidOperationException("The code approval mode changed. Review it again.");
+            throw new InvalidOperationException(Loc.Source("The code approval mode changed. Review it again."));
     }
 
-    internal static (ToolDefinition Definition, ToolDefinition? Previous, string Binding, string ReviewText)
+    /// <summary>Describes a save. The review is a list of English sentences.</summary>
+    internal static (ToolDefinition Definition, ToolDefinition? Previous, string Binding, IReadOnlyList<string> Review)
         DescribeSave(ActionJobContract action, string clientName)
     {
         var name = action.Name ?? "";
@@ -173,9 +175,10 @@ internal static class MyTools
             Tests = ToolTestCases.Merge(action.ToolTests, previous?.Tests)
         };
         definition.Validate();
-        var ownerText = owner is null ? "" : $" This replaces a managed member of {owner.Id} ({owner.Version}).";
+        var review = ToolSession.SaveSentences(definition, previous).ToList();
+        if (owner is not null) review.Add(Loc.Source("This replaces a managed member of {0} ({1}).", owner.Id, owner.Version));
         var binding = definition.ApprovalBinding() + ":" + observed.Stamp + ":" + owner?.Id + ":" + owner?.Fingerprint;
-        return (definition, previous, binding, ToolSession.SaveText(definition, previous) + ownerText);
+        return (definition, previous, binding, review);
     }
 
     private static ActionResultData Delete(ActionJobContract action)
@@ -184,7 +187,7 @@ internal static class MyTools
         var binding = Store.DeletionBinding(name);
         var confirmation = ConfirmationStore.Gate("delete-tool", name, binding, "",
             action.ConfirmToken, $"Delete saved tool {name} and all its revisions? This cannot be undone.",
-            $"Needs confirmation to delete {name}.", "The tool changed. Review it again.");
+            Loc.Source("Needs confirmation to delete {0}.", name), Loc.Source("The tool changed. Review it again."));
         if (confirmation is not null) return confirmation;
         string? note;
         using (Store.AcquireStoreLock())
@@ -195,7 +198,7 @@ internal static class MyTools
         MyToolsRibbon.Refresh();
         return new ActionResultData
         {
-            Summary = $"Deleted saved tool {name}." + (note is null ? "" : " " + note)
+            Summary = note is null ? Loc.Source("Deleted saved tool {0}.", name) : Loc.Source("Deleted saved tool {0}. {1}", name, note)
         };
     }
 }

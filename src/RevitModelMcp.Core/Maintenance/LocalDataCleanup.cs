@@ -1,3 +1,5 @@
+using RevitModelMcp.Core.Localization;
+
 namespace RevitModelMcp.Core.Maintenance;
 
 public sealed class LocalDataCleanupResult
@@ -18,8 +20,8 @@ public sealed class LocalDataInspection
 /// <summary>Finds and removes the per-user Model MCP data folders under LocalApplicationData.</summary>
 public static class LocalDataCleanup
 {
-    public const string LockMessage =
-        "Workstation read-only lock is active. Turn off read-only mode from the Model MCP ribbon first, then run cleanup again.";
+    public static string LockMessage => Loc.Source(
+        "Workstation read-only lock is active. Turn off read-only mode from the Model MCP ribbon first, then run cleanup again.");
 
     public static IReadOnlyList<string> GetDataDirectories(string? localAppDataPath = null)
     {

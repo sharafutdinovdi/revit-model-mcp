@@ -1,4 +1,5 @@
 using System.Text;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Connect;
 
@@ -277,7 +278,7 @@ public static class TomlConfigEditor
     }
 
     private static McpConfigException EnvLayoutError() =>
-        new("The env settings of the revit-model-mcp entry use a layout the add-in does not edit.");
+        new(Loc.Source("The env settings of the revit-model-mcp entry use a layout the add-in does not edit."));
 
     /// <summary>Returns the text with the entry removed, or null when it is not there.</summary>
     /// <exception cref="McpConfigException">The text is not a usable configuration.</exception>
@@ -377,7 +378,7 @@ public static class TomlConfigEditor
                 if (!TryParseKeyPath(trimmed, ref position, out var path, ']') ||
                     !ClosesHeader(trimmed, position, array))
                 {
-                    scan.Error = $"Line {index + 1} is not a valid table header.";
+                    scan.Error = Loc.Source("Line {0} is not a valid table header.", index + 1);
                     return scan;
                 }
                 currentTable = array ? [] : path;
@@ -387,24 +388,24 @@ public static class TomlConfigEditor
             var keyPosition = 0;
             if (!TryParseKeyPath(trimmed, ref keyPosition, out var key, '='))
             {
-                scan.Error = $"Line {index + 1} is not a valid key.";
+                scan.Error = Loc.Source("Line {0} is not a valid key.", index + 1);
                 return scan;
             }
             if (currentTable is null && key[0] == TablesKey)
             {
-                scan.Error = "The mcp_servers table uses an inline or dotted layout the add-in does not edit.";
+                scan.Error = Loc.Source("The mcp_servers table uses an inline or dotted layout the add-in does not edit.");
                 return scan;
             }
             if (currentTable is { Count: 1 } && currentTable[0] == TablesKey && key[0] == McpServerSpec.Name)
             {
-                scan.Error = "The revit-model-mcp entry uses an inline or dotted layout the add-in does not edit.";
+                scan.Error = Loc.Source("The revit-model-mcp entry uses an inline or dotted layout the add-in does not edit.");
                 return scan;
             }
             ScanValue(trimmed, keyPosition, state);
         }
         if (state.Multiline is not null || state.Depth > 0)
         {
-            scan.Error = "A multi-line value is not closed.";
+            scan.Error = Loc.Source("A multi-line value is not closed.");
             return scan;
         }
         for (var index = 0; index < headers.Count; index++)

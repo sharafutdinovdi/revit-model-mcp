@@ -1,3 +1,5 @@
+using RevitModelMcp.Core.Localization;
+
 namespace RevitModelMcp.Core.Connect;
 
 /// <summary>What the one button of a row does.</summary>
@@ -43,14 +45,14 @@ public sealed record ConnectRow(
     string? Detail = null)
 {
     /// <summary>The first question to ask after connecting.</summary>
-    public const string Question = "What model is open in Revit?";
+    public static string Question => Loc.T("What model is open in Revit?");
 
     /// <summary>The row for the state that was read from the settings.</summary>
     public static ConnectRow For(ConnectAppSnapshot snapshot)
     {
         var app = snapshot.App;
         if (snapshot.IsNetwork && snapshot.Statuses.Count == 0)
-            return new ConnectRow(ConnectRowAction.Check, [], [new("The settings are in a network folder. Not checked.", ConnectRowTone.Neutral)]);
+            return new ConnectRow(ConnectRowAction.Check, [], [new(Loc.T("The settings are in a network folder. Not checked."), ConnectRowTone.Neutral)]);
         var open = snapshot.Statuses.Where(status => status.State != McpClientState.Configured).ToList();
         var targets = open.Select(status => status.Target).ToList();
         var canDisconnect = snapshot.Statuses.Any(HasEntry);
@@ -61,7 +63,7 @@ public sealed record ConnectRow(
             case McpClientState.ConfiguredDifferentCommand:
                 return new ConnectRow(ConnectRowAction.Update, targets,
                     snapshot.Statuses.All(status => status.State == McpClientState.ConfiguredDifferentCommand)
-                        ? [new("Connected to a different version.", ConnectRowTone.Warning)]
+                        ? [new(Loc.T("Connected to a different version."), ConnectRowTone.Warning)]
                         : OpenLines(app, open, true),
                     ConnectChange.Update, CanDisconnect: true, Detail: UnreadableDetail(open));
             case McpClientState.Unreadable:
@@ -70,7 +72,7 @@ public sealed record ConnectRow(
                     [new(Reason(app, open[0].Target, ConnectFailure.SettingsUnreadable), ConnectRowTone.Error)],
                     CanDisconnect: canDisconnect, Detail: UnreadableDetail(open));
             case McpClientState.Configured:
-                return new ConnectRow(ConnectRowAction.None, [], [new("Connected", ConnectRowTone.Success)], CanDisconnect: true);
+                return new ConnectRow(ConnectRowAction.None, [], [new(Loc.T("Connected"), ConnectRowTone.Success)], CanDisconnect: true);
             default:
                 return new ConnectRow(ConnectRowAction.Connect, targets, []);
         }
@@ -78,7 +80,7 @@ public sealed record ConnectRow(
 
     /// <summary>The row for a network folder the user asked to check.</summary>
     public static ConnectRow AfterCheck(ConnectAppSnapshot snapshot) => snapshot.Statuses.Count == 0
-        ? new ConnectRow(ConnectRowAction.Check, [], [new($"{snapshot.App.Name} was not found in the network folder.", ConnectRowTone.Neutral)])
+        ? new ConnectRow(ConnectRowAction.Check, [], [new(Loc.F("{0} was not found in the network folder.", snapshot.App.Name), ConnectRowTone.Neutral)])
         : For(snapshot);
 
     /// <summary>The row right after a change.</summary>
@@ -102,26 +104,32 @@ public sealed record ConnectRow(
             if (!results.Any(result => result.Changed) || snapshot.Statuses.Any(status => status.State != expected))
                 return current with { Lines = [.. current.Lines, .. notes] };
             return connect
-                ? new ConnectRow(ConnectRowAction.None, [], [new($"Connected. Restart {app.RestartName} to finish.", ConnectRowTone.Success), .. notes],
+                ? new ConnectRow(ConnectRowAction.None, [], [new(app.ConnectedText, ConnectRowTone.Success), .. notes],
                     CanDisconnect: true, AskQuestion: true)
-                : current with { Lines = [new($"Disconnected. Restart {app.RestartName} to finish.", ConnectRowTone.Neutral)] };
+                : current with { Lines = [new(app.DisconnectedText, ConnectRowTone.Neutral)] };
         }
 
         var failedParts = failed.Select(result => result.Part).ToList();
         var done = snapshot.Statuses.Where(status => status.State == expected && !failedParts.Contains(status.Target))
             .Select(status => status.Target).ToList();
-        var verb = connect ? "connect" : "disconnect";
         List<ConnectRowLine> lines =
         [
-            .. done.Select(part => new ConnectRowLine($"{app.PartName(part)} {verb}ed.", ConnectRowTone.Success)),
-            .. failed.Select(result => new ConnectRowLine(
-                IsWholeSentence(result) ? Reason(app, result.Part, result.Failure!.Value)
-                : done.Count == 0 ? $"Could not {verb}. {Reason(app, result.Part, result.Failure!.Value)}"
-                : $"{app.PartName(result.Part)} did not {verb}.", ConnectRowTone.Error)).Distinct()
+            .. done.Select(part => new ConnectRowLine(
+                connect ? Loc.F("{0} connected.", app.PartName(part)) : Loc.F("{0} disconnected.", app.PartName(part)), ConnectRowTone.Success)),
+            .. failed.Select(result => new ConnectRowLine(FailedText(result), ConnectRowTone.Error)).Distinct()
         ];
         return new ConnectRow(ConnectRowAction.TryAgain, failedParts, [.. lines, .. notes], change,
             CanDisconnect: snapshot.Statuses.Any(HasEntry),
             Detail: Technical(failed.Select(result => (result.Part, result.Detail))));
+
+        string FailedText(ConnectPartResult result)
+        {
+            var reason = Reason(app, result.Part, result.Failure!.Value);
+            if (IsWholeSentence(result)) return reason;
+            if (done.Count == 0) return connect ? Loc.F("Could not connect. {0}", reason) : Loc.F("Could not disconnect. {0}", reason);
+            var name = app.PartName(result.Part);
+            return connect ? Loc.F("{0} did not connect.", name) : Loc.F("{0} did not disconnect.", name);
+        }
 
         McpClientStatus? Status(McpClientTarget part) => snapshot.Statuses.FirstOrDefault(status => status.Target == part);
     }
@@ -129,9 +137,9 @@ public sealed record ConnectRow(
     private static IReadOnlyList<ConnectRowLine> OpenLines(ConnectApp app, IReadOnlyList<McpClientStatus> open, bool nameMissing) =>
         open.Where(status => nameMissing || status.State != McpClientState.NotConfigured).Select(status => status.State switch
         {
-            McpClientState.ConfiguredDifferentCommand => new ConnectRowLine($"{app.PartName(status.Target)} is connected to a different version.", ConnectRowTone.Warning),
+            McpClientState.ConfiguredDifferentCommand => new ConnectRowLine(Loc.F("{0} is connected to a different version.", app.PartName(status.Target)), ConnectRowTone.Warning),
             McpClientState.Unreadable => new ConnectRowLine(Reason(app, status.Target, ConnectFailure.SettingsUnreadable), ConnectRowTone.Error),
-            _ => new ConnectRowLine($"{app.PartName(status.Target)} is not connected yet.", ConnectRowTone.Neutral)
+            _ => new ConnectRowLine(Loc.F("{0} is not connected yet.", app.PartName(status.Target)), ConnectRowTone.Neutral)
         }).ToList();
 
     private static string? UnreadableDetail(IReadOnlyList<McpClientStatus> open)
@@ -145,11 +153,11 @@ public sealed record ConnectRow(
 
     private static string Found(McpClientStatus? status) => status?.State switch
     {
-        McpClientState.Configured => "After the change the entry is still there.",
-        McpClientState.ConfiguredDifferentCommand => "After the change the entry starts another command.",
-        McpClientState.NotConfigured => "After the change there is no entry.",
-        McpClientState.Unreadable => $"After the change the settings cannot be read. {status.Detail}",
-        _ => "After the change the app was not found."
+        McpClientState.Configured => Loc.T("After the change the entry is still there."),
+        McpClientState.ConfiguredDifferentCommand => Loc.T("After the change the entry starts another command."),
+        McpClientState.NotConfigured => Loc.T("After the change there is no entry."),
+        McpClientState.Unreadable => Loc.F("After the change the settings cannot be read. {0}", Loc.Message(status.Detail)),
+        _ => Loc.T("After the change the app was not found.")
     };
 
     private static bool HasEntry(McpClientStatus status) =>
@@ -160,14 +168,14 @@ public sealed record ConnectRow(
         var name = part.Id == McpClientLocator.ClaudeCodeId ? part.DisplayName : app.Name;
         return failure switch
         {
-            ConnectFailure.SettingsUnreadable => $"The {name} settings file cannot be read.",
-            ConnectFailure.SettingsNotChanged => $"The {name} settings file was not changed.",
-            ConnectFailure.OwnSettings => $"{name} has its own settings for Model MCP. They were not changed.",
-            ConnectFailure.NotConfirmed => $"The change in the {name} settings could not be confirmed.",
-            _ => $"{name} did not accept the change."
+            ConnectFailure.SettingsUnreadable => Loc.F("The {0} settings file cannot be read.", name),
+            ConnectFailure.SettingsNotChanged => Loc.F("The {0} settings file was not changed.", name),
+            ConnectFailure.OwnSettings => Loc.F("{0} has its own settings for Model MCP. They were not changed.", name),
+            ConnectFailure.NotConfirmed => Loc.F("The change in the {0} settings could not be confirmed.", name),
+            _ => Loc.F("{0} did not accept the change.", name)
         };
     }
 
     private static string Technical(IEnumerable<(McpClientTarget Part, string? Detail)> failures) =>
-        string.Join("\n\n", failures.Select(failure => $"{failure.Part.ConfigPath}\n{failure.Detail}"));
+        string.Join("\n\n", failures.Select(failure => $"{failure.Part.ConfigPath}\n{Loc.Message(failure.Detail)}"));
 }

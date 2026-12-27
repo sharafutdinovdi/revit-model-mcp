@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -5,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Ui.Kit;
 using ComboBox = System.Windows.Controls.ComboBox;
 using ContextMenu = System.Windows.Controls.ContextMenu;
@@ -47,7 +49,7 @@ public partial class RibbonLayoutWindow : Window
     {
         Error.Text = "";
         try { edit(); }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException) { Error.Text = exception.Message; }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException) { Error.Text = Loc.Message(exception.Message); }
     }
 
     /// <summary>Shows the draft after a change and keeps the given selection.</summary>
@@ -61,16 +63,17 @@ public partial class RibbonLayoutWindow : Window
             var count = new TextBlock { Text = $"{_draft.Count(index)} / {place.Capacity}", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
             count.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             DockPanel.SetDock(count, Dock.Right);
-            var kind = new TextBlock { Text = KindText(place), FontSize = 11.5 };
+            var kind = new TextBlock { Text = KindText(place), FontSize = 11.5, TextWrapping = TextWrapping.Wrap };
             kind.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             var item = new ListBoxItem
             {
                 Content = new DockPanel
                 {
-                    Children = { count, new StackPanel { Children = { new TextBlock { Text = place.Label, TextTrimming = TextTrimming.CharacterEllipsis }, kind } } }
+                    Children = { count, new StackPanel { Children = { new TextBlock { Text = place.DisplayLabel, TextTrimming = TextTrimming.CharacterEllipsis }, kind } } }
                 }
             };
-            AutomationProperties.SetName(item, $"{place.Label}, {KindText(place)}, {_draft.Count(index)} of {place.Capacity} tools");
+            AutomationProperties.SetName(item, Loc.N("{1}, {2}, {3} of {0} tools", "{1}, {2}, {3} of {0} tools", place.Capacity,
+                place.DisplayLabel, KindText(place), _draft.Count(index)));
             PlaceList.Items.Add(item);
         }
         PlaceList.SelectedIndex = selected;
@@ -82,9 +85,9 @@ public partial class RibbonLayoutWindow : Window
 
     private static string KindText(RibbonDraft.Place place) => place.Kind switch
     {
-        RibbonPlaceKind.Favorites => "Large buttons",
-        RibbonPlaceKind.Menu => place.TakesNewTools ? "Menu, takes new tools" : "Menu",
-        _ => place.TakesNewTools ? "Small buttons, takes new tools" : "Small buttons"
+        RibbonPlaceKind.Favorites => Loc.T("Large buttons"),
+        RibbonPlaceKind.Menu => place.TakesNewTools ? Loc.T("Menu, takes new tools") : Loc.T("Menu"),
+        _ => place.TakesNewTools ? Loc.T("Small buttons, takes new tools") : Loc.T("Small buttons")
     };
 
     private void ShowPlace(params string[] selected)
@@ -93,7 +96,8 @@ public partial class RibbonLayoutWindow : Window
         var place = _draft.Places[index];
         var isGroup = index > 0;
         _updating = true;
-        ToolsHeading.Text = $"Tools in {place.Label}";
+        ToolsHeading.Text = Loc.F("Tools in {0}", place.DisplayLabel);
+        ToolsHeading.ToolTip = ToolsHeading.Text;
         ToolItems.Items.Clear();
         foreach (var name in _draft.Shown(index))
         {
@@ -109,12 +113,12 @@ public partial class RibbonLayoutWindow : Window
         _updating = false;
         NoTools.Visibility = ToolItems.Items.Count == 0 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
         AddGroup.IsEnabled = _draft.Places.Count <= RibbonPlan.MaxGroups;
-        AddGroup.ToolTip = AddGroup.IsEnabled ? null : RibbonPlan.GroupLimitText;
+        AddGroup.ToolTip = AddGroup.IsEnabled ? null : Loc.Message(RibbonPlan.GroupLimitText);
         RenameGroup.IsEnabled = DeleteGroup.IsEnabled = isGroup;
         GroupUp.IsEnabled = index > 1;
         GroupDown.IsEnabled = isGroup && index < _draft.Places.Count - 1;
         AddTools.IsEnabled = _draft.Room(index) > 0;
-        AddTools.ToolTip = AddTools.IsEnabled ? null : $"{place.Label} is full.";
+        AddTools.ToolTip = AddTools.IsEnabled ? null : Loc.F("{0} is full.", place.DisplayLabel);
         UpdateToolButtons();
     }
 
@@ -147,15 +151,15 @@ public partial class RibbonLayoutWindow : Window
         Preview.Children.Clear();
         var favorites = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var name in _draft.Shown(0)) favorites.Children.Add(PreviewLarge(name));
-        if (favorites.Children.Count > 0) AddPreviewPanel(RibbonPlan.FavoritesLabel, favorites);
+        if (favorites.Children.Count > 0) AddPreviewPanel(_draft.Places[0].DisplayLabel, favorites);
         var groups = Enumerable.Range(1, _draft.Places.Count - 1).Where(index => _draft.Count(index) > 0).ToArray();
-        var menus = groups.Where(index => _draft.Places[index].Kind == RibbonPlaceKind.Menu).Select(index => PreviewMenu(_draft.Places[index].Label)).ToArray();
-        if (menus.Length > 0) AddPreviewPanel("All tools", PreviewStacks(menus));
+        var menus = groups.Where(index => _draft.Places[index].Kind == RibbonPlaceKind.Menu).Select(index => PreviewMenu(_draft.Places[index].DisplayLabel)).ToArray();
+        if (menus.Length > 0) AddPreviewPanel(Loc.T("All tools"), PreviewStacks(menus));
         foreach (var index in groups.Where(index => _draft.Places[index].Kind == RibbonPlaceKind.SmallButtons))
-            AddPreviewPanel(_draft.Places[index].Label, PreviewStacks(_draft.Shown(index).Select(PreviewSmall).ToArray()));
+            AddPreviewPanel(_draft.Places[index].DisplayLabel, PreviewStacks(_draft.Shown(index).Select(PreviewSmall).ToArray()));
         var count = Enumerable.Range(0, _draft.Places.Count).Sum(index => _draft.Count(index));
-        if (count == 0) Preview.Children.Add(new TextBlock { Text = "No tools on the ribbon.", Margin = new Thickness(8), VerticalAlignment = VerticalAlignment.Center });
-        Counter.Text = $"{count} of {RibbonPlan.Capacity} on ribbon";
+        if (count == 0) Preview.Children.Add(new TextBlock { Text = Loc.T("No tools on the ribbon."), Margin = new Thickness(8), VerticalAlignment = VerticalAlignment.Center });
+        Counter.Text = Loc.F("{0} of {1} on ribbon", count, RibbonPlan.Capacity);
     }
 
     private void AddPreviewPanel(string title, UIElement content)
@@ -248,7 +252,7 @@ public partial class RibbonLayoutWindow : Window
 
     private void AddGroupClick(object sender, RoutedEventArgs args) => Edit(() =>
     {
-        if (RibbonLayoutPrompts.Group(this, "Add group", "", RibbonPlaceKind.Menu, label => _draft.LabelRefusal(label)) is not { } created) return;
+        if (RibbonLayoutPrompts.Group(this, Loc.T("Add group"), "", RibbonPlaceKind.Menu, label => _draft.LabelRefusal(label)) is not { } created) return;
         ShowPlaces(_draft.AddGroup(created.Label, created.Kind));
         FocusItem(PlaceList);
     });
@@ -256,7 +260,7 @@ public partial class RibbonLayoutWindow : Window
     private void RenameGroupClick(object sender, RoutedEventArgs args) => Edit(() =>
     {
         var group = Place;
-        if (RibbonLayoutPrompts.Group(this, "Rename group", _draft.Places[group].Label, null, label => _draft.LabelRefusal(label, group)) is not { } renamed) return;
+        if (RibbonLayoutPrompts.Group(this, Loc.T("Rename group"), _draft.Places[group].DisplayLabel, null, label => _draft.LabelRefusal(label, group)) is not { } renamed) return;
         _draft.Rename(group, renamed.Label);
         ShowPlaces(group, SelectedTools);
     });
@@ -269,7 +273,7 @@ public partial class RibbonLayoutWindow : Window
         if (count > 0)
         {
             var targets = Enumerable.Range(0, _draft.Places.Count).Where(index => index != group && _draft.Room(index) >= count).ToArray();
-            if (!RibbonLayoutPrompts.DeleteGroup(this, _draft.Places[group].Label, count, targets.Select(index => _draft.Places[index].Label).ToArray(), out var choice)) return;
+            if (!RibbonLayoutPrompts.DeleteGroup(this, _draft.Places[group].DisplayLabel, count, targets.Select(index => _draft.Places[index].DisplayLabel).ToArray(), out var choice)) return;
             target = choice is int chosen ? targets[chosen] : null;
         }
         _draft.DeleteGroup(group, target);
@@ -293,8 +297,10 @@ public partial class RibbonLayoutWindow : Window
         var place = Place;
         var choices = _tools.Values.Where(tool => _draft.IsHidden(tool.Name) || _draft.PlaceOf(tool.Name) != place)
             .OrderBy(tool => tool.Label, StringComparer.CurrentCultureIgnoreCase)
-            .Select(tool => new RibbonToolChoice(tool, _draft.IsHidden(tool.Name) || _draft.PlaceOf(tool.Name) < 0 ? "Not on ribbon" : "In " + _draft.Places[_draft.PlaceOf(tool.Name)].Label)).ToArray();
-        var picker = new RibbonToolPicker(_draft.Places[place].Label, choices, _draft.Room(place)) { Owner = this };
+            .Select(tool => new RibbonToolChoice(tool, _draft.IsHidden(tool.Name) || _draft.PlaceOf(tool.Name) < 0
+                ? Loc.T("Not on ribbon")
+                : string.Format(CultureInfo.CurrentCulture, Loc.T("In {0}", "ribbon group"), _draft.Places[_draft.PlaceOf(tool.Name)].DisplayLabel))).ToArray();
+        var picker = new RibbonToolPicker(_draft.Places[place].DisplayLabel, choices, _draft.Room(place)) { Owner = this };
         if (picker.ShowDialog() != true) return;
         var names = picker.Chosen;
         _draft.Add(names, place);
@@ -331,9 +337,9 @@ public partial class RibbonLayoutWindow : Window
             if (index == from) continue;
             var destination = index;
             var place = _draft.Places[index];
-            var label = $"{place.Label}  {_draft.Count(index)} / {place.Capacity}";
+            var label = $"{place.DisplayLabel}  {_draft.Count(index)} / {place.Capacity}";
             var item = new MenuItem { Header = label.Replace("_", "__"), IsEnabled = _draft.Room(index) >= names.Length };
-            if (!item.IsEnabled) item.ToolTip = $"{place.Label} has no room for {CatalogueChrome.ToolCount(names.Length)}.";
+            if (!item.IsEnabled) item.ToolTip = Loc.N("{1} has no room for {0} tool.", "{1} has no room for {0} tools.", names.Length, place.DisplayLabel);
             AutomationProperties.SetAutomationId(item, "RibbonLayout.MoveTo." + index);
             AutomationProperties.SetName(item, label);
             item.Click += (_, _) => Edit(() =>
@@ -344,7 +350,7 @@ public partial class RibbonLayoutWindow : Window
             });
             menu.Items.Add(item);
         }
-        if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = "Add another group first", IsEnabled = false });
+        if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = Loc.T("Add another group first"), IsEnabled = false });
         menu.IsOpen = true;
     }
 
@@ -360,13 +366,15 @@ public partial class RibbonLayoutWindow : Window
             }
             catch (RibbonLayoutChangedException changed)
             {
-                if (!KitDialog.Show("The ribbon was changed elsewhere", "Another window or another Revit saved a different ribbon layout while you were editing. " +
-                        "Replace it with your layout, or cancel to keep editing. Close this window without saving to see the other layout.", "Replace with my layout", this)) return;
+                if (!KitDialog.Show(Loc.T("The ribbon was changed elsewhere"),
+                        Loc.T("Another window or another Revit saved a different ribbon layout while you were editing. " +
+                            "Replace it with your layout, or cancel to keep editing. Close this window without saving to see the other layout."),
+                        Loc.T("Replace with my layout"), this)) return;
                 _stamp = changed.Stamp;
             }
             catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException)
             {
-                Error.Text = "The layout could not be saved, but some On ribbon switches may be. Try again. " + exception.Message;
+                Error.Text = Loc.F("The layout could not be saved, but some On ribbon switches may be. Try again. {0}", Loc.Message(exception.Message));
                 return;
             }
         }

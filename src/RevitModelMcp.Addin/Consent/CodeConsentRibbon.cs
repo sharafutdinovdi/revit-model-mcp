@@ -3,6 +3,7 @@ using Autodesk.Windows;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Updates;
 using RevitModelMcp.Policy;
 using RevitModelMcp.Ui.Kit;
@@ -24,7 +25,7 @@ internal sealed class CodeConsentRibbon : ICommand
         _button = new RibbonToggleButton
         {
             Id = "ModelMcpCodeConsent",
-            Text = "Code",
+            Text = Loc.T("Code"),
             ShowText = true,
             ShowImage = true,
             Size = RibbonItemSize.Large,
@@ -32,7 +33,7 @@ internal sealed class CodeConsentRibbon : ICommand
             ShowToolTipOnDisabled = true,
             CommandHandler = this
         };
-        _button.ToolTip = new RibbonToolTip { Title = "Code", Content = "Allow requests for code approval in this Revit session." };
+        _button.ToolTip = new RibbonToolTip { Title = Loc.T("Code"), Content = Loc.T("Allow requests for code approval in this Revit session.") };
     }
 
     internal static void Add(Autodesk.Revit.UI.RibbonPanel panel, Func<ControlChannel?> channel, Func<bool> isJournalPlaying, Action wake)
@@ -67,9 +68,9 @@ internal sealed class CodeConsentRibbon : ICommand
         }
         else
         {
-            var window = new ConsentWindow("Allow code requests?",
-                "Each request still needs approval in Revit. The switch turns off when Revit closes.", null,
-                "Turn on for this session", DateTimeOffset.UtcNow + CodeConsent.Lifetime, ComponentManager.ApplicationWindow);
+            var window = new ConsentWindow(Loc.T("Allow code requests?"),
+                Loc.T("Each request still needs approval in Revit. The switch turns off when Revit closes."), null,
+                Loc.T("Turn on for this session"), DateTimeOffset.UtcNow + CodeConsent.Lifetime, ComponentManager.ApplicationWindow);
             window.ShowDialog();
             if (window.Approved && CanExecute(parameter)) channel.Consent.SetEnabled(true);
         }
@@ -85,16 +86,17 @@ internal sealed class CodeConsentRibbon : ICommand
         _button.LargeImage = BimIconKit.RenderRibbonBitmap("qa-shield", accent, 32, dark);
         if (channel is null) return;
         var pending = channel.Scheduler.ActiveJobs().Count(job => job.State == JobState.WaitingApproval);
-        var count = pending == 0 ? "Code" : $"Code ({pending})";
+        var count = pending == 0 ? Loc.T("Code") : Loc.F("Code ({0})", pending);
         if (_button.Text != count) _button.Text = count;
-        var enabled = channel.Consent.SwitchRefusal() is null;
+        var refusal = channel.Consent.SwitchRefusal();
+        var enabled = refusal is null;
         if (_button.IsEnabled != enabled)
         {
             _button.IsEnabled = enabled;
             CanExecuteChanged?.Invoke(this, EventArgs.Empty);
         }
         _button.IsChecked = channel.Consent.Enabled;
-        ((RibbonToolTip)_button.ToolTip).Content = channel.Consent.SwitchRefusal() ??
-            (channel.Consent.Enabled ? "Code requests can ask for approval in Revit." : "Code is off for this Revit session.");
+        ((RibbonToolTip)_button.ToolTip).Content = refusal is not null ? Loc.Message(refusal)
+            : channel.Consent.Enabled ? Loc.T("Code requests can ask for approval in Revit.") : Loc.T("Code is off for this Revit session.");
     }
 }

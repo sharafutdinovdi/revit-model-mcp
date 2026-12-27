@@ -29,6 +29,11 @@ The `dotnet-format` hook prints a notice and exits successfully on macOS and Lin
 Windows PR checks verify C# formatting and build the add-in for every Revit year.
 Only changes under `src/RevitModelMcp.Addin` need Windows to build locally.
 
+### Correcting a translation
+
+A correction of the interface language needs only a text editor or the GitHub website.
+See [Correct a translation](docs/languages.md#correct-a-translation).
+
 ### Labels and milestones
 
 - Type: `bug`, `enhancement`, `docs`, `tests`, `server` and similar labels group the work and the release notes.

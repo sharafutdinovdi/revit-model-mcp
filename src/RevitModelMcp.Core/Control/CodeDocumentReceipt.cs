@@ -1,4 +1,5 @@
 using System.Runtime.Serialization;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Control;
 
@@ -33,14 +34,14 @@ public sealed record CodeDocumentReceipt
         result.RolledBack = relevant.Count > 0 && relevant.All(receipt => receipt.Outcome is "rolledBack" or "unchanged");
         if (relevant.Any(receipt => receipt.Outcome == "unknown"))
         {
-            const string warning = "Some document changes have an unknown outcome and could not be confirmed rolled back. Changes may remain; inspect documentReceipts.";
+            var warning = Loc.Source("Some document changes have an unknown outcome and could not be confirmed rolled back. Changes may remain; inspect documentReceipts.");
             result.Warning = string.IsNullOrEmpty(result.Warning) ? warning : result.Warning + " " + warning;
-            result.Summary = "Code execution completed with unconfirmed document changes. Changes may remain; inspect documentReceipts.";
+            result.Summary = Loc.Source("Code execution completed with unconfirmed document changes. Changes may remain; inspect documentReceipts.");
         }
         else if (receipts.Count > 0 && result.Committed != true && result.RolledBack != true)
         {
-            result.Warning = "Document outcomes differ. Committed changes remain; inspect documentReceipts.";
-            result.Summary = "Code execution has mixed document outcomes. Committed changes remain; inspect documentReceipts.";
+            result.Warning = Loc.Source("Document outcomes differ. Committed changes remain; inspect documentReceipts.");
+            result.Summary = Loc.Source("Code execution has mixed document outcomes. Committed changes remain; inspect documentReceipts.");
         }
     }
 }

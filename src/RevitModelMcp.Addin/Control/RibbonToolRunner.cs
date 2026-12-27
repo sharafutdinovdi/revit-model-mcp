@@ -13,6 +13,7 @@ using Autodesk.Revit.UI;
 using RevitModelMcp.Capture;
 using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Output;
 using RevitModelMcp.PackForms;
@@ -44,13 +45,13 @@ internal static class RibbonToolRunner
             if (remainsVisibleAndBound?.Invoke() == false ||
                 (expectedBinding is not null && ConsentSession.ExecutionBinding(tool, presentation.TransactionMode) != expectedBinding) ||
                 (expectedTransaction is not null && presentation.TransactionMode != expectedTransaction))
-                throw new InvalidOperationException("The saved tool changed. Refresh the ribbon and review the active revision.");
+                throw new InvalidOperationException(Loc.Source("The saved tool changed. Refresh the ribbon and review the active revision."));
             if (tool.Form is { Length: > 0 })
             {
-                refusal ??= document is null ? "No active Revit document." : null;
+                refusal ??= document is null ? Loc.Source("No active Revit document.") : null;
                 if (refusal is null && !tool.Form.Any(block => block.Kind == "file" && block.Direction == "in") && !Approve())
-                    refusal = "Saved tool approval was not granted.";
-                var documentTitle = document is null ? "No active model" :
+                    refusal = Loc.Source("Saved tool approval was not granted.");
+                var documentTitle = document is null ? Loc.T("No active model") :
                     string.IsNullOrEmpty(document.PathName) ? document.Title : System.IO.Path.GetFileName(document.PathName);
                 var window = new PackRunWindow(tool, presentation, document is null ? "" : ReadCommandReader.DocumentId(document), documentTitle, refusal,
                     (definition, id, title, hashes, parent) => remainsVisibleAndBound?.Invoke() != false && ApproveManagedInputs(definition, id, title, hashes, parent),
@@ -63,7 +64,7 @@ internal static class RibbonToolRunner
                 return;
             }
             if (refusal is not null) throw new InvalidOperationException(refusal);
-            if (document is null) throw new InvalidOperationException("No active Revit document.");
+            if (document is null) throw new InvalidOperationException(Loc.Source("No active Revit document."));
             if (!Approve()) return;
 
             bool Approve()
@@ -82,8 +83,8 @@ internal static class RibbonToolRunner
                 return;
             }
             var transactionMode = presentation.TransactionMode;
-            if (tool.Mode == "action" && !KitDialog.Show($"Run {presentation.Label}?",
-                    "This tool changes the active model.", "Run tool", owner, ownerHandle: application.MainWindowHandle)) return;
+            if (tool.Mode == "action" && !KitDialog.Show(Loc.F("Run {0}?", presentation.Label),
+                    Loc.T("This tool changes the active model."), Loc.T("Run tool"), owner, ownerHandle: application.MainWindowHandle)) return;
             RunStrip? strip = null;
             Execute(application, tool, "{}", false, transactionMode, owner, remainsVisibleAndBound,
                 () => { strip = new RunStrip(tool.Name, presentation, application.MainWindowHandle, owner); strip.Begin(); },
@@ -91,8 +92,17 @@ internal static class RibbonToolRunner
         }
         catch (Exception exception)
         {
-            KitDialog.Inform("Saved tool refused", exception.Message, owner, application.MainWindowHandle);
+            KitDialog.Inform(Loc.T("Saved tool refused"), Loc.Message(exception.Message), owner, application.MainWindowHandle);
         }
+    }
+
+    /// <summary>Translates a tool error. A failed script puts the exception type before the message; the type stays as it is.</summary>
+    internal static string ErrorText(string error)
+    {
+        var translated = Loc.Message(error);
+        var colon = error.IndexOf(": ", StringComparison.Ordinal);
+        if (translated != error || colon <= 0 || error.IndexOf(' ') < colon) return translated;
+        return error[..(colon + 2)] + Loc.Message(error[(colon + 2)..]);
     }
 
     internal static string? FormRefusal()
@@ -115,10 +125,10 @@ internal static class RibbonToolRunner
         Func<bool>? remainsVisibleAndBound, Action? begin, Action? end)
     {
         ToolArguments.Validate(tool.Parameters, arguments);
-        if (remainsVisibleAndBound?.Invoke() == false) throw new InvalidOperationException("The saved tool changed. Review it again.");
+        if (remainsVisibleAndBound?.Invoke() == false) throw new InvalidOperationException(Loc.Source("The saved tool changed. Review it again."));
         var presentation = MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters));
         if (!ConsentSession.ApproveRibbon(tool, presentation with { TransactionMode = transaction },
-                application.ActiveUIDocument?.Document.Title ?? "No active model", null, owner, application.MainWindowHandle)) return null;
+                application.ActiveUIDocument?.Document.Title ?? Loc.T("No active model"), null, owner, application.MainWindowHandle)) return null;
         MyTools.Presentation.Save(tool.Name, presentation with
         {
             LastArguments = arguments,
@@ -152,9 +162,9 @@ internal static class RibbonToolRunner
             Mouse.OverrideCursor = cursor;
             end?.Invoke();
         }
-        if (response is null) throw new InvalidOperationException("The execution pipeline did not return a result.");
+        if (response is null) throw new InvalidOperationException(Loc.Source("The execution pipeline did not return a result."));
         var finished = response;
-        var documentTitle = application.ActiveUIDocument?.Document.Title ?? "No active model";
+        var documentTitle = application.ActiveUIDocument?.Document.Title ?? Loc.T("No active model");
         return parent => ShowResult(finished, tool.Name, presentation, documentTitle, preview, parent);
     }
 
@@ -169,11 +179,18 @@ internal static class RibbonToolRunner
         bool preview, Window? owner)
     {
         var label = presentation.Label;
-        var statusText = !response.Success ? "Failed" : preview ? "No changes" : "Done";
+        var statusText = !response.Success ? Loc.T("Failed") : preview ? Loc.T("No changes") : Loc.T("Done");
         var summary = response.Data?.Summary ?? response.Error ?? response.Message;
         var prefix = name + ": ";
         var displaySummary = summary is not null && summary.StartsWith(prefix, StringComparison.Ordinal) ? summary[prefix.Length..] : summary;
         var document = ToolResultLayout.Parse(response.Data?.ReturnValue, displaySummary, response.Data?.Log);
+        var errorText = !response.Success && !string.IsNullOrEmpty(response.Error) && response.Error != summary && response.Error != document.LeadSummary ? ErrorText(response.Error!) : null;
+        document = document with
+        {
+            LeadSummary = document.LeadSummary == displaySummary?.Trim() ? ErrorText(document.LeadSummary) : document.LeadSummary,
+            Properties = document.Properties.Select(property => property with { Label = ToolResultLayout.DisplayLabel(property.Label) }).ToArray(),
+            Table = document.Table is { } source ? source with { Columns = source.Columns.Select(column => ToolResultLayout.DisplayLabel(column)).ToArray() } : null
+        };
         var wide = document.Table is not null;
         var window = new Window
         {
@@ -200,7 +217,7 @@ internal static class RibbonToolRunner
         subtitle.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { title, subtitle } };
         var pillText = new TextBlock { Text = statusText };
-        Identify(pillText, "Result.Headline", "Result");
+        Identify(pillText, "Result.Headline", Loc.T("Result"));
         var pill = new Border { Child = pillText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         pill.SetResourceReference(FrameworkElement.StyleProperty, !response.Success ? "BadgeError" : preview ? "BadgeWarning" : "BadgeSuccess");
         var header = new DockPanel { Margin = new Thickness(20, 14, 20, 14), LastChildFill = true };
@@ -216,9 +233,8 @@ internal static class RibbonToolRunner
         {
             var leadBlock = new TextBlock { Text = document.LeadSummary, FontSize = 13.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
             leadBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
-            Identify(leadBlock, "Result.Summary", "Summary"); body.Children.Add(leadBlock);
+            Identify(leadBlock, "Result.Summary", Loc.T("Summary")); body.Children.Add(leadBlock);
         }
-        var errorText = !response.Success && !string.IsNullOrEmpty(response.Error) && response.Error != summary && response.Error != document.LeadSummary ? response.Error : null;
         if (errorText is not null)
         {
             var errorBlock = new TextBlock { Text = errorText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
@@ -258,17 +274,17 @@ internal static class RibbonToolRunner
             var logBox = SelectableText(details);
             logBox.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont"); logBox.FontSize = 11.5;
             logBox.MaxHeight = 180; logBox.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; logBox.Margin = new Thickness(0, 6, 0, 0);
-            Identify(logBox, "Result.Log", "Log");
-            var expander = new Expander { Header = "Details & log", IsExpanded = false, Content = logBox, Margin = new Thickness(0, 12, 0, 0) };
+            Identify(logBox, "Result.Log", Loc.T("Log"));
+            var expander = new Expander { Header = Loc.T("Details & log"), IsExpanded = false, Content = logBox, Margin = new Thickness(0, 12, 0, 0) };
             expander.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "Muted");
             body.Children.Add(expander);
         }
 
         // Footer.
-        var copy = new Button { Content = "Copy summary" }; Identify(copy, "Result.Copy", "Copy summary");
+        var copy = new Button { Content = Loc.T("Copy summary") }; Identify(copy, "Result.Copy", Loc.T("Copy summary"));
         var notice = new TextBlock { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
         notice.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-        var done = new Button { Content = "Done", IsCancel = true, IsDefault = true }; Identify(done, "Result.Close", "Done");
+        var done = new Button { Content = Loc.T("Done"), IsCancel = true, IsDefault = true }; Identify(done, "Result.Close", Loc.T("Done"));
         done.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
         var footer = new DockPanel { Margin = new Thickness(20, 12, 20, 12), LastChildFill = false };
         DockPanel.SetDock(done, Dock.Right); DockPanel.SetDock(copy, Dock.Left); DockPanel.SetDock(notice, Dock.Left);
@@ -279,8 +295,8 @@ internal static class RibbonToolRunner
         var plain = PlainSummary(label, documentTitle, statusText, errorText, document);
         copy.Click += (_, _) =>
         {
-            try { Clipboard.SetText(plain); notice.Text = "Copied."; }
-            catch (System.Runtime.InteropServices.COMException) { notice.Text = "The clipboard is busy. Try again."; }
+            try { Clipboard.SetText(plain); notice.Text = Loc.T("Copied."); }
+            catch (System.Runtime.InteropServices.COMException) { notice.Text = Loc.T("The clipboard is busy. Try again."); }
             notice.Visibility = Visibility.Visible;
         };
         done.Click += (_, _) => window.Close();
@@ -316,7 +332,7 @@ internal static class RibbonToolRunner
             plain.Append(string.Join(Environment.NewLine, tableLines));
         }
         if (!string.IsNullOrWhiteSpace(document.BodyText)) plain.AppendLine().AppendLine().Append(document.BodyText);
-        if (document.DetailsLog is { Length: > 0 } details) plain.AppendLine().AppendLine().AppendLine("Details:").Append(details);
+        if (document.DetailsLog is { Length: > 0 } details) plain.AppendLine().AppendLine().AppendLine(Loc.T("Details:")).Append(details);
         return plain.ToString();
     }
 
@@ -364,7 +380,7 @@ internal static class RibbonToolRunner
         }
         if (callout.Items.Count > limit)
         {
-            var more = SelectableText($"…and {callout.Items.Count - limit} more. Copy summary includes every item.");
+            var more = SelectableText(Loc.F("…and {0} more. Copy summary includes every item.", callout.Items.Count - limit));
             more.Margin = new Thickness(8, 4, 0, 0);
             stack.Children.Add(more);
         }
@@ -416,7 +432,7 @@ internal static class RibbonToolRunner
                 MinWidth = 80,
                 ElementStyle = cell
             });
-        AutomationProperties.SetName(grid, "Result table");
+        AutomationProperties.SetName(grid, Loc.T("Result table"));
         var frame = new Border { Child = grid, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), ClipToBounds = true, Margin = new Thickness(0, 4, 0, 12) };
         frame.SetResourceReference(Border.BorderBrushProperty, "Border");
         if (string.IsNullOrEmpty(table.Caption)) return frame;
@@ -427,9 +443,9 @@ internal static class RibbonToolRunner
 
     private static void AddCard(StackPanel body, string text)
     {
-        var box = SelectableText(text.Length > 16000 ? text[..16000] + "\n[Display truncated.]" : text);
+        var box = SelectableText(text.Length > 16000 ? text[..16000] + "\n" + Loc.T("[Display truncated.]") : text);
         box.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; box.MaxHeight = 320;
-        Identify(box, "Result.Value", "Result");
+        Identify(box, "Result.Value", Loc.T("Result"));
         var card = new Border { Child = box, Padding = new Thickness(14), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
         card.SetResourceReference(Border.BackgroundProperty, "Raised");
         card.SetResourceReference(Border.BorderBrushProperty, "Border");
@@ -458,7 +474,7 @@ internal static class RibbonToolRunner
     {
         var badge = new Border
         {
-            Child = new TextBlock { Text = "Edits model" },
+            Child = new TextBlock { Text = Loc.T("Edits model") },
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 2, 0, 6)
         };
@@ -473,7 +489,7 @@ internal sealed class ToolParametersWindow : Window
         Func<string, bool, string, Window, Action, Action, Action<Window?>?> execute)
     {
         var presentation = MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters));
-        Title = "Run " + presentation.Label;
+        Title = Loc.F("Run {0}", presentation.Label);
         Icon = AppDialog.LoadAppIcon();
         Width = 520;
         MaxHeight = SystemParameters.WorkArea.Height * 0.85;
@@ -510,7 +526,7 @@ internal sealed class ToolParametersWindow : Window
             caption.Inlines.Add(new Run(field.Label));
             if (!field.Required)
             {
-                var optional = new Run(" (optional)")
+                var optional = new Run(" " + Loc.T("(optional)"))
                 {
                     FontWeight = FontWeights.Normal
                 };
@@ -555,8 +571,8 @@ internal sealed class ToolParametersWindow : Window
             var hintText = string.Join(" ", new[]
             {
                 field.Description,
-                field.Minimum is null ? "" : $"Minimum: {field.Minimum}.",
-                field.Maximum is null ? "" : $"Maximum: {field.Maximum}."
+                field.Minimum is null ? "" : Loc.F("Minimum: {0}.", field.Minimum),
+                field.Maximum is null ? "" : Loc.F("Maximum: {0}.", field.Maximum)
             }.Where(part => !string.IsNullOrWhiteSpace(part)));
             if (hintText.Length != 0)
             {
@@ -573,11 +589,11 @@ internal sealed class ToolParametersWindow : Window
         }
         if (tool.Mode == "action")
         {
-            var warning = new TextBlock { Text = "This tool changes the model. Preview runs it and rolls the changes back.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
+            var warning = new TextBlock { Text = Loc.T("This tool changes the model. Preview runs it and rolls the changes back."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
             warning.SetResourceReference(TextBlock.ForegroundProperty, "Muted"); content.Children.Add(warning);
         }
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
-        AutomationProperties.SetAutomationId(error, "Run.Error"); AutomationProperties.SetName(error, "Error");
+        AutomationProperties.SetAutomationId(error, "Run.Error"); AutomationProperties.SetName(error, Loc.T("Error"));
         error.SetResourceReference(TextBlock.ForegroundProperty, "Error"); content.Children.Add(error);
         var footer = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 12, 0, 0) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
@@ -606,23 +622,23 @@ internal sealed class ToolParametersWindow : Window
         Button? previewButton = null;
         if (tool.Mode == "action")
         {
-            previewButton = new Button { Content = "Preview" };
-            AutomationProperties.SetAutomationId(previewButton, "Run.Preview"); AutomationProperties.SetName(previewButton, "Preview");
+            previewButton = new Button { Content = Loc.T("Preview") };
+            AutomationProperties.SetAutomationId(previewButton, "Run.Preview"); AutomationProperties.SetName(previewButton, Loc.T("Preview"));
             DockPanel.SetDock(previewButton, Dock.Left); footer.Children.Add(previewButton);
         }
-        var cancel = new Button { Content = "Cancel", IsCancel = true };
-        AutomationProperties.SetAutomationId(cancel, "Run.Cancel"); AutomationProperties.SetName(cancel, "Cancel");
+        var cancel = new Button { Content = Loc.T("Cancel"), IsCancel = true };
+        AutomationProperties.SetAutomationId(cancel, "Run.Cancel"); AutomationProperties.SetName(cancel, Loc.T("Cancel"));
         buttons.Children.Add(cancel);
-        var run = new Button { Content = "Run", IsDefault = tool.Mode == "read", Style = (Style)FindResource("PrimaryButton"), Margin = new Thickness(8, 0, 0, 0) };
-        AutomationProperties.SetAutomationId(run, "Run.Run"); AutomationProperties.SetName(run, "Run");
+        var run = new Button { Content = Loc.T("Run"), IsDefault = tool.Mode == "read", Style = (Style)FindResource("PrimaryButton"), Margin = new Thickness(8, 0, 0, 0) };
+        AutomationProperties.SetAutomationId(run, "Run.Run"); AutomationProperties.SetName(run, Loc.T("Run"));
         buttons.Children.Add(run);
         DockPanel.SetDock(buttons, Dock.Right); footer.Children.Add(buttons);
         var progress = new ProgressBar { Height = 4, MinHeight = 4, IsIndeterminate = true, Visibility = Visibility.Collapsed, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(0, 12, 0, 8) };
         progress.SetResourceReference(System.Windows.Controls.Primitives.RangeBase.ForegroundProperty, "Accent");
-        AutomationProperties.SetAutomationId(progress, "Run.Progress"); AutomationProperties.SetName(progress, "Running");
+        AutomationProperties.SetAutomationId(progress, "Run.Progress"); AutomationProperties.SetName(progress, Loc.T("Running"));
         var started = DateTime.UtcNow;
         var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        clock.Tick += (_, _) => run.Content = $"Running… {(int)(DateTime.UtcNow - started).TotalSeconds}s";
+        clock.Tick += (_, _) => run.Content = Loc.F("Running… {0}s", (int)(DateTime.UtcNow - started).TotalSeconds);
         Closed += (_, _) => clock.Stop();
         void Begin()
         {
@@ -631,7 +647,7 @@ internal sealed class ToolParametersWindow : Window
             if (previewButton is not null) previewButton.IsEnabled = false;
             cancel.IsEnabled = false;
             run.IsEnabled = false;
-            run.Content = "Running… 0s";
+            run.Content = Loc.F("Running… {0}s", 0);
             progress.Visibility = Visibility.Visible;
             clock.Start();
             Dispatcher.Invoke(DispatcherPriority.Render, new Action(() => { }));
@@ -644,7 +660,7 @@ internal sealed class ToolParametersWindow : Window
             if (previewButton is not null) previewButton.IsEnabled = true;
             cancel.IsEnabled = true;
             run.IsEnabled = true;
-            run.Content = "Run";
+            run.Content = Loc.T("Run");
         }
         void Run(bool preview)
         {
@@ -666,9 +682,9 @@ internal sealed class ToolParametersWindow : Window
             }
             catch (Exception exception)
             {
-                error.Text = exception.Message.StartsWith("args.", StringComparison.Ordinal)
+                error.Text = Loc.Message(exception.Message.StartsWith("args.", StringComparison.Ordinal)
                     ? exception.Message[5..]
-                    : exception.Message;
+                    : exception.Message);
                 error.Visibility = Visibility.Visible;
             }
         }
@@ -705,11 +721,11 @@ internal sealed class RunStrip : Window
         catch (Exception) { /* A damaged icon must not block the run. */ }
         var title = new TextBlock { Text = presentation.Label, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         title.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
-        var elapsed = new TextBlock { Text = "Running… 0s", FontSize = 11.5 };
+        var elapsed = new TextBlock { Text = Loc.F("Running… {0}s", 0), FontSize = 11.5 };
         elapsed.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         var progress = new ProgressBar { Height = 4, MinHeight = 4, IsIndeterminate = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(0, 12, 0, 0) };
         progress.SetResourceReference(System.Windows.Controls.Primitives.RangeBase.ForegroundProperty, "Accent");
-        AutomationProperties.SetName(progress, "Running");
+        AutomationProperties.SetName(progress, Loc.T("Running"));
         var row = new DockPanel();
         DockPanel.SetDock(icon, Dock.Left);
         row.Children.Add(icon);
@@ -718,7 +734,7 @@ internal sealed class RunStrip : Window
         frame.SetResourceReference(Border.BackgroundProperty, "Surface");
         frame.SetResourceReference(Border.BorderBrushProperty, "Border");
         Content = frame;
-        _clock.Tick += (_, _) => elapsed.Text = $"Running… {(int)(DateTime.UtcNow - _started).TotalSeconds}s";
+        _clock.Tick += (_, _) => elapsed.Text = Loc.F("Running… {0}s", (int)(DateTime.UtcNow - _started).TotalSeconds);
         Closed += (_, _) => _clock.Stop();
     }
 

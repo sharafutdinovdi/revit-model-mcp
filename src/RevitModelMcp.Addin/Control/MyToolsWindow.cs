@@ -7,6 +7,7 @@ using Autodesk.Revit.UI;
 using JetBrains.Annotations;
 using Nice3point.Revit.Toolkit.External;
 using RevitModelMcp.Catalogue;
+using RevitModelMcp.Core.Localization;
 using TextBox = System.Windows.Controls.TextBox;
 
 namespace RevitModelMcp.Control;
@@ -91,11 +92,11 @@ internal static class AppDialog
         };
         if (confirm)
         {
-            var yes = new Button { Content = "Yes", MinWidth = 80, Margin = new Thickness(0, 0, 8, 0) };
+            var yes = new Button { Content = Loc.T("Yes"), MinWidth = 80, Margin = new Thickness(0, 0, 8, 0) };
             yes.Click += (_, _) => dialog.DialogResult = true;
             buttons.Children.Add(yes);
         }
-        var close = new Button { Content = confirm ? "No" : "OK", MinWidth = 80, IsDefault = true, IsCancel = true };
+        var close = new Button { Content = confirm ? Loc.T("No") : Loc.T("OK"), MinWidth = 80, IsDefault = true, IsCancel = true };
         close.Click += (_, _) => dialog.DialogResult = false;
         buttons.Children.Add(close);
         content.Children.Add(buttons);

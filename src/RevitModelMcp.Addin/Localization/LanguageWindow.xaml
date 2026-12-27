@@ -1,0 +1,27 @@
+<Window x:Class="RevitModelMcp.Localization.LanguageWindow"
+        x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:RevitModelMcp.Localization"
+        Title="{loc:T 'Language'}" Width="480" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <DockPanel Margin="20">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="{loc:T 'Cancel'}" IsCancel="True" AutomationProperties.AutomationId="Language.Cancel"/>
+            <Button Content="{loc:T 'Save'}" IsDefault="True" Style="{DynamicResource PrimaryButton}" Margin="8,0,0,0"
+                    AutomationProperties.AutomationId="Language.Save" Click="SaveClick"/>
+        </StackPanel>
+        <StackPanel>
+            <TextBlock Text="{loc:T 'Language'}" FontSize="20" FontWeight="ExtraBold" TextWrapping="Wrap"
+                       FontFamily="{DynamicResource KitDisplayFont}" Foreground="{DynamicResource TextHeading}"/>
+            <TextBlock Text="{loc:T Text='Choose the language of the Model MCP buttons, windows and messages.'}" TextWrapping="Wrap" Margin="0,12,0,12"/>
+            <ComboBox x:Name="Choice" AutomationProperties.AutomationId="Language.Choice" AutomationProperties.Name="{loc:T 'Language'}"/>
+            <TextBlock Text="{loc:T 'The new language starts after you restart Revit.'}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+            <TextBlock TextWrapping="Wrap" Margin="0,12,0,0">
+                <Hyperlink x:Name="SuggestLink" RequestNavigate="OpenLink"><Run Text="{loc:T 'Suggest a better translation'}"/></Hyperlink>
+            </TextBlock>
+            <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Error}" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Assertive"/>
+        </StackPanel>
+    </DockPanel>
+</Window>

@@ -17,6 +17,7 @@ using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Export;
 using RevitModelMcp.Core.Help;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
 using RevitModelMcp.Ui.Kit;
@@ -52,7 +53,7 @@ public sealed class Application : ExternalApplication
     private ReadOnlyRibbon? _readOnlyRibbon;
     private PushButton? _connectButton;
     private PushButton? _repairButton;
-    private string? _fileChannelWarning;
+    private NoticeText? _fileChannelWarning;
     private HttpListenerStatus _httpStatus = HttpListenerStatus.DisabledBySettings();
     private readonly System.Windows.Threading.Dispatcher _ribbonDispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
     private ControlChannel _controlChannel = null!;
@@ -84,6 +85,14 @@ public sealed class Application : ExternalApplication
         return report;
     }
 
+    private static void SelectLanguage(string revitLanguage)
+    {
+        var setting = new LanguageStore(LanguageStore.DefaultPath).Load(out var diagnostic);
+        Loc.Use(Loc.Resolve(setting, revitLanguage));
+        var reason = setting is not null ? "language.json" : $"Revit language {revitLanguage}";
+        PluginLog.Info($"Interface language: {Loc.Language}. Reason: {reason}.{(diagnostic is null ? "" : " " + diagnostic)}");
+    }
+
     public override void OnStartup()
     {
 #if NETFRAMEWORK
@@ -91,6 +100,7 @@ public sealed class Application : ExternalApplication
 #endif
         Policy.PolicyProvider.ApplyProcessEnvironment();
         PluginLog.Start();
+        SelectLanguage(Application.ControlledApplication.Language.ToString());
         Core.Tools.PackRunDirectory.ScheduleCleanup();
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
         System.Windows.Threading.Dispatcher.CurrentDispatcher.UnhandledException += OnDispatcherUnhandledException;
@@ -102,7 +112,7 @@ public sealed class Application : ExternalApplication
         var (fileChannelEnabled, fileChannelWarning) = Output.ChannelDirectory.InitializeChannel();
         _fileChannelWarning = fileChannelWarning;
         if (fileChannelWarning is not null)
-            PluginLog.Warn(fileChannelWarning);
+            PluginLog.Warn(fileChannelWarning.English);
         _controlChannel = new ControlChannel(Output.ChannelDirectory.OutputDirectory)
         {
             FileChannelEnabled = fileChannelEnabled
@@ -188,7 +198,8 @@ public sealed class Application : ExternalApplication
         ActivityHost.ReviewJob = _controlChannel.ReviewWaitingJob;
         RegisterActivityPane();
         if (!fileChannelEnabled)
-            ActivityRecorder.RecordSystemNotice(fileChannelWarning + " Use Repair channel permissions on the Model MCP ribbon.", failed: true);
+            ActivityRecorder.RecordSystemNotice(
+                fileChannelWarning!.With(Loc.Source("Use Repair channel permissions on the Model MCP ribbon.")), failed: true);
         _instanceHeartbeat?.Start(_activeDocument, _documents);
         var httpStatus = httpSettings is null
             ? HttpListenerStatus.ConfigError(httpSettingsError!)
@@ -327,34 +338,36 @@ public sealed class Application : ExternalApplication
         var panel = Application.CreatePanel(RibbonText.TabName, RibbonText.TabName);
         var brand = panel.AddPullDownButton(RibbonText.TabName);
         ConfigureRibbonButton(brand, "Logo", RibbonText.ModelMcpToolTip, RibbonText.ModelMcpDescription, HelpLinks.AddinHelpUrl);
-        ConfigureRibbonButton(brand.AddPushButton<About.AboutCommand>("About"), "About",
+        ConfigureRibbonButton(brand.AddPushButton<About.AboutCommand>(Loc.T("About")), "About",
             RibbonText.AboutToolTip, RibbonText.AboutDescription, HelpLinks.AddinHelpUrl);
 #if !STORE_CHANNEL
         if (UpdateService.Channel() == Core.Updates.UpdateChannel.Release)
-            ConfigureRibbonButton(brand.AddPushButton<CheckUpdatesCommand>("Check for updates"), "Update",
+            ConfigureRibbonButton(brand.AddPushButton<CheckUpdatesCommand>(Loc.T("Check for updates")), "Update",
                 RibbonText.UpdateToolTip, RibbonText.UpdateDescription, HelpLinks.AddinHelpUrl);
 #endif
-        ConfigureRibbonButton(brand.AddPushButton<OpenSettingsFolderCommand>("Open settings folder"), "Settings",
+        ConfigureRibbonButton(brand.AddPushButton<OpenSettingsFolderCommand>(Loc.T("Open settings folder")), "Settings",
             RibbonText.SettingsToolTip, RibbonText.SettingsDescription, HelpLinks.AddinHelpUrl);
-        _repairButton = brand.AddPushButton<RepairChannelPermissionsCommand>("Repair channel permissions");
-        ConfigureRibbonButton(_repairButton, "Settings", "Repair the refused file channel after reviewing folder permissions.",
-            "Review the owner and every principal removed from the channel folder and existing children. Changes require confirmation.", HelpLinks.AddinHelpUrl);
+        ConfigureRibbonButton(brand.AddPushButton<Localization.LanguageCommand>(RibbonText.Language), "Language",
+            RibbonText.LanguageToolTip, RibbonText.LanguageDescription, HelpLinks.AddinHelpUrl);
+        _repairButton = brand.AddPushButton<RepairChannelPermissionsCommand>(Loc.T("Repair channel permissions"));
+        ConfigureRibbonButton(_repairButton, "Settings", Loc.T("Repair the refused file channel after reviewing folder permissions."),
+            Loc.T("Review the owner and every principal removed from the channel folder and existing children. Changes require confirmation."), HelpLinks.AddinHelpUrl);
         _repairButton.SetAvailabilityController<RepairChannelPermissionsAvailability>();
         _connectButton = panel.AddPushButton<ConnectAiCommand>(ConnectText.RibbonButton);
         ConfigureRibbonButton(_connectButton, "Connect",
             RibbonText.ConnectToolTip, RibbonText.ConnectDescription, HelpLinks.AddinHelpUrl);
         ConfigureRibbonButton(panel.AddPushButton<ShowActivityPaneCommand>(PaneText.RibbonButton), "Activity",
             RibbonText.ActivityToolTip, RibbonText.ActivityDescription, HelpLinks.AddinHelpUrl);
-        var myTools = panel.AddPullDownButton("My tools");
-        ConfigureRibbonButton(myTools, "Mytools", "Run and manage approved saved C# tools.",
-            "Run, edit and share your saved tools, and arrange them on the ribbon. Saved tools follow the ExecuteCode policy and workstation read-only lock.", HelpLinks.AddinHelpUrl);
+        var myTools = panel.AddPullDownButton(Loc.T("My tools"));
+        ConfigureRibbonButton(myTools, "Mytools", Loc.T("Run and manage approved saved C# tools."),
+            Loc.T("Run, edit and share your saved tools, and arrange them on the ribbon. Saved tools follow the ExecuteCode policy and workstation read-only lock."), HelpLinks.AddinHelpUrl);
         MyToolsRibbon.Initialize(Application, RibbonText.TabName, myTools);
         var items = panel.AddStackedItems(
-            UrlButtonData<ToolsetSettingsCommand>("What AI can use"),
-            UrlButtonData<HelpCommand>("Help"),
-            UrlButtonData<ReportIssueCommand>("Report issue"));
-        ConfigureRibbonButton((RibbonButton)items[0], "Settings", "Choose which built-in tools your AI app can see.",
-            "Change your built-in tool selection without changing permissions, installed packs, or ribbon buttons.", HelpLinks.AddinHelpUrl);
+            UrlButtonData<ToolsetSettingsCommand>(Loc.T("What AI can use")),
+            UrlButtonData<HelpCommand>(Loc.T("Help")),
+            UrlButtonData<ReportIssueCommand>(Loc.T("Report issue")));
+        ConfigureRibbonButton((RibbonButton)items[0], "Settings", Loc.T("Choose which built-in tools your AI app can see."),
+            Loc.T("Change your built-in tool selection without changing permissions, installed packs, or ribbon buttons."), HelpLinks.AddinHelpUrl);
         ConfigureRibbonButton((RibbonButton)items[1], "Help", RibbonText.HelpToolTip, RibbonText.HelpDescription, HelpLinks.Documentation);
         ConfigureRibbonButton((RibbonButton)items[2], "Issue", RibbonText.IssueToolTip, RibbonText.IssueDescription, HelpLinks.Issues);
         PaneTheme.Changed += RefreshRibbonImages;
@@ -375,11 +388,11 @@ public sealed class Application : ExternalApplication
         if (_repairButton is not null) _repairButton.Enabled = Output.ChannelDirectory.AclRepairAvailable;
         if (_connectButton is null) return;
         var status = ChannelRibbonStatus.Derive(_pipeChannel?.PipeName is not null, _httpStatus, _controlChannel.FileChannelEnabled);
-        _connectButton.ItemText = status.IsAvailable ? ConnectText.RibbonButton : "AI connection off";
+        _connectButton.ItemText = status.IsAvailable ? ConnectText.RibbonButton : Loc.T("AI connection off");
         _connectButton.ToolTip = status.Description;
         _connectButton.LongDescription = status.Description + " " + RibbonText.ConnectDescription +
-            (_controlChannel.FileChannelEnabled ? string.Empty : " " + _fileChannelWarning +
-                " Use Repair channel permissions in the Model MCP menu. File discovery is unavailable; configure a working transport explicitly.");
+            (_controlChannel.FileChannelEnabled ? string.Empty : " " + _fileChannelWarning?.Shown + " " +
+                Loc.T("Use Repair channel permissions in the Model MCP menu. File discovery is unavailable; configure a working transport explicitly."));
     }
 
     internal static bool RetryFileChannel()
@@ -387,7 +400,7 @@ public sealed class Application : ExternalApplication
         var instance = _instance ?? throw new InvalidOperationException("Model MCP is not running.");
         var (enabled, warning) = Output.ChannelDirectory.InitializeChannel();
         instance._fileChannelWarning = warning;
-        if (warning is not null) PluginLog.Warn(warning);
+        if (warning is not null) PluginLog.Warn(warning.English);
         if (!enabled)
         {
             instance.UpdateChannelRibbon();
@@ -447,6 +460,7 @@ public sealed class Application : ExternalApplication
             "About" => ("report-doc", BimAccent.Slate),
             "Update" => ("batch-layers", BimAccent.Blue),
             "Settings" => ("view-filter", BimAccent.Blue),
+            "Language" => ("language-globe", BimAccent.Blue),
             "Connect" => ("link-coord", BimAccent.Cyan),
             "Activity" => ("schedule-table", BimAccent.Emerald),
             "Mytools" => ("sheet-pack", BimAccent.Blue),
@@ -808,49 +822,54 @@ internal static class RibbonText
 {
     internal const string TabName = "Model MCP";
 
-    internal const string ModelMcpToolTip = "Open product information, updates and settings.";
-    internal const string ModelMcpDescription =
+    internal static string ModelMcpToolTip => Loc.T("Open product information, updates and settings.");
+    internal static string ModelMcpDescription => Loc.T(
         "Open the menu for information about your Model MCP installation and its local settings. " +
-        "Use About to identify your version when asking for help. Check for updates is available for release installations.";
+        "Use About to identify your version when asking for help. Check for updates is available for release installations.");
 
-    internal const string AboutToolTip = "View your Model MCP installation details.";
-    internal const string AboutDescription =
+    internal static string AboutToolTip => Loc.T("View your Model MCP installation details.");
+    internal static string AboutDescription => Loc.T(
         "Open a window with the installed Model MCP version, Revit year and update channel. " +
-        "Use these details to check which installation you are running or include them in a support request.";
+        "Use these details to check which installation you are running or include them in a support request.");
 
-    internal const string UpdateToolTip = "Check for a newer Model MCP release.";
-    internal const string UpdateDescription =
+    internal static string UpdateToolTip => Loc.T("Check for a newer Model MCP release.");
+    internal static string UpdateDescription => Loc.T(
         "Check for a newer release using your configured update policy and show the result in Activity. " +
-        "Use this to find available fixes and improvements. Installation follows the update policy set for this workstation.";
+        "Use this to find available fixes and improvements. Installation follows the update policy set for this workstation.");
 
-    internal const string SettingsToolTip = "Open the local settings folder in Explorer.";
-    internal const string SettingsDescription =
+    internal static string SettingsToolTip => Loc.T("Open the local settings folder in Explorer.");
+    internal static string SettingsDescription => Loc.T(
         "Open the folder containing this workstation's settings and policy files in Windows Explorer. " +
         "Use these files to review or adjust Model MCP behaviour. " +
-        "The tabActivityHighlight setting controls document tab indicators and requires a Revit restart after changes.";
+        "The tabActivityHighlight setting controls document tab indicators and requires a Revit restart after changes.");
 
-    internal const string ConnectToolTip = "Set up an AI app to work with this Revit workstation.";
-    internal const string ConnectDescription =
+    internal static string Language => Loc.T("Language");
+    internal static string LanguageToolTip => Loc.T("Choose the language of Model MCP.");
+    internal static string LanguageDescription =>
+        Loc.T("Model MCP uses the language of Revit. Choose another language here if you prefer it. The new language starts after you restart Revit.");
+
+    internal static string ConnectToolTip => Loc.T("Set up an AI app to work with this Revit workstation.");
+    internal static string ConnectDescription => Loc.T(
         "Open the connection window to add or remove Model MCP in a supported AI app's settings, or copy the Claude Code command. " +
         "This lets your AI app use the models open on this Revit workstation. " +
-        "Existing settings are backed up before changes. Restart the AI app after setup.";
+        "Existing settings are backed up before changes. Restart the AI app after setup.");
 
-    internal const string ActivityToolTip = "Show or hide the MCP activity pane.";
-    internal const string ActivityDescription =
+    internal static string ActivityToolTip => Loc.T("Show or hide the MCP activity pane.");
+    internal static string ActivityDescription => Loc.T(
         "Show or hide the pane that lists AI requests, queued work and changes to the model. " +
         "Review affected elements and results to understand what happened. " +
-        "Use the pane's undo controls when you need to reverse a model change.";
+        "Use the pane's undo controls when you need to reverse a model change.");
 
-    internal const string HelpToolTip = "Open the Model MCP documentation in your browser.";
-    internal const string HelpDescription =
+    internal static string HelpToolTip => Loc.T("Open the Model MCP documentation in your browser.");
+    internal static string HelpDescription => Loc.T(
         "Open the online documentation in your default browser. " +
-        "Find setup instructions, available tools and guidance for working with Revit models through an AI app.";
+        "Find setup instructions, available tools and guidance for working with Revit models through an AI app.");
 
-    internal const string IssueToolTip = "Open GitHub to report a problem with Model MCP.";
-    internal const string IssueDescription =
+    internal static string IssueToolTip => Loc.T("Open GitHub to report a problem with Model MCP.");
+    internal static string IssueDescription => Loc.T(
         "Open the project's GitHub issues page in your default browser. " +
         "Check existing reports or describe a problem you encountered. " +
-        "Include your Model MCP version, Revit year and steps to reproduce it to help diagnose the issue.";
+        "Include your Model MCP version, Revit year and steps to reproduce it to help diagnose the issue.");
 
     internal const string SupportToolTip = "Support Model MCP development through Ko-fi.";
     internal const string SupportDescription =

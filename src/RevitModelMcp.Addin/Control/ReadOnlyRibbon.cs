@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using Autodesk.Windows;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Control;
 
@@ -17,7 +18,7 @@ internal sealed class ReadOnlyRibbon : ICommand, IDisposable
         _button = new RibbonToggleButton
         {
             Id = "ModelMcpReadOnly",
-            Text = "Read-only",
+            Text = Loc.T("Read-only"),
             ShowText = true,
             ShowImage = true,
             ShowToolTipOnDisabled = true,
@@ -45,8 +46,8 @@ internal sealed class ReadOnlyRibbon : ICommand, IDisposable
             var enabled = !ActionCommandExecutor.ReadOnlyLock.IsLocked;
             ActionCommandExecutor.ReadOnlyLock.Set(enabled, "ribbon");
             ActivityRecorder.RecordSystemNotice(enabled
-                ? "Read-only turned on for this Windows user from the ribbon."
-                : "Read-only turned off for this Windows user from the ribbon.");
+                ? Loc.Source("Read-only turned on for this Windows user from the ribbon.")
+                : Loc.Source("Read-only turned off for this Windows user from the ribbon."));
         }
         catch (Exception exception)
         {
@@ -62,18 +63,18 @@ internal sealed class ReadOnlyRibbon : ICommand, IDisposable
     {
         _button.IsChecked = state.IsLocked;
         _button.IsEnabled = state.Source is not ("policy" or "unavailable");
-        var shortText = state.Source == "unavailable" ? state.Refusal
-            : state.Source == "policy" ? "Read-only is enforced by workstation policy."
-            : state.IsLocked ? "Read-only is on. Click to allow changes." : "Read-only is off. Click to block changes.";
+        var shortText = state.Source == "unavailable" ? Loc.Message(state.Refusal)
+            : state.Source == "policy" ? Loc.T("Read-only is enforced by workstation policy.")
+            : state.IsLocked ? Loc.T("Read-only is on. Click to allow changes.") : Loc.T("Read-only is off. Click to block changes.");
         var suffix = PaneTheme.IsDark ? "-dark" : string.Empty;
         _button.ToolTip = new RibbonToolTip
         {
-            Title = "Read-only",
+            Title = Loc.T("Read-only"),
             Content = shortText,
-            ExpandedContent = "One workstation lock applies to all running Revit versions for this Windows user. " +
-                              "While locked, Model MCP can read models but cannot change them. " +
-                              "Turning off read-only from chat requires your explicit confirmation. " +
-                              "Workstation policy cannot be overridden from the ribbon or chat.",
+            ExpandedContent = Loc.T("One workstation lock applies to all running Revit versions for this Windows user. " +
+                                    "While locked, Model MCP can read models but cannot change them. " +
+                                    "Turning off read-only from chat requires your explicit confirmation. " +
+                                    "Workstation policy cannot be overridden from the ribbon or chat."),
             ExpandedImage = new BitmapImage(new Uri($"pack://application:,,,/RevitModelMcp;component/Resources/Icons/ReadOnlyTooltip{suffix}.png"))
         };
         var icon = state.IsLocked ? "Locked" : "Unlocked";

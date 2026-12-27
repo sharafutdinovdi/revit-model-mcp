@@ -1,4 +1,5 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:loc="clr-namespace:RevitModelMcp.Localization">
     <FontFamily x:Key="KitFont">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
     <Style x:Key="KitFocus">
@@ -116,7 +117,7 @@
                 <Grid>
                     <Path Data="{DynamicResource Icon.Search}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.5" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
                     <ScrollViewer x:Name="PART_ContentHost" Margin="29,0,7,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="Placeholder" Text="Search" Foreground="{DynamicResource Muted}" Margin="29,0,7,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
+                    <TextBlock x:Name="Placeholder" Text="{loc:T 'Search'}" Foreground="{DynamicResource Muted}" Margin="29,0,7,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
                 </Grid>
             </Border>
             <ControlTemplate.Triggers><Trigger Property="Text" Value=""><Setter TargetName="Placeholder" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers>
@@ -179,7 +180,7 @@
                         <Path Data="{DynamicResource Icon.ChevronDown}" Stroke="{DynamicResource Muted}" StrokeThickness="1.5" Width="8" Height="8" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" IsHitTestVisible="False"/>
                     </Grid>
                 </Border>
-                <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" AutomationProperties.AutomationId="ComboBox.Toggle" AutomationProperties.Name="Show choices">
+                <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" AutomationProperties.AutomationId="ComboBox.Toggle" AutomationProperties.Name="{loc:T 'Show choices'}">
                     <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"/></ControlTemplate></ToggleButton.Template>
                 </ToggleButton>
                 <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False" IsOpen="{TemplateBinding IsDropDownOpen}">

@@ -1,4 +1,5 @@
 using System.Runtime.Serialization;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Control;
 
@@ -112,6 +113,7 @@ public static class DeletionSummary
     public static string PreviewText(int deletedCount, int requested, int dependents, string documentTitle) =>
         $"Delete at least {deletedCount} elements ({requested} requested, {dependents} dependents) from {documentTitle}. Revit may remove more at commit (groups, dimensions, constraints). One undo entry restores them.";
 
-    public static string ExtraWarning(int extra) =>
-        $"Revit also removed {extra} {(extra == 1 ? "element" : "elements")} at commit (for example empty groups or dimensions).";
+    public static string ExtraWarning(int extra) => Loc.SourceN(
+        "Revit also removed {0} element at commit (for example empty groups or dimensions).",
+        "Revit also removed {0} elements at commit (for example empty groups or dimensions).", extra);
 }

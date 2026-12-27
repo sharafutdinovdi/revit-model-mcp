@@ -40,9 +40,9 @@ public sealed class ShowActivityPaneCommand : Autodesk.Revit.UI.IExternalCommand
             var recent = entries.Take(10);
             var notices = entries.Where(entry => entry.Command == "system-notice");
             var content = string.Join("\n\n", recent.Concat(notices).Distinct()
-                .Select(entry => $"{entry.Time:t} [{entry.State}] {entry.Summary}"));
+                .Select(entry => $"{entry.Time:t} [{PaneText.State(entry.State)}] {entry.DisplaySummary}"));
             AppDialog.Show(PaneText.Caption,
-                "The activity pane opens once a model or view is open.\n\n" +
+                PaneText.PaneUnavailable + "\n\n" +
                 (content.Length > 0 ? content : PaneText.EmptyTitle + "\n" + PaneText.EmptyHint));
             return Result.Succeeded;
         }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Policy;
 using RevitModelMcp.Core.Updates;
 
@@ -25,8 +26,8 @@ internal sealed class CodeConsent(Func<DateTimeOffset>? clock = null)
     internal static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
     internal const int MaxPending = 5;
     internal const string WaitingMessage = "Approve this request in Revit on the workstation. Poll revit_jobs with this jobId; do not resubmit.";
-    internal const string SwitchOff = "Running C# is off. Open Model MCP in Revit and turn on Code for this session.";
-    internal const string ClickRequired = "Approval in Revit is required for this exact request.";
+    internal static string SwitchOff => Loc.Source("Running C# is off. Open Model MCP in Revit and turn on Code for this session.");
+    internal static string ClickRequired => Loc.Source("Approval in Revit is required for this exact request.");
     private readonly object _sync = new();
     private readonly Dictionary<string, Approval> _approvals = new(StringComparer.Ordinal);
     private readonly Func<DateTimeOffset> _clock = clock ?? (() => DateTimeOffset.UtcNow);
@@ -40,8 +41,8 @@ internal sealed class CodeConsent(Func<DateTimeOffset>? clock = null)
 
     internal static string? AskRefusal(string command, JobOrigin origin, bool batchWorker)
     {
-        if (batchWorker || origin == JobOrigin.Http) return "This request requires approval in Revit and is unavailable over HTTP or in a batch worker.";
-        return command == "process-models" ? "Process-models with code requires the administrator's ExecuteCode=confirm policy." : null;
+        if (batchWorker || origin == JobOrigin.Http) return Loc.Source("This request requires approval in Revit and is unavailable over HTTP or in a batch worker.");
+        return command == "process-models" ? Loc.Source("Process-models with code requires the administrator's ExecuteCode=confirm policy.") : null;
     }
 
     internal bool Approve(string jobId, string binding, DateTimeOffset deadline)

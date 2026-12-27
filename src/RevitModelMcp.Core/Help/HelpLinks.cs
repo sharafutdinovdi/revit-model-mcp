@@ -8,5 +8,6 @@ public static class HelpLinks
     public const string Issues = "https://github.com/sharafutdinovdi/revit-model-mcp/issues/new/choose";
     public const string Support = "https://ko-fi.com/sharafutdinov";
     public const string Source = "https://github.com/sharafutdinovdi/revit-model-mcp";
+    public const string Languages = Source + "/blob/main/docs/languages.md";
     public const string Privacy = "https://sharafutdinovdi.github.io/revit-model-mcp/privacy/";
 }

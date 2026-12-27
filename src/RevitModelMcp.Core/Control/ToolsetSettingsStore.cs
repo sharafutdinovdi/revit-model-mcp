@@ -1,6 +1,7 @@
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Xml;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Control;
 
@@ -13,16 +14,17 @@ internal sealed class ToolsetSettingsStore(string path)
 
     internal sealed record Preset(string Label, IReadOnlyCollection<string>? Sets, string Description);
 
-    internal static IReadOnlyList<Preset> Presets { get; } =
+    /// <summary>The roles in the interface language. Each read creates new objects.</summary>
+    internal static IReadOnlyList<Preset> Presets =>
     [
-        new("All", null, "Every tool is on."),
-        new("BIM coordinator", ["core", "read", "documents", "links", "export", "batch"], "Check models and links, export files, work with many models."),
-        new("Modeller", ["core", "read", "actions", "documents", "views-sheets", "cad-mep"], "Edit elements, views, sheets, CAD and MEP."),
-        new("Sheets and documentation", ["core", "read", "documents", "views-sheets", "export"], "Make views and sheets, then export them."),
-        new("Families", ["core", "read", "documents", "family"], "Load, place, edit and check families."),
-        new("Model exchange", ["core", "documents", "links", "cad-mep", "export"], "Bring in links and CAD files, send out models."),
-        new("Portfolio reporting", ["core", "read", "documents", "export", "batch"], "Check many models and make reports."),
-        new("Code first", ["core", "documents", "code"], "Let the AI write and run C# code.")
+        new(Loc.T("All", "role"), null, Loc.T("Every tool is on.")),
+        new(Loc.T("BIM coordinator"), ["core", "read", "documents", "links", "export", "batch"], Loc.T("Check models and links, export files, work with many models.")),
+        new(Loc.T("Modeller"), ["core", "read", "actions", "documents", "views-sheets", "cad-mep"], Loc.T("Edit elements, views, sheets, CAD and MEP.")),
+        new(Loc.T("Sheets and documentation"), ["core", "read", "documents", "views-sheets", "export"], Loc.T("Make views and sheets, then export them.")),
+        new(Loc.T("Families"), ["core", "read", "documents", "family"], Loc.T("Load, place, edit and check families.")),
+        new(Loc.T("Model exchange"), ["core", "documents", "links", "cad-mep", "export"], Loc.T("Bring in links and CAD files, send out models.")),
+        new(Loc.T("Portfolio reporting"), ["core", "read", "documents", "export", "batch"], Loc.T("Check many models and make reports.")),
+        new(Loc.T("Code first"), ["core", "documents", "code"], Loc.T("Let the AI write and run C# code."))
     ];
     private readonly string _path = Path.GetFullPath(path);
 
@@ -38,13 +40,13 @@ internal sealed class ToolsetSettingsStore(string path)
             using var reader = JsonReaderWriterFactory.CreateJsonReader(stream, new XmlDictionaryReaderQuotas());
             var root = System.Xml.Linq.XElement.Load(reader);
             if ((string?)root.Attribute("type") != "array")
-                throw new FormatException("Expected a JSON array of toolset names.");
+                throw new FormatException(Loc.Source("Expected a JSON array of toolset names."));
 
             var enabled = new HashSet<string>(StringComparer.Ordinal);
             foreach (var item in root.Elements())
             {
                 if ((string?)item.Attribute("type") != "string" || !IsKnown(item.Value))
-                    throw new FormatException("Expected known toolset names.");
+                    throw new FormatException(Loc.Source("Expected known toolset names."));
                 enabled.Add(item.Value);
             }
             return ToolsetNames.Where(enabled.Contains).ToArray();
@@ -55,7 +57,7 @@ internal sealed class ToolsetSettingsStore(string path)
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException or SerializationException or FormatException)
         {
-            diagnostic = $"Could not read toolsets.json; all toolsets are enabled. {exception.Message}";
+            diagnostic = Loc.Source("Could not read toolsets.json; all toolsets are enabled. {0}", exception.Message);
             return (string[])ToolsetNames.Clone();
         }
     }

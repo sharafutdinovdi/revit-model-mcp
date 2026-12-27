@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Control;
 
@@ -20,8 +21,8 @@ internal enum RibbonLayoutStatus { None, Loaded, Damaged, Newer }
 /// <param name="Stamp">Identifies the stored content, so a save can detect a change made elsewhere.</param>
 internal sealed record SavedRibbonLayout(RibbonLayout? Layout, RibbonLayoutStatus Status, string Stamp)
 {
-    internal const string DamagedText = "The ribbon layout file is damaged, so the ribbon uses the default order. The file was kept. Save a new layout in Arrange ribbon to replace it.";
-    internal const string NewerText = "The ribbon layout was saved by a newer version of Model MCP, so the ribbon uses the default order. Update Model MCP to change the layout.";
+    internal static string DamagedText => Loc.Source("The ribbon layout file is damaged, so the ribbon uses the default order. The file was kept. Save a new layout in Arrange ribbon to replace it.");
+    internal static string NewerText => Loc.Source("The ribbon layout was saved by a newer version of Model MCP, so the ribbon uses the default order. Update Model MCP to change the layout.");
 
     internal string? Notice => Status switch
     {
@@ -33,7 +34,7 @@ internal sealed record SavedRibbonLayout(RibbonLayout? Layout, RibbonLayoutStatu
 
 /// <summary>Another window or another Revit process saved a different layout after this one was read.</summary>
 internal sealed class RibbonLayoutChangedException(string stamp)
-    : InvalidOperationException("The ribbon layout changed in another window. Review it and try again.")
+    : InvalidOperationException(Loc.Source("The ribbon layout changed in another window. Review it and try again."))
 {
     /// <summary>The stamp of the layout that is stored now.</summary>
     internal string Stamp { get; } = stamp;
@@ -106,7 +107,7 @@ internal sealed class RibbonLayoutStore(ToolStore store)
         gate?.Invoke();
         var stored = Load();
         if (stored.Status == RibbonLayoutStatus.Newer) throw new InvalidOperationException(SavedRibbonLayout.NewerText);
-        if (stored.Stamp == Unreadable) throw new InvalidOperationException("The ribbon layout file cannot be read. Check its permissions.");
+        if (stored.Stamp == Unreadable) throw new InvalidOperationException(Loc.Source("The ribbon layout file cannot be read. Check its permissions."));
         if (stored.Stamp != expectedStamp) throw new RibbonLayoutChangedException(stored.Stamp);
         var payload = Encoding.UTF8.GetBytes(ToolJson.Serialize(new LayoutFile
         {
@@ -120,7 +121,7 @@ internal sealed class RibbonLayoutStore(ToolStore store)
                 Tools = group.Tools.ToArray()
             }).ToArray()
         }));
-        if (payload.Length > MaxBytes) throw new ArgumentException("The ribbon layout is too large.");
+        if (payload.Length > MaxBytes) throw new ArgumentException(Loc.Source("The ribbon layout is too large."));
 
         // The layout goes last: until it is written, the same save can be repeated.
         if (hidden is not null) SaveSwitches(hidden);
@@ -181,18 +182,18 @@ internal sealed class RibbonLayoutStore(ToolStore store)
         foreach (var group in layout.Groups)
         {
             if (group.Kind == RibbonPlaceKind.Favorites) throw new ArgumentException("A group must be a menu or small buttons.");
-            if (!labels.Add(ValidateLabel(group.Label))) throw new ArgumentException($"Two groups are named {group.Label}. Give each group its own name.");
+            if (!labels.Add(ValidateLabel(group.Label))) throw new ArgumentException(Loc.Source("Two groups are named {0}. Give each group its own name.", group.Label));
         }
         foreach (var name in layout.Favorites.Concat(layout.Groups.SelectMany(group => group.Tools)))
         {
             ToolStore.ValidateName(name);
-            if (!tools.Add(name)) throw new ArgumentException($"{name} is in two places. A tool can sit in one place only.");
+            if (!tools.Add(name)) throw new ArgumentException(Loc.Source("{0} is in two places. A tool can sit in one place only.", name));
         }
     }
 
     internal static string ValidateLabel(string? label)
     {
-        ToolPresentationStore.ValidateLabel(label, "Group name", MaxLabelLength);
+        ToolPresentationStore.ValidateLabel(label, Loc.Source("Group name"), MaxLabelLength);
         return label!;
     }
 }

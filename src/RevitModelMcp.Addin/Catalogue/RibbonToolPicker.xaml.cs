@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using RevitModelMcp.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Catalogue;
 
@@ -46,7 +47,8 @@ public partial class RibbonToolPicker : Window
         InitializeComponent();
         Icon = Control.AppDialog.LoadAppIcon();
         HouseTheme.Attach(this);
-        Heading.Text = "Add tools to " + place;
+        Heading.Text = Loc.F("Add tools to {0}", place);
+        Heading.ToolTip = Heading.Text;
         foreach (var choice in choices) choice.PropertyChanged += (_, _) => ShowStatus();
         Choices.ItemsSource = choices;
         ShowStatus();
@@ -57,7 +59,7 @@ public partial class RibbonToolPicker : Window
     private void ShowStatus()
     {
         var count = _choices.Count(choice => choice.IsChosen);
-        Status.Text = _choices.Length == 0 ? "All your tools are already here." : $"{count} selected, room for {_room}.";
+        Status.Text = _choices.Length == 0 ? Loc.T("All your tools are already here.") : Loc.F("{0} selected, room for {1}.", count, _room);
         Status.SetResourceReference(TextBlock.ForegroundProperty, count > _room ? "Error" : "Muted");
         Accept.IsEnabled = count > 0 && count <= _room;
     }

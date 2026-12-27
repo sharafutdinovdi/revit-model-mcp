@@ -1,3 +1,5 @@
+using RevitModelMcp.Core.Localization;
+
 namespace RevitModelMcp.Core.Connect;
 
 /// <summary>What the user asked for.</summary>
@@ -97,7 +99,7 @@ public sealed class AppConnector(McpServerSpec spec, string? claudeExecutable = 
     private bool IsNetworkClaudeCode(McpClientTarget part) => McpClientLocator.IsNetworkClaudeCode(part, claudeConfigFolder);
 
     private McpClientStatus InspectPart(McpClientTarget part) => IsNetworkClaudeCode(part)
-        ? new McpClientStatus(part, McpClientState.Unreadable, "CLAUDE_CONFIG_DIR is a network folder, so it was not read.")
+        ? new McpClientStatus(part, McpClientState.Unreadable, Loc.Source("CLAUDE_CONFIG_DIR is a network folder, so it was not read."))
         : _configurator.Inspect(part);
 
     private ConnectPartResult ApplyFile(ConnectChange change, McpClientTarget part)
@@ -137,7 +139,7 @@ public sealed class AppConnector(McpServerSpec spec, string? claudeExecutable = 
         }
         if (error is null) return new ConnectPartResult(part, true);
         return status.State == McpClientState.Unreadable
-            ? new ConnectPartResult(part, false, ConnectFailure.SettingsUnreadable, $"{status.Detail}\n{error}")
+            ? new ConnectPartResult(part, false, ConnectFailure.SettingsUnreadable, $"{Loc.Message(status.Detail)}\n{Loc.Message(error)}")
             : new ConnectPartResult(part, false, ConnectFailure.CommandFailed, error);
     }
 
@@ -155,8 +157,8 @@ public sealed class AppConnector(McpServerSpec spec, string? claudeExecutable = 
         var text = McpClientConfigurator.Read(part.ConfigPath).Text;
         if (JsonConfigEditor.PlainCommand(part, text) is not { } previous)
             return new ConnectPartResult(part, false, ConnectFailure.OwnSettings,
-                $"The entry has more than a command and arguments. To replace it, run \"claude {McpServerSpec.ClaudeCodeRemoveArguments}\" in a terminal, " +
-                "then the command from Advanced > Copy the Claude Code command.");
+                Loc.F("The entry has more than a command and arguments. To replace it, run \"claude {0}\" in a terminal, " +
+                    "then the command from Advanced > Copy the Claude Code command.", McpServerSpec.ClaudeCodeRemoveArguments));
         var current = JsonConfigEditor.EntryText(part, text)!;
         var error = Run(McpServerSpec.ClaudeCodeRemoveArguments) ?? Run(spec.ClaudeCodeArguments);
         if (error is null) return new ConnectPartResult(part, true);
@@ -164,12 +166,13 @@ public sealed class AppConnector(McpServerSpec spec, string? claudeExecutable = 
         if (JsonConfigEditor.EntryText(part, McpClientConfigurator.Read(part.ConfigPath).Text) is not null)
             return new ConnectPartResult(part, false, ConnectFailure.CommandFailed, error);
         var restored = Run(McpServerSpec.ClaudeCodeAddJsonArguments(current)) is { } restoreError
-            ? $"The previous entry could not be put back: {restoreError}\nIts command was: {string.Join(" ", previous.Select(McpServerSpec.QuoteArgument))}"
-            : "The previous entry was put back.";
-        return new ConnectPartResult(part, false, ConnectFailure.CommandFailed, $"{error}\n{restored}");
+            ? Loc.F("The previous entry could not be put back: {0}\nIts command was: {1}", Loc.Message(restoreError),
+                string.Join(" ", previous.Select(McpServerSpec.QuoteArgument)))
+            : Loc.T("The previous entry was put back.");
+        return new ConnectPartResult(part, false, ConnectFailure.CommandFailed, $"{Loc.Message(error)}\n{restored}");
     }
 
     private string? Run(string arguments) => claudeExecutable is null
-        ? "claude.exe was not found on PATH."
+        ? Loc.Source("claude.exe was not found on PATH.")
         : _runCommand(claudeExecutable, arguments, CommandTimeoutMilliseconds);
 }

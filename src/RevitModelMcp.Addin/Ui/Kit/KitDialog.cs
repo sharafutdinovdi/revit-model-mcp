@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using RevitModelMcp.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Ui.Kit;
 
@@ -13,7 +14,7 @@ internal static class KitDialog
         => Display(heading, text, action, owner, danger, ownerHandle, false);
 
     internal static void Inform(string heading, string text, Window? owner = null, IntPtr ownerHandle = default)
-        => Display(heading, text, "Close", owner, false, ownerHandle, true);
+        => Display(heading, text, "", owner, false, ownerHandle, true);
 
     private static bool Display(string heading, string text, string action, Window? owner, bool danger, IntPtr ownerHandle, bool inform)
     {
@@ -32,9 +33,10 @@ internal static class KitDialog
         KitTheme.Apply(dialog);
         var root = new DockPanel { Margin = new Thickness(20) };
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
-        var cancel = new Button { Content = inform ? "Close" : "Cancel", IsDefault = true, IsCancel = true };
+        var dismiss = inform ? Loc.T("Close") : Loc.T("Cancel");
+        var cancel = new Button { Content = dismiss, IsDefault = true, IsCancel = true };
         AutomationProperties.SetAutomationId(cancel, inform ? "Confirm.Close" : "Confirm.Cancel");
-        AutomationProperties.SetName(cancel, inform ? "Close" : "Cancel");
+        AutomationProperties.SetName(cancel, dismiss);
         cancel.Click += (_, _) => dialog.Close();
         footer.Children.Add(cancel);
         if (!inform)

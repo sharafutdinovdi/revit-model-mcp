@@ -11,6 +11,7 @@ using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Batch;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Output;
 
@@ -75,7 +76,7 @@ public sealed class ScriptContext
                 (errors ??= []).Add(exception);
             }
         }
-        if (errors is not null) throw new AggregateException("Could not close all script scopes.", errors);
+        if (errors is not null) throw new AggregateException(Loc.Source("Could not close all script scopes."), errors);
         return leftOpen;
     }
 
@@ -170,7 +171,7 @@ internal static class CodeExecution
     /// <summary>Compile-checks a script in memory: no emit, no assembly load, no cache, audit or consent state.</summary>
     public static CompileCodeResult Check(ControlJobParseResult job)
     {
-        var code = job.Code ?? throw new ArgumentException("code is required.");
+        var code = job.Code ?? throw new ArgumentException(Loc.Source("code is required."));
         var hash = CodeSource.CacheKey(code, job.CodeTransaction, RevitYear);
         var source = CodeSource.BuildSource(code);
         var references = GetReferences();
@@ -217,7 +218,7 @@ internal static class CodeExecution
         Func<bool>? remainsVisibleAndBound = null)
     {
         var stopwatch = Stopwatch.StartNew();
-        var code = action.Code ?? throw new ArgumentException("code is required.");
+        var code = action.Code ?? throw new ArgumentException(Loc.Source("code is required."));
         CodeSource.ValidateDisplayText(code);
         var command = processModels ? "process-models" : action.ToolName is null ? "execute-code" : "run-tool";
         // compileOnly runs off the UI thread and must not read Revit or session state.
@@ -225,7 +226,7 @@ internal static class CodeExecution
         if (!compileOnly)
         {
             if (consentMode == CodeConsentMode.Ask && application.Application.IsJournalPlaying())
-                throw new InvalidOperationException("Code approval is unavailable during journal playback.");
+                throw new InvalidOperationException(Loc.Source("Code approval is unavailable during journal playback."));
             ConsentSession.RequireExecution(command, action, document, ribbonSource);
         }
         var documentTitle = document?.Title ?? string.Empty;
@@ -244,7 +245,7 @@ internal static class CodeExecution
             })
         };
         if (action.TransactionMode == "none")
-            result.Warning = "The script owns transactions and document lifecycle. Undo is not guaranteed.";
+            result.Warning = Loc.Source("The script owns transactions and document lifecycle. Undo is not guaranteed.");
         if (!compileOnly) WriteAudit(code, clientName, document?.Title, document?.PathName, action.TransactionMode, jobId);
         if (!compileOnly && action.ToolName is not null)
             PluginLog.Info(ToolSession.AuditText(action.ToolName, action.ToolRevision!, action.Args.Keys) + (ribbonSource ? "; source=ribbon" : "; source=mcp"));
@@ -262,7 +263,7 @@ internal static class CodeExecution
                     action.TransactionMode, references = GetReferences(), compileOnly ? typeof(ScriptContext).FullName : null,
                     out var assemblyBytes, out var symbols, out var diagnostics, out var entryValid))
             {
-                result.CodeError = "compilation failed";
+                result.CodeError = Loc.Source("compilation failed");
                 result.Summary = ActionSummaryBuilder.BuildSummary(new ActionSummaryContext
                 {
                     Command = "execute-code",
@@ -281,8 +282,8 @@ internal static class CodeExecution
             }
             if (compileOnly && !entryValid)
             {
-                result.CodeError = "Script must declare public static object Execute(ScriptContext ctx).";
-                result.Summary = "Tool was not saved: invalid Script.Execute signature.";
+                result.CodeError = Loc.Source("Script must declare public static object Execute(ScriptContext ctx).");
+                result.Summary = Loc.Source("Tool was not saved: invalid Script.Execute signature.");
                 return result;
             }
             // A background check and a run can compile the same code at once. The first entry stays, because it may already be loaded.
@@ -317,7 +318,7 @@ internal static class CodeExecution
         var counting = action.TransactionMode is "auto" or "group";
         var blastRadius = new BlastRadiusCounter();
         var undoName = action.ToolName is null
-            ? ActionSummaryBuilder.BuildGroupName(clientName, "Execute code") : "Model MCP: " + action.ToolName;
+            ? ActionSummaryBuilder.BuildGroupName(clientName, Loc.Source("Execute code")) : "Model MCP: " + action.ToolName;
         CodeDocumentReceipt Receipt(Document touched)
         {
             if (!receipts.TryGetValue(touched, out var receipt))
@@ -366,7 +367,7 @@ internal static class CodeExecution
             catch (Exception rollbackException)
             {
                 receipt.Outcome = "unknown";
-                receipt.Warning = "Rollback failed: " + rollbackException.Message;
+                receipt.Warning = Loc.Source("Rollback failed: {0}", rollbackException.Message);
             }
         }
         if (counting)
@@ -394,7 +395,7 @@ internal static class CodeExecution
             if (cooperativeCancellation) context.ThrowIfCancellationRequested();
             if (failures.Message is not null) throw new InvalidOperationException(failures.Message);
             if (context.CloseOpenScopes() || action.TransactionMode == "group" && document!.IsModifiable)
-                throw new InvalidOperationException("The script left a transaction or edit scope open. Inspect documentReceipts for rollback outcomes.");
+                throw new InvalidOperationException(Loc.Source("The script left a transaction or edit scope open. Inspect documentReceipts for rollback outcomes."));
         }
         var previousFailures = _currentFailures;
         _currentFailures = failures;
@@ -406,7 +407,7 @@ internal static class CodeExecution
             SkippedReadDiagnostics.Current = null;
             if (counting)
             {
-                if (document is null) throw new InvalidOperationException("No active Revit document.");
+                if (document is null) throw new InvalidOperationException(Loc.Source("No active Revit document."));
                 var blockedDocuments = new List<string>();
                 foreach (var candidate in initialDocuments.OrderByDescending(candidate => candidate.Equals(document)))
                 {
@@ -415,8 +416,8 @@ internal static class CodeExecution
                     if (!CodeDocumentReceipt.ShouldProtect(candidate.IsLinked, candidate.IsReadOnly, candidate.IsModifiable))
                     {
                         receipt.Warning = candidate.IsModifiable
-                            ? "The document has an open transaction or edit mode."
-                            : "The document is read-only.";
+                            ? Loc.Source("The document has an open transaction or edit mode.")
+                            : Loc.Source("The document is read-only.");
                         if (CodeDocumentReceipt.RefusesUnprotectedDocument(action.TransactionMode,
                                 candidate.IsLinked, candidate.IsReadOnly, false))
                             blockedDocuments.Add($"{receipt.Document} [{receipt.DocumentKey}]: {receipt.Warning}");
@@ -426,12 +427,12 @@ internal static class CodeExecution
                     try
                     {
                         if (ownedGroup.Start() != TransactionStatus.Started)
-                            throw new InvalidOperationException("Could not start the document transaction group.");
+                            throw new InvalidOperationException(Loc.Source("Could not start the document transaction group."));
                         groups.Add(candidate, ownedGroup);
                     }
                     catch (Exception protectionException)
                     {
-                        receipt.Warning = "Transaction group protection unavailable: " + protectionException.Message;
+                        receipt.Warning = Loc.Source("Transaction group protection unavailable: {0}", protectionException.Message);
                         if (CodeDocumentReceipt.RefusesUnprotectedDocument(action.TransactionMode,
                                 candidate.IsLinked, candidate.IsReadOnly, false))
                             blockedDocuments.Add($"{receipt.Document} [{receipt.DocumentKey}]: {receipt.Warning}");
@@ -439,15 +440,15 @@ internal static class CodeExecution
                     }
                 }
                 if (blockedDocuments.Count > 0)
-                    throw new InvalidOperationException("The script did not run because document protection is unavailable: "
-                        + string.Join("; ", blockedDocuments)
-                        + ". Finish the open edit or transaction in each listed document, or close it, before running managed code.");
+                    throw new InvalidOperationException(Loc.Source("The script did not run because document protection is unavailable: {0}. "
+                        + "Finish the open edit or transaction in each listed document, or close it, before running managed code.",
+                        string.Join("; ", blockedDocuments)));
             }
             if (action.TransactionMode == "auto")
             {
                 transaction = new Transaction(document!, "revit_execute_code");
                 if (transaction.Start() != TransactionStatus.Started)
-                    throw new InvalidOperationException("Could not start the action transaction.");
+                    throw new InvalidOperationException(Loc.Source("Could not start the action transaction."));
             }
 #if NETFRAMEWORK
             // .NET Framework cannot unload assemblies, so load once per cache entry.
@@ -462,7 +463,7 @@ internal static class CodeExecution
                 ?.GetMethod("Execute", BindingFlags.Public | BindingFlags.Static);
             if (method is null || method.ReturnType != typeof(object) ||
                 method.GetParameters() is not [{ ParameterType: var parameterType }] || parameterType != typeof(ScriptContext))
-                throw new InvalidOperationException("Script must declare public static object Execute(ScriptContext ctx).");
+                throw new InvalidOperationException(Loc.Source("Script must declare public static object Execute(ScriptContext ctx)."));
             try
             {
                 ScriptContext.Current = context;
@@ -470,10 +471,10 @@ internal static class CodeExecution
                 var origin = ribbonSource ? JobOrigin.Ribbon : ConsentSession.CurrentOrigin ?? JobOrigin.Http;
                 if (ConsentSession.ExecutionRefusal(command, origin) is string refusal) throw new InvalidOperationException(refusal);
                 if (ConsentSession.Mode != consentMode || document?.IsValidObject == false)
-                    throw new InvalidOperationException("The code policy or target model changed before execution.");
+                    throw new InvalidOperationException(Loc.Source("The code policy or target model changed before execution."));
                 if (remainsVisibleAndBound?.Invoke() == false || action.ToolName is string name &&
                     ConsentSession.ExecutionBinding(MyTools.Store.Get(name), action.TransactionMode) != ConsentSession.ExecutionBinding(action))
-                    throw new InvalidOperationException("The saved tool changed. Review it again before running.");
+                    throw new InvalidOperationException(Loc.Source("The saved tool changed. Review it again before running."));
                 guard = ScriptExecutionGuard.Enter(context.ThrowIfCancellationRequested, action.Profile);
                 var executeWatch = Stopwatch.StartNew();
                 try
@@ -518,7 +519,7 @@ internal static class CodeExecution
                 var rollBackTransaction = rollbackRequested && !groups.ContainsKey(document!);
                 var status = rollBackTransaction ? transaction.RollBack() : transaction.Commit();
                 if (status != (rollBackTransaction ? TransactionStatus.RolledBack : TransactionStatus.Committed))
-                    throw new InvalidOperationException(failures.Message ?? "Could not complete the action transaction.");
+                    throw new InvalidOperationException(failures.Message ?? Loc.Source("Could not complete the action transaction."));
             }
             foreach (var owned in groups.Reverse())
             {
@@ -530,7 +531,7 @@ internal static class CodeExecution
                 else
                 {
                     if (owned.Value.Assimilate() != TransactionStatus.Committed)
-                        throw new InvalidOperationException("Could not assimilate a document transaction group.");
+                        throw new InvalidOperationException(Loc.Source("Could not assimilate a document transaction group."));
                     receipt.Outcome = CodeDocumentReceipt.GroupOutcome(false, true, receipt.HasChanges);
                     receipt.UndoName = undoName;
                     if (owned.Key.Equals(document)) result.UndoName = undoName;
@@ -548,7 +549,7 @@ internal static class CodeExecution
             }
             catch (Exception cleanupException)
             {
-                result.Warning = "Scope cleanup failed: " + cleanupException.Message;
+                result.Warning = Loc.Source("Scope cleanup failed: {0}", cleanupException.Message);
             }
             try
             {
@@ -556,7 +557,7 @@ internal static class CodeExecution
             }
             catch (Exception rollbackException)
             {
-                Receipt(document!).Warning = "Transaction rollback failed: " + rollbackException.Message;
+                Receipt(document!).Warning = Loc.Source("Transaction rollback failed: {0}", rollbackException.Message);
             }
             foreach (var owned in groups.Reverse()) RollBackGroup(owned.Key, owned.Value);
             result.CodeError = exception.GetType().Name + ": " + exception.Message;
@@ -607,7 +608,7 @@ internal static class CodeExecution
                     catch (Exception closeException)
                     {
                         opened.Value.Outcome = "unknown";
-                        opened.Value.Warning = "Could not close the document without saving: " + closeException.Message;
+                        opened.Value.Warning = Loc.Source("Could not close the document without saving: {0}", closeException.Message);
                     }
                 }
                 application.Application.DocumentChanged -= CountChanges;
@@ -623,7 +624,7 @@ internal static class CodeExecution
             {
                 var receipt = Receipt(document!);
                 receipt.Outcome = "unknown";
-                receipt.Warning = "Transaction disposal failed: " + disposalException.Message;
+                receipt.Warning = Loc.Source("Transaction disposal failed: {0}", disposalException.Message);
             }
             foreach (var owned in groups.Reverse())
             {
@@ -635,7 +636,7 @@ internal static class CodeExecution
                 {
                     var receipt = Receipt(owned.Key);
                     receipt.Outcome = "unknown";
-                    receipt.Warning = "Transaction group disposal failed: " + disposalException.Message;
+                    receipt.Warning = Loc.Source("Transaction group disposal failed: {0}", disposalException.Message);
                 }
             }
 #if !NETFRAMEWORK
@@ -646,7 +647,7 @@ internal static class CodeExecution
         if (receipts.Count > 0)
         {
             foreach (var receipt in receipts.Values.Where(receipt => receipt.Outcome == "unknown"))
-                receipt.Warning ??= "A document without a usable transaction group changed, or could not be closed without saving. Changes may remain.";
+                receipt.Warning ??= Loc.Source("A document without a usable transaction group changed, or could not be closed without saving. Changes may remain.");
             result.DocumentReceipts = receipts.Values.ToList();
             CodeDocumentReceipt.ApplyOutcome(result, result.DocumentReceipts);
             if (!failed && !rollbackRequested && receipts.Values.All(receipt => !receipt.HasChanges && !receipt.OpenedByCall)

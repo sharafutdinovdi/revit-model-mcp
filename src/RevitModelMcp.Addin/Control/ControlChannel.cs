@@ -18,6 +18,7 @@ using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Batch;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
 using RevitModelMcp.Output;
@@ -134,12 +135,12 @@ internal sealed class ControlChannel
         if (_visibleApproval is null)
         {
             Consent.Pump(application, _scheduler,
-                job => ConsentSession.Mode != CodeConsentMode.Ask ? "Code approval policy changed. Request a fresh review." :
+                job => ConsentSession.Mode != CodeConsentMode.Ask ? Loc.Source("Code approval policy changed. Request a fresh review.") :
                     AdmissionRefusal(ControlJobParser.Parse(job.Payload), _scheduler.Origin(job.JobId) ?? JobOrigin.Http),
                 job =>
                 {
                     var parsed = ControlJobParser.Parse(job.Payload);
-                    if (!MatchesCurrentInstance(application, parsed)) throw new InvalidOperationException("The target process or document changed.");
+                    if (!MatchesCurrentInstance(application, parsed)) throw new InvalidOperationException(Loc.Source("The target process or document changed."));
                     var review = parsed.Kind == ControlJobKind.Pack
                         ? _packs.PrepareConsent(application, parsed, _scheduler.Origin(job.JobId) ?? JobOrigin.Http)
                         : CodeReviews.Prepare(application, parsed);
@@ -370,7 +371,7 @@ internal sealed class ControlChannel
             {
                 if (_scheduler.IsCancellationRequested(_current.JobId))
                 {
-                    _session.Abort(new OperationCanceledException("Read job cancelled by its client."));
+                    _session.Abort(new OperationCanceledException(Loc.Source("Read job cancelled by its client.")));
                     _session = null;
                 }
                 else ProcessActiveSession(application);
@@ -379,7 +380,7 @@ internal sealed class ControlChannel
                 continuation.Continue(application);
             else if (!MatchesCurrentInstance(application, _currentJob))
                 TryWriteError(application, _currentJob.Command,
-                    "The target document or process does not match this endpoint.", _currentStartedAt,
+                    Loc.Source("The target document or process does not match this endpoint."), _currentStartedAt,
                     _currentJob.CorrelationId);
             else ProcessJob(application, _currentJob);
         }
@@ -408,7 +409,7 @@ internal sealed class ControlChannel
             if (_current is not null && _session is null)
             {
                 var fallback = CommandResponse<object>.Fail(_current.Command,
-                    "The command ended without a response.", 0, _currentJob?.CorrelationId);
+                    Loc.Source("The command ended without a response."), 0, _currentJob?.CorrelationId);
                 fallback.Error = fallback.Message;
                 fallback.Client = new ClientIdentity
                 {
@@ -506,7 +507,7 @@ internal sealed class ControlChannel
             return cancellation;
         Consent.Forget(jobId);
         var parsed = ControlJobParser.Parse(job.Payload);
-        var response = CommandResponse<ActionResultData>.Fail(job.Command, "Job cancelled by its client.", 0, parsed.CorrelationId);
+        var response = CommandResponse<ActionResultData>.Fail(job.Command, Loc.Source("Job cancelled by its client."), 0, parsed.CorrelationId);
         if (job.Command == "process-models") response.Data = new ActionResultData
         {
             Cancelled = true,
@@ -543,7 +544,7 @@ internal sealed class ControlChannel
         if (Environment.GetEnvironmentVariable("REVIT_MCP_BATCH_WORKER") == "1" &&
             parsed.Command != "set-read-only" && !BatchReadOnlyPolicy.Allows(parsed.Command))
         {
-            TryWriteError(application, parsed.Command, "read-only batch mode", startedAt, parsed.CorrelationId);
+            TryWriteError(application, parsed.Command, Loc.Source("read-only batch mode"), startedAt, parsed.CorrelationId);
             return;
         }
         PluginLog.Info($"Job received. Command='{parsed.Command}'. Client='{parsed.ClientName}'. JobId='{_current?.JobId}'.");
@@ -556,7 +557,8 @@ internal sealed class ControlChannel
         if (!MatchesCurrentInstance(application, parsed))
         {
             TryWriteError(application, parsed.Command,
-                $"Target process or document '{parsed.TargetDocument}' is not open in this Revit instance; the active document is '{document?.Title ?? "<none>"}'. Pass `document` or call revit_activate_document.",
+                Loc.Source("Target process or document '{0}' is not open in this Revit instance; the active document is '{1}'. Pass `document` or call revit_activate_document.",
+                    parsed.TargetDocument, document?.Title ?? "<none>"),
                 startedAt, parsed.CorrelationId);
             return;
         }
@@ -602,7 +604,7 @@ internal sealed class ControlChannel
         }
         if (parsed.Kind == ControlJobKind.Invalid)
         {
-            TryWriteError(application, parsed.Command, parsed.Error ?? "Invalid job.", startedAt, parsed.CorrelationId);
+            TryWriteError(application, parsed.Command, parsed.Error ?? Loc.Source("Invalid job."), startedAt, parsed.CorrelationId);
             return;
         }
         if (parsed.Kind == ControlJobKind.ViewElements)
@@ -636,8 +638,8 @@ internal sealed class ControlChannel
             catch (Exception exception)
             {
                 continuation = application => TryWriteError(application, parsed.Command,
-                    exception is OperationCanceledException ? "Managed file run cancelled." :
-                    exception is InvalidDataException ? exception.Message : "Managed file processing failed.",
+                    exception is OperationCanceledException ? Loc.Source("Managed file run cancelled.") :
+                    exception is InvalidDataException ? exception.Message : Loc.Source("Managed file processing failed."),
                     started, parsed.CorrelationId);
             }
             if (_stopped) return;
@@ -683,7 +685,7 @@ internal sealed class ControlChannel
         }
         if (_session is not null)
         {
-            try { _session.Abort(new OperationCanceledException("Revit is shutting down.")); }
+            try { _session.Abort(new OperationCanceledException(Loc.Source("Revit is shutting down."))); }
             catch (Exception exception) { PluginLog.Error("Active session shutdown failed.", exception); }
             _session = null;
         }
@@ -700,7 +702,7 @@ internal sealed class ControlChannel
             return;
         }
         TryWriteError(application, _currentJob?.Command ?? "invalid",
-            $"Job processing failed ({exception.GetType().Name}).",
+            Loc.Source("Job processing failed ({0}).", exception.GetType().Name),
             _currentStartedAt, _currentJob?.CorrelationId);
     }
 

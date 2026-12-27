@@ -1,3 +1,6 @@
+using System.Globalization;
+using RevitModelMcp.Core.Localization;
+
 namespace RevitModelMcp.Core.Control;
 
 /// <summary>One resolved place on the ribbon and the visible tools it shows, in button order.</summary>
@@ -7,6 +10,9 @@ internal sealed class RibbonPlace(RibbonPlaceKind kind, string label, bool autom
 
     internal RibbonPlaceKind Kind { get; } = kind;
     internal string Label { get; } = label;
+
+    /// <summary>The label a person sees. <see cref="Label"/> is the stored one.</summary>
+    internal string DisplayLabel => RibbonPlan.DisplayLabel(Label);
 
     /// <summary>True for a More group that the plan adds for tools without a place.</summary>
     internal bool Automatic { get; } = automatic;
@@ -27,8 +33,8 @@ internal sealed class RibbonPlan
     internal const int Capacity = FavoritesCapacity + MaxGroups * GroupCapacity;
     internal const string FavoritesLabel = "Favorites";
     internal const string AutomaticLabel = "More";
-    internal const string FullText = "The ribbon has no free place. Take a tool off the ribbon or use Arrange ribbon to make room.";
-    internal const string GroupLimitText = "The ribbon can have 12 groups. Delete a group first.";
+    internal static string FullText => Loc.Source("The ribbon has no free place. Take a tool off the ribbon or use Arrange ribbon to make room.");
+    internal static string GroupLimitText => Loc.Source("The ribbon can have 12 groups. Delete a group first.");
     private readonly Dictionary<string, RibbonPlace> _shown = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RibbonPlace> _assigned = new(StringComparer.Ordinal);
     private readonly bool _hasLayout;
@@ -39,21 +45,39 @@ internal sealed class RibbonPlan
     /// <summary>Visible tools that found no place. They stay in the My tools list.</summary>
     internal IReadOnlyList<string> ListOnly { get; }
     internal int Count => _shown.Count;
-    internal string CounterText => $"{Count} of {Capacity} on ribbon";
+    internal string CounterText => Loc.F("{0} of {1} on ribbon", Count, Capacity);
     internal IEnumerable<RibbonPlace> Places => new[] { Favorites }.Concat(Groups);
 
-    internal string? OverflowNotice => ListOnly.Count switch
+    internal string? OverflowNotice => ListOnly.Count == 0 ? null : Loc.N(
+        "{0} tool is switched on but has no place on the ribbon. The ribbon has no free place. Take a tool off the ribbon or use Arrange ribbon to make room.",
+        "{0} tools are switched on but have no place on the ribbon. The ribbon has no free place. Take a tool off the ribbon or use Arrange ribbon to make room.",
+        ListOnly.Count);
+
+    /// <summary>The labels the plan gives by itself. They are stored in English and shown in the interface language.</summary>
+    private static IEnumerable<(string Label, string Shown)> AutomaticLabels()
     {
-        0 => null,
-        1 => "1 tool is switched on but has no place on the ribbon. " + FullText,
-        _ => $"{ListOnly.Count} tools are switched on but have no place on the ribbon. " + FullText
-    };
+        yield return (FavoritesLabel, Loc.T("Favorites"));
+        yield return (AutomaticLabel, Loc.T("More", "ribbon group"));
+        // Each group can take one number, so the plan never needs a higher one.
+        for (var number = 2; number <= MaxGroups + 1; number++)
+            yield return (NumberedLabel(number), string.Format(CultureInfo.CurrentCulture, Loc.T("More {0}", "ribbon group"), number));
+    }
+
+    private static string NumberedLabel(int number) => number == 1 ? AutomaticLabel : $"{AutomaticLabel} {number}";
+
+    /// <summary>The label a person sees for a stored label. A name the user gave is returned unchanged.</summary>
+    internal static string DisplayLabel(string label) =>
+        AutomaticLabels().Where(automatic => automatic.Label == label).Select(automatic => automatic.Shown).FirstOrDefault() ?? label;
+
+    /// <summary>True for a name the ribbon uses for its own groups, in English or as a person sees it.</summary>
+    internal static bool IsAutomaticLabel(string label) => AutomaticLabels().Any(automatic =>
+        string.Equals(automatic.Label, label, StringComparison.OrdinalIgnoreCase) || string.Equals(automatic.Shown, label, StringComparison.OrdinalIgnoreCase));
 
     internal static int CapacityOf(RibbonPlaceKind kind) => kind == RibbonPlaceKind.Favorites ? FavoritesCapacity : GroupCapacity;
 
-    internal static string ImportOverflowNotice(int count) => count == 1
-        ? "1 imported tool is in the list only because the ribbon has no free place."
-        : $"{count} imported tools are in the list only because the ribbon has no free place.";
+    internal static string ImportOverflowNotice(int count) => Loc.SourceN(
+        "{0} imported tool is in the list only because the ribbon has no free place.",
+        "{0} imported tools are in the list only because the ribbon has no free place.", count);
 
     /// <summary>Tools that are switched on, by their stored order and then by name.</summary>
     internal static IReadOnlyList<string> Visible(IEnumerable<string> names, Func<string, ToolPresentation> presentation) =>
@@ -92,7 +116,8 @@ internal sealed class RibbonPlan
             {
                 if (groups.Count == MaxGroups) { listOnly.Add(name); continue; }
                 string label;
-                do label = ++number == 1 ? AutomaticLabel : $"{AutomaticLabel} {number}"; while (!labels.Add(label));
+                do label = NumberedLabel(++number); while (labels.Contains(label) || labels.Contains(DisplayLabel(label)));
+                labels.Add(label);
                 target = new RibbonPlace(RibbonPlaceKind.Menu, label, automatic: true);
                 groups.Add(target);
             }

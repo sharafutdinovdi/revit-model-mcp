@@ -2,9 +2,11 @@ using System.IO;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using Autodesk.Revit.UI;
+using RevitModelMcp.Catalogue;
 using RevitModelMcp.Consent;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Output;
 using RevitModelMcp.Policy;
@@ -102,11 +104,15 @@ internal sealed class PackBridgeHandlers(IPackBridgeBackend backend, PackTransfe
             if (member.After is not null) full.AppendLine($"// Incoming source: {member.OriginalName}").AppendLine(member.After.Code);
         }
         var manifest = review.Manifest;
-        var details = $"Client: {ConsentSession.CurrentJob?.ClientName ?? scope.Client} (reported by the AI app, not verified)\n" +
-            $"Pack: {manifest?.Name} {manifest?.Version}\nDeclared publisher: {manifest?.Publisher} (not verified)\nFingerprint: {review.Identity?.Fingerprint}\n" +
-            "This action does not approve or run the pack's tools.\n" + string.Join("\n", review.Warnings) + "\n" +
-            string.Join("\n", review.Members.Select(member => $"{member.OriginalName} → {member.FinalName}: {member.Disposition}"));
-        var heading = review.Status == "update" || review.Installed is not null ? "Update tool pack" : "Install tool pack";
+        var details = string.Join("\n",
+            Loc.F("Client: {0} (reported by the AI app, not verified)", ConsentSession.CurrentJob?.ClientName ?? scope.Client),
+            Loc.F("Pack: {0} {1}", manifest?.Name, manifest?.Version),
+            Loc.F("Declared publisher: {0} (not verified)", manifest?.Publisher),
+            Loc.F("Fingerprint: {0}", review.Identity?.Fingerprint),
+            Loc.T("This action does not approve or run the pack's tools."),
+            string.Join("\n", review.Warnings.Select(warning => Loc.Message(warning))),
+            string.Join("\n", review.Members.Select(member => $"{member.OriginalName} → {member.FinalName}: {PackReviewWindow.DispositionText(member.Disposition)}")));
+        var heading = review.Status == "update" || review.Installed is not null ? Loc.T("Update tool pack") : Loc.T("Install tool pack");
         return new(heading, details, full.ToString(), heading, ReviewBinding(entry!));
     }
 

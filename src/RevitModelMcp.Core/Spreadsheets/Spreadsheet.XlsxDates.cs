@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Spreadsheets;
 
@@ -23,12 +24,12 @@ public static partial class Spreadsheet
                 var id = Number(reader.GetAttribute("numFmtId"));
                 var code = reader.GetAttribute("formatCode") ?? "";
                 if (code.Length > MaxCellLength || _numberFormats.Count == 65_536 || _numberFormats.ContainsKey(id))
-                    throw new InvalidDataException("The workbook contains invalid number formats.");
+                    throw new InvalidDataException(Loc.Source("The workbook contains invalid number formats."));
                 _numberFormats.Add(id, ParseStyle(code));
             }
             else if (_inCellFormats && Is(reader, "xf"))
             {
-                if (_cellFormats.Count == 65_536) throw new InvalidDataException("The workbook contains too many cell formats.");
+                if (_cellFormats.Count == 65_536) throw new InvalidDataException(Loc.Source("The workbook contains too many cell formats."));
                 _cellFormats.Add(Number(reader.GetAttribute("numFmtId") ?? "0"));
             }
         }
@@ -38,7 +39,7 @@ public static partial class Spreadsheet
             if (styleIndex is null) return value;
             var index = Number(styleIndex);
             if ((uint)index >= _cellFormats.Count)
-                throw new InvalidDataException("The workbook contains an unknown cell format.");
+                throw new InvalidDataException(Loc.Source("The workbook contains an unknown cell format."));
             var format = _cellFormats[index];
             if (!_numberFormats.TryGetValue(format, out var style))
                 style = format switch
@@ -51,7 +52,7 @@ public static partial class Spreadsheet
             if (style == DateStyle.None) return value;
             var serial = Convert.ToDouble(value, CultureInfo.InvariantCulture);
             if (serial is < 0 or > 2_958_465)
-                throw new InvalidDataException("A date in the workbook is outside the supported range.");
+                throw new InvalidDataException(Loc.Source("A date in the workbook is outside the supported range."));
             var pattern = style switch
             {
                 DateStyle.Time => "HH:mm:ss.FFFFFFF",
@@ -68,12 +69,12 @@ public static partial class Spreadsheet
             }
             catch (ArgumentOutOfRangeException exception)
             {
-                throw new InvalidDataException("A date in the workbook is outside the supported range.", exception);
+                throw new InvalidDataException(Loc.Source("A date in the workbook is outside the supported range."), exception);
             }
         }
 
         private static int Number(string? value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
-            ? number : throw new InvalidDataException("The workbook contains an invalid cell format.");
+            ? number : throw new InvalidDataException(Loc.Source("The workbook contains an invalid cell format."));
 
         private static DateStyle ParseStyle(string code)
         {

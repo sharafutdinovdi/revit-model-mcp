@@ -59,6 +59,8 @@ jobs:
       - name: Verify Python formatting
         working-directory: server
         run: ruff format --check --diff .
+      - name: Check interface languages
+        run: python build/ui_strings.py --check
 
   dotnet-format:
     runs-on: windows-latest
@@ -120,5 +122,6 @@ jobs:
           "Build documentation": "mkdocs build --strict",
           "Install Ruff": "pip install --require-hashes -r .github/requirements/ruff.txt",
           "Check Python": "cd server; uvx ruff==0.17.8 check .",
-          "Verify Python formatting": "cd server; uvx ruff==0.17.8 format --check ."
+          "Verify Python formatting": "cd server; uvx ruff==0.17.8 format --check .",
+          "Check interface languages": "python build/ui_strings.py --check"
         }

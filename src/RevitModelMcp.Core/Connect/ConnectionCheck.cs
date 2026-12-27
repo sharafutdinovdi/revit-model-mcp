@@ -2,6 +2,7 @@ using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Connect;
 
@@ -9,7 +10,13 @@ public enum ConnectionCheckLevel { Ok, NotConnected, Warning, Problem }
 
 public sealed record ConnectionCheckResult(string Step, ConnectionCheckLevel Level, string Advice)
 {
-    public string Status => Level == ConnectionCheckLevel.NotConnected ? "not connected" : Level.ToString().ToLowerInvariant();
+    public string Status => Level switch
+    {
+        ConnectionCheckLevel.Ok => Loc.T("ok"),
+        ConnectionCheckLevel.NotConnected => Loc.T("not connected"),
+        ConnectionCheckLevel.Warning => Loc.T("warning"),
+        _ => Loc.T("problem")
+    };
 
     public override string ToString() => $"{Status}: {Step}: {Advice}";
 }
@@ -17,16 +24,16 @@ public sealed record ConnectionCheckResult(string Step, ConnectionCheckLevel Lev
 public static class ConnectionCheck
 {
     public static ConnectionCheckResult LocalChannel(bool listening) => listening
-        ? new("This Revit", ConnectionCheckLevel.Ok, "The add-in is loaded and its local channel is available.")
-        : new("This Revit", ConnectionCheckLevel.Problem, "The add-in is loaded but its local channel is unavailable; use Repair channel permissions or restart Revit.");
+        ? new(Loc.T("This Revit"), ConnectionCheckLevel.Ok, Loc.T("The add-in is loaded and its local channel is available."))
+        : new(Loc.T("This Revit"), ConnectionCheckLevel.Problem, Loc.T("The add-in is loaded but its local channel is unavailable; use Repair channel permissions or restart Revit."));
 
     public static ConnectionCheckResult Server(McpServerSpec? spec, bool exists) => spec is null
-        ? new("Server", ConnectionCheckLevel.Problem, "The bundled server is missing; reinstall Model MCP.")
+        ? new(Loc.T("Server"), ConnectionCheckLevel.Problem, Loc.T("The bundled server is missing; reinstall Model MCP."))
         : spec == McpServerSpec.Uvx
-            ? new("Server", ConnectionCheckLevel.Warning, "The uvx version cannot be checked offline; install the bundled server for an offline check.")
+            ? new(Loc.T("Server"), ConnectionCheckLevel.Warning, Loc.T("The uvx version cannot be checked offline; install the bundled server for an offline check."))
             : exists
-                ? new("Server file", ConnectionCheckLevel.Ok, "The bundled executable exists; its version is checked when it starts below.")
-                : new("Server file", ConnectionCheckLevel.Problem, "The configured executable is missing; reinstall Model MCP.");
+                ? new(Loc.T("Server file"), ConnectionCheckLevel.Ok, Loc.T("The bundled executable exists; its version is checked when it starts below."))
+                : new(Loc.T("Server file"), ConnectionCheckLevel.Problem, Loc.T("The configured executable is missing; reinstall Model MCP."));
 
     /// <param name="targets">The apps to check.</param>
     /// <param name="spec">The expected entry.</param>
@@ -38,7 +45,7 @@ public static class ConnectionCheck
         {
             if (McpClientLocator.IsNetworkClaudeCode(target, claudeConfigFolder))
             {
-                results.Add(new(target.DisplayName, ConnectionCheckLevel.Warning, "CLAUDE_CONFIG_DIR is a network folder, so the settings were not read; run claude mcp list to check them."));
+                results.Add(new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("CLAUDE_CONFIG_DIR is a network folder, so the settings were not read; run claude mcp list to check them.")));
                 continue;
             }
             try
@@ -48,11 +55,11 @@ public static class ConnectionCheck
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                results.Add(new(target.DisplayName, ConnectionCheckLevel.Problem, "The configuration cannot be read; check its permissions."));
+                results.Add(new(target.DisplayName, ConnectionCheckLevel.Problem, Loc.T("The configuration cannot be read; check its permissions.")));
             }
             catch (McpConfigException exception)
             {
-                results.Add(new(target.DisplayName, ConnectionCheckLevel.Problem, exception.Message));
+                results.Add(new(target.DisplayName, ConnectionCheckLevel.Problem, Loc.Message(exception.Message)));
             }
         }
         return results;
@@ -69,11 +76,11 @@ public static class ConnectionCheck
         };
         return status.State switch
         {
-            McpClientState.Configured when spec is null => new(target.DisplayName, ConnectionCheckLevel.Warning, "Reinstall the missing bundled server before comparing this entry."),
-            McpClientState.Configured => new(target.DisplayName, ConnectionCheckLevel.Ok, "The configuration parses and its server, local host and redaction settings match."),
-            McpClientState.NotConfigured => new(target.DisplayName, ConnectionCheckLevel.NotConnected, "Choose Connect if you want to use this app."),
-            McpClientState.Unreadable => new(target.DisplayName, ConnectionCheckLevel.Problem, "The configuration cannot be parsed safely; fix it manually before connecting."),
-            _ => new(target.DisplayName, ConnectionCheckLevel.Warning, "The entry has stale or different settings; review it before choosing Update.")
+            McpClientState.Configured when spec is null => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("Reinstall the missing bundled server before comparing this entry.")),
+            McpClientState.Configured => new(target.DisplayName, ConnectionCheckLevel.Ok, Loc.T("The configuration parses and its server, local host and redaction settings match.")),
+            McpClientState.NotConfigured => new(target.DisplayName, ConnectionCheckLevel.NotConnected, Loc.T("Choose Connect if you want to use this app.")),
+            McpClientState.Unreadable => new(target.DisplayName, ConnectionCheckLevel.Problem, Loc.T("The configuration cannot be parsed safely; fix it manually before connecting.")),
+            _ => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("The entry has stale or different settings; review it before choosing Update."))
         };
     }
 
@@ -92,9 +99,9 @@ public static class ConnectionCheck
         var tools = ParseResponse(toolsResponse);
         var version = initialize.Element("result")?.Element("serverInfo")?.Element("version")?.Value;
         if (initialize.Element("id")?.Value != "1" || version is null || !VersionsMatch(expectedVersion, version))
-            return new("Server starts", ConnectionCheckLevel.Problem, "The server version does not match this add-in; reinstall the matching release.");
+            return new(Loc.T("Server starts"), ConnectionCheckLevel.Problem, Loc.T("The server version does not match this add-in; reinstall the matching release."));
         if (tools.Element("id")?.Value != "2" || tools.Element("result")?.Element("tools")?.Elements().Any() != true)
-            return new("Server starts", ConnectionCheckLevel.Problem, "The server did not advertise tools; reinstall Model MCP.");
-        return new("Server starts", ConnectionCheckLevel.Ok, "The matching server initializes and advertises tools; close this window and ask your AI app to call revit_ping to check Revit access.");
+            return new(Loc.T("Server starts"), ConnectionCheckLevel.Problem, Loc.T("The server did not advertise tools; reinstall Model MCP."));
+        return new(Loc.T("Server starts"), ConnectionCheckLevel.Ok, Loc.T("The matching server initializes and advertises tools; close this window and ask your AI app to call revit_ping to check Revit access."));
     }
 }

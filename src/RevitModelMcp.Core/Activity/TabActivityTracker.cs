@@ -1,4 +1,5 @@
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Activity;
 
@@ -56,7 +57,7 @@ public sealed class TabActivityTracker(Func<DateTimeOffset> clock)
         if (!_jobs.TryGetValue(jobId, out var job)) return;
         job.Step = step;
         job.Total = total;
-        if (job.IsAction && actionSummary is not null && !string.IsNullOrWhiteSpace(actionSummary)) job.Summary = actionSummary;
+        if (job.IsAction && actionSummary is not null && !string.IsNullOrWhiteSpace(actionSummary)) job.Summary = Loc.Message(actionSummary);
         if (_indicators.TryGetValue(job.DocumentId, out var indicator)) indicator.ToolTip = ToolTip(job);
     }
 
@@ -105,8 +106,9 @@ public sealed class TabActivityTracker(Func<DateTimeOffset> clock)
 
     private static DateTimeOffset Later(DateTimeOffset first, DateTimeOffset second) => first > second ? first : second;
 
-    private static string ToolTip(Job job) => $"Model MCP: {job.ClientName} running {job.Summary}" +
-        (job.Step is >= 0 && job.Total is > 0 ? $", step {job.Step} of {job.Total}" : string.Empty);
+    private static string ToolTip(Job job) => job.Step is >= 0 && job.Total is > 0
+        ? Loc.F("Model MCP: {0} running {1}, step {2} of {3}", job.ClientName, job.Summary, job.Step, job.Total)
+        : Loc.F("Model MCP: {0} running {1}", job.ClientName, job.Summary);
 
     private sealed class Job(string documentId, string clientName, string summary, bool isAction)
     {

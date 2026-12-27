@@ -1,7 +1,8 @@
 <Window x:Class="RevitModelMcp.Catalogue.RibbonToolPicker"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Add tools" Width="520" Height="560" MinWidth="400" MinHeight="360"
+        xmlns:loc="clr-namespace:RevitModelMcp.Localization"
+        Title="{loc:T 'Add tools'}" Width="520" Height="560" MinWidth="400" MinHeight="360"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         FocusManager.FocusedElement="{Binding ElementName=Search}">
     <Window.Resources>
@@ -13,15 +14,15 @@
     </Window.Resources>
     <DockPanel Margin="20,12,20,16">
         <TextBlock x:Name="Heading" DockPanel.Dock="Top" Style="{DynamicResource WindowHeading}" TextTrimming="CharacterEllipsis"/>
-        <TextBox x:Name="Search" DockPanel.Dock="Top" Margin="0,10,0,8" Style="{DynamicResource SearchBox}" TextChanged="SearchChanged" AutomationProperties.AutomationId="RibbonPicker.Search" AutomationProperties.Name="Search tools"/>
+        <TextBox x:Name="Search" DockPanel.Dock="Top" Margin="0,10,0,8" Style="{DynamicResource SearchBox}" TextChanged="SearchChanged" AutomationProperties.AutomationId="RibbonPicker.Search" AutomationProperties.Name="{loc:T 'Search tools'}"/>
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Content="Cancel" IsCancel="True" Style="{DynamicResource SecondaryButton}" AutomationProperties.AutomationId="RibbonPicker.Cancel"/>
-                <Button x:Name="Accept" Content="Add" IsDefault="True" Click="AcceptClick" Style="{DynamicResource PrimaryButton}" Margin="8,0,0,0" AutomationProperties.AutomationId="RibbonPicker.Add"/>
+                <Button Content="{loc:T 'Cancel'}" IsCancel="True" Style="{DynamicResource SecondaryButton}" AutomationProperties.AutomationId="RibbonPicker.Cancel"/>
+                <Button x:Name="Accept" Content="{loc:T 'Add'}" IsDefault="True" Click="AcceptClick" Style="{DynamicResource PrimaryButton}" Margin="8,0,0,0" AutomationProperties.AutomationId="RibbonPicker.Add"/>
             </StackPanel>
             <TextBlock x:Name="Status" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="RibbonPicker.Status"/>
         </DockPanel>
-        <ListBox x:Name="Choices" PreviewKeyDown="ChoicesKeyDown" AutomationProperties.AutomationId="RibbonPicker.Tools" AutomationProperties.Name="Tools">
+        <ListBox x:Name="Choices" PreviewKeyDown="ChoicesKeyDown" AutomationProperties.AutomationId="RibbonPicker.Tools" AutomationProperties.Name="{loc:T 'Tools'}">
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <CheckBox IsChecked="{Binding IsChosen}" Focusable="False" HorizontalAlignment="Left" ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Label}">

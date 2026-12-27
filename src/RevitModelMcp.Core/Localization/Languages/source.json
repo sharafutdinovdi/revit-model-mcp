@@ -1,0 +1,4785 @@
+{
+  "strings": {
+    "\"{0}\" is not an object.": [
+      "JsonConfigEditor.cs"
+    ],
+    "#{0} in queue": [
+      "PaneText.cs"
+    ],
+    "'{0}' is not a JSON value.": [
+      "JsonConfigEditor.cs"
+    ],
+    "(installed v{0})": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "(optional)": [
+      "RibbonToolRunner.cs"
+    ],
+    "A catalog entry has missing or unknown fields.": [
+      "PackCatalog.cs"
+    ],
+    "A cell value contains invalid XML markup.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "A comment is not closed.": [
+      "JsonConfigEditor.cs"
+    ],
+    "A data row extends beyond the header row.": [
+      "Spreadsheet.cs"
+    ],
+    "A date in the workbook is outside the supported range.": [
+      "Spreadsheet.XlsxDates.cs"
+    ],
+    "A different pack file with this version is already installed.": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "A document without a usable transaction group changed, or could not be closed without saving. Changes may remain.": [
+      "CodeExecution.cs"
+    ],
+    "A form choice or default violates its scalar parameter schema.": [
+      "ToolShare.cs"
+    ],
+    "A form field can contain at most 32 choices or extensions.": [
+      "PackModels.cs"
+    ],
+    "A form field can contain at most 32 choices.": [
+      "PackModels.cs"
+    ],
+    "A free file name for the downloaded pack could not be found.": [
+      "PackCatalogueActions.cs"
+    ],
+    "A multi-line value is not closed.": [
+      "TomlConfigEditor.cs"
+    ],
+    "A named sheet requires an XLSX input.": [
+      "PackModels.cs"
+    ],
+    "A new run folder could not be reserved.": [
+      "PackRunArtifacts.cs"
+    ],
+    "A newer Model MCP version is needed to import this file.": [
+      "ToolShare.cs"
+    ],
+    "A numeric cell has an invalid value.": [
+      "Spreadsheet.cs"
+    ],
+    "A required workbook part is missing or reused.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "A string has a bad escape.": [
+      "JsonConfigEditor.cs"
+    ],
+    "A string has a bad unicode escape.": [
+      "JsonConfigEditor.cs"
+    ],
+    "A string is not closed.": [
+      "JsonConfigEditor.cs"
+    ],
+    "A table must declare 1 to 200 columns.": [
+      "PackModels.cs"
+    ],
+    "A table must link to a declared input file.": [
+      "PackModels.cs"
+    ],
+    "A table unique key must name a declared column.": [
+      "PackModels.cs"
+    ],
+    "A tool form can contain at most 32 blocks.": [
+      "PackModels.cs",
+      "ToolShare.cs"
+    ],
+    "A tool form can contain only one preview.": [
+      "PackModels.cs"
+    ],
+    "A tool pack must contain 1 to 100 tools.": [
+      "PackCanonicalJson.cs",
+      "ToolShare.cs"
+    ],
+    "A worksheet is missing from the workbook.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "AI app": [
+      "Program.cs"
+    ],
+    "AI apps were not connected. {0}": [
+      "Program.cs"
+    ],
+    "AI connection off": [
+      "Application.cs"
+    ],
+    "AI helper for the terminal": [
+      "ConnectApp.cs"
+    ],
+    "API warnings:": [
+      "ApiGotchas.cs"
+    ],
+    "About": [
+      "Application.cs"
+    ],
+    "About Model MCP": [
+      "AboutWindow.xaml"
+    ],
+    "Accepted": [
+      "PackRunData.cs"
+    ],
+    "Action outcome unknown (journal expired or missing), check the model before resubmitting.": [
+      "JobScheduler.cs"
+    ],
+    "Actions for your tools": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Actions for {0}": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Activate the model named in the form and try again.": [
+      "PackRunHost.cs"
+    ],
+    "Activated '{0}'.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Activated view '{0}' in '{1}'.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Activity": [
+      "PaneText.cs"
+    ],
+    "Add": [
+      "RibbonLayoutPrompts.cs",
+      "RibbonToolPicker.xaml"
+    ],
+    "Add another group first": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Add from file": [
+      "CatalogueWindow.xaml"
+    ],
+    "Add group": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Add group…": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Add tools": [
+      "RibbonToolPicker.xaml"
+    ],
+    "Add tools to {0}": [
+      "RibbonToolPicker.xaml.cs"
+    ],
+    "Add tools…": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Advanced": [
+      "ConnectText.cs"
+    ],
+    "After the change the app was not found.": [
+      "ConnectRow.cs"
+    ],
+    "After the change the entry is still there.": [
+      "ConnectRow.cs"
+    ],
+    "After the change the entry starts another command.": [
+      "ConnectRow.cs"
+    ],
+    "After the change the settings cannot be read. {0}": [
+      "ConnectRow.cs"
+    ],
+    "After the change there is no entry.": [
+      "ConnectRow.cs"
+    ],
+    "Agent skill for {0} is up to date.": [
+      "AgentSkillInstaller.cs"
+    ],
+    "Agent skill for {0} was not installed: {1}": [
+      "AgentSkillInstaller.cs"
+    ],
+    "Agent skill installed for {0}.": [
+      "AgentSkillInstaller.cs"
+    ],
+    "Agent skill updated for {0}.": [
+      "AgentSkillInstaller.cs"
+    ],
+    "Aligned datums to link": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Aligned link datums in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Aligning datums to link": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "All @role": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "All doors in this model": [
+      "PackRunData.cs"
+    ],
+    "All eligible elements in this model": [
+      "PackRunData.cs"
+    ],
+    "All tools": [
+      "MyToolsRibbon.cs",
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "All your tools are already here.": [
+      "RibbonToolPicker.xaml.cs"
+    ],
+    "All {0:N0}": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "All {0} in this model": [
+      "PackRunData.cs"
+    ],
+    "Allow code requests?": [
+      "CodeConsentRibbon.cs"
+    ],
+    "Allow installation of the older version": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Allow requests for code approval in this Revit session.": [
+      "CodeConsentRibbon.cs"
+    ],
+    "Already configured, but its settings differ. Check the entry in Connect AI app in Revit.": [
+      "InstallerConnect.cs"
+    ],
+    "Already configured. Restart the app.": [
+      "InstallerConnect.cs"
+    ],
+    "Already installed": [
+      "ToolShare.cs"
+    ],
+    "Always on": [
+      "SettingsWindow.cs"
+    ],
+    "An action with managed inputs requires a preview.": [
+      "PackModels.cs"
+    ],
+    "An input file can have only one table declaration.": [
+      "PackModels.cs"
+    ],
+    "An options block can declare 1 to 32 choices.": [
+      "PackModels.cs"
+    ],
+    "An options block can declare at most 32 choices.": [
+      "ToolShare.cs"
+    ],
+    "An output file could not be written. Check the destination, file format, and size limits.": [
+      "PackRunArtifacts.cs"
+    ],
+    "An update check is already running.": [
+      "UpdateService.cs"
+    ],
+    "An update is already queued. Close Revit to finish installing it.": [
+      "UpdateService.cs"
+    ],
+    "Another Revit is using the tool store. The ribbon updates when it is free.": [
+      "PackRibbon.cs"
+    ],
+    "Another window or another Revit saved a different ribbon layout while you were editing. Replace it with your layout, or cancel to keep editing. Close this window without saving to see the other layout.": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Apply": [
+      "SettingsWindow.cs"
+    ],
+    "Approval for the selected files is unavailable. Reopen this tool.": [
+      "PackRunHost.cs"
+    ],
+    "Approval in Revit expired. Nothing ran.": [
+      "ConsentSession.cs"
+    ],
+    "Approval in Revit is required for this exact request.": [
+      "CodeConsent.cs"
+    ],
+    "Approval is unavailable during journal playback.": [
+      "CodeReviews.cs"
+    ],
+    "Approval was denied in Revit. Nothing ran.": [
+      "ConsentSession.cs"
+    ],
+    "Approve and run": [
+      "ConsentSession.cs"
+    ],
+    "Arguments:": [
+      "CodeReviews.cs"
+    ],
+    "Arrange ribbon": [
+      "CatalogueWindow.xaml",
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Available": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "BIM coordinator": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Batch processing": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Blocked by organization policy: running C# code is disabled.": [
+      "MachinePolicy.cs"
+    ],
+    "Blocked by organization policy: the policy file could not be read.": [
+      "MachinePolicy.cs"
+    ],
+    "Blocked by organization policy: the tool '{0}' is denied.": [
+      "MachinePolicy.cs"
+    ],
+    "Blocked by organization policy: the tool '{0}' is not in the allowed list.": [
+      "MachinePolicy.cs"
+    ],
+    "Blocked by organization policy: the workstation is read-only.": [
+      "MachinePolicy.cs"
+    ],
+    "Both icon16 and icon32 must be present or empty.": [
+      "ToolShare.cs"
+    ],
+    "Bring in links and CAD files, send out models.": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "By {0} @author": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "C# source": [
+      "CodeDiffViewer.cs",
+      "ToolCodeWindow.xaml",
+      "ToolShareDialogs.cs"
+    ],
+    "C# tools can access files, the network and your Revit model. Import only code you have read or that comes from an author you trust.": [
+      "ToolShareDialogs.cs"
+    ],
+    "CAD and MEP": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "CLAUDE_CONFIG_DIR is a network folder, so it was not read.": [
+      "AppConnector.cs"
+    ],
+    "CLAUDE_CONFIG_DIR is a network folder, so the settings were not read; run claude mcp list to check them.": [
+      "ConnectionCheck.cs"
+    ],
+    "CSV contains an unclosed quoted field.": [
+      "Spreadsheet.Csv.cs"
+    ],
+    "CSV exceeds the cell length limit.": [
+      "Spreadsheet.Csv.cs"
+    ],
+    "CSV exceeds the column limit.": [
+      "Spreadsheet.Csv.cs"
+    ],
+    "CSV quoting is invalid.": [
+      "Spreadsheet.Csv.cs"
+    ],
+    "Can change the model": [
+      "SettingsWindow.cs"
+    ],
+    "Cancel": [
+      "KitDialog.cs",
+      "LanguageWindow.xaml",
+      "PackExportWindow.cs",
+      "PackReviewWindow.xaml",
+      "PackReviewWindow.xaml.cs",
+      "PackRunWindow.Cards.cs",
+      "PaneText.cs",
+      "RibbonLayoutPrompts.cs",
+      "RibbonLayoutWindow.xaml",
+      "RibbonToolPicker.xaml",
+      "RibbonToolRunner.cs",
+      "SettingsWindow.cs",
+      "ToolEditDialog.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "Cancelled before the next model; completed changes remain committed.": [
+      "ActionCommandExecutor.cs"
+    ],
+    "Cancelled {0} @activity title": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Cannot import": [
+      "ToolShareDialogs.cs"
+    ],
+    "Canonical parameters exceed 64 KB.": [
+      "ToolShare.cs"
+    ],
+    "Catalog URLs must be absolute HTTPS URLs without credentials or fragments.": [
+      "PackCatalog.cs"
+    ],
+    "Catalog field source must list repository, path and optional commit.": [
+      "PackCatalog.cs"
+    ],
+    "Catalog field testedRevitYears must be a non-empty subset of revitYears.": [
+      "PackCatalog.cs"
+    ],
+    "Catalog field {0} must be 64 lowercase hexadecimal characters.": [
+      "PackCatalog.cs"
+    ],
+    "Catalog field {0} must be a string.": [
+      "PackCatalog.cs"
+    ],
+    "Catalog field {0} must be an array.": [
+      "PackCatalog.cs"
+    ],
+    "Catalog field {0} must be an integer from {1} to {2}.": [
+      "PackCatalog.cs"
+    ],
+    "Catalog field {0} must contain integers.": [
+      "PackCatalog.cs"
+    ],
+    "Catalog field {0} must contain strings.": [
+      "PackCatalog.cs"
+    ],
+    "Change or reason": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Change your built-in tool selection without changing permissions, installed packs, or ribbon buttons.": [
+      "Application.cs"
+    ],
+    "Change {0} folder": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Changed @elements": [
+      "PaneText.cs"
+    ],
+    "Changed pack metadata": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Changed view visibility": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Changed: {0}": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Changes start working within about 10 seconds. You do not need to restart Revit.\nIf a new tool does not appear, restart your AI app.": [
+      "SettingsWindow.cs"
+    ],
+    "Changes the model": [
+      "CatalogueWindow.Cards.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "Change…": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Changing view visibility": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Channel permission repair confirmed from the ribbon.": [
+      "RepairChannelPermissionsCommand.cs"
+    ],
+    "Channel permissions repaired. The file channel and heartbeat are running.": [
+      "RepairChannelPermissionsCommand.cs"
+    ],
+    "Channel permissions were changed, but the file channel is still refused. Inspect the latest add-in log.": [
+      "RepairChannelPermissionsCommand.cs"
+    ],
+    "Check @verb": [
+      "ConnectText.cs"
+    ],
+    "Check before sharing": [
+      "ToolShareDialogs.cs"
+    ],
+    "Check for a newer Model MCP release.": [
+      "Application.cs"
+    ],
+    "Check for a newer release using your configured update policy and show the result in Activity. Use this to find available fixes and improvements. Installation follows the update policy set for this workstation.": [
+      "Application.cs"
+    ],
+    "Check for updates": [
+      "Application.cs"
+    ],
+    "Check many models and make reports.": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Check models and links, export files, work with many models.": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Check the channel directory ownership and write permissions.": [
+      "ChannelDirectory.cs"
+    ],
+    "Check {0}": [
+      "ConnectText.cs"
+    ],
+    "Checking and applying the reviewed pack…": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Checking catalog...": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "Checking run inputs": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Checking spreadsheet": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Checking...": [
+      "ConnectText.cs"
+    ],
+    "Checking... {0}": [
+      "ConnectText.cs"
+    ],
+    "Choose Connect if you want to use this app.": [
+      "ConnectionCheck.cs"
+    ],
+    "Choose a CSV or XLSX spreadsheet.": [
+      "PackRunInputs.cs"
+    ],
+    "Choose a PNG no larger than 256 KB.": [
+      "MyToolsRibbon.cs"
+    ],
+    "Choose a file for {0}.": [
+      "PackRunInputs.cs"
+    ],
+    "Choose a file or folder on a local drive.": [
+      "PackRunArtifacts.cs"
+    ],
+    "Choose a file to preview changes.": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Choose a local folder without links or junctions.": [
+      "PackRunArtifacts.cs"
+    ],
+    "Choose a local output folder without links or junctions.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Choose a path without reserved names, streams, or ambiguous components.": [
+      "PackRunArtifacts.cs"
+    ],
+    "Choose a plain file name without a path, reserved name, or trailing period.": [
+      "PackRunArtifacts.cs"
+    ],
+    "Choose a regular file on a local drive without links or junctions.": [
+      "PackRunInputs.cs"
+    ],
+    "Choose a regular file without links or junctions.": [
+      "PackRunArtifacts.cs"
+    ],
+    "Choose a regular path on a local drive.": [
+      "PackRunArtifacts.cs"
+    ],
+    "Choose a reusable identity for this pack.": [
+      "PackExportWindow.cs"
+    ],
+    "Choose a single-frame PNG image.": [
+      "MyToolsRibbon.cs"
+    ],
+    "Choose a spreadsheet at a valid local path.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Choose a valid worksheet name of 1 to 31 characters.": [
+      "PackRunArtifacts.cs"
+    ],
+    "Choose a workbook with a data worksheet.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Choose a {0} or {1} spreadsheet.": [
+      "PackRunInputs.cs"
+    ],
+    "Choose a {0} spreadsheet.": [
+      "PackRunInputs.cs"
+    ],
+    "Choose an accessible local folder without links or junctions.": [
+      "PackRunArtifacts.cs"
+    ],
+    "Choose an allowed spreadsheet format for {0}.": [
+      "PackRunInputs.cs"
+    ],
+    "Choose another group.": [
+      "RibbonDraft.cs"
+    ],
+    "Choose file…": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Choose the AI app you use. It will work with the model open in Revit.": [
+      "ConnectText.cs"
+    ],
+    "Choose the apps to connect": [
+      "Program.cs"
+    ],
+    "Choose the language of Model MCP.": [
+      "Application.cs"
+    ],
+    "Choose the language of the Model MCP buttons, windows and messages.": [
+      "LanguageWindow.xaml"
+    ],
+    "Choose the output folder": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Choose tools…": [
+      "PackExportWindow.cs"
+    ],
+    "Choose unique element instance IDs for {0}.": [
+      "PackRunHost.cs"
+    ],
+    "Choose what your AI app may do in Revit.": [
+      "SettingsWindow.cs"
+    ],
+    "Choose where your own tools sit on the Model MCP tab. Packs keep their own panels.": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Choose which built-in tools your AI app can see.": [
+      "Application.cs"
+    ],
+    "Choose {0}": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Claude Code (user scope)": [
+      "Program.cs"
+    ],
+    "Claude Code in the terminal": [
+      "ConnectApp.cs"
+    ],
+    "Claude Code returned exit code {0}. Run claude mcp list in a terminal for details.": [
+      "InstallerConnect.cs"
+    ],
+    "Claude app": [
+      "ConnectApp.cs"
+    ],
+    "Claude app (Chat and Code)": [
+      "ConnectApp.cs"
+    ],
+    "Claude app (Chat and Code) and Claude Code in the terminal": [
+      "ConnectApp.cs"
+    ],
+    "Claude app from the Microsoft Store": [
+      "ConnectApp.cs"
+    ],
+    "Clear search": [
+      "CatalogueWindow.xaml"
+    ],
+    "Client: {0} (reported by the AI app, not verified)": [
+      "CodeReviews.cs",
+      "PackBridgeHandlers.cs"
+    ],
+    "Close": [
+      "AboutWindow.xaml",
+      "ConnectText.cs",
+      "KitDialog.cs",
+      "PackReviewWindow.xaml.cs",
+      "PackRunWindow.Cards.cs",
+      "Program.cs",
+      "ToolCodeWindow.xaml",
+      "ToolShareDialogs.cs"
+    ],
+    "Close your AI app to finish updating.": [
+      "UpdateService.cs"
+    ],
+    "Closed '{0}'.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Closed the document": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Closing the document": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Code": [
+      "CodeConsentRibbon.cs",
+      "PackReviewWindow.xaml"
+    ],
+    "Code ({0})": [
+      "CodeConsentRibbon.cs",
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Code approval is unavailable during journal playback.": [
+      "CodeExecution.cs"
+    ],
+    "Code approval policy changed. Request a fresh review.": [
+      "ControlChannel.cs"
+    ],
+    "Code editor with an AI chat": [
+      "ConnectApp.cs"
+    ],
+    "Code execution completed with unconfirmed document changes. Changes may remain; inspect documentReceipts.": [
+      "CodeDocumentReceipt.cs"
+    ],
+    "Code execution has mixed document outcomes. Committed changes remain; inspect documentReceipts.": [
+      "CodeDocumentReceipt.cs"
+    ],
+    "Code execution is managed by the administrator's ExecuteCode policy.": [
+      "ConsentSession.cs"
+    ],
+    "Code failed in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Code failed to compile in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Code first": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Code is not sandboxed. It runs with your Windows permissions. Revit rollback cannot undo file, process, network, or explicit save effects.": [
+      "ConsentWindow.cs"
+    ],
+    "Code is off for this Revit session.": [
+      "CodeConsentRibbon.cs"
+    ],
+    "Code requests can ask for approval in Revit.": [
+      "CodeConsentRibbon.cs"
+    ],
+    "Code review: {0}; client {1}; request {2}; {3}; binding {4}.": [
+      "ConsentSession.cs"
+    ],
+    "Code turned off for this Revit session.": [
+      "ConsentSession.cs"
+    ],
+    "Code turned on for this Revit session.": [
+      "ConsentSession.cs"
+    ],
+    "Column {0}": [
+      "ToolResultLayout.cs"
+    ],
+    "Command copied. Run it in a terminal.": [
+      "ConnectText.cs"
+    ],
+    "Community": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "Compare pack metadata": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Compares levels and grids with a link, matches yours to it, removes links.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Confirmation token is unknown, expired or already used. Repeat the call without confirm_token to get a new one.": [
+      "ConfirmationStore.cs"
+    ],
+    "Confirmation token is unknown, expired, already used, or the lock changed. Repeat the call without confirm_token.": [
+      "ReadOnlyLock.cs"
+    ],
+    "Connect": [
+      "ConnectText.cs"
+    ],
+    "Connect AI app": [
+      "ConnectText.cs"
+    ],
+    "Connect Claude, Codex, Visual Studio Code, Cursor or OpenCode on this computer to the model open in Revit.": [
+      "ConnectText.cs"
+    ],
+    "Connect selected apps": [
+      "Program.cs"
+    ],
+    "Connect {0}": [
+      "ConnectText.cs"
+    ],
+    "Connected": [
+      "ConnectRow.cs"
+    ],
+    "Connected for this user. Restart Claude Code.": [
+      "InstallerConnect.cs"
+    ],
+    "Connected to a different version.": [
+      "ConnectRow.cs"
+    ],
+    "Connected. Restart the ChatGPT app or the Codex terminal to finish.": [
+      "ConnectApp.cs"
+    ],
+    "Connected. Restart the app.": [
+      "InstallerConnect.cs"
+    ],
+    "Connected. Restart the app. Backup: {0}": [
+      "InstallerConnect.cs"
+    ],
+    "Connected. Restart {0} to finish.": [
+      "ConnectApp.cs"
+    ],
+    "Connecting...": [
+      "ConnectText.cs",
+      "Program.cs"
+    ],
+    "Connecting... {0}": [
+      "ConnectText.cs"
+    ],
+    "Connection, jobs and My tools": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Connects to Revit. Runs your saved tools.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Continue without this file": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Copied": [
+      "ConnectText.cs"
+    ],
+    "Copied.": [
+      "RibbonToolRunner.cs"
+    ],
+    "Copy": [
+      "CodeDiffViewer.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "Copy @verb": [
+      "ConnectText.cs"
+    ],
+    "Copy IDs": [
+      "PackRunWindow.Cards.cs",
+      "PaneText.cs"
+    ],
+    "Copy code": [
+      "ToolCodeWindow.xaml"
+    ],
+    "Copy created nothing in {0}: Revit removed every copy.": [
+      "CopyResultReconciler.cs"
+    ],
+    "Copy fingerprint": [
+      "ToolShareDialogs.cs"
+    ],
+    "Copy summary": [
+      "RibbonToolRunner.cs"
+    ],
+    "Copy the Claude Code command": [
+      "ConnectText.cs"
+    ],
+    "Copy the question": [
+      "ConnectText.cs"
+    ],
+    "Could not assimilate a document transaction group.": [
+      "CodeExecution.cs"
+    ],
+    "Could not close all script scopes.": [
+      "CodeExecution.cs"
+    ],
+    "Could not close the document without saving: {0}": [
+      "CodeExecution.cs"
+    ],
+    "Could not complete the action transaction.": [
+      "CodeExecution.cs"
+    ],
+    "Could not connect. {0}": [
+      "ConnectRow.cs"
+    ],
+    "Could not disconnect. {0}": [
+      "ConnectRow.cs"
+    ],
+    "Could not open link": [
+      "CatalogueChrome.cs",
+      "ConnectText.cs",
+      "LanguageWindow.xaml.cs"
+    ],
+    "Could not open the folder": [
+      "ConnectText.cs"
+    ],
+    "Could not read toolsets.json; all toolsets are enabled. {0}": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Could not start the action transaction.": [
+      "CodeExecution.cs"
+    ],
+    "Could not start the document transaction group.": [
+      "CodeExecution.cs"
+    ],
+    "Created '{0}'.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created 3D view '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created @elements": [
+      "PaneText.cs"
+    ],
+    "Created a wall": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Created a wall in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created a {0} wall in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created by a dry run and rolled back; not selectable": [
+      "PaneText.cs"
+    ],
+    "Created ceiling plan '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created drafting view '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created floor plan '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created section '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created sheet '{0} - {1}' in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created structural plan '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created view '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Creates views, sheets, tags and schedules.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Creating a wall": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Current Revit": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Current owner: {0}": [
+      "ChannelAclPolicy.cs"
+    ],
+    "Custom @role": [
+      "SettingsWindow.cs"
+    ],
+    "Declared publisher": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Declared publisher: {0} (not verified)": [
+      "ConsentSession.cs",
+      "PackBridgeHandlers.cs"
+    ],
+    "Default folder": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Delete group": [
+      "RibbonLayoutPrompts.cs"
+    ],
+    "Delete local data": [
+      "AboutWindow.xaml.cs"
+    ],
+    "Delete local data...": [
+      "AboutWindow.xaml"
+    ],
+    "Delete local data?": [
+      "AboutWindow.xaml.cs"
+    ],
+    "Delete tool": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "Delete {0}?": [
+      "CatalogueWindow.xaml.cs",
+      "RibbonLayoutPrompts.cs"
+    ],
+    "Deleted @elements": [
+      "PaneText.cs"
+    ],
+    "Deleted element": [
+      "PaneText.cs"
+    ],
+    "Deleted elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Deleted saved tool {0}.": [
+      "CatalogueWindow.xaml.cs",
+      "MyTools.cs"
+    ],
+    "Deleted saved tool {0}. {1}": [
+      "CatalogueWindow.xaml.cs",
+      "MyTools.cs"
+    ],
+    "Deleted; not selectable": [
+      "PaneText.cs"
+    ],
+    "Delete…": [
+      "CatalogueWindow.xaml.cs",
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Deleting elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Deny": [
+      "ConsentWindow.cs"
+    ],
+    "Deployment off": [
+      "SettingsWindow.cs"
+    ],
+    "Deployment settings (REVIT_MCP_TOOLSETS) limit which sets the AI app can see.": [
+      "SettingsWindow.cs"
+    ],
+    "Description": [
+      "PackExportWindow.cs",
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Details & log": [
+      "RibbonToolRunner.cs"
+    ],
+    "Details or files could not be produced.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Details:": [
+      "RibbonToolRunner.cs"
+    ],
+    "Details: {0}": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Detected AI apps": [
+      "Program.cs"
+    ],
+    "Directory ACL could not be read or set ({0}).": [
+      "ChannelDirectory.cs"
+    ],
+    "Disconnect": [
+      "ConnectText.cs"
+    ],
+    "Disconnected. Restart the ChatGPT app or the Codex terminal to finish.": [
+      "ConnectApp.cs"
+    ],
+    "Disconnected. Restart {0} to finish.": [
+      "ConnectApp.cs"
+    ],
+    "Disconnecting...": [
+      "ConnectText.cs"
+    ],
+    "Disconnecting... {0}": [
+      "ConnectText.cs"
+    ],
+    "Dismissed Revit's save reminder without saving.": [
+      "ActivityRecorder.cs"
+    ],
+    "Display label": [
+      "ToolPresentation.cs"
+    ],
+    "Document outcomes differ. Committed changes remain; inspect documentReceipts.": [
+      "CodeDocumentReceipt.cs"
+    ],
+    "Documentation": [
+      "AboutWindow.xaml",
+      "CatalogueChrome.cs"
+    ],
+    "Documents": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Does not build on this Revit version": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "Does not build on this Revit version. {0}": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Done": [
+      "PackRunWindow.Cards.cs",
+      "RibbonToolRunner.cs"
+    ],
+    "Download & Review": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "Downloading {0} {1}...": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "Drop a spreadsheet here": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Duplicate JSON properties are not allowed.": [
+      "MyTools.cs"
+    ],
+    "Duplicate of another selected tool.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Duplicate tool name in the file.": [
+      "ToolShare.cs"
+    ],
+    "Duplicated view '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Each request still needs approval in Revit. The switch turns off when Revit closes.": [
+      "CodeConsentRibbon.cs"
+    ],
+    "Edit elements, views, sheets, CAD and MEP.": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Edit tool": [
+      "ToolEditDialog.cs"
+    ],
+    "Edited families": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Editing families": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Edits model": [
+      "PackCatalog.cs",
+      "PackReviewWindow.xaml.cs",
+      "PackRunWindow.Cards.cs",
+      "RibbonToolRunner.cs"
+    ],
+    "Edit…": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "Element": [
+      "PaneText.cs"
+    ],
+    "Element ID": [
+      "PackRunWindow.Cards.cs",
+      "ToolResultLayout.cs"
+    ],
+    "Element IDs": [
+      "ToolResultLayout.cs"
+    ],
+    "Element inputs:": [
+      "CodeReviews.cs"
+    ],
+    "Error": [
+      "RibbonToolRunner.cs",
+      "ToolEditDialog.cs"
+    ],
+    "Error details": [
+      "ConnectText.cs"
+    ],
+    "Every output row must have one cell per column.": [
+      "PackRunArtifacts.cs"
+    ],
+    "Every test case must be a JSON object with a name.": [
+      "ToolTestCases.cs"
+    ],
+    "Every tool is on.": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Everything agents do in the model shows up here.": [
+      "PaneText.cs"
+    ],
+    "Example relative paths (. is the channel folder):": [
+      "ChannelAclPolicy.cs"
+    ],
+    "Excluded by deployment settings. Local preferences cannot enable this set for the current connection.": [
+      "SettingsWindow.cs"
+    ],
+    "Execute code": [
+      "CodeExecution.cs"
+    ],
+    "Executed code": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Executed code in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Executed code in {0}. It changed nothing, so no undo entry was kept.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Executing code": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Expected '{0}' at offset {1}.": [
+      "JsonConfigEditor.cs"
+    ],
+    "Expected a JSON array of toolset names.": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Expected a JSON object.": [
+      "MyTools.cs"
+    ],
+    "Expected a nonnegative integer.": [
+      "ToolShare.cs"
+    ],
+    "Expected a property name at offset {0}.": [
+      "JsonConfigEditor.cs"
+    ],
+    "Expected known toolset names.": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Export and reports": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Export anyway": [
+      "ToolShareDialogs.cs"
+    ],
+    "Export as pack…": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Export canceled.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Export installed version…": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Export pack": [
+      "PackExportWindow.cs"
+    ],
+    "Export tools": [
+      "ToolShareDialogs.cs"
+    ],
+    "Export {0}": [
+      "ToolShareDialogs.cs"
+    ],
+    "Exported 1 tool to {0}.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Exported NWC": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Exported an NWC file from {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Exported saved tool {0}.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Exported {0} {1} to {2}.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Exporting NWC": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Export…": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "Failed": [
+      "RibbonToolRunner.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "Failed {0} @activity title": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Failed: the app settings cannot be read. Open Connect AI app in Revit for details.": [
+      "InstallerConnect.cs"
+    ],
+    "Failed: {0}": [
+      "InstallerConnect.cs"
+    ],
+    "Families": [
+      "DiscoveryCatalogue.cs",
+      "ToolsetSettingsStore.cs"
+    ],
+    "Favorites": [
+      "RibbonPlan.cs"
+    ],
+    "File I/O": [
+      "PackCatalog.cs"
+    ],
+    "File channel disabled:": [
+      "ChannelDirectory.cs"
+    ],
+    "File channel disabled: Current Windows identity is unavailable ({0}).": [
+      "ChannelDirectory.cs"
+    ],
+    "File channel override refused:": [
+      "ChannelDirectory.cs"
+    ],
+    "File direction must be in or out.": [
+      "PackModels.cs"
+    ],
+    "File extensions must be strings.": [
+      "ToolShare.cs"
+    ],
+    "File publication stopped. The model outcome is unchanged.": [
+      "PackRunArtifacts.cs"
+    ],
+    "File selection stopped. Choose a file to continue.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Finds, counts and checks elements, warnings, links and schedules. Can save reports.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Fingerprint: {0}": [
+      "PackBridgeHandlers.cs"
+    ],
+    "Folder": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Folder: {0}": [
+      "ChannelAclPolicy.cs"
+    ],
+    "Folder…": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "For example, ask: \"compare grids with the architectural link\".": [
+      "PaneText.cs"
+    ],
+    "Form choices must be distinct.": [
+      "ToolShare.cs"
+    ],
+    "Form defaults must be text or boolean.": [
+      "PackModels.cs"
+    ],
+    "Form values must be finite JSON scalars.": [
+      "PackCanonicalJson.cs"
+    ],
+    "Found {0} {1} manifests for Revit {2}: {3}. Remove the extra copy so older builds do not shadow updates.": [
+      "AddinManifestDiagnostic.cs"
+    ],
+    "Get more": [
+      "CatalogueWindow.xaml"
+    ],
+    "Get the app": [
+      "ConnectText.cs"
+    ],
+    "Get the app: {0}": [
+      "ConnectText.cs"
+    ],
+    "Group name": [
+      "RibbonLayout.cs",
+      "RibbonLayoutPrompts.cs"
+    ],
+    "Group on ribbon": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Group on ribbon for {0}: {1}": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Group {0}": [
+      "MyToolsRibbon.cs"
+    ],
+    "Header names must be nonempty and unique.": [
+      "Spreadsheet.cs"
+    ],
+    "Help": [
+      "Application.cs"
+    ],
+    "Hide details": [
+      "CatalogueWindow.xaml.cs",
+      "ConnectText.cs"
+    ],
+    "Highlight in Revit": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Homepage": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "ID": [
+      "ToolResultLayout.cs"
+    ],
+    "IDs": [
+      "ToolResultLayout.cs"
+    ],
+    "Icon": [
+      "ToolEditDialog.cs"
+    ],
+    "If permitted, turn off Read-only on the Model MCP ribbon, then reopen this tool.": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Import canceled.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Import tools": [
+      "ToolShareDialogs.cs"
+    ],
+    "Import tools…": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Import {0}": [
+      "ToolShareDialogs.cs"
+    ],
+    "Imported": [
+      "ToolShareDialogs.cs"
+    ],
+    "Imported CAD in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Imported saved tool {0} ({1}).": [
+      "ToolShareDialogs.cs"
+    ],
+    "Imported {0} ({1}). The first run asks for review.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Importing {0} of {1}…": [
+      "ToolShareDialogs.cs"
+    ],
+    "In the ChatGPT desktop app and the Codex terminal": [
+      "ConnectApp.cs"
+    ],
+    "In {0} @ribbon group": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Input SHA-256 digests:": [
+      "CodeReviews.cs",
+      "ConsentSession.cs"
+    ],
+    "Inputs changed. Preview again before running.": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Install pack": [
+      "PackReviewWindow.xaml",
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Install pack requires a managed v2 tool pack. Review and re-export named prototype drafts as v2.": [
+      "ToolShare.cs"
+    ],
+    "Install the bundled executable to check startup without downloading packages.": [
+      "ConnectionServerProbe.cs"
+    ],
+    "Install tool pack": [
+      "PackBridgeHandlers.cs"
+    ],
+    "Install {0}": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Installed": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "Instructions for AI apps (optional)": [
+      "PackExportWindow.cs"
+    ],
+    "Integer form and schema values must fit Int64 exactly.": [
+      "PackCanonicalJson.cs"
+    ],
+    "Integer schema bounds must fit Int64.": [
+      "PackCanonicalJson.cs"
+    ],
+    "Invalid formatVersion member.": [
+      "ToolShare.cs"
+    ],
+    "Invalid job.": [
+      "ControlChannel.cs"
+    ],
+    "Invalid managed tool format or version.": [
+      "ToolShare.cs"
+    ],
+    "Invalid pack metadata.": [
+      "ToolShare.cs"
+    ],
+    "Invalid testedRevitYears member.": [
+      "ToolShare.cs"
+    ],
+    "Invalid tool entry.": [
+      "ToolShare.cs"
+    ],
+    "Invalid tool transaction.": [
+      "MyTools.cs"
+    ],
+    "Invalid {0} field.": [
+      "ToolShare.cs"
+    ],
+    "Invalid {0} in pack metadata.": [
+      "ToolShare.cs"
+    ],
+    "Invalid {0} member.": [
+      "ToolShare.cs"
+    ],
+    "Isolate": [
+      "PaneText.cs"
+    ],
+    "Isolate MCP elements": [
+      "PaneText.cs"
+    ],
+    "Isolated elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Isolating elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "It changed nothing, so no undo entry was kept.": [
+      "ActionCommandExecutor.cs"
+    ],
+    "Job cancelled before execution.": [
+      "ConsentSession.cs"
+    ],
+    "Job cancelled before saving.": [
+      "MyTools.cs"
+    ],
+    "Job cancelled by its client.": [
+      "ControlChannel.cs"
+    ],
+    "Job processing failed ({0}).": [
+      "ControlChannel.cs"
+    ],
+    "Label": [
+      "ToolEditDialog.cs"
+    ],
+    "Language": [
+      "Application.cs",
+      "LanguageWindow.xaml"
+    ],
+    "Large buttons": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Large ribbon buttons": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Last arguments exceed 64 KB.": [
+      "ToolPresentation.cs"
+    ],
+    "Last arguments must be an object.": [
+      "ToolPresentation.cs"
+    ],
+    "Layout applies on next Revit start.": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Leave this off unless the tool was written to open its own transactions.": [
+      "ToolEditDialog.cs"
+    ],
+    "Legacy tool store integrity cannot be verified.": [
+      "MyTools.cs"
+    ],
+    "Let the AI write and run C# code.": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Licence": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Line {0} is not a valid key.": [
+      "TomlConfigEditor.cs"
+    ],
+    "Line {0} is not a valid table header.": [
+      "TomlConfigEditor.cs"
+    ],
+    "Line {0}, column {1}: {2}: {3}": [
+      "PackCatalogueActions.cs"
+    ],
+    "Line {0}: {1}": [
+      "ApiGotchas.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "Line {0}: {1}: {2}": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "Linked CAD in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Links": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Links CAD files. Draws walls, ducts and pipes.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Listed saved tools and installed packs.": [
+      "MyTools.cs"
+    ],
+    "Load PNG…": [
+      "ToolEditDialog.cs"
+    ],
+    "Load, place, edit and check families.": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Loads, places, edits and checks families.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Locally modified": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Locally modified tools are kept by default. Changed execution definitions require fresh run approval.": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Log": [
+      "RibbonToolRunner.cs"
+    ],
+    "Looking for AI apps...": [
+      "ConnectText.cs"
+    ],
+    "MCP activity": [
+      "PaneText.cs"
+    ],
+    "Made by you": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Make views and sheets, then export them.": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Manage my tools": [
+      "MyToolsRibbon.cs"
+    ],
+    "Managed file processing failed.": [
+      "ControlChannel.cs"
+    ],
+    "Managed file run cancelled.": [
+      "ControlChannel.cs"
+    ],
+    "Manages its own transactions": [
+      "CatalogueWindow.Cards.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "Maximum: {0}.": [
+      "RibbonToolRunner.cs"
+    ],
+    "Menu": [
+      "RibbonLayoutPrompts.cs",
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Menu, takes new tools": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Minimum Model MCP version": [
+      "PackExportWindow.cs"
+    ],
+    "Minimum product version": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Minimum: {0}.": [
+      "RibbonToolRunner.cs"
+    ],
+    "Mirror created nothing in {0}: Revit removed every copy.": [
+      "CopyResultReconciler.cs"
+    ],
+    "Missing code arguments.": [
+      "CodeReviews.cs"
+    ],
+    "Missing source code.": [
+      "CodeReviews.cs"
+    ],
+    "Missing tool arguments.": [
+      "MyTools.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "Missing tool content.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Mode must be read or action.": [
+      "ToolShare.cs"
+    ],
+    "Model MCP adds one entry to the app's settings; you can remove it later in Revit under Connect AI app": [
+      "Program.cs"
+    ],
+    "Model MCP pack": [
+      "PackCatalogueActions.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "Model MCP tool": [
+      "ToolShareDialogs.cs"
+    ],
+    "Model MCP tools": [
+      "ToolShareDialogs.cs"
+    ],
+    "Model MCP uses the language of Revit. Choose another language here if you prefer it. The new language starts after you restart Revit.": [
+      "Application.cs"
+    ],
+    "Model MCP uses the name {0} for its own groups. Choose another name.": [
+      "RibbonDraft.cs"
+    ],
+    "Model MCP: Connect AI apps": [
+      "Program.cs"
+    ],
+    "Model MCP: {0} running {1}": [
+      "TabActivityTracker.cs"
+    ],
+    "Model MCP: {0} running {1}, step {2} of {3}": [
+      "TabActivityTracker.cs"
+    ],
+    "Model changes applied": [
+      "PackRunData.cs",
+      "PackRunWindow.xaml.cs"
+    ],
+    "Model editing": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Model exchange": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Model review": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Model: {0}": [
+      "ConsentSession.cs"
+    ],
+    "Modeller": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Modified member choices must not be repeated.": [
+      "PackLifecycle.cs"
+    ],
+    "More @ribbon group": [
+      "RibbonPlan.cs"
+    ],
+    "More actions": [
+      "ConnectText.cs"
+    ],
+    "More actions for {0}": [
+      "ConnectText.cs"
+    ],
+    "More tools": [
+      "PackRibbon.cs"
+    ],
+    "More {0} @ribbon group": [
+      "RibbonPlan.cs"
+    ],
+    "Move down": [
+      "CatalogueWindow.xaml.cs",
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Move group down": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Move group up": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Move to another group": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Move to {0}": [
+      "RibbonLayoutPrompts.cs"
+    ],
+    "Move tool down": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Move tool up": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Move to…": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Move up": [
+      "CatalogueWindow.xaml.cs",
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Moved elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Moves, copies, deletes and changes elements.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Moving elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "My tools": [
+      "Application.cs",
+      "CatalogueWindow.xaml",
+      "CatalogueWindow.xaml.cs"
+    ],
+    "My tools store cannot be opened. Check its folder permissions. ({0})": [
+      "MyTools.cs"
+    ],
+    "My tools store is busy": [
+      "MyTools.cs"
+    ],
+    "Name": [
+      "PackExportWindow.cs",
+      "RibbonLayoutPrompts.cs"
+    ],
+    "Needs confirmation to delete {0}.": [
+      "MyTools.cs"
+    ],
+    "Needs confirmation to save {0} ({1}).": [
+      "MyTools.cs"
+    ],
+    "Needs confirmation to turn off read-only.": [
+      "ReadOnlyLock.cs"
+    ],
+    "Needs confirmation: {0}": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "New": [
+      "ToolShare.cs"
+    ],
+    "New group": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "New group…": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "No": [
+      "MyToolsWindow.cs",
+      "ToolResultLayout.cs"
+    ],
+    "No active Revit document.": [
+      "CodeExecution.cs",
+      "PaneText.cs",
+      "RibbonToolRunner.cs"
+    ],
+    "No active model": [
+      "RibbonToolRunner.cs"
+    ],
+    "No available tool name remains for {0}.": [
+      "PackLifecycle.cs"
+    ],
+    "No changes": [
+      "RibbonToolRunner.cs"
+    ],
+    "No changes are ready to apply.": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "No existing elements to select": [
+      "PaneText.cs"
+    ],
+    "No file selected": [
+      "PackRunData.cs"
+    ],
+    "No free place": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "No local Model MCP data folders are present.": [
+      "AboutWindow.xaml.cs"
+    ],
+    "No matching packs": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "No matching tools": [
+      "CatalogueWindow.xaml"
+    ],
+    "No model": [
+      "CodeReviews.cs"
+    ],
+    "No newer stable Model MCP release is available.": [
+      "UpdateService.cs"
+    ],
+    "No supported AI app was found on this computer. Install one from the list below, then open this window again.": [
+      "ConnectText.cs"
+    ],
+    "No supported apps detected. Install an app, then use Connect AI app in Revit.": [
+      "Program.cs"
+    ],
+    "No table was supplied with that name for this run.": [
+      "PackRunInputs.cs"
+    ],
+    "No tools here yet. Use Add tools.": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "No tools on the ribbon.": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "No tools were imported.": [
+      "ToolShareDialogs.cs"
+    ],
+    "No tools were imported. Check the selected file and try again.": [
+      "ToolShareDialogs.cs"
+    ],
+    "No tools yet. Ask your AI app to save a tool, or use the ⋯ menu to import one.": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "None @no principals": [
+      "ChannelAclPolicy.cs"
+    ],
+    "None of these elements are available in the active model.": [
+      "PackRunHost.cs"
+    ],
+    "Normalized source exceeds 256 KB.": [
+      "ToolShare.cs"
+    ],
+    "Not on ribbon": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Not scanned completely. Read the tool text yourself.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Not selected": [
+      "Program.cs"
+    ],
+    "Not set": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Not specified": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Not yet planned": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Nothing is selected by default. Only checked apps will be changed.": [
+      "Program.cs"
+    ],
+    "Nothing was installed. The verified download is saved as {0}.": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "Now": [
+      "PaneText.cs"
+    ],
+    "Now called Grok Build": [
+      "ConnectApp.cs"
+    ],
+    "Numeric form values must be finite JSON numbers.": [
+      "PackCanonicalJson.cs"
+    ],
+    "OK": [
+      "MyToolsWindow.cs"
+    ],
+    "Objects whose permissions will change: {0}": [
+      "ChannelAclPolicy.cs"
+    ],
+    "Off": [
+      "PackRunData.cs",
+      "PackRunWindow.Cards.cs"
+    ],
+    "Official": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "Older product versions use a separate tool store. Later changes in that store are not imported.": [
+      "PackLifecycle.cs"
+    ],
+    "On": [
+      "PackRunData.cs",
+      "PackRunWindow.Cards.cs"
+    ],
+    "On ribbon": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "On ribbon: {0}": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "One drop-down button with the group name and up to 15 tools.": [
+      "RibbonLayoutPrompts.cs"
+    ],
+    "One workstation lock applies to all running Revit versions for this Windows user. While locked, Model MCP can read models but cannot change them. Turning off read-only from chat requires your explicit confirmation. Workstation policy cannot be overridden from the ribbon or chat.": [
+      "ReadOnlyRibbon.cs"
+    ],
+    "Only XLSX and CSV files are supported.": [
+      "Spreadsheet.cs"
+    ],
+    "Only XLSX and CSV outputs are supported.": [
+      "Spreadsheet.cs"
+    ],
+    "Only a reviewed modified member present in the incoming pack can be replaced.": [
+      "PackLifecycle.cs"
+    ],
+    "Only blank, text, finite numbers and boolean cells are supported.": [
+      "Spreadsheet.cs"
+    ],
+    "Only options blocks can bind to scalar parameters, and they must name a declared parameter.": [
+      "PackModels.cs"
+    ],
+    "Open": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Open GitHub to report a problem with Model MCP.": [
+      "Application.cs"
+    ],
+    "Open a document to run this tool.": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "Open a window with the installed Model MCP version, Revit year and update channel. Use these details to check which installation you are running or include them in a support request.": [
+      "Application.cs"
+    ],
+    "Open backup folder": [
+      "ConnectText.cs"
+    ],
+    "Open product information, updates and settings.": [
+      "Application.cs"
+    ],
+    "Open settings file": [
+      "ConnectText.cs"
+    ],
+    "Open settings file: {0}": [
+      "ConnectText.cs"
+    ],
+    "Open settings folder": [
+      "Application.cs"
+    ],
+    "Open the Model MCP documentation in your browser.": [
+      "Application.cs"
+    ],
+    "Open the connection window to add or remove Model MCP in a supported AI app's settings, or copy the Claude Code command. This lets your AI app use the models open on this Revit workstation. Existing settings are backed up before changes. Restart the AI app after setup.": [
+      "Application.cs"
+    ],
+    "Open the folder containing this workstation's settings and policy files in Windows Explorer. Use these files to review or adjust Model MCP behaviour. The tabActivityHighlight setting controls document tab indicators and requires a Revit restart after changes.": [
+      "Application.cs"
+    ],
+    "Open the local settings folder in Explorer.": [
+      "Application.cs"
+    ],
+    "Open the menu for information about your Model MCP installation and its local settings. Use About to identify your version when asking for help. Check for updates is available for release installations.": [
+      "Application.cs"
+    ],
+    "Open the online documentation in your default browser. Find setup instructions, available tools and guidance for working with Revit models through an AI app.": [
+      "Application.cs"
+    ],
+    "Open the project's GitHub issues page in your default browser. Check existing reports or describe a problem you encountered. Include your Model MCP version, Revit year and steps to reproduce it to help diagnose the issue.": [
+      "Application.cs"
+    ],
+    "Open this address in your browser: {0}": [
+      "CatalogueChrome.cs",
+      "CatalogueWindow.Catalog.cs",
+      "ConnectText.cs",
+      "LanguageWindow.xaml.cs"
+    ],
+    "Open this document to select elements": [
+      "PaneText.cs"
+    ],
+    "Open this file yourself: {0}": [
+      "ConnectText.cs"
+    ],
+    "Opened '{0}' ({1}).": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Opened '{0}'.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Opened the document": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Opening the document": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Opens many models in turn. Can edit, run C# code and save.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Opens, saves, syncs and closes models.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Options must contain JSON scalar values.": [
+      "PackModels.cs"
+    ],
+    "Other supported apps ({0})": [
+      "ConnectText.cs"
+    ],
+    "Output row does not match the header width.": [
+      "Spreadsheet.cs"
+    ],
+    "Overview": [
+      "PackReviewWindow.xaml"
+    ],
+    "PNG dimensions must be between 1 and 1024 pixels.": [
+      "MyToolsRibbon.cs"
+    ],
+    "PNG image": [
+      "ToolEditDialog.cs"
+    ],
+    "PNG up to 256 KB.": [
+      "ToolEditDialog.cs"
+    ],
+    "Pack AI instructions can contain at most eight lines.": [
+      "PackModels.cs"
+    ],
+    "Pack ID": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Pack ID (publisher.pack-name)": [
+      "PackExportWindow.cs"
+    ],
+    "Pack URLs must be absolute HTTPS URLs without credentials.": [
+      "PackModels.cs"
+    ],
+    "Pack approval is unavailable during journal playback.": [
+      "PackCatalogueActions.cs"
+    ],
+    "Pack author’s instructions (untrusted)": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Pack button unavailable": [
+      "PackRibbon.cs"
+    ],
+    "Pack capabilities must be a distinct, non-empty list of read, action, file-io or csharp-code.": [
+      "PackModels.cs"
+    ],
+    "Pack capabilities must be strings.": [
+      "ToolShare.cs"
+    ],
+    "Pack details": [
+      "PackReviewWindow.xaml",
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Pack fingerprint (SHA-256)": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Pack icon contains invalid PNG compression.": [
+      "ToolPresentation.cs"
+    ],
+    "Pack icon contains invalid PNG structure or data.": [
+      "ToolPresentation.cs"
+    ],
+    "Pack icon exceeds 64 KiB.": [
+      "ToolPresentation.cs"
+    ],
+    "Pack icon is not valid Base64.": [
+      "ToolPresentation.cs"
+    ],
+    "Pack icon must be a {0} by {0} PNG.": [
+      "ToolPresentation.cs"
+    ],
+    "Pack icon must contain bounded canonical Base64.": [
+      "ToolPresentation.cs"
+    ],
+    "Pack icon must use canonical Base64.": [
+      "ToolPresentation.cs"
+    ],
+    "Pack id must use the lowercase publisher.pack-name format.": [
+      "PackModels.cs"
+    ],
+    "Pack installed: {0} {1}.": [
+      "PackCatalogueActions.cs"
+    ],
+    "Pack installed: {0} {1}. Locally modified tools kept in My tools: {2}.": [
+      "PackCatalogueActions.cs"
+    ],
+    "Pack metadata contains an unknown or duplicate member.": [
+      "ToolShare.cs"
+    ],
+    "Pack metadata must be a JSON object.": [
+      "ToolShare.cs"
+    ],
+    "Pack metadata must contain 1 to {0} printable characters.": [
+      "PackModels.cs"
+    ],
+    "Pack not installed.": [
+      "PackStore.cs"
+    ],
+    "Pack removed: {0}.": [
+      "PackCatalogueActions.cs"
+    ],
+    "Pack removed: {0}. Locally modified tools kept in My tools: {1}.": [
+      "PackCatalogueActions.cs"
+    ],
+    "Pack revitYears is required.": [
+      "PackModels.cs"
+    ],
+    "Pack revitYears must contain ascending, distinct four-digit years.": [
+      "PackModels.cs"
+    ],
+    "Pack source commit must be 40 lowercase hexadecimal characters.": [
+      "PackModels.cs"
+    ],
+    "Pack source path must be relative and must not contain '..' segments.": [
+      "PackModels.cs"
+    ],
+    "Pack storage integrity cannot be verified. Managed tools require repair before continuing.": [
+      "PackJournal.cs"
+    ],
+    "Pack updated: {0} {1}.": [
+      "PackCatalogueActions.cs"
+    ],
+    "Pack updated: {0} {1}. Locally modified tools kept in My tools: {2}.": [
+      "PackCatalogueActions.cs"
+    ],
+    "Pack v2 accepts only icon16 and icon32.": [
+      "PackModels.cs"
+    ],
+    "Pack versions must contain a SemVer 2 version of at most 80 characters.": [
+      "PackModels.cs"
+    ],
+    "Pack versions must contain a SemVer 2 version.": [
+      "PackModels.cs"
+    ],
+    "Pack: {0} {1}": [
+      "ConsentSession.cs",
+      "PackBridgeHandlers.cs"
+    ],
+    "Parameters exceed 64 KB.": [
+      "ToolShare.cs"
+    ],
+    "Pick elements for the saved tool": [
+      "PackRunHost.cs"
+    ],
+    "Pick {0}": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Pick…": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Pinned first-party pack": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Pipe: {0}. HTTP: {1}. File channel and discovery: {2}.": [
+      "HttpListenerStatus.cs"
+    ],
+    "Placed a family": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Placed a family instance in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Placed {0} in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Places on the ribbon": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Placing a family": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Portfolio reporting": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Preparing preview details": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Preparing result and output files": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Press Enter to run this tool.": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Preview": [
+      "RibbonToolRunner.cs"
+    ],
+    "Preview again": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Preview changes": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Preview only. No model changes yet.": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Preview to review changes before running.": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Previewed {0} @activity title": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Previewed {0} of {1} models; {2} failed, {3} skipped, {4} cancelled.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Previewed {0} of {1} models; {2} failed, {3} skipped.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Previewed {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Previewing changes in Revit": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Principals that will lose access:": [
+      "ChannelAclPolicy.cs"
+    ],
+    "Privacy": [
+      "AboutWindow.xaml"
+    ],
+    "Private default directory failed ({0}).": [
+      "ChannelDirectory.cs"
+    ],
+    "Process {0} @undo entry": [
+      "ActionCommandExecutor.cs"
+    ],
+    "Process-models with code requires the administrator's ExecuteCode=confirm policy.": [
+      "CodeConsent.cs"
+    ],
+    "Processed {0} of {1} models; {2} failed, {3} skipped, {4} cancelled.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Processed {0} of {1} models; {2} failed, {3} skipped.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Processed {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Profile: on": [
+      "CodeReviews.cs"
+    ],
+    "Publisher": [
+      "PackExportWindow.cs"
+    ],
+    "Publisher URL": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Publisher not verified": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Put new tools in this group": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "REVIT_MCP_TOOLSETS contains an unknown set or preset.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Ran a batch": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Ran a code preview in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Ran {0} @activity title": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Ran {0} in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Read job cancelled by its client.": [
+      "ControlChannel.cs"
+    ],
+    "Read only": [
+      "CatalogueWindow.Cards.cs",
+      "PackRunWindow.Cards.cs",
+      "SettingsWindow.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "Read-only": [
+      "PackCatalog.cs",
+      "ReadOnlyRibbon.cs"
+    ],
+    "Read-only is enforced by workstation policy.": [
+      "ReadOnlyRibbon.cs"
+    ],
+    "Read-only is enforced by workstation policy; ask your administrator.": [
+      "ReadOnlyLock.cs"
+    ],
+    "Read-only is off. Click to block changes.": [
+      "ReadOnlyRibbon.cs"
+    ],
+    "Read-only is on for this Windows user (set from {0} at {1}). Turn it off with the Model MCP ribbon button or by asking the assistant.": [
+      "ReadOnlyLock.cs"
+    ],
+    "Read-only is on. Click to allow changes.": [
+      "ReadOnlyRibbon.cs"
+    ],
+    "Read-only is on. Saved tools cannot run, even for preview. No model changes were made.": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Read-only lock": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Read-only mode is on.": [
+      "PaneText.cs"
+    ],
+    "Read-only turned off for this Windows user from the ribbon.": [
+      "ReadOnlyRibbon.cs"
+    ],
+    "Read-only turned off for this Windows user.": [
+      "ReadOnlyLock.cs"
+    ],
+    "Read-only turned on for this Windows user from the ribbon.": [
+      "ReadOnlyRibbon.cs"
+    ],
+    "Read-only turned on for this Windows user.": [
+      "ReadOnlyLock.cs"
+    ],
+    "Read-only: agents cannot change the model": [
+      "PaneText.cs"
+    ],
+    "Ready": [
+      "PackRunData.cs"
+    ],
+    "Ready {0:N0}": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Refused": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Reinstall the missing bundled server before comparing this entry.": [
+      "ConnectionCheck.cs"
+    ],
+    "Relationship ID is duplicated.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Relationship ID is missing.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Relationship target is missing.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Relationship type is missing.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Release notes": [
+      "PaneText.cs"
+    ],
+    "Remembered inputs, ribbon order, author, dates, history and approval data are never in the file.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Remove": [
+      "CatalogueWindow.Catalog.cs",
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Remove external links from the workbook and choose it again.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Remove macros and save the workbook as XLSX.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Remove pack": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Remove {0}": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Removed links": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Removes the stored test cases.": [
+      "ToolTestCases.cs"
+    ],
+    "Remove…": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Removing a pack cannot compile tools.": [
+      "PackCatalogueActions.cs"
+    ],
+    "Removing links": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Removing links cannot be undone in Revit; Undo will not restore them.": [
+      "LinkRemoval.cs"
+    ],
+    "Rename": [
+      "RibbonLayoutPrompts.cs"
+    ],
+    "Rename group": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Rename…": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Repair channel permissions": [
+      "Application.cs",
+      "RepairChannelPermissionsCommand.cs"
+    ],
+    "Repair the refused file channel after reviewing folder permissions.": [
+      "Application.cs"
+    ],
+    "Replace channel folder permissions?": [
+      "RepairChannelPermissionsCommand.cs"
+    ],
+    "Replace local changes to {0}": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Replace permissions on this folder and existing children with Full Control for the current user, SYSTEM and Administrators only. Turn inheritance off and set the owner to the current user where allowed. This changes workstation files, not the model. Continue?": [
+      "ChannelAclPolicy.cs"
+    ],
+    "Replace with my layout": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Replaces a member of {0}": [
+      "ToolShareDialogs.cs"
+    ],
+    "Replaces existing": [
+      "ToolShare.cs"
+    ],
+    "Report issue": [
+      "Application.cs"
+    ],
+    "Requested undo of the last MCP action in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Reset temporary isolation in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Restart Revit to apply the new layout.": [
+      "MyToolsRibbon.cs"
+    ],
+    "Restart Revit to show all pack buttons.": [
+      "PackRibbon.cs"
+    ],
+    "Restart connected apps. Then open Revit and ask the app to call revit_ping and describe the open model.": [
+      "Program.cs"
+    ],
+    "Result": [
+      "Program.cs",
+      "RibbonToolRunner.cs"
+    ],
+    "Result dictionary keys collide after string conversion.": [
+      "CodeSource.cs"
+    ],
+    "Result serialization does not support cycles or nesting of 128 levels.": [
+      "CodeSource.cs"
+    ],
+    "Result table": [
+      "RibbonToolRunner.cs"
+    ],
+    "Retrieved saved tool for review.": [
+      "MyTools.cs"
+    ],
+    "Review": [
+      "PaneText.cs"
+    ],
+    "Review and re-export named prototype drafts as v2, then use Install pack.": [
+      "ToolShare.cs"
+    ],
+    "Review saved tool": [
+      "ConsentSession.cs"
+    ],
+    "Review the current tool in My tools.": [
+      "MyToolsRibbon.cs"
+    ],
+    "Review the full source and parameters. Saved C# has the user's file, network and Revit API rights.": [
+      "MyTools.cs"
+    ],
+    "Review the owner and every principal removed from the channel folder and existing children. Changes require confirmation.": [
+      "Application.cs"
+    ],
+    "Review {0}": [
+      "ToolShareDialogs.cs"
+    ],
+    "Revision: {0}": [
+      "CodeReviews.cs",
+      "ConsentSession.cs"
+    ],
+    "Revit access: this window blocks Revit requests. Close it and ask your AI app to call revit_ping.": [
+      "ConnectText.cs"
+    ],
+    "Revit could not queue this request. Finish any active command and try again.": [
+      "PackRunHost.cs"
+    ],
+    "Revit is already processing a form request.": [
+      "PackRunHost.cs"
+    ],
+    "Revit is shutting down.": [
+      "ControlChannel.cs"
+    ],
+    "Revit or the bundled server was still running after seven days": [
+      "UpdateService.cs"
+    ],
+    "Revit reports no undo entry that belongs to this MCP action; only the newest MCP action can be undone": [
+      "UndoEligibility.cs"
+    ],
+    "Revit rolls back model changes. File, process, network, and explicit save effects are not rolled back.": [
+      "CodeReviews.cs"
+    ],
+    "Ribbon preview": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Role": [
+      "SettingsWindow.cs"
+    ],
+    "Rollback failed: {0}": [
+      "CodeExecution.cs"
+    ],
+    "Row counts are unavailable.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Row details": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Row {0:N0} needs a value in {1}.": [
+      "PackRunInputs.cs"
+    ],
+    "Row {0:N0} repeats a value in {1}. Use a different key for each row.": [
+      "PackRunInputs.cs"
+    ],
+    "Row {0:N0}, column {1}, needs TRUE or FALSE. Fix the cell or choose another file.": [
+      "PackRunInputs.cs"
+    ],
+    "Row {0:N0}, column {1}, needs a number. Fix the cell or choose another file.": [
+      "PackRunInputs.cs"
+    ],
+    "Row {0:N0}, column {1}, needs a supported value. Fix the cell or choose another file.": [
+      "PackRunInputs.cs"
+    ],
+    "Row {0:N0}, column {1}, needs a whole number. Fix the cell or choose another file.": [
+      "PackRunInputs.cs"
+    ],
+    "Row {0:N0}, column {1}, needs text. Fix the cell or choose another file.": [
+      "PackRunInputs.cs"
+    ],
+    "Run": [
+      "CatalogueWindow.Cards.cs",
+      "CodeReviews.cs",
+      "RibbonToolRunner.cs"
+    ],
+    "Run C#": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Run C# code": [
+      "CodeReviews.cs"
+    ],
+    "Run C# code as a dry run": [
+      "CodeReviews.cs"
+    ],
+    "Run a saved tool from this group.": [
+      "MyToolsRibbon.cs"
+    ],
+    "Run again": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Run and manage approved saved C# tools.": [
+      "Application.cs"
+    ],
+    "Run tool": [
+      "PackRunData.cs",
+      "RibbonToolRunner.cs"
+    ],
+    "Run {0}": [
+      "CatalogueWindow.Cards.cs",
+      "CodeReviews.cs",
+      "RibbonToolRunner.cs"
+    ],
+    "Run {0} as a dry run": [
+      "CodeReviews.cs"
+    ],
+    "Run {0}?": [
+      "RibbonToolRunner.cs"
+    ],
+    "Run, edit and share your saved tools, and arrange them on the ribbon. Saved tools follow the ExecuteCode policy and workstation read-only lock.": [
+      "Application.cs"
+    ],
+    "Running": [
+      "RibbonToolRunner.cs"
+    ],
+    "Running C# code is off in the Autodesk App Store build. Ask your administrator to set the ExecuteCode policy to confirm. The user executeCode setting is ignored.": [
+      "CodeExecutionGate.cs"
+    ],
+    "Running C# is off. Open Model MCP in Revit and turn on Code for this session.": [
+      "CodeConsent.cs"
+    ],
+    "Running a batch": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Running the saved tool in Revit": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Running {0} @activity title": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Running… {0}s": [
+      "RibbonToolRunner.cs"
+    ],
+    "Runs C# code": [
+      "SettingsWindow.cs"
+    ],
+    "Runs code written by the AI. It can change anything you can change.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Runs with your Windows permissions. Installing does not run tools or approve later runs.": [
+      "PackReviewWindow.xaml"
+    ],
+    "Run…": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "SHA256 checksum mismatch": [
+      "UpdateService.cs"
+    ],
+    "Same as Revit ({0})": [
+      "LanguageWindow.xaml.cs"
+    ],
+    "Save": [
+      "LanguageWindow.xaml",
+      "RibbonLayoutWindow.xaml",
+      "ToolEditDialog.cs"
+    ],
+    "Save the CSV as UTF-8 or UTF-16 and choose it again.": [
+      "Spreadsheet.Csv.cs"
+    ],
+    "Save tool": [
+      "CodeReviews.cs"
+    ],
+    "Save tool {0}": [
+      "CodeReviews.cs"
+    ],
+    "Save {0}, mode {1}, revision {2}, replaces {3}, mode {4} -> {1}.": [
+      "MyTools.cs"
+    ],
+    "Save {0}, mode {1}, revision {2}.": [
+      "MyTools.cs"
+    ],
+    "Saved '{0}' as {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Saved '{0}'.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Saved and closed '{0}'.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Saved the document": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Saved tool approval was not granted.": [
+      "RibbonToolRunner.cs"
+    ],
+    "Saved tool button unavailable": [
+      "MyToolsRibbon.cs"
+    ],
+    "Saved tool refused": [
+      "RibbonToolRunner.cs"
+    ],
+    "Saved tool {0}": [
+      "MyToolsRibbon.cs"
+    ],
+    "Saved {0} ({1}).": [
+      "MyTools.cs"
+    ],
+    "Saved {0} @date": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Saves PDF, DWG, IFC, NWC and Excel files.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Saving the document": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Schema:": [
+      "CodeReviews.cs"
+    ],
+    "Scope cleanup failed: {0}": [
+      "CodeExecution.cs"
+    ],
+    "Script cancelled after {0} seconds.": [
+      "CodeSource.cs"
+    ],
+    "Script exceeded max_seconds={0} after {1} seconds.": [
+      "CodeSource.cs"
+    ],
+    "Script must declare public static object Execute(ScriptContext ctx).": [
+      "CodeExecution.cs"
+    ],
+    "Search": [
+      "KitStyles.xaml"
+    ],
+    "Search tools": [
+      "CatalogueWindow.xaml",
+      "RibbonToolPicker.xaml"
+    ],
+    "Select all": [
+      "ToolShareDialogs.cs"
+    ],
+    "Select in Revit": [
+      "PackRunWindow.Cards.cs",
+      "PaneText.cs"
+    ],
+    "Selected elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Selecting elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Selection saved. Refresh tools in your AI app if it still shows the previous list.": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "Server": [
+      "ConnectionCheck.cs"
+    ],
+    "Server file": [
+      "ConnectionCheck.cs"
+    ],
+    "Server path": [
+      "ConnectText.cs"
+    ],
+    "Server starts": [
+      "ConnectionCheck.cs",
+      "ConnectionServerProbe.cs"
+    ],
+    "Set a parameter @activity title, completed": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Set parameter '{0}' on 1 element in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Set up an AI app to work with this Revit workstation.": [
+      "Application.cs"
+    ],
+    "Setting a parameter": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Sheets and documentation": [
+      "ToolsetSettingsStore.cs"
+    ],
+    "Show all {0}": [
+      "PaneText.cs"
+    ],
+    "Show as": [
+      "RibbonLayoutPrompts.cs",
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Show backup": [
+      "ConnectText.cs"
+    ],
+    "Show changed elements": [
+      "PaneText.cs"
+    ],
+    "Show choices": [
+      "KitStyles.xaml"
+    ],
+    "Show details": [
+      "CatalogueWindow.xaml.cs",
+      "ConnectText.cs"
+    ],
+    "Show on ribbon": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Show on ribbon: {0}": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Show on the ribbon": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Show or hide all tools in this pack on the Revit ribbon": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Show or hide the MCP activity pane.": [
+      "Application.cs"
+    ],
+    "Show or hide the pane that lists AI requests, queued work and changes to the model. Review affected elements and results to understand what happened. Use the pane's undo controls when you need to reverse a model change.": [
+      "Application.cs"
+    ],
+    "Show the group as": [
+      "RibbonLayoutPrompts.cs",
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Showed elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Showing elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Skipped": [
+      "PackRunData.cs"
+    ],
+    "Skipped ({0:N0})": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Skipped {0:N0}": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Small buttons": [
+      "RibbonLayoutPrompts.cs",
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Small buttons, takes new tools": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Small ribbon buttons": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Some document changes have an unknown outcome and could not be confirmed rolled back. Changes may remain; inspect documentReceipts.": [
+      "CodeDocumentReceipt.cs"
+    ],
+    "Some local presentation data could not be removed.": [
+      "ToolPresentation.cs"
+    ],
+    "Source @link to the source code": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "Source @source code link": [
+      "AboutWindow.xaml"
+    ],
+    "Source approval was not granted. Choose the file again to continue.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Source must contain 1 to 256 KB of UTF-8 text.": [
+      "ToolShare.cs"
+    ],
+    "Source or review text contains an unsupported character at position {0}.": [
+      "CodeSource.cs"
+    ],
+    "Source row": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Spreadsheet exceeds the cell length or retained text limit.": [
+      "Spreadsheet.cs"
+    ],
+    "Spreadsheet exceeds the file size limit or cannot be inspected.": [
+      "Spreadsheet.cs"
+    ],
+    "Spreadsheet exceeds the row, column or cell limit.": [
+      "Spreadsheet.cs"
+    ],
+    "Spreadsheets ({0})": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Star on GitHub": [
+      "CatalogueChrome.cs"
+    ],
+    "Status": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Stop": [
+      "PackReviewWindow.xaml.cs",
+      "PackRunWindow.Cards.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "Stop takes effect at the next safe point.": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Stopped. No pack changes were applied.": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Stopping at the next safe point…": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Stopping. The current compile can finish.": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Stopping…": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Stored PNG dimensions are invalid.": [
+      "ToolShare.cs"
+    ],
+    "Stored icon is not valid base64.": [
+      "ToolShare.cs"
+    ],
+    "Stored icon is too large.": [
+      "ToolPresentation.cs",
+      "ToolShare.cs"
+    ],
+    "Suggest a better translation": [
+      "LanguageWindow.xaml"
+    ],
+    "Summary": [
+      "RibbonToolRunner.cs"
+    ],
+    "Support": [
+      "CatalogueChrome.cs",
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Support developer": [
+      "AboutWindow.xaml"
+    ],
+    "Synchronized '{0}' with its central model.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Synchronized with central": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Synchronizing with central": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "System @client name": [
+      "PaneText.cs"
+    ],
+    "Table column names must be unique.": [
+      "PackModels.cs"
+    ],
+    "Table columns cannot be null.": [
+      "PackModels.cs"
+    ],
+    "Take off the ribbon, keep in My tools": [
+      "RibbonLayoutPrompts.cs"
+    ],
+    "Take the selected tools off the ribbon. They stay in My tools.": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Target model: {0}": [
+      "CodeReviews.cs"
+    ],
+    "Target process or document '{0}' is not open in this Revit instance; the active document is '{1}'. Pass `document` or call revit_activate_document.": [
+      "ControlChannel.cs"
+    ],
+    "Teach the app how to use Revit tools (agent skill)": [
+      "ConnectText.cs"
+    ],
+    "Test case names must be distinct.": [
+      "ToolTestCases.cs"
+    ],
+    "Test cases": [
+      "ToolShareDialogs.cs"
+    ],
+    "Test cases:": [
+      "CodeReviews.cs"
+    ],
+    "Test cases: {0}": [
+      "ToolShareDialogs.cs"
+    ],
+    "Test cases: {0} (changed).": [
+      "ToolTestCases.cs"
+    ],
+    "Test cases: {0} (new).": [
+      "ToolTestCases.cs"
+    ],
+    "Test cases: {0} (unchanged).": [
+      "ToolTestCases.cs"
+    ],
+    "Test connection": [
+      "ConnectText.cs"
+    ],
+    "Tested in Revit": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Tested in Revit {0}": [
+      "ToolShareDialogs.cs"
+    ],
+    "Tested: {0}": [
+      "PackCatalog.cs"
+    ],
+    "Testing...": [
+      "ConnectText.cs"
+    ],
+    "Text to copy": [
+      "ConnectText.cs"
+    ],
+    "The CSV header is too large.": [
+      "Spreadsheet.Csv.cs"
+    ],
+    "The Connect AI app dialog could not open. See the add-in log.": [
+      "ConnectText.cs"
+    ],
+    "The JSON ends unexpectedly.": [
+      "JsonConfigEditor.cs"
+    ],
+    "The JSON is nested too deeply.": [
+      "JsonConfigEditor.cs"
+    ],
+    "The activity pane opens once a model or view is open.": [
+      "PaneText.cs"
+    ],
+    "The add-in is loaded and its local channel is available.": [
+      "ConnectionCheck.cs"
+    ],
+    "The add-in is loaded but its local channel is unavailable; use Repair channel permissions or restart Revit.": [
+      "ConnectionCheck.cs"
+    ],
+    "The apps start the server with uv, so uv must be installed.": [
+      "ConnectText.cs"
+    ],
+    "The arguments or models differ from the preview. The confirmation token is used up; repeat the call without confirm_token to get a new one, then confirm with identical arguments.": [
+      "ConfirmationStore.cs"
+    ],
+    "The built-in tool inventory is missing.": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "The bundled executable exists; its version is checked when it starts below.": [
+      "ConnectionCheck.cs"
+    ],
+    "The bundled server is missing. Repair the Model MCP installation.": [
+      "Program.cs"
+    ],
+    "The bundled server is missing; reinstall Model MCP.": [
+      "ConnectionCheck.cs"
+    ],
+    "The bundled server was not found. Reinstall Model MCP.": [
+      "ConnectText.cs"
+    ],
+    "The catalog could not be loaded.": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "The catalog could not be reached. Check your connection and try again. {0}": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "The catalog has no packs yet.": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "The change in the {0} settings could not be confirmed.": [
+      "ConnectRow.cs"
+    ],
+    "The client name is reserved by Model MCP.": [
+      "ConsentSession.cs"
+    ],
+    "The clipboard is busy. Select the text and copy it by hand.": [
+      "ConnectText.cs"
+    ],
+    "The clipboard is busy. Try again.": [
+      "CodeDiffViewer.cs",
+      "PackRunWindow.Cards.cs",
+      "RibbonToolRunner.cs"
+    ],
+    "The code approval mode changed. Review it again.": [
+      "MyTools.cs"
+    ],
+    "The code policy or target model changed before execution.": [
+      "CodeExecution.cs"
+    ],
+    "The command could not be started.": [
+      "InstallerConnect.cs"
+    ],
+    "The command ended without a response.": [
+      "ControlChannel.cs"
+    ],
+    "The command timed out. Check Claude Code settings before trying again.": [
+      "InstallerConnect.cs"
+    ],
+    "The configuration cannot be parsed safely; fix it manually before connecting.": [
+      "ConnectionCheck.cs"
+    ],
+    "The configuration cannot be read.": [
+      "McpClientConfigurator.cs"
+    ],
+    "The configuration cannot be read; check its permissions.": [
+      "ConnectionCheck.cs"
+    ],
+    "The configuration parses and its server, local host and redaction settings match.": [
+      "ConnectionCheck.cs"
+    ],
+    "The configured executable is missing; reinstall Model MCP.": [
+      "ConnectionCheck.cs"
+    ],
+    "The current user SID is unavailable.": [
+      "ChannelAclPolicy.cs"
+    ],
+    "The directory owner is not the current user, SYSTEM or Administrators.": [
+      "ChannelAclPolicy.cs"
+    ],
+    "The document has an open transaction or edit mode.": [
+      "CodeExecution.cs"
+    ],
+    "The document is read-only.": [
+      "CodeExecution.cs"
+    ],
+    "The download is larger than allowed.": [
+      "PackCatalog.cs"
+    ],
+    "The download timed out.": [
+      "PackCatalog.cs"
+    ],
+    "The downloaded pack does not match the catalog SHA-256 and was discarded.": [
+      "PackCatalog.cs"
+    ],
+    "The downloaded pack does not match the id, version or fingerprint listed in the catalog.": [
+      "PackCatalog.cs"
+    ],
+    "The downloaded pack exceeds 16 MB.": [
+      "PackCatalog.cs"
+    ],
+    "The downloaded pack size does not match the catalog.": [
+      "PackCatalog.cs"
+    ],
+    "The edit did not produce a valid configuration, so nothing was written.": [
+      "McpClientConfigurator.cs"
+    ],
+    "The entry has more than a command and arguments. To replace it, run \"claude {0}\" in a terminal, then the command from Advanced > Copy the Claude Code command.": [
+      "AppConnector.cs"
+    ],
+    "The entry has stale or different settings; review it before choosing Update.": [
+      "ConnectionCheck.cs"
+    ],
+    "The env settings of the revit-model-mcp entry use a layout the add-in does not edit.": [
+      "TomlConfigEditor.cs"
+    ],
+    "The execution pipeline did not return a result.": [
+      "RibbonToolRunner.cs"
+    ],
+    "The execution policy changed after approval. Request a fresh review.": [
+      "ConsentSession.cs"
+    ],
+    "The file block needs a direction, allowed formats, and an input required flag.": [
+      "PackModels.cs"
+    ],
+    "The file cannot be decoded as a PNG.": [
+      "MyToolsRibbon.cs"
+    ],
+    "The file does not match its approved SHA-256. Select it again and preview again.": [
+      "PackRunInputs.cs"
+    ],
+    "The file does not match its fingerprint and should be exported again.": [
+      "ToolShare.cs"
+    ],
+    "The file or link could not be opened. Check that it is still available.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "The folder picker could not open. The output destination has not changed.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "The installed pack panel limit is {0}.": [
+      "PackLifecycle.cs"
+    ],
+    "The installed tool changed during review.": [
+      "ToolShareDialogs.cs"
+    ],
+    "The installed tool changed. Review the tool again.": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "The installed tool or owning pack changed during review.": [
+      "CatalogueWindow.xaml.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "The job could not be recorded; retry later.": [
+      "JobScheduler.cs"
+    ],
+    "The language could not be saved. {0}": [
+      "LanguageWindow.xaml.cs"
+    ],
+    "The layout could not be saved, but some On ribbon switches may be. Try again. {0}": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "The legacy active revision changed during migration.": [
+      "MyTools.cs"
+    ],
+    "The matching server initializes and advertises tools; close this window and ask your AI app to call revit_ping to check Revit access.": [
+      "ConnectionCheck.cs"
+    ],
+    "The mcp_servers table uses an inline or dotted layout the add-in does not edit.": [
+      "TomlConfigEditor.cs"
+    ],
+    "The new language starts after you restart Revit.": [
+      "LanguageWindow.xaml"
+    ],
+    "The newest change in Revit is a temporary view change (revit_isolate). Earlier MCP actions can no longer be undone with revit_undo_last; use Undo in Revit if you need to revert them.": [
+      "UndoEligibility.cs"
+    ],
+    "The options default must be one of the declared choices.": [
+      "ToolShare.cs"
+    ],
+    "The output exceeds its file size limit.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "The output exceeds the limit for rows, columns, or cells.": [
+      "PackRunArtifacts.cs"
+    ],
+    "The output exceeds the text limit.": [
+      "PackRunArtifacts.cs"
+    ],
+    "The output file is no longer available.": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "The output is not declared in the form or already has a result.": [
+      "PackRunArtifacts.cs"
+    ],
+    "The pack catalog can list at most {0} packs.": [
+      "PackCatalog.cs"
+    ],
+    "The pack catalog exceeds 2 MB.": [
+      "PackCatalog.cs"
+    ],
+    "The pack catalog is not valid JSON: {0}": [
+      "PackCatalog.cs"
+    ],
+    "The pack catalog lists a pack id more than once.": [
+      "PackCatalog.cs"
+    ],
+    "The pack catalog must be a {0} version 1 object with a packs array.": [
+      "PackCatalog.cs"
+    ],
+    "The pack changed while it was being read.": [
+      "PackCatalogueActions.cs"
+    ],
+    "The pack does not list Revit {0} among its tested years.": [
+      "ToolShare.cs"
+    ],
+    "The pack exceeds the 16 MB file limit.": [
+      "PackCatalogueActions.cs"
+    ],
+    "The pack is larger than 16 MB. Export fewer tools at once.": [
+      "ToolShare.cs"
+    ],
+    "The pack is larger than 16 MiB.": [
+      "PackLifecycle.cs"
+    ],
+    "The pack or its tools changed. Review it again before applying.": [
+      "PackLifecycle.cs"
+    ],
+    "The presentation changed during review. Review the tool again.": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "The previous entry could not be put back: {0}\nIts command was: {1}": [
+      "AppConnector.cs"
+    ],
+    "The previous entry was put back.": [
+      "AppConnector.cs"
+    ],
+    "The queued run was stopped.": [
+      "PackRunHost.cs"
+    ],
+    "The read-only lock changed. Repeat the call without confirm_token.": [
+      "ReadOnlyLock.cs"
+    ],
+    "The requested output name or format is not declared in the run form.": [
+      "PackRunArtifacts.cs"
+    ],
+    "The review does not authorize a pack change.": [
+      "PackLifecycle.cs"
+    ],
+    "The review is incomplete. No changes can be applied.": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "The revit-model-mcp entry uses an inline or dotted layout the add-in does not edit.": [
+      "TomlConfigEditor.cs"
+    ],
+    "The ribbon can have 12 groups. Delete a group first.": [
+      "RibbonPlan.cs"
+    ],
+    "The ribbon has no free place. Take a tool off the ribbon or use Arrange ribbon to make room.": [
+      "RibbonPlan.cs"
+    ],
+    "The ribbon layout changed in another window. Review it and try again.": [
+      "RibbonLayout.cs"
+    ],
+    "The ribbon layout file cannot be read. Check its permissions.": [
+      "RibbonLayout.cs"
+    ],
+    "The ribbon layout file is damaged, so the ribbon uses the default order. The file was kept. Save a new layout in Arrange ribbon to replace it.": [
+      "RibbonLayout.cs"
+    ],
+    "The ribbon layout is too large.": [
+      "RibbonLayout.cs"
+    ],
+    "The ribbon layout was saved by a newer version of Model MCP, so the ribbon uses the default order. Update Model MCP to change the layout.": [
+      "RibbonLayout.cs"
+    ],
+    "The ribbon layout was saved.": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "The ribbon setting could not be saved. Select the switch again to retry. {0}": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "The ribbon was changed elsewhere": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "The run contains an undeclared input file.": [
+      "PackRunInputs.cs"
+    ],
+    "The run has too many output tables or declares the same output twice.": [
+      "PackRunArtifacts.cs"
+    ],
+    "The run has two output files with the same name.": [
+      "PackRunArtifacts.cs"
+    ],
+    "The run inputs changed. Preview again before applying.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "The run stopped before completion.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "The saved tool changed after it was read. Nothing ran. Read it again.": [
+      "MyTools.cs"
+    ],
+    "The saved tool changed. Refresh the ribbon and review the active revision.": [
+      "RibbonToolRunner.cs"
+    ],
+    "The saved tool changed. Review it again before running.": [
+      "CodeExecution.cs"
+    ],
+    "The saved tool changed. Review it again.": [
+      "RibbonToolRunner.cs"
+    ],
+    "The saved tool did not return a result.": [
+      "PackRunHost.cs"
+    ],
+    "The saved tool limit is 200.": [
+      "MyTools.cs",
+      "PackLifecycle.cs"
+    ],
+    "The saved tool no longer has a valid definition.": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "The saved tool or its pack changed. Review it again.": [
+      "MyTools.cs"
+    ],
+    "The saved tool refused the run.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "The scan is a heuristic. Read the tool text before sharing.": [
+      "ToolShareDialogs.cs"
+    ],
+    "The script did not run because document protection is unavailable: {0}. Finish the open edit or transaction in each listed document, or close it, before running managed code.": [
+      "CodeExecution.cs"
+    ],
+    "The script did not run: {0} on line {1} queues a command that Revit runs after the rollback, so a dry run or read-mode tool would still change Revit. Remove the call.": [
+      "ApiGotchas.cs"
+    ],
+    "The script did not run: {0} queues a command that Revit runs after the rollback, so a dry run or read-mode tool would still change Revit. Remove the call.": [
+      "ApiGotchas.cs"
+    ],
+    "The script left a transaction or edit scope open. Inspect documentReceipts for rollback outcomes.": [
+      "CodeExecution.cs"
+    ],
+    "The script owns transactions and document lifecycle. Undo is not guaranteed.": [
+      "CodeExecution.cs"
+    ],
+    "The selected file could not be reviewed.": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "The selected file is older than the installed version.": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "The selected files exceed the combined 50 MB limit. Choose smaller files.": [
+      "PackRunInputs.cs"
+    ],
+    "The selected pack could not be read. Check the file and try again.": [
+      "PackCatalogueActions.cs"
+    ],
+    "The selected spreadsheet changed or is no longer available. Choose it again and preview again.": [
+      "PackRunData.cs"
+    ],
+    "The selected spreadsheets contain too many rows, cells, or characters. Choose smaller files.": [
+      "PackRunInputs.cs"
+    ],
+    "The selected target document is no longer open or is ambiguous.": [
+      "ConsentSession.cs"
+    ],
+    "The server answered HTTP {0}.": [
+      "PackCatalog.cs"
+    ],
+    "The server could not complete MCP startup safely; reinstall Model MCP and try again.": [
+      "ConnectionServerProbe.cs"
+    ],
+    "The server did not advertise tools; reinstall Model MCP.": [
+      "ConnectionCheck.cs"
+    ],
+    "The server version does not match this add-in; reinstall the matching release.": [
+      "ConnectionCheck.cs"
+    ],
+    "The settings are in a network folder. Not checked.": [
+      "ConnectRow.cs"
+    ],
+    "The spreadsheet cannot be read. Check its access permissions.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "The spreadsheet contains too many cells. Choose a smaller file.": [
+      "PackRunInputs.cs"
+    ],
+    "The spreadsheet could not be opened.": [
+      "PackRunArtifacts.cs"
+    ],
+    "The spreadsheet could not be opened. Check that it exists and is not locked.": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "The spreadsheet has no header columns.": [
+      "Spreadsheet.cs"
+    ],
+    "The spreadsheet has no header row.": [
+      "Spreadsheet.cs"
+    ],
+    "The startup check was cancelled or exceeded 20 seconds; restart Revit and try again.": [
+      "ConnectionServerProbe.cs"
+    ],
+    "The target document or process does not match this endpoint.": [
+      "ControlChannel.cs"
+    ],
+    "The target process or document changed.": [
+      "ControlChannel.cs"
+    ],
+    "The tool changed. Review it again before deleting.": [
+      "MyTools.cs"
+    ],
+    "The tool changed. Review it again.": [
+      "MyTools.cs"
+    ],
+    "The tool definition changed. Review it again.": [
+      "MyTools.cs"
+    ],
+    "The tool did not provide row counts.": [
+      "PackRunData.cs"
+    ],
+    "The tool did not return a preview receipt with checked, applied and skipped counts.": [
+      "PackRunData.cs"
+    ],
+    "The tool did not supply a declared output file.": [
+      "PackRunArtifacts.cs"
+    ],
+    "The tool manages its own transactions": [
+      "ToolEditDialog.cs"
+    ],
+    "The tool returned an invalid receipt row.": [
+      "PackRunData.cs"
+    ],
+    "The tool returned an invalid row count.": [
+      "PackRunData.cs"
+    ],
+    "The tool returned inconsistent row counts.": [
+      "PackRunData.cs"
+    ],
+    "The tool returned invalid table columns.": [
+      "PackRunData.cs"
+    ],
+    "The tool store cannot use linked files or directories.": [
+      "MyTools.cs"
+    ],
+    "The top level is not a JSON object.": [
+      "JsonConfigEditor.cs"
+    ],
+    "The uvx version cannot be checked offline; install the bundled server for an offline check.": [
+      "ConnectionCheck.cs"
+    ],
+    "The workbook contains a missing or duplicate worksheet name.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "The workbook contains an invalid cell format.": [
+      "Spreadsheet.XlsxDates.cs"
+    ],
+    "The workbook contains an unknown cell format.": [
+      "Spreadsheet.XlsxDates.cs"
+    ],
+    "The workbook contains formulas. Replace formulas with values and choose it again.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "The workbook contains invalid number formats.": [
+      "Spreadsheet.XlsxDates.cs"
+    ],
+    "The workbook contains too many cell formats.": [
+      "Spreadsheet.XlsxDates.cs"
+    ],
+    "The workbook has duplicate relationships for a required part.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "The workbook has no {0} sheet. Rename the worksheet or choose another workbook.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "The {0} settings file cannot be read.": [
+      "ConnectRow.cs"
+    ],
+    "The {0} settings file was not changed.": [
+      "ConnectRow.cs"
+    ],
+    "The {0} sheet needs a {1} column. Add the column or choose another workbook.": [
+      "PackRunInputs.cs"
+    ],
+    "Then ask: \"{0}\"": [
+      "ConnectText.cs"
+    ],
+    "They hold activity logs, settings and the HTTP access key, saved tools and packs, and audit history.": [
+      "AboutWindow.xaml.cs"
+    ],
+    "This Revit": [
+      "ConnectionCheck.cs"
+    ],
+    "This action does not approve or run the pack's tools.": [
+      "PackBridgeHandlers.cs"
+    ],
+    "This deletes the following folders and everything in them:": [
+      "AboutWindow.xaml.cs"
+    ],
+    "This deletes the saved tool and all its revisions. Deletion cannot be undone.": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "This deletes the saved tool and all its revisions. Deletion cannot be undone. This tool belongs to pack {0}.": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "This file exceeds 50 MB. Choose a smaller spreadsheet.": [
+      "PackRunInputs.cs"
+    ],
+    "This file is {0:0.#} MB. Choose a spreadsheet no larger than 50 MB.": [
+      "PackRunInputs.cs"
+    ],
+    "This is not a Model MCP tool file.": [
+      "ToolShare.cs"
+    ],
+    "This is not a text CSV file. Save it as CSV and choose it again.": [
+      "Spreadsheet.Csv.cs"
+    ],
+    "This is not an XLSX workbook. Save it as XLSX or choose another file.": [
+      "Spreadsheet.cs"
+    ],
+    "This jobId belongs to a different request.": [
+      "JobScheduler.cs"
+    ],
+    "This jobId expired. Inspect the previous outcome before submitting a new request.": [
+      "JobScheduler.cs"
+    ],
+    "This pack cannot be applied.": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "This pack changed during export review. Open the pack again.": [
+      "ToolShareDialogs.cs"
+    ],
+    "This pack is already installed. No changes are needed.": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "This pack requires Model MCP {0} or newer.": [
+      "ToolShare.cs"
+    ],
+    "This pack tool changed or is no longer on the ribbon. Review it in My tools.": [
+      "PackRibbon.cs"
+    ],
+    "This pack uses a reserved id without the release's pinned fingerprint.": [
+      "ToolShare.cs"
+    ],
+    "This replaces a managed member of {0} ({1}).": [
+      "MyTools.cs"
+    ],
+    "This request requires approval in Revit and is unavailable over HTTP or in a batch worker.": [
+      "CodeConsent.cs"
+    ],
+    "This spreadsheet needs a {0} column. Add the column or choose another file.": [
+      "PackRunInputs.cs"
+    ],
+    "This switch applies to the Store distribution.": [
+      "ConsentSession.cs"
+    ],
+    "This tool changes the active model.": [
+      "RibbonToolRunner.cs"
+    ],
+    "This tool changes the model. Preview runs it and rolls the changes back.": [
+      "RibbonToolRunner.cs"
+    ],
+    "This update is temporarily blocked after a failed installation or checksum check.": [
+      "UpdateService.cs"
+    ],
+    "This workbook has no worksheet.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Time remaining: {0}": [
+      "ConsentWindow.cs"
+    ],
+    "Timed out {0} @activity title": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Today": [
+      "ActivityDayLabel.cs"
+    ],
+    "Too many elements were selected. Choose fewer elements.": [
+      "PackRunData.cs"
+    ],
+    "Too many redirects.": [
+      "PackCatalog.cs"
+    ],
+    "Too many requests are waiting for approval in Revit. Resolve a pending request before submitting another.": [
+      "JobScheduler.cs"
+    ],
+    "Too many tools in one import. Select fewer files.": [
+      "ToolShare.cs"
+    ],
+    "Tool": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "Tool code must be normalized before export.": [
+      "ToolShare.cs"
+    ],
+    "Tool compatibility could not be checked. {0}": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "Tool definition is invalid. Check name, description, mode, code, parameters and testedRevitYears.": [
+      "ToolShare.cs"
+    ],
+    "Tool definition text is required.": [
+      "MyTools.cs"
+    ],
+    "Tool exchange JSON contains duplicate properties.": [
+      "PackCanonicalJson.cs"
+    ],
+    "Tool exchange JSON is nested too deeply.": [
+      "PackCanonicalJson.cs"
+    ],
+    "Tool exchange numbers must be finite.": [
+      "PackCanonicalJson.cs"
+    ],
+    "Tool exchange object has missing, unknown or null fields.": [
+      "ToolShare.cs"
+    ],
+    "Tool exchange text contains characters that cannot be shown safely.": [
+      "PackCanonicalJson.cs"
+    ],
+    "Tool exchange text contains invalid Unicode.": [
+      "PackCanonicalJson.cs"
+    ],
+    "Tool exchange text is required.": [
+      "PackCanonicalJson.cs"
+    ],
+    "Tool file contains an unknown member.": [
+      "ToolShare.cs"
+    ],
+    "Tool file exceeds 16 MB.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Tool file exceeds 4 MB.": [
+      "PackCanonicalJson.cs",
+      "ToolShare.cs"
+    ],
+    "Tool file exceeds {0} MB.": [
+      "PackCanonicalJson.cs"
+    ],
+    "Tool file is missing {0}.": [
+      "ToolShare.cs"
+    ],
+    "Tool file must contain a JSON object with unique members.": [
+      "ToolShare.cs"
+    ],
+    "Tool file must contain one JSON object with unique members.": [
+      "ToolShare.cs"
+    ],
+    "Tool file must contain one complete JSON value.": [
+      "PackCanonicalJson.cs"
+    ],
+    "Tool file must contain valid UTF-8.": [
+      "PackCanonicalJson.cs",
+      "ToolShare.cs"
+    ],
+    "Tool finished": [
+      "PackRunData.cs",
+      "PackRunWindow.xaml.cs"
+    ],
+    "Tool form block contains fields for another kind.": [
+      "PackModels.cs"
+    ],
+    "Tool form blocks cannot be null.": [
+      "PackModels.cs",
+      "ToolShare.cs"
+    ],
+    "Tool form must be an array.": [
+      "ToolShare.cs"
+    ],
+    "Tool form names must be unique.": [
+      "PackModels.cs"
+    ],
+    "Tool name": [
+      "ToolShareDialogs.cs"
+    ],
+    "Tool name must not be a reserved Windows device name.": [
+      "MyTools.cs"
+    ],
+    "Tool not found.": [
+      "MyTools.cs"
+    ],
+    "Tool pack contains an unknown member.": [
+      "ToolShare.cs"
+    ],
+    "Tool pack exceeds 16 MB.": [
+      "ToolShare.cs"
+    ],
+    "Tool pack tools must be an array.": [
+      "ToolShare.cs"
+    ],
+    "Tool packs you can add": [
+      "CatalogueWindow.xaml"
+    ],
+    "Tool parameters do not match the closed scalar schema.": [
+      "ToolShare.cs"
+    ],
+    "Tool presentation is invalid. Check label, transaction, icon16 and icon32.": [
+      "ToolShare.cs"
+    ],
+    "Tool store migration cannot be verified.": [
+      "MyTools.cs"
+    ],
+    "Tool was not saved: invalid Script.Execute signature.": [
+      "CodeExecution.cs"
+    ],
+    "Tool: {0}": [
+      "ConsentSession.cs"
+    ],
+    "Tools": [
+      "CatalogueWindow.xaml",
+      "RibbonToolPicker.xaml"
+    ],
+    "Tools could not be loaded. {0}": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "Tools in this pack": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Tools in this place": [
+      "RibbonLayoutWindow.xaml"
+    ],
+    "Tools in {0}": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "Transaction disposal failed: {0}": [
+      "CodeExecution.cs"
+    ],
+    "Transaction group disposal failed: {0}": [
+      "CodeExecution.cs"
+    ],
+    "Transaction group protection unavailable: {0}": [
+      "CodeExecution.cs"
+    ],
+    "Transaction mode must be auto or group.": [
+      "ToolPresentation.cs",
+      "ToolShare.cs"
+    ],
+    "Transaction rollback failed: {0}": [
+      "CodeExecution.cs"
+    ],
+    "Transaction: {0}": [
+      "CodeReviews.cs",
+      "ConsentSession.cs"
+    ],
+    "Try again": [
+      "CatalogueWindow.Catalog.cs",
+      "ConnectText.cs"
+    ],
+    "Try again {0}": [
+      "ConnectText.cs"
+    ],
+    "Turn on for this session": [
+      "CodeConsentRibbon.cs"
+    ],
+    "Two groups are named {0}. Give each group its own name.": [
+      "RibbonLayout.cs"
+    ],
+    "Undid the last action": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Undo": [
+      "PaneText.cs"
+    ],
+    "Undo in Revit reverts model edits, not written files.": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Undo in Revit reverts model edits.": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Undoing the last action": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Unexpected character at offset {0}.": [
+      "JsonConfigEditor.cs"
+    ],
+    "Unexpected text after the top-level value.": [
+      "JsonConfigEditor.cs"
+    ],
+    "Unicode Format characters are not allowed in tool definitions.": [
+      "MyTools.cs"
+    ],
+    "Unknown table column type.": [
+      "PackModels.cs"
+    ],
+    "Unknown tool command.": [
+      "MyTools.cs"
+    ],
+    "Unknown tool form block kind.": [
+      "PackModels.cs"
+    ],
+    "Unsupported formatVersion.": [
+      "ToolShare.cs"
+    ],
+    "Unsupported tool pack formatVersion.": [
+      "ToolShare.cs"
+    ],
+    "Up to 15 small buttons on a panel with the group name.": [
+      "RibbonLayoutPrompts.cs"
+    ],
+    "Update": [
+      "ConnectText.cs"
+    ],
+    "Update & Review": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "Update available": [
+      "CatalogueWindow.Catalog.cs"
+    ],
+    "Update available: {0}.": [
+      "UpdateService.cs"
+    ],
+    "Update available: {0}. To install updates automatically, set \"updateMode\": \"auto\" in %LOCALAPPDATA%\\RevitModelMcp\\settings.json.": [
+      "UpdateService.cs"
+    ],
+    "Update channel: {0}": [
+      "AboutWindow.xaml.cs"
+    ],
+    "Update check failed: {0}.": [
+      "UpdateService.cs"
+    ],
+    "Update checks are disabled by the configured update policy.": [
+      "UpdateService.cs"
+    ],
+    "Update download refused: host {0} is not allowed.": [
+      "UpdatePolicy.cs"
+    ],
+    "Update pack": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Update to {0} failed: MSI checksum is missing.": [
+      "UpdateService.cs"
+    ],
+    "Update to {0} failed: SHA256 checksum mismatch. This version is skipped for seven days.": [
+      "UpdateService.cs"
+    ],
+    "Update to {0} failed: release assets are missing.": [
+      "UpdateService.cs"
+    ],
+    "Update to {0} failed: updater is missing.": [
+      "UpdateService.cs"
+    ],
+    "Update to {0} failed: {1}": [
+      "UpdateService.cs"
+    ],
+    "Update to {0} is ready. It will install after Revit closes.": [
+      "UpdateService.cs"
+    ],
+    "Update tool pack": [
+      "PackBridgeHandlers.cs"
+    ],
+    "Update {0}": [
+      "ConnectText.cs",
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Updated to {0}": [
+      "UpdateService.cs"
+    ],
+    "Updated to {0}. Restart the computer to finish the update.": [
+      "UpdateService.cs"
+    ],
+    "Use Install pack for managed v2 tool packs.": [
+      "ToolShare.cs"
+    ],
+    "Use Repair channel permissions in the Model MCP menu. File discovery is unavailable; configure a working transport explicitly.": [
+      "Application.cs"
+    ],
+    "Use Repair channel permissions on the Model MCP ribbon.": [
+      "Application.cs"
+    ],
+    "Use all": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Use current selection": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Use default": [
+      "ToolEditDialog.cs"
+    ],
+    "Using the private default directory.": [
+      "ChannelDirectory.cs"
+    ],
+    "Version": [
+      "PackExportWindow.cs",
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Version {0}": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Version: {0}": [
+      "AboutWindow.xaml.cs"
+    ],
+    "View @element kind": [
+      "PaneText.cs"
+    ],
+    "View code": [
+      "CatalogueWindow.Cards.cs",
+      "ToolCodeWindow.xaml"
+    ],
+    "View your Model MCP installation details.": [
+      "Application.cs"
+    ],
+    "Views and sheets": [
+      "DiscoveryCatalogue.cs"
+    ],
+    "Waiting for Revit": [
+      "PackRunWindow.xaml.cs"
+    ],
+    "Waiting for Revit to be free": [
+      "PaneText.cs"
+    ],
+    "Waiting for approval": [
+      "PaneText.cs"
+    ],
+    "What AI can use": [
+      "Application.cs",
+      "CatalogueWindow.xaml",
+      "MyToolsRibbon.cs",
+      "SettingsWindow.cs"
+    ],
+    "What happens to the tools": [
+      "RibbonLayoutPrompts.cs"
+    ],
+    "What model is open in Revit?": [
+      "ConnectRow.cs"
+    ],
+    "What this pack adds": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "What will be removed": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "What will change": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "When this is off, saved tools and Batch processing can still run C#.": [
+      "SettingsWindow.cs"
+    ],
+    "While Revit is open, a few active lock, key and instance files are recreated until Revit closes. To remove both folders completely, close Revit and run \"revit-model-mcp clear-data --yes\".": [
+      "AboutWindow.xaml.cs"
+    ],
+    "Windows refused an owner change (WRITE_OWNER). The existing owner remains subject to the channel ACL check.": [
+      "RepairChannelPermissionsCommand.cs"
+    ],
+    "Windows refused the permission repair. WRITE_DAC is required to change permissions; WRITE_OWNER may be required to change the owner. Some children may already have been repaired. Close Revit and MCP clients. Ask an administrator to inspect the folder, then use an elevated PowerShell under the same Windows account. See docs/transport.md#channel-permissions for the icacls commands.": [
+      "ChannelAclPolicy.cs"
+    ],
+    "Word wrap": [
+      "CodeDiffViewer.cs"
+    ],
+    "Workbook XML exceeds the depth limit.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook XML is invalid or contains a prohibited DTD.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook ZIP expansion does not match its declared entry.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook contains an invalid ZIP part name or relationship.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook contains an invalid boolean cell.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook contains an invalid shared string index.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook contains an unsupported cell type.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook exceeds the ZIP expansion limit.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook exceeds the cell length limit.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook has duplicate ZIP entries.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook has too many ZIP entries.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook has too many shared strings.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook has too many sheets.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workbook relationship is missing.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Worksheet cell reference is invalid.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Worksheet cell reference is out of order or exceeds the column limit.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Worksheet exceeds the column limit.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Worksheet row reference is out of order or exceeds the row limit.": [
+      "Spreadsheet.Xlsx.cs"
+    ],
+    "Workstation lock initialization failed ({0}). Changes are refused. Check local application data permissions and restart Revit.": [
+      "ReadOnlyLock.cs"
+    ],
+    "Workstation locking is unavailable. Changes are refused. Check local application data permissions and restart Revit.": [
+      "ReadOnlyLock.cs"
+    ],
+    "Workstation policy does not allow source review.": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "Workstation read-only lock is active. Turn off read-only mode from the Model MCP ribbon first, then run cleanup again.": [
+      "LocalDataCleanup.cs"
+    ],
+    "Would align link datums in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create 3D view '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create a wall in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create a {0} wall in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create ceiling plan '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create drafting view '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create floor plan '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create section '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create sheet '{0} - {1}' in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create structural plan '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create view '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would duplicate view '{0}' in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would export an NWC file from {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would import CAD in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would link CAD in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would place a family instance in {0}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would place {0} in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would set parameter '{0}' on 1 element in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Write access is granted to another principal ({0}).": [
+      "ChannelAclPolicy.cs"
+    ],
+    "Writes files": [
+      "PackReviewWindow.xaml.cs",
+      "PackRunWindow.Cards.cs"
+    ],
+    "Yes": [
+      "MyToolsWindow.cs",
+      "ToolResultLayout.cs"
+    ],
+    "Yesterday": [
+      "ActivityDayLabel.cs"
+    ],
+    "You changed the agent skill for {0}, so it was not updated.": [
+      "AgentSkillInstaller.cs"
+    ],
+    "Your choice could not be saved. Check access to the Model MCP folder and try again.": [
+      "SettingsWindow.cs"
+    ],
+    "Your own set of tools.": [
+      "SettingsWindow.cs"
+    ],
+    "Zoom to": [
+      "PaneText.cs"
+    ],
+    "[Display truncated.]": [
+      "RibbonToolRunner.cs",
+      "ToolResultLayout.cs"
+    ],
+    "a command is currently pending in Revit": [
+      "UndoEligibility.cs"
+    ],
+    "action; revision {0}; tested Revit years: {1}. Saved C# has full Revit API and user rights.": [
+      "MyToolsRibbon.cs"
+    ],
+    "added": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "additionalProperties must be false.": [
+      "MyTools.cs"
+    ],
+    "and {0} more": [
+      "ChannelAclPolicy.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "approved": [
+      "ConsentSession.cs"
+    ],
+    "changed": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "claude.exe was not found on PATH.": [
+      "AppConnector.cs",
+      "InstallerConnect.cs"
+    ],
+    "code @tool field": [
+      "ToolShareDialogs.cs"
+    ],
+    "code is required.": [
+      "CodeExecution.cs"
+    ],
+    "compilation failed": [
+      "CodeExecution.cs"
+    ],
+    "description @tool field": [
+      "ToolShareDialogs.cs"
+    ],
+    "description must contain 1 to 4000 characters.": [
+      "MyTools.cs"
+    ],
+    "detach": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "disabled @channel state": [
+      "HttpListenerStatus.cs"
+    ],
+    "done @activity state": [
+      "PaneText.cs"
+    ],
+    "dry run": [
+      "PaneText.cs"
+    ],
+    "dry_run @activity state": [
+      "PaneText.cs"
+    ],
+    "email address": [
+      "ToolShare.cs"
+    ],
+    "entry {0}": [
+      "ToolShare.cs"
+    ],
+    "failed @activity state": [
+      "PaneText.cs"
+    ],
+    "failed @activity tag": [
+      "PaneText.cs"
+    ],
+    "failed @channel state": [
+      "HttpListenerStatus.cs"
+    ],
+    "file path": [
+      "ToolShare.cs"
+    ],
+    "grid @element kind": [
+      "PaneText.cs"
+    ],
+    "image @element kind": [
+      "PaneText.cs"
+    ],
+    "install": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "installer exit code {0}": [
+      "UpdateService.cs"
+    ],
+    "jobId must be a 32-character hexadecimal GUID without dashes.": [
+      "JobScheduler.cs"
+    ],
+    "label @tool field": [
+      "ToolShareDialogs.cs"
+    ],
+    "level @element kind": [
+      "PaneText.cs"
+    ],
+    "listening @channel state": [
+      "HttpListenerStatus.cs"
+    ],
+    "managed @update channel": [
+      "AboutWindow.xaml.cs"
+    ],
+    "missing": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "mode must be read or action.": [
+      "MyTools.cs"
+    ],
+    "model or project name": [
+      "ToolShareDialogs.cs"
+    ],
+    "name @tool field": [
+      "ToolShareDialogs.cs"
+    ],
+    "name is required.": [
+      "MyTools.cs"
+    ],
+    "name must match ^[a-z][a-z0-9_]{2,47}$.": [
+      "MyTools.cs"
+    ],
+    "not connected": [
+      "ConnectionCheck.cs"
+    ],
+    "ok": [
+      "ConnectionCheck.cs"
+    ],
+    "optional": [
+      "CatalogueWindow.Cards.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "or save files @smaller text after the heading Can change the model": [
+      "SettingsWindow.cs"
+    ],
+    "parameters @tool field": [
+      "ToolShareDialogs.cs"
+    ],
+    "parameters or args exceed 64 KB.": [
+      "MyTools.cs"
+    ],
+    "parameters.type must be object.": [
+      "MyTools.cs"
+    ],
+    "parameters.{0}.description must be text.": [
+      "MyTools.cs"
+    ],
+    "parameters.{0}.enum must be a nonempty array.": [
+      "MyTools.cs"
+    ],
+    "parameters.{0}.{1} is invalid for its type.": [
+      "MyTools.cs"
+    ],
+    "parameters.{0}: minimum exceeds maximum.": [
+      "MyTools.cs"
+    ],
+    "parameters.{0}: type must be string, number, integer or boolean.": [
+      "MyTools.cs"
+    ],
+    "point_cloud @element kind": [
+      "PaneText.cs"
+    ],
+    "preserve": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "problem": [
+      "ConnectionCheck.cs"
+    ],
+    "read-only batch mode": [
+      "ControlChannel.cs"
+    ],
+    "read; revision {0}; tested Revit years: {1}. Saved C# has full Revit API and user rights.": [
+      "MyToolsRibbon.cs"
+    ],
+    "release @update channel": [
+      "AboutWindow.xaml.cs"
+    ],
+    "remove": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "removed": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "replace": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "required": [
+      "CatalogueWindow.Cards.cs",
+      "ToolShareDialogs.cs"
+    ],
+    "required must contain distinct declared parameter names.": [
+      "MyTools.cs"
+    ],
+    "revision not approved": [
+      "MyTools.cs"
+    ],
+    "revision {0}": [
+      "ToolCodeWindow.xaml.cs"
+    ],
+    "running @queue": [
+      "PaneText.cs"
+    ],
+    "saved {0}": [
+      "ToolCodeWindow.xaml.cs"
+    ],
+    "source must contain 1 to 256 KB of UTF-8 text.": [
+      "MyTools.cs"
+    ],
+    "store @update channel": [
+      "AboutWindow.xaml.cs"
+    ],
+    "tested Revit years must be between 2022 and 2027.": [
+      "MyTools.cs"
+    ],
+    "tested in Revit {0}": [
+      "ToolCodeWindow.xaml.cs"
+    ],
+    "testedRevitYears is required.": [
+      "ToolShare.cs"
+    ],
+    "testedRevitYears must contain distinct ascending integers.": [
+      "ToolShare.cs"
+    ],
+    "testedRevitYears must contain distinct ascending supported years.": [
+      "ToolShare.cs"
+    ],
+    "tests @tool field": [
+      "ToolShareDialogs.cs"
+    ],
+    "tests exceed 64 KB.": [
+      "ToolTestCases.cs"
+    ],
+    "tests must be a JSON array.": [
+      "ToolTestCases.cs"
+    ],
+    "tests must be a JSON array. {0}": [
+      "ToolTestCases.cs"
+    ],
+    "tests must contain 1 to {0} cases.": [
+      "ToolTestCases.cs"
+    ],
+    "the last change in Revit is not ours: {0}": [
+      "UndoEligibility.cs"
+    ],
+    "the model": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "the target document is not the active document": [
+      "UndoEligibility.cs"
+    ],
+    "there is no recorded MCP action to undo": [
+      "UndoEligibility.cs"
+    ],
+    "unchanged": [
+      "PackReviewWindow.xaml.cs"
+    ],
+    "undone": [
+      "PaneText.cs"
+    ],
+    "user or computer name": [
+      "ToolShareDialogs.cs"
+    ],
+    "waiting for approval": [
+      "ConsentSession.cs"
+    ],
+    "warning": [
+      "ConnectionCheck.cs"
+    ],
+    "web address": [
+      "ToolShare.cs"
+    ],
+    "{0} (+{1} more)": [
+      "ToolResultLayout.cs"
+    ],
+    "{0} already exists. Choose another name.": [
+      "RibbonDraft.cs"
+    ],
+    "{0} cannot contain control characters.": [
+      "ToolPresentation.cs"
+    ],
+    "{0} connected.": [
+      "ConnectRow.cs"
+    ],
+    "{0} contains an element that no longer matches this model. Select the elements again.": [
+      "PackRunHost.cs"
+    ],
+    "{0} contains comments, so it is left untouched. Delete the \"{1}\" entry from \"{2}\" by hand.": [
+      "McpClientConfigurator.cs"
+    ],
+    "{0} contains comments, so it is left untouched. Merge this into it by hand:\n{1}": [
+      "McpClientConfigurator.cs"
+    ],
+    "{0} could not be compiled. No pack changes were applied.": [
+      "PackCatalogueActions.cs"
+    ],
+    "{0} did not accept the change.": [
+      "ConnectRow.cs"
+    ],
+    "{0} did not connect.": [
+      "ConnectRow.cs"
+    ],
+    "{0} did not disconnect.": [
+      "ConnectRow.cs"
+    ],
+    "{0} disconnected.": [
+      "ConnectRow.cs"
+    ],
+    "{0} has its own settings for Model MCP. They were not changed.": [
+      "ConnectRow.cs"
+    ],
+    "{0} is a symbolic link or reparse point.": [
+      "AgentSkillInstaller.cs"
+    ],
+    "{0} is connected to a different version.": [
+      "ConnectRow.cs"
+    ],
+    "{0} is full ({1} / {1}).": [
+      "RibbonDraft.cs"
+    ],
+    "{0} is full, so {1} is in {2}.": [
+      "CatalogueWindow.Cards.cs"
+    ],
+    "{0} is full.": [
+      "CatalogueWindow.Cards.cs",
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "{0} is in two places. A tool can sit in one place only.": [
+      "RibbonLayout.cs"
+    ],
+    "{0} is not UTF-8 text, so it is left untouched. Save it as UTF-8 and try again.": [
+      "McpClientConfigurator.cs"
+    ],
+    "{0} is not connected yet.": [
+      "ConnectRow.cs"
+    ],
+    "{0} is not installed.": [
+      "McpClientConfigurator.cs"
+    ],
+    "{0} must contain 1 to {1} characters.": [
+      "ToolPresentation.cs"
+    ],
+    "{0} of {1} on ribbon": [
+      "RibbonLayoutWindow.xaml.cs",
+      "RibbonPlan.cs"
+    ],
+    "{0} selected": [
+      "ToolShareDialogs.cs"
+    ],
+    "{0} selected, room for {1}.": [
+      "RibbonToolPicker.xaml.cs"
+    ],
+    "{0} was not found in the network folder.": [
+      "ConnectRow.cs"
+    ],
+    "{0}.title must be 1 to 80 characters of text.": [
+      "MyTools.cs"
+    ],
+    "{0}.title must not contain line breaks or control characters.": [
+      "MyTools.cs"
+    ],
+    "{0}: The value is nested deeper than {1} levels.": [
+      "MyTools.cs"
+    ],
+    "{0}: above maximum.": [
+      "MyTools.cs"
+    ],
+    "{0}: below minimum.": [
+      "MyTools.cs"
+    ],
+    "{0}: exceeds maxLength.": [
+      "MyTools.cs"
+    ],
+    "{0}: expected boolean.": [
+      "MyTools.cs"
+    ],
+    "{0}: expected integer.": [
+      "MyTools.cs"
+    ],
+    "{0}: expected number.": [
+      "MyTools.cs"
+    ],
+    "{0}: expected string.": [
+      "MyTools.cs"
+    ],
+    "{0}: integer must fit Int64.": [
+      "MyTools.cs"
+    ],
+    "{0}: required parameter is missing.": [
+      "MyTools.cs"
+    ],
+    "{0}: unknown parameter.": [
+      "MyTools.cs",
+      "ToolPresentation.cs"
+    ],
+    "{0}: unsupported schema keyword {1}. Supported: {2}.": [
+      "MyTools.cs"
+    ],
+    "{0}: value is not in enum.": [
+      "MyTools.cs"
+    ],
+    "{0}; revision {1}; tested Revit years: {2}. Saved C# has full Revit API and user rights.": [
+      "MyToolsRibbon.cs"
+    ],
+    "…and {0} more. Copy summary includes every item.": [
+      "RibbonToolRunner.cs"
+    ]
+  },
+  "plurals": {
+    "Applied a view template to {0} views in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Changed the type of {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Changed {0} visibility settings on view '{1}' in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Closed {0} views in '{1}'.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Copied {0} IDs": [
+      "PaneText.cs"
+    ],
+    "Copied {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created schedule '{1}' with {0} fields in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created {0} segments of cable tray in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created {0} segments of conduit in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created {0} segments of duct in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created {0} segments of pipe in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created {0} segments of {1} in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created {0} tags in view '{1}' in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Created {0} walls from CAD in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Deleted {0} elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Deleted {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Deleting {0} elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Edited {0} families": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Edited {0} families in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Editing {0} families": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Export {0} tools…": [
+      "ToolShareDialogs.cs"
+    ],
+    "Exported {0} saved tools.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Exported {0} tools to {1}.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Highlighted {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Import {0} tools": [
+      "ToolShareDialogs.cs"
+    ],
+    "Imported {0} saved tools.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Imported {0} tools. The first run of each tool asks for review.": [
+      "ToolShareDialogs.cs"
+    ],
+    "Isolated {0} elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Isolated {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Isolating {0} elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Loaded {0} families in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Mirrored {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Moved {0} elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Moved {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Moving {0} elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Needs confirmation to run code on {0} models.": [
+      "ActionCommandExecutor.cs"
+    ],
+    "Needs confirmation to save {0} models in place and run code.": [
+      "ActionCommandExecutor.cs"
+    ],
+    "Needs confirmation to save {0} models in place.": [
+      "ActionCommandExecutor.cs"
+    ],
+    "Place {0} families": [
+      "ActionCommandExecutor.cs"
+    ],
+    "Placed {0} families in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Placed {0} views on sheet '{1}' in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Ran a batch of {0} steps in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Removed {0} files and {1} folders.": [
+      "AboutWindow.xaml.cs"
+    ],
+    "Removed {0} links": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Removed {0} links in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Removing {0} links": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Reset {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Revit also removed {0} elements at commit (for example empty groups or dimensions).": [
+      "DeletionSummary.cs"
+    ],
+    "Rotated {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Selected {0} elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Selected {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Selecting {0} elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Showed {0} elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Showed {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Showing {0} elements": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "The tool returned {1:N0} of {0:N0} skip reasons.": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Time limit: {0} seconds": [
+      "CodeReviews.cs"
+    ],
+    "Updated parameter '{1}' on {0} elements in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "What should happen to its {0} tools?": [
+      "RibbonLayoutPrompts.cs"
+    ],
+    "Would apply a view template to {0} views in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would change the type of {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would change {0} visibility settings on view '{1}' in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would copy {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create schedule '{1}' with {0} fields in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create {0} segments of cable tray in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create {0} segments of conduit in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create {0} segments of duct in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create {0} segments of pipe in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create {0} segments of {1} in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create {0} tags in view '{1}' in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would create {0} walls from CAD in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would delete {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would edit {0} families in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would highlight {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would load {0} families in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would mirror {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would move {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would place {0} families in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would place {0} views on sheet '{1}' in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would remove {0} links in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would reset {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would rotate {0} elements in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would run a batch of {0} steps in {1}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "Would update parameter '{1}' on {0} elements in {2}.": [
+      "ActionSummaryBuilder.cs"
+    ],
+    "{0:N0} checked": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "{0:N0} details or files omitted from this receipt.": [
+      "PackRunData.cs"
+    ],
+    "{0:N0} rows processed": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "{0:N0} rows updated": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "{0:N0} selected": [
+      "PackRunData.cs"
+    ],
+    "{0:N0} skipped": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "{0} elements affected, including dependents": [
+      "PaneText.cs"
+    ],
+    "{0} files will be removed. This cannot be undone.": [
+      "AboutWindow.xaml.cs"
+    ],
+    "{0} imported tools are in the list only because the ribbon has no free place.": [
+      "RibbonPlan.cs"
+    ],
+    "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.": [
+      "AboutWindow.xaml.cs"
+    ],
+    "{0} references in {1} tools may contain private data.": [
+      "ToolShareDialogs.cs"
+    ],
+    "{0} selected tools replace installed tools.": [
+      "ToolShareDialogs.cs"
+    ],
+    "{0} tools": [
+      "CatalogueChrome.cs",
+      "PackCatalog.cs"
+    ],
+    "{0} tools are switched on but have no place on the ribbon. The ribbon has no free place. Take a tool off the ribbon or use Arrange ribbon to make room.": [
+      "RibbonPlan.cs"
+    ],
+    "{0} tools from {1}": [
+      "ToolShareDialogs.cs"
+    ],
+    "{0} tools from {1} files": [
+      "ToolShareDialogs.cs"
+    ],
+    "{0} tools were not scanned. Read their text yourself.": [
+      "ToolShareDialogs.cs"
+    ],
+    "{1} has no room for {0} tools.": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
+    "{1} has room for {0} more tools.": [
+      "RibbonDraft.cs"
+    ],
+    "{1} items": [
+      "ToolResultLayout.cs"
+    ],
+    "{1} of {0} tools on": [
+      "SettingsWindow.cs"
+    ],
+    "{1} rows": [
+      "ToolResultLayout.cs"
+    ],
+    "{1}, {2}, {3} of {0} tools": [
+      "RibbonLayoutWindow.xaml.cs"
+    ]
+  }
+}

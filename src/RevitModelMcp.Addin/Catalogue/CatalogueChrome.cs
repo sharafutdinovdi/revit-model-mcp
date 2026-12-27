@@ -4,13 +4,14 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Help;
+using RevitModelMcp.Core.Localization;
 using Grid = System.Windows.Controls.Grid;
 
 namespace RevitModelMcp.Catalogue;
 
 internal static class CatalogueChrome
 {
-    internal static string ToolCount(int count) => $"{count} {(count == 1 ? "tool" : "tools")}";
+    internal static string ToolCount(int count) => Loc.N("{0} tool", "{0} tools", count);
 
     internal static TextBlock Text(Window window, string text, string style = "BodyText") => new()
     {
@@ -96,7 +97,7 @@ internal static class CatalogueChrome
         versionText.Margin = new Thickness(8, 0, 0, 0);
         DockPanel.SetDock(versionText, Dock.Right); dock.Children.Add(versionText);
         var links = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (label, url) in new[] { ("Star on GitHub", HelpLinks.Source), ("Support", HelpLinks.Support), ("Documentation", HelpLinks.Documentation) })
+        foreach (var (label, url) in new[] { (Loc.T("Star on GitHub"), HelpLinks.Source), (Loc.T("Support"), HelpLinks.Support), (Loc.T("Documentation"), HelpLinks.Documentation) })
         {
             var text = Text(owner, "");
             text.Margin = new Thickness(0, 0, 16, 0);
@@ -106,7 +107,7 @@ internal static class CatalogueChrome
             {
                 args.Handled = true;
                 try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-                catch (System.ComponentModel.Win32Exception) { AppDialog.Show("Could not open link", "Open this address in your browser: " + url, owner: owner); }
+                catch (System.ComponentModel.Win32Exception) { AppDialog.Show(Loc.T("Could not open link"), Loc.F("Open this address in your browser: {0}", url), owner: owner); }
             };
             text.Inlines.Add(link); links.Children.Add(text);
         }

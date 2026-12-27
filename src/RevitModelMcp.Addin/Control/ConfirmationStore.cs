@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Control;
 
@@ -14,8 +15,8 @@ internal static class ConfirmationStore
     {
         DocumentConfirmationResult.DocumentChanged => changedMessage,
         DocumentConfirmationResult.ArgumentsMismatch =>
-            "The arguments or models differ from the preview. The confirmation token is used up; repeat the call without confirm_token to get a new one, then confirm with identical arguments.",
-        _ => "Confirmation token is unknown, expired or already used. Repeat the call without confirm_token to get a new one."
+            Loc.Source("The arguments or models differ from the preview. The confirmation token is used up; repeat the call without confirm_token to get a new one, then confirm with identical arguments."),
+        _ => Loc.Source("Confirmation token is unknown, expired or already used. Repeat the call without confirm_token to get a new one.")
     };
 
     internal static ActionResultData? Gate(string command, string identity, string arguments, string state,
