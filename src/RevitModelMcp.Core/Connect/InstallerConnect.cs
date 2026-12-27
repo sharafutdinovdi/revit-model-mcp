@@ -17,12 +17,15 @@ public sealed class InstallerConnect
         _runCommand = runCommand ?? RunCommand;
         Targets = McpClientLocator.Discover(appData, localAppData, home, codexHome)
             .Where(target => !McpClientLocator.IsNetworkCodex(target, codexHome) && Directory.Exists(target.InstallProbe)).ToArray();
-        ClaudeExecutable = (searchPath ?? "").Split(Path.PathSeparator)
-            .Select(entry => LocalFolder(entry.Trim().Trim('"')))
-            .Where(folder => folder is not null)
-            .Select(folder => Path.Combine(folder!, "claude.exe"))
-            .FirstOrDefault(File.Exists);
+        ClaudeExecutable = FindClaude(searchPath);
     }
+
+    /// <summary>The first <c>claude.exe</c> in the local folders of a PATH value, or null.</summary>
+    public static string? FindClaude(string? searchPath) => (searchPath ?? "").Split(Path.PathSeparator)
+        .Select(entry => LocalFolder(entry.Trim().Trim('"')))
+        .Where(folder => folder is not null)
+        .Select(folder => Path.Combine(folder!, "claude.exe"))
+        .FirstOrDefault(File.Exists);
 
     /// <summary>
     ///     The absolute folder of a PATH entry, or null for an empty, unusable or network one. A relative entry is on the

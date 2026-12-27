@@ -1,6 +1,7 @@
 """Install the built-in Model MCP agent skill into AI client skill folders."""
 
 import argparse
+import hashlib
 import os
 import stat
 import tempfile
@@ -8,6 +9,14 @@ from pathlib import Path
 
 SKILL_NAME = "revit-model-mcp"
 SKILL_SOURCE = Path(__file__).parent / "skills" / SKILL_NAME / "SKILL.md"
+
+# SHA-256 of the skill in every release, also in AgentSkillInstaller.cs. A file with one of these
+# was not edited by the user. When SKILL.md changes, add its hash and keep the earlier ones.
+RELEASED_CONTENT = {
+    "9c0b24007da97b4cdf9ccb9029e535215f084e0b2503c2754a6d9b8b7d8bf7c6",  # 3.1.0
+    "0ba35dd787e6ed434b07977abf43760800a1011d827f322470cfbc2e5179df50",  # 3.2.0
+    "005326ebca25375daa288f9ba6704d31e28024a937c3fc21dcbf46c653f260f5",  # 4.0.0
+}
 
 # client -> (config folder probed for auto-detection, skills root), relative to home
 CLIENTS: dict[str, tuple[str, str]] = {
@@ -54,7 +63,8 @@ def _check_no_links(home: Path, target: Path) -> None:
 def install_skill(
     home: Path, client: str, *, dry_run: bool, force: bool, codex_home: Path | None = None
 ) -> str:
-    """Return a status line for one client; never overwrites a modified file without force."""
+    """Return a status line for one client; replaces a file of an earlier release, never a modified one
+    without force."""
     target = skill_path(home, client, codex_home)
     root = _client_folders(home, client, codex_home)[0]
     content = SKILL_SOURCE.read_bytes()
@@ -63,7 +73,8 @@ def install_skill(
         existing = target.read_bytes() if target.is_file() else None
         if existing == content:
             return f"{client}: up-to-date ({target})"
-        if existing is not None and not force:
+        released = existing is not None and hashlib.sha256(existing).hexdigest() in RELEASED_CONTENT
+        if existing is not None and not force and not released:
             return f"{client}: skipped (modified) ({target}); use --force to overwrite"
         verb = "would install" if existing is None else "would overwrite"
         if dry_run:

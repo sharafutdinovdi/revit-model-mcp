@@ -54,8 +54,8 @@ Choose names that state the domain, such as clash, cleanup, hidden visibility, f
 Model MCP picks a matching vector icon from the name.
 Do not embed raster PNG icons.
 A pack with up to three tools shows large 32 px buttons on the `Model MCP` tab by default.
-Users can switch `Large` or `Compact` in `My tools`.
-A saved tool is not pinned automatically; tell the user to enable it in `My tools` (on the `Saved` tab or with `Show on ribbon` on the pack card).
+Users can choose `Small ribbon buttons` or `Large ribbon buttons` in the `⋯` menu of the pack in `My tools`.
+A saved tool goes on the ribbon while there is room; tell the user to check its `On ribbon` switch in `My tools`.
 
 ## Step 6: Verify live before saving
 
@@ -67,10 +67,10 @@ Report `skipped` and `skippedCount`; an incomplete run is not a pass.
 
 ## Step 7: Export and share
 
-Export the finished tools to a `.mcptools.json` file with `My tools` > Export, or with `revit_export_pack`.
+Export the finished tools to a `.mcptools.json` file with `My tools` > `⋯` > `Export as pack…`, or with `revit_export_pack`.
 Colleagues install it in one of two ways:
 
-- In Revit, use `My tools` > Install pack and review the contents.
+- In Revit, use `My tools` > `Add from file` and review the contents.
 - Through their AI client with `revit_install_pack`.
 
 For the client route, copy the file to `~/Documents/Model MCP/Packs` or to `REVIT_MCP_EXCHANGE_ROOT`.

@@ -15,6 +15,8 @@ internal sealed class ToolStoreSnapshot
     internal IReadOnlyList<ToolDefinition> Tools { get; } = [];
     internal IReadOnlyList<(InvalidTool Tool, ToolPresentation Presentation)> Invalid { get; } = [];
 
+    internal SavedRibbonLayout Layout { get; }
+
     /// <summary>Throws the original error when the pack catalogue could not be read.</summary>
     internal PackCatalogEntry[] Packs
     {
@@ -29,7 +31,7 @@ internal sealed class ToolStoreSnapshot
 
     internal bool TryGet(string name, out SavedTool? tool) => _saved.TryGetValue(name, out tool);
 
-    /// <summary>Reads packs, saved tools and presentations. A damaged pack catalogue does not hide the saved tools.</summary>
+    /// <summary>Reads packs, saved tools, presentations and the ribbon layout. A damaged pack catalogue does not hide the saved tools.</summary>
     internal static ToolStoreSnapshot Read(ToolStore store)
     {
         using var storeLock = store.AcquireStoreLock();
@@ -54,6 +56,7 @@ internal sealed class ToolStoreSnapshot
             if (!_saved.ContainsKey(tool.Name))
                 _saved.Add(tool.Name, new SavedTool(tool, presentations.Get(tool.Name, Title(tool.Parameters))));
         Invalid = invalid.Select(tool => (tool, InvalidPresentation(presentations, tool.Name))).ToArray();
+        Layout = new RibbonLayoutStore(store).Load();
     }
 
     private static string? Title(string parameters)

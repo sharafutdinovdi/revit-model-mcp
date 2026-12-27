@@ -127,7 +127,7 @@ internal static class PackRibbon
                 Gate.StoreBusy(DateTime.UtcNow);
                 return BusyMessage;
             }
-            MyToolsRibbon.Apply(snapshot);
+            MyToolsRibbon.Apply(snapshot, name => application.CreateRibbonPanel(RibbonText.TabName, name));
             if (!Gate.Watching)
             {
                 // The first read creates the store folder. Read again to cover the time before the watcher started.
@@ -159,7 +159,7 @@ internal static class PackRibbon
                 });
                 if (!Panels.TryGetValue(manifest.Id, out var state))
                 {
-                    if (!PackRibbonPlan.FitsPermanently(Panels.Count, addsPack: true)) { restart = true; continue; }
+                    if (!PackRibbonPlan.FitsPermanently(Panels.Count + MyToolsRibbon.PanelCount, addsPack: true)) { restart = true; continue; }
                     state = new PanelState(application.CreateRibbonPanel(RibbonText.TabName, "Model MCP pack " + manifest.Id));
                     Panels.Add(manifest.Id, state);
                 }

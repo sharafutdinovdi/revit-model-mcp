@@ -73,7 +73,8 @@ See [CHANGELOG.md](changelog.md) for what shipped in each version.
 
 ## Version 4.0.0
 
-- **My tools** opens and searches without freezing Revit, and a repeated script starts faster.
+- **My tools** is one list for your own tools and packs. It opens and searches without freezing Revit, and a repeated script starts faster.
+- **Arrange ribbon** sets up to 8 favorites and your own groups for more than 100 tools.
 - Scripts with runaway loops stop at a time limit or on request and roll back. Blocking Revit calls and `goto` loops still run to the end; see [the limits](actions.md#execute-c-code).
 - `revit_compile_code` checks code without running it.
 - `revit_api_versions` shows which Revit versions from 2022 to 2027 have an API member. `revit_compile_code` with `target_years` reports members that are missing in those versions.
@@ -82,7 +83,8 @@ See [CHANGELOG.md](changelog.md) for what shipped in each version.
 - A deletion preview lists everything that Revit removes with the selected elements.
 - Numbers with an ambiguous thousands separator, such as `1,500`, are refused instead of guessed.
 - Schedules can target an area scheme, and areas open in the area plan of their own scheme.
-- **Connect AI** keeps the user's own settings and shows Claude Desktop from the Microsoft Store.
+- **Connect AI app** has one row for each AI app, keeps the user's own settings and shows Claude Desktop from the Microsoft Store.
+- **Connect** updates an unchanged agent skill from an earlier release.
 - The server and the add-in must have the same major version. Update both.
 
 ## Next

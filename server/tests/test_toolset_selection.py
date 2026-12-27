@@ -125,7 +125,7 @@ def test_profile_intersection_retains_controls(
             disabled = sorted(set(TOOLSETS) - set(enabled) - {"core"})
             assert initialized.instructions.splitlines() == [
                 "Original instructions.",
-                f"Switched-off toolsets: {', '.join(disabled)}. Enable them in My tools > Settings in Revit.",
+                f"Switched-off toolsets: {', '.join(disabled)}. Enable them in My tools > What AI can use in Revit.",
             ]
             assert revit.notifications == []
 
@@ -193,7 +193,8 @@ def test_calls_refresh_selection_and_refuse_before_reaching_revit(monkeypatch):
                 response = await client.call_tool("revit_list_views", {})
                 assert response.is_error
                 assert response.content[0].text == (
-                    "The views-sheets toolset is switched off. Enable it in My tools > Settings in Revit."
+                    "The views-sheets toolset is switched off. "
+                    "Enable it in My tools > What AI can use in Revit."
                 )
             assert "list-views" not in revit.commands
             assert revit.notifications == ["notifications/tools/list_changed"]

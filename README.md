@@ -26,20 +26,25 @@ Ask questions about the model, check it, and change it in plain language.
 Committed transactional model edits create one named Undo entry in Revit.
 Read-only mode is one switch away.
 
-## What's new in 3.0
+## What's new in 4.0
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/v3/ribbon-packs.png" alt="Model MCP ribbon tab in Revit 2026 with new icons" width="100%"><br><b>Native ribbon tab.</b> The <code>Model MCP</code> tab with custom tool packs in <code>Large</code> or <code>Compact</code> layouts.</td>
-    <td width="50%"><img src="docs/assets/v3/my-tools-layout.png" alt="My tools pack manager showing Large and Compact layouts" width="100%"><br><b>My tools pack manager.</b> One click to <code>Install pack</code> or <code>Export</code> a pack and share it with your team.</td>
+    <td width="50%"><img src="docs/assets/v4/my-tools.png" alt="My tools window with a search box and an On ribbon switch for every tool" width="100%"><br><b>My tools.</b> One list for your own tools and packs. It opens and searches quickly with more than 100 tools.</td>
+    <td width="50%"><img src="docs/assets/v4/arrange-ribbon.png" alt="Arrange ribbon window with favorites and groups" width="100%"><br><b>Your ribbon.</b> Choose up to 8 favorites and put the other tools in your own groups.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/assets/v3/result-cards.png" alt="Result cards in the Design Kit style" width="100%"><br><b>Result cards.</b> Every result uses the same Design Kit cards, with no raw console text.</td>
-    <td width="50%"><img src="docs/assets/v3/result-table.png" alt="Structured audit result table with inline progress" width="100%"><br><b>Structured audits.</b> Results arrive in a table with inline progress while a long run works.</td>
+    <td width="50%"><img src="docs/assets/v4/connect-ai-app.png" alt="Connect AI app window with one row for each AI app" width="100%"><br><b>Connect AI app.</b> One row for each AI app shows if it is connected. Your own settings stay as they are.</td>
+    <td width="50%"><img src="docs/assets/v3/result-table.png" alt="Structured audit result table with inline progress" width="100%"><br><b>Safer scripts.</b> Check code without running it, test saved tools without changing the model, and stop a runaway loop (<a href="docs/actions.md#execute-c-code">limits</a>).</td>
   </tr>
 </table>
 
-Install pack flow, as shown in Revit 2026:
+![Model MCP ribbon tab in Revit 2026 with favorites, groups and small buttons](docs/assets/v4/ribbon.png)
+
+The server and the add-in must have the same major version: update both.
+See the [upgrade notes](docs/roadmap.md#version-400) for the full list.
+
+Review of a pack before it is installed, as shown in Revit 2026:
 
 <img src="docs/assets/v3/install-pack.png" alt="Install pack dialog in Revit 2026" width="100%">
 
@@ -57,12 +62,11 @@ Use Windows 10 or 11 with Revit 2022-2027 and an installed local MCP client.
    Continue only for a download from the official release.
 3. Open Revit, choose **Always Load** for Model MCP, and open a model.
    This separate Revit prompt permits the unsigned add-in to run inside Revit.
-4. Click **Model MCP > Model MCP > Connect AI app**, then **Add** for your app.
-   For Claude Code, click **Copy command** and run it in a terminal instead.
+4. Click **Model MCP > Model MCP > Connect AI app**, then **Connect** for your app.
    Fully restart the app.
 5. Ask: **Call `revit_ping`, then tell me which model is open.**
    A successful ping proves access to Revit; the model response confirms access to the open project.
-   A **Configured** label alone is not a live connection test.
+   A **Connected** label alone is not a live connection test.
 
 Connect supports Claude Desktop, Cursor, VS Code and local Codex configuration.
 It does not provide a separate ChatGPT Desktop integration.
@@ -228,7 +232,7 @@ Snapshots also let you audit models later without Revit running.
 ### My tools
 
 Successful C# procedures can be saved as named tools with validated parameters after explicit source review and confirmation.
-The **My tools** ribbon pulldown runs approved tools locally; **Settings** offers Run, Export, Import, Show code, display labels, icons, ribbon visibility and confirmed deletion.
+The **My tools** ribbon pulldown runs approved tools locally; **What AI can use** chooses the built-in tools your AI app may use, and **Manage my tools** offers Run, Export, Import, Show code, display labels, icons, ribbon visibility and confirmed deletion.
 Local runs and MCP clients share the execution, read-only lock, policy and Undo pipeline; local review and MCP token confirmation remain independent.
 See [My tools](docs/my-tools.md) for saving, running, reviewing, deleting, and the security model.
 
