@@ -15,7 +15,7 @@ Supports **Revit 2022-2027 on Windows** with optional read-only mode.
 - **My tools.** One list for your own tools and packs, with search, an **On ribbon** switch and a **Run** button for every tool. See the [My tools guide](my-tools.md).
 - **Your ribbon.** Choose up to 8 favorites and put the other tools in your own groups. See [Arrange the ribbon](my-tools.md#arrange-the-ribbon).
 - **Connect AI app.** One row for each AI app shows if it is connected. Your own settings stay as they are.
-- **Safer scripts.** Check code without running it, test saved tools without changing the model, and stop a runaway script.
+- **Safer scripts.** Check code without running it, test saved tools without changing the model, and stop a runaway loop. See [the limits](actions.md#execute-c-code).
 - **Revit API reference.** Check which Revit versions from 2022 to 2027 have an API member.
 
 See the [full list](roadmap.md#version-400).

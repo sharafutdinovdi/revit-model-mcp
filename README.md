@@ -35,7 +35,7 @@ Read-only mode is one switch away.
   </tr>
   <tr>
     <td width="50%"><img src="docs/assets/v4/connect-ai-app.png" alt="Connect AI app window with one row for each AI app" width="100%"><br><b>Connect AI app.</b> One row for each AI app shows if it is connected. Your own settings stay as they are.</td>
-    <td width="50%"><img src="docs/assets/v3/result-table.png" alt="Structured audit result table with inline progress" width="100%"><br><b>Safer scripts.</b> Check code without running it, test saved tools without changing the model, and stop a runaway script.</td>
+    <td width="50%"><img src="docs/assets/v3/result-table.png" alt="Structured audit result table with inline progress" width="100%"><br><b>Safer scripts.</b> Check code without running it, test saved tools without changing the model, and stop a runaway loop (<a href="docs/actions.md#execute-c-code">limits</a>).</td>
   </tr>
 </table>
 
