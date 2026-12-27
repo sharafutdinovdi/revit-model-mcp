@@ -284,9 +284,9 @@ Client reports and downloads publish new files atomically and refuse existing de
 ## Reusing successful procedures
 
 Saved tools appear in Revit on the Model MCP tab under My tools.
-My tools > AI sets controls built-in toolset selection.
+My tools > What AI can use controls built-in toolset selection.
 The always-listed `revit_list_tools` reports the active preset and disabled sets.
-My tools > AI sets enables workstation-disabled sets within the deployment selection.
+My tools > What AI can use enables workstation-disabled sets within the deployment selection.
 Loose-tool file export and import, ribbon visibility and order, and label or icon changes are managed in Revit in My tools; no MCP tool supports these operations.
 
 After a successful multi-step or C# procedure requested by the user, offer once to save it as a My tools procedure with parameters.
