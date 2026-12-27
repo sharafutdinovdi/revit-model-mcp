@@ -139,6 +139,42 @@ public static class JsonConfigEditor
         return InsertMember(text, servers.Value, indent => Entry(target, spec, unit, indent, newline, userEnv), unit, newline, 1);
     }
 
+    /// <summary>The entry on one line, or null when there is none. The text must have no comments.</summary>
+    internal static string? EntryText(McpClientTarget target, string text)
+    {
+        if (Find(ParseObject(text), target.RootKey) is not { Kind: NodeKind.Object } servers ||
+            Find(servers, McpServerSpec.Name) is not { } entry) return null;
+        // Line breaks inside JSON strings are escaped, so only the ones between the values go away.
+        return text.Substring(entry.Start, entry.End - entry.Start).Replace("\r", "").Replace("\n", "");
+    }
+
+    /// <summary>
+    ///     The command and arguments of an entry that holds nothing else but the variables the add-in sets itself.
+    ///     Null when the entry has anything of the user's own, such as other variables, headers, a url or unknown keys.
+    /// </summary>
+    internal static IReadOnlyList<string>? PlainCommand(McpClientTarget target, string text)
+    {
+        if (Find(ParseObject(text), target.RootKey) is not { Kind: NodeKind.Object } servers ||
+            Find(servers, McpServerSpec.Name) is not { Kind: NodeKind.Object } entry ||
+            entry.Members!.Select(member => member.Key).Distinct().Count() != entry.Members!.Count) return null;
+        string? command = null;
+        List<string>? arguments = [];
+        foreach (var member in entry.Members!)
+        {
+            switch (member.Key)
+            {
+                case "type" when ReadString(text, member.Value) == "stdio": break;
+                case "command": command = ReadString(text, member.Value); break;
+                case "args": arguments = ReadStrings(text, member.Value); break;
+                case "env" when member.Value.Kind == NodeKind.Object && member.Value.Members!.All(variable =>
+                    McpServerSpec.Env.Any(own => own.Key == variable.Key && own.Value == ReadString(text, variable.Value))):
+                    break;
+                default: return null;
+            }
+        }
+        return command is null || arguments is null ? null : [command, .. arguments];
+    }
+
     /// <summary>The environment members of the entry that the add-in does not set, as written in the file.</summary>
     internal static IReadOnlyList<string> UserEnv(McpClientTarget target, string text)
     {

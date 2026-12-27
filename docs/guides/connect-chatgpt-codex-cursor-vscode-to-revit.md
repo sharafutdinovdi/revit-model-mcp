@@ -6,6 +6,8 @@ description: "Connect local Codex, Cursor, or VS Code to Revit, and understand t
 
 Model MCP provides local stdio registration for Codex, Cursor, and VS Code with GitHub Copilot.
 ChatGPT cloud chat cannot start this local stdio server; the documented OpenAI route is local Codex registration.
+Codex in the ChatGPT desktop app and Codex in the terminal use the same registration.
+Cursor is now called Grok Build and still reads the Cursor settings file.
 There is no separate ChatGPT Desktop configuration target or recorded ChatGPT Desktop validation.
 The add-in runs on Windows with Revit 2022-2027, while a remote MCP client can use SSH.
 
@@ -15,7 +17,7 @@ The add-in runs on Windows with Revit 2022-2027, while a remote MCP client can u
    The MSI includes the server executable and needs no Python, uv or SDK installation.
 2. In **Model MCP > Model MCP > Connect AI app**, click **Connect** for Codex, Cursor or VS Code.
    The full-UI MSI also offers this choice in its final **Connect AI apps** step.
-   Click **Check connection** to verify the server and detected apps, then restart the selected client completely.
+   Click **Advanced > Test connection** to verify the server and detected apps, then restart the selected client completely.
 3. Ask: **Call `revit_ping`, then tell me which model is open.**
    A successful ping confirms Revit connectivity; the model response confirms project access.
 
