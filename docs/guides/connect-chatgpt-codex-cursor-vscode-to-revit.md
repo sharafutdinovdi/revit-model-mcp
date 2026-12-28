@@ -17,7 +17,7 @@ The add-in runs on Windows with Revit 2022-2027, while a remote MCP client can u
    The MSI includes the server executable and needs no Python, uv or SDK installation.
 2. In **Model MCP > Model MCP > Connect AI app**, click **Connect** for Codex, Cursor or VS Code.
    The full-UI MSI also offers this choice in its final **Connect AI apps** step.
-   Click **Advanced > Test connection** to verify the server and detected apps, then restart the selected client completely.
+   Click **Advanced > Check setup** to verify the server and detected apps, then restart the selected client completely.
 3. Ask: **Call `revit_ping`, then tell me which model is open.**
    A successful ping confirms Revit connectivity; the model response confirms project access.
 

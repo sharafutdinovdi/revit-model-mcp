@@ -123,7 +123,7 @@ Command buttons provide contextual help through F1.
 The Read-only toggle has an expanded tooltip with its lock scope and policy rules.
 
 - **Model MCP** opens the product menu.
-- **About** shows the product version, Revit year, update channel, and project links.
+- **About** shows the product version, Revit year, how updates arrive, and project links.
 - **Check for updates** runs the configured update check and reports results in Activity; it appears only on the GitHub release channel and respects update policy.
 - **Settings** opens `%LOCALAPPDATA%\RevitModelMcp` in Explorer for local settings and policy files.
 - **Language** changes the language of the add-in; by default it follows the language of Revit. See [interface languages](languages.md).
@@ -136,7 +136,7 @@ The Read-only toggle has an expanded tooltip with its lock scope and policy rule
   Ribbon and chat controls cannot override machine policy.
 - **Help** opens the installation documentation.
 - **Report issue** opens the GitHub issue chooser.
-- **Support developer** opens the project's Ko-fi page.
+- **About** also has the **Support the project** link, which opens the Ko-fi page.
 
 Document tabs show a 3 px blue border while Model MCP works in that document.
 Actions activate it immediately. Reads activate it after 1 second.
@@ -159,14 +159,14 @@ Apps that were not found are under **Other supported apps**, each with a link to
 When the MSI installed the bundled server, the entry starts that executable directly (`%LocalAppData%\Programs\Model MCP\server\revit-model-mcp.exe` for the single-user MSI, `%ProgramFiles%\Model MCP\server\revit-model-mcp.exe` for the multi-user MSI) and nothing else needs to be installed.
 Without it (add-in bundle or ZIP installs) the entry is `uvx revit-model-mcp`, and uv must be on the PATH.
 **Advanced** shows which one the window will write.
-The window does not install the apps or change their configuration until you choose **Connect**, **Update** or **Disconnect**.
+The window does not install the apps or change their configuration until you choose **Connect**, **Update connection**, **Connect and update** or **Disconnect**.
 
-**Advanced > Test connection** reads the local channel state and detected app configurations without changing them, then starts the bundled server briefly to verify its version and MCP tools.
+**Advanced > Check setup** reads the local channel state and detected app configurations without changing them, then starts the bundled server briefly to verify its version and MCP tools.
 Each line starts with **ok**, **not connected**, **warning** or **problem** and gives advice; the startup check stops after about 20 seconds and closes its process.
 **not connected** means the app is installed but has no `revit-model-mcp` entry; it is not an error.
 The `uvx` version cannot be checked offline.
-The modal window cannot serve Revit API requests: close it and ask your AI app to call `revit_ping` for the full connection check.
-**Advanced** also has the agent skill option, the Claude Code command for pasting into a terminal yourself, and **Open backup folder**.
+To check Revit too, close the window and ask your AI app: **What model is open in Revit?** Revit cannot answer while the window is open.
+**Advanced** also has **Add Revit instructions to the AI app** (the agent skill), the Claude Code command for pasting into a terminal yourself, and **Open backup folder**.
 
 ![Connect AI app window with one row for each AI app](assets/v4/connect-ai-app.png)
 
@@ -175,7 +175,7 @@ All boxes start unchecked; only selected apps receive an entry, through the same
 Claude Code is offered only when `claude.exe` is on PATH; registration uses the shared command with `--scope user`, has a 30-second timeout, and reports failure in the window.
 Silent installs (`/qn`, WinGet and updater auto mode), upgrades, repairs and uninstalls never open this window or change client settings.
 MultiUser installs skip this step entirely to avoid writing an administrator's profile; each user connects later from Revit.
-Restart connected apps, open a model in Revit, and ask the app to call `revit_ping` and describe the open model; registration alone does not prove connectivity.
+Restart the connected apps, open a model in Revit and ask your AI app: **What model is open in Revit?** Registration alone does not prove connectivity.
 
 ![Connect AI apps window at the end of the installer, with no app selected](assets/gallery/installer-connect.png)
 
@@ -193,19 +193,19 @@ Each app shows one state:
 
 - **Connect** button: at least one installed part of the app has no `revit-model-mcp` entry, and no part has an entry that starts another command. **Connect** creates the missing entry and never replaces an existing one.
 - **Connected**: every installed part has the entry, and it starts the server the window would write (same command and arguments; the environment is not compared).
-- **Connected to a different version.**: the entry starts another command, for example `uvx revit-model-mcp==0.6.0` while the bundled executable is installed. **Update** replaces only that entry with the one the window would write, keeps the environment variables you added to it, and also connects the parts that have no entry yet. Nothing is changed until you press the button.
-- **Claude Code has its own settings for Model MCP. They were not changed.**: the Claude Code entry has environment variables, headers, a URL or other keys of your own, so **Update** leaves it alone. To replace it, run `claude mcp remove revit-model-mcp --scope user`, then the command from **Advanced > Copy the Claude Code command**.
+- **Connected to another version of Model MCP.**: the entry starts another command, for example `uvx revit-model-mcp==0.6.0` while the bundled executable is installed. **Update connection** replaces only that entry with the one the window would write and keeps the environment variables you added to it. When a part of the app has no entry yet, the button is **Connect and update**, and the row says that it connects that part too. Nothing is changed until you press the button.
+- **Claude Code has its own settings for Model MCP. They were not changed.**: the Claude Code entry has environment variables, headers, a URL or other keys of your own, so **Update connection** leaves it alone. To replace it, run `claude mcp remove revit-model-mcp --scope user`, then the command from **Advanced > Copy the Claude Code command**.
 - **The change ... could not be confirmed.**: the settings read after the change do not show it. **Show details** says what was found.
 - **Could not connect.** or **The settings file cannot be read.**: the file cannot be read or is not valid JSON or TOML, or the entry uses a layout the add-in does not edit (for example an inline TOML table). The file is left untouched; fix it by hand and press **Try again**. **Show details** has the path and the reason. When only one part of Claude fails, **Try again** repeats only that part.
-- **The settings are in a network folder. Not checked.**: `CODEX_HOME` points to a network folder. The window contacts it only when you press **Check** or **Test connection**. The installer window does not list Codex in this case.
+- **The settings are in a network folder. Not checked.**: `CODEX_HOME` points to a network folder. The window contacts it only when you press **Check** or **Check setup**. The installer window does not list Codex in this case.
 
 The **⋯** menu of an app has **Disconnect**, **Open settings file** and, when the add-in made a backup, **Show backup**.
 **Disconnect** removes the entry from every part of the app.
 
-Connect, Update and Disconnect change only the `revit-model-mcp` entry. Other servers, comments, unknown keys and indentation stay as they were. Before every change the add-in copies the old file next to it as `<file>.<yyyyMMdd-HHmmss>.bak`, then replaces the file in one step. Restart the app to load the change.
+**Connect**, **Update connection**, **Connect and update** and **Disconnect** change only the `revit-model-mcp` entry. Other servers, comments, unknown keys and indentation stay as they were. Before every change the add-in copies the old file next to it as `<file>.<yyyyMMdd-HHmmss>.bak`, then replaces the file in one step. Restart the app to load the change.
 
 Claude Code is part of the Claude card when `claude.exe` is in a local PATH folder (network folders are skipped).
-The window reads the user entry in the Claude Code settings to show its state and never writes that file: **Connect**, **Update** and **Disconnect** run `claude mcp` commands with `--scope user`, so there is no backup file for it.
+The window reads the user entry in the Claude Code settings to show its state and never writes that file: **Connect**, **Update connection**, **Connect and update** and **Disconnect** run `claude mcp` commands with `--scope user`, so there is no backup file for it.
 **Advanced > Copy the Claude Code command** copies the command for a terminal. With an MSI installation it uses the bundled executable, not uvx.
 For a remote workstation, a managed install pinned to a release, or settings the window does not write, edit the configuration by hand as described above.
 
@@ -279,7 +279,7 @@ Close Revit, then remove the add-in from **Apps > Installed apps** (or delete th
 
 Model MCP keeps activity logs, settings and the HTTP access key, saved tools and packs, and audit history in `%LOCALAPPDATA%\RevitModelMcp` and `%LOCALAPPDATA%\revit-model-mcp`. Remove them in either way:
 
-- Open **About** in the Model MCP ribbon tab, choose **Delete local data...** and confirm. While Revit stays open, Model MCP recreates a few active lock, key and instance files until Revit closes, so this does not leave the folders empty.
+- Open **About** in the Model MCP ribbon tab, choose **Delete Model MCP data…** and confirm. While Revit stays open, Model MCP recreates a few active lock, key and instance files until Revit closes, so this does not leave the folders empty.
 - Close Revit and run `revit-model-mcp clear-data --yes`. This removes both folders completely. Add `--dry-run` to preview or `--json` for machine-readable output. If some files are still in use, close Revit and run the command again.
 
 If read-only mode is on, turn it off first: cleanup refuses to delete anything while the workstation lock is active.
