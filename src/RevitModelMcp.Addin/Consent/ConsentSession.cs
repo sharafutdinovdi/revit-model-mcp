@@ -17,8 +17,6 @@ using RevitModelMcp.Policy;
 
 namespace RevitModelMcp.Consent;
 
-internal sealed record ConsentReview(string Heading, string Details, string Source, string Verb, string Binding);
-
 internal sealed class ConsentSession
 {
     private readonly CodeConsent _grants = new();
@@ -135,7 +133,7 @@ internal sealed class ConsentSession
                 continue;
             }
             if (review is null) continue;
-            _window = new ConsentWindow(review.Heading, review.Details, review.Source, review.Verb, deadline, application.MainWindowHandle, poll: poll);
+            _window = new ConsentWindow(review, deadline, application.MainWindowHandle, poll: poll);
             ActivityPaneAutoShow.EnsureShown();
             Audit(Loc.Source("Code review: {0}; client {1}; request {2}; waiting for approval; binding {3}.",
                 job.Command, job.ClientName, job.JobId, review.Binding[..12]));
@@ -256,22 +254,25 @@ internal sealed class ConsentSession
         var binding = RibbonBinding(ExecutionBinding(tool, presentation.TransactionMode), presentation.TransactionMode, inputs);
         if (_active._ribbonBindings.Contains(binding)) return true;
         CodeSource.ValidateDisplayText(tool.Code);
-        var details = new List<string>
+        var facts = new List<ConsentFact>
         {
-            presentation.Label,
-            Loc.F("Tool: {0}", tool.Name),
-            Loc.F("Revision: {0}", tool.Revision),
-            Loc.F("Model: {0}", documentTitle),
-            Loc.F("Transaction: {0}", presentation.TransactionMode)
+            new(Loc.T("Tool ID"), tool.Name),
+            new(Loc.T("Version ID"), tool.Revision),
+            new(Loc.F("Transaction: {0}", presentation.TransactionMode)),
+            // One approval covers both buttons of the form.
+            tool.Mode == "read" ? CodeReviews.UndoFact(keepsChanges: false) : new(Loc.T("Run keeps the changes, and Undo in Revit takes them back in one step. Preview does not keep them. This covers only models that were open before the run."))
         };
         if (tool.Pack is not null)
         {
-            details.Add(Loc.F("Pack: {0} {1}", tool.Pack.Name, tool.Pack.Version));
-            details.Add(Loc.F("Declared publisher: {0} (not verified)", tool.Pack.Publisher));
+            facts.Add(CodeReviews.PackFact(tool.Pack.Name, tool.Pack.Version));
+            facts.AddRange(CodeReviews.PublisherFacts(tool.Pack.Publisher, pinned: false));
         }
-        if (inputs is not null) details.Add(Loc.T("Input SHA-256 digests:") + "\n" + inputs);
-        var window = new ConsentWindow(Loc.T("Review saved tool"), string.Join("\n", details), tool.Code, Loc.T("Approve and run"),
-            DateTimeOffset.UtcNow + CodeConsent.Lifetime, handle, owner);
+        if (inputs is not null) facts.Add(new(Loc.T("Input SHA-256 digests:"), DisplayText.Block(inputs), IsBlock: true));
+        // An approval with input files covers these exact files, so other files need a new one.
+        var review = new ConsentReview(Loc.F("Run {0}", DisplayText.Line(presentation.Label, DisplayText.NameLength)), DisplayText.Line(documentTitle),
+            facts, tool.Code, Loc.T("Approve and run"), binding)
+        { Remembered = inputs is null };
+        var window = new ConsentWindow(review, DateTimeOffset.UtcNow + CodeConsent.Lifetime, handle, owner);
         window.ShowDialog();
         if (!window.Approved || ExecutionRefusal("run-tool", JobOrigin.Ribbon) is not null) return false;
         _active._ribbonBindings.Add(binding);

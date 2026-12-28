@@ -684,7 +684,7 @@ internal static class DocumentActions
         var relinquish = action.Relinquish == "custom"
             ? string.Join(", ", action.RelinquishFlags!.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}={pair.Value}"))
             : action.Relinquish;
-        var description = $"Synchronize '{document.Title}' with central {central}, comment '{action.Comment}', relinquish {relinquish}, compact={action.Compact}, save local before={action.SaveLocalBefore}, after={action.SaveLocalAfter}.";
+        var description = $"Synchronize '{document.Title}' with central {central}\nComment '{action.Comment}', relinquish {relinquish}, compact={action.Compact}, save local before={action.SaveLocalBefore}, after={action.SaveLocalAfter}.";
         var confirmation = Confirm("sync-document", document, action, description);
         if (confirmation is not null) return confirmation;
         using var transactionOptions = new TransactWithCentralOptions();

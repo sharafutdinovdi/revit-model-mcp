@@ -671,12 +671,38 @@ def env_flag(name: str, default: bool = False) -> bool:
     raise ValueError(f"{name} must be 1/0, true/false, yes/no or on/off.")
 
 
+# The rules match PathInText in CommandResponseJsonSerializer.cs. A folder can contain a comma, a semicolon
+# or an apostrophe, so the path goes on while a separator follows. Hiding too much is safer than showing a folder.
+_FORWARD_SHARE = r"(?<![:\w/])//(?=[^\\/\s]+[\\/])"
+# A file name with a common extension before a semicolon or a closing quote. The text after it is a message.
+_FILE_END = (
+    r"(?i:(?<=\.cs)|(?<=\.md)"
+    r"|(?<=\.(?:rvt|rfa|rte|rft|nwc|nwd|nwf|ifc|dwg|dxf|dgn|dwf|sat|skp|rcp|rcs|pdf|csv|xls|doc|txt|log|xml"
+    r"|png|jpg|bmp|zip|bak|tmp|dll|exe|msi))"
+    r"|(?<=\.(?:json|xlsx|xlsm|docx|dwfx|html|jpeg|tiff))|(?<=\.addin))(?:;|'(?!\w))"
+)
+_PATH_END = (
+    r"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|(?<=[\s\"'(\[,;=])\\\\[^\\/\s]|RSN://"
+    rf"|{_FORWARD_SHARE}|(?<![A-Za-z])[A-Za-z][A-Za-z0-9+.-]{{1,20}}://|{_FILE_END})"
+)
+
+
+def _path_body(plain_slash: str) -> str:
+    return (
+        rf"(?>[\\/]*)(?:(?:(?:(?!{_PATH_END})(?:[^\":\r\n<>|\\/]|{plain_slash}))+"
+        rf"(?:(?!{_PATH_END}|{plain_slash})[\\/])+)+"
+        rf"(?:(?!{_PATH_END})[^\"':\r\n,;<>|\\/])*"
+        rf"|(?:(?!{_PATH_END})[^\"':\r\n,;<>|\\/])+)"
+    )
+
+
+# A run of separators can start a path only at its beginning, which keeps the time linear.
+# In a path with backslashes, 1/2 is a count in the message.
 _WINDOWS_PATH = re.compile(
-    r"(?<!\w)(?:[A-Za-z]:[\\/]|(?:\\\\|(?<!:)//)[^\\/\s\"'`,;:!?()<>|]+[\\/]"
-    r"(?:[^\\/\s\"'`,;:!?()<>|]+(?: [^\\/\s\"'`,;:!?()<>|]+)*)[\\/])"
-    r"(?:(?>[^\\/\s\"'`,;:!?()<>|]+(?: [^\\/\s\"'`,;:!?()<>|]+)*)[\\/])*"
-    r"(?:[^\\/\s\"'`,;:!?()<>|]+(?: [^\\/\s\"'`,;:!?()<>|]+)*?\.[A-Za-z0-9]{1,10}\b"
-    r"|[^\\/\s\"'`,;:!?()<>|]*[^\\/\s\"'`,;:!?()<>|.])"
+    r"(?:(?:\\\\[?.]\\)?(?<![A-Za-z])[A-Za-z]:\\|(?<!\\)(?<![\\/]{2})\\\\)"
+    + _path_body(r"(?<=[0-9])/(?=[0-9])")
+    + rf"|(?:(?<![A-Za-z])[A-Za-z]:/|RSN://|{_FORWARD_SHARE})"
+    + _path_body(r"(?!)")
 )
 _TEXT_FIELDS = {
     "confirmationText",
@@ -713,7 +739,7 @@ def redact_model_paths(value: Any) -> Any:
         if isinstance(item, list):
             return [scrub(nested, text_field, (*path, "[]")) for nested in item]
         if text_field and isinstance(item, str):
-            return _WINDOWS_PATH.sub(lambda match: PureWindowsPath(match.group()).name, item)
+            return _WINDOWS_PATH.sub(lambda match: re.split(r"[\\/]", match.group())[-1], item)
         return item
 
     return scrub(value)

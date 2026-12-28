@@ -8,6 +8,12 @@ from revit_model_mcp import data_cleanup
 from revit_model_mcp.data_cleanup import clear_local_data, inspect_local_data
 
 
+@pytest.fixture(autouse=True)
+def empty_policy(monkeypatch):
+    """The policy of the workstation must not change these tests."""
+    monkeypatch.setattr("revit_model_mcp.policy.load_policy", dict)
+
+
 def _populate(root):
     for name in data_cleanup.DIRECTORY_NAMES:
         nested = root / name / "Packs" / "deep"
@@ -158,6 +164,15 @@ def test_read_only_lock_blocks_cleanup(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     assert data_cleanup.main(["--yes"]) == 2
     assert "read-only lock is active" in capsys.readouterr().err
+    assert len(_all_files(tmp_path)) == before
+
+
+def test_read_only_policy_blocks_cleanup(tmp_path, monkeypatch):
+    _populate(tmp_path)
+    before = len(_all_files(tmp_path))
+    monkeypatch.setattr("revit_model_mcp.policy.load_policy", lambda: {"ReadOnly": True})
+    result = clear_local_data(tmp_path)
+    assert result.blocked
     assert len(_all_files(tmp_path)) == before
 
 

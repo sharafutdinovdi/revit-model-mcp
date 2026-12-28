@@ -302,6 +302,7 @@
       "ConsentSession.cs"
     ],
     "Approve and run": [
+      "CodeReviews.cs",
       "ConsentSession.cs"
     ],
     "Arguments:": [
@@ -344,9 +345,11 @@
     "By {0} @author": [
       "CatalogueWindow.Catalog.cs"
     ],
+    "C# code from an AI app can change your model and files, run programs and send data with your Windows account.": [
+      "CodeConsentRibbon.cs"
+    ],
     "C# source": [
       "CodeDiffViewer.cs",
-      "ToolCodeWindow.xaml",
       "ToolShareDialogs.cs"
     ],
     "C# tools can access files, the network and your Revit model. Import only code you have read or that comes from an author you trust.": [
@@ -459,8 +462,7 @@
       "SettingsWindow.cs"
     ],
     "Changes the model": [
-      "CatalogueWindow.Cards.cs",
-      "ToolShareDialogs.cs"
+      "CatalogueWindow.Cards.cs"
     ],
     "Change…": [
       "PackRunWindow.Cards.cs"
@@ -652,8 +654,7 @@
       "CatalogueWindow.xaml"
     ],
     "Client: {0} (reported by the AI app, not verified)": [
-      "CodeReviews.cs",
-      "PackBridgeHandlers.cs"
+      "CodeReviews.cs"
     ],
     "Close": [
       "AboutWindow.xaml",
@@ -683,6 +684,7 @@
     ],
     "Code ({0})": [
       "CodeConsentRibbon.cs",
+      "ConsentWindow.cs",
       "PackReviewWindow.xaml.cs"
     ],
     "Code approval is unavailable during journal playback.": [
@@ -717,9 +719,6 @@
     ],
     "Code first": [
       "ToolsetSettingsStore.cs"
-    ],
-    "Code is not sandboxed. It runs with your Windows permissions. Revit rollback cannot undo file, process, network, or explicit save effects.": [
-      "ConsentWindow.cs"
     ],
     "Code is off for this Revit session.": [
       "CodeConsentRibbon.cs"
@@ -822,7 +821,6 @@
       "RibbonToolRunner.cs"
     ],
     "Copy": [
-      "CodeDiffViewer.cs",
       "ToolShareDialogs.cs"
     ],
     "Copy @verb": [
@@ -832,7 +830,11 @@
       "PackRunWindow.Cards.cs",
       "PaneText.cs"
     ],
+    "Copy changes": [
+      "CodeDiffViewer.cs"
+    ],
     "Copy code": [
+      "CodeDiffViewer.cs",
       "ToolCodeWindow.xaml"
     ],
     "Copy created nothing in {0}: Revit removed every copy.": [
@@ -942,13 +944,6 @@
     "Custom @role": [
       "SettingsWindow.cs"
     ],
-    "Declared publisher": [
-      "PackReviewWindow.xaml.cs"
-    ],
-    "Declared publisher: {0} (not verified)": [
-      "ConsentSession.cs",
-      "PackBridgeHandlers.cs"
-    ],
     "Default folder": [
       "PackRunWindow.Cards.cs"
     ],
@@ -1011,6 +1006,7 @@
       "SettingsWindow.cs"
     ],
     "Description": [
+      "CodeReviews.cs",
       "PackExportWindow.cs",
       "PackReviewWindow.xaml.cs"
     ],
@@ -1119,7 +1115,8 @@
       "PackCatalog.cs",
       "PackReviewWindow.xaml.cs",
       "PackRunWindow.Cards.cs",
-      "RibbonToolRunner.cs"
+      "RibbonToolRunner.cs",
+      "ToolShareDialogs.cs"
     ],
     "Edit…": [
       "CatalogueWindow.xaml.cs"
@@ -1325,6 +1322,10 @@
     ],
     "Found {0} {1} manifests for Revit {2}: {3}. Remove the extra copy so older builds do not shadow updates.": [
       "AddinManifestDiagnostic.cs"
+    ],
+    "From the Model MCP catalog": [
+      "CodeReviews.cs",
+      "PackReviewWindow.xaml.cs"
     ],
     "Get more": [
       "CatalogueWindow.xaml"
@@ -1617,8 +1618,7 @@
       "ControlChannel.cs"
     ],
     "Manages its own transactions": [
-      "CatalogueWindow.Cards.cs",
-      "ToolShareDialogs.cs"
+      "CatalogueWindow.Cards.cs"
     ],
     "Maximum: {0}.": [
       "RibbonToolRunner.cs"
@@ -1700,7 +1700,7 @@
       "DiscoveryCatalogue.cs"
     ],
     "Model: {0}": [
-      "ConsentSession.cs"
+      "ConsentReview.cs"
     ],
     "Modeller": [
       "ToolsetSettingsStore.cs"
@@ -2070,6 +2070,7 @@
       "PackCatalogueActions.cs"
     ],
     "Pack author’s instructions (untrusted)": [
+      "PackBridgeHandlers.cs",
       "PackReviewWindow.xaml.cs"
     ],
     "Pack button unavailable": [
@@ -2167,8 +2168,7 @@
       "PackModels.cs"
     ],
     "Pack: {0} {1}": [
-      "ConsentSession.cs",
-      "PackBridgeHandlers.cs"
+      "CodeReviews.cs"
     ],
     "Parameter.Set(double) expects internal units (feet, radians). Convert with UnitUtils.ConvertToInternalUnits.": [
       "gotchas.json"
@@ -2187,9 +2187,6 @@
     ],
     "Pinned elements and group members fail to move or break group consistency. Check Pinned and GroupId first.": [
       "gotchas.json"
-    ],
-    "Pinned first-party pack": [
-      "PackReviewWindow.xaml.cs"
     ],
     "Pipe: {0}. HTTP: {1}. File channel and discovery: {2}.": [
       "HttpListenerStatus.cs"
@@ -2287,7 +2284,12 @@
     "Publisher URL": [
       "PackReviewWindow.xaml.cs"
     ],
+    "Publisher named in the pack": [
+      "CodeReviews.cs",
+      "PackReviewWindow.xaml.cs"
+    ],
     "Publisher not verified": [
+      "CodeReviews.cs",
       "PackReviewWindow.xaml.cs"
     ],
     "Put new tools in this group": [
@@ -2320,12 +2322,12 @@
     "Read only": [
       "CatalogueWindow.Cards.cs",
       "PackRunWindow.Cards.cs",
-      "SettingsWindow.cs",
-      "ToolShareDialogs.cs"
+      "SettingsWindow.cs"
     ],
     "Read-only": [
       "PackCatalog.cs",
-      "ReadOnlyRibbon.cs"
+      "ReadOnlyRibbon.cs",
+      "ToolShareDialogs.cs"
     ],
     "Read-only is enforced by workstation policy.": [
       "ReadOnlyRibbon.cs"
@@ -2504,9 +2506,6 @@
     "Review and re-export named prototype drafts as v2, then use Install pack.": [
       "ToolShare.cs"
     ],
-    "Review saved tool": [
-      "ConsentSession.cs"
-    ],
     "Review the current tool in My tools.": [
       "MyToolsRibbon.cs"
     ],
@@ -2519,15 +2518,14 @@
     "Review {0}": [
       "ToolShareDialogs.cs"
     ],
-    "Revision: {0}": [
-      "CodeReviews.cs",
-      "ConsentSession.cs"
-    ],
     "Revit access: this window blocks Revit requests. Close it and ask your AI app to call revit_ping.": [
       "ConnectText.cs"
     ],
     "Revit could not queue this request. Finish any active command and try again.": [
       "PackRunHost.cs"
+    ],
+    "Revit does not keep the changes in models that were open before the run. Models that the code opens are not covered.": [
+      "CodeReviews.cs"
     ],
     "Revit is already processing a form request.": [
       "PackRunHost.cs"
@@ -2541,8 +2539,8 @@
     "Revit reports no undo entry that belongs to this MCP action; only the newest MCP action can be undone": [
       "UndoEligibility.cs"
     ],
-    "Revit rolls back model changes. File, process, network, and explicit save effects are not rolled back.": [
-      "CodeReviews.cs"
+    "Revit will not ask again for this version of the tool until you close Revit.": [
+      "ConsentWindow.cs"
     ],
     "Ribbon @client name": [
       "ActivityTitleBuilder.cs"
@@ -2585,7 +2583,6 @@
     ],
     "Run": [
       "CatalogueWindow.Cards.cs",
-      "CodeReviews.cs",
       "RibbonToolRunner.cs"
     ],
     "Run C#": [
@@ -2606,6 +2603,9 @@
     "Run and manage approved saved C# tools.": [
       "Application.cs"
     ],
+    "Run keeps the changes, and Undo in Revit takes them back in one step. Preview does not keep them. This covers only models that were open before the run.": [
+      "ConsentSession.cs"
+    ],
     "Run tool": [
       "PackRunData.cs",
       "RibbonToolRunner.cs"
@@ -2613,6 +2613,7 @@
     "Run {0}": [
       "CatalogueWindow.Cards.cs",
       "CodeReviews.cs",
+      "ConsentSession.cs",
       "RibbonToolRunner.cs"
     ],
     "Run {0} as a dry run": [
@@ -2650,9 +2651,6 @@
     ],
     "Runs code written by the AI. It can change anything you can change.": [
       "DiscoveryCatalogue.cs"
-    ],
-    "Runs with your Windows permissions. Installing does not run tools or approve later runs.": [
-      "PackReviewWindow.xaml"
     ],
     "Run…": [
       "CatalogueWindow.xaml.cs"
@@ -2939,6 +2937,9 @@
     "Support developer": [
       "AboutWindow.xaml"
     ],
+    "Supported Revit versions": [
+      "PackReviewWindow.xaml.cs"
+    ],
     "Switching from true to false silently overwrites differing values across group instances, and some parameter types do not support it.": [
       "gotchas.json"
     ],
@@ -2965,9 +2966,6 @@
     ],
     "Take the selected tools off the ribbon. They stay in My tools.": [
       "RibbonLayoutWindow.xaml"
-    ],
-    "Target model: {0}": [
-      "CodeReviews.cs"
     ],
     "Target process or document '{0}' is not open in this Revit instance; the active document is '{1}'. Pass `document` or call revit_activate_document.": [
       "ControlChannel.cs"
@@ -2998,9 +2996,6 @@
     ],
     "Test connection": [
       "ConnectText.cs"
-    ],
-    "Tested in Revit": [
-      "PackReviewWindow.xaml.cs"
     ],
     "Tested in Revit {0}": [
       "ToolShareDialogs.cs"
@@ -3522,14 +3517,18 @@
     "Then ask: \"{0}\"": [
       "ConnectText.cs"
     ],
+    "These tools run with your Windows account. Installing adds them to My tools and does not run them.": [
+      "PackBridgeHandlers.cs",
+      "PackReviewWindow.xaml"
+    ],
     "They hold activity logs, settings and the HTTP access key, saved tools and packs, and audit history.": [
       "AboutWindow.xaml.cs"
     ],
     "This Revit": [
       "ConnectionCheck.cs"
     ],
-    "This action does not approve or run the pack's tools.": [
-      "PackBridgeHandlers.cs"
+    "This code can change your model and files, run programs and send data with your Windows account. Undo in Revit does not bring back saved files or data that was sent.": [
+      "ConsentReview.cs"
     ],
     "This deletes the following folders and everything in them:": [
       "AboutWindow.xaml.cs"
@@ -3597,6 +3596,9 @@
     "This tool changes the model. Preview runs it and rolls the changes back.": [
       "RibbonToolRunner.cs"
     ],
+    "This tool manages its own model changes": [
+      "ToolShareDialogs.cs"
+    ],
     "This update is temporarily blocked after a failed installation or checksum check.": [
       "UpdateService.cs"
     ],
@@ -3626,6 +3628,10 @@
     ],
     "Tool": [
       "CatalogueWindow.Cards.cs"
+    ],
+    "Tool ID": [
+      "CodeReviews.cs",
+      "ConsentSession.cs"
     ],
     "Tool code must be normalized before export.": [
       "ToolShare.cs"
@@ -3739,9 +3745,6 @@
     "Tool was not saved: invalid Script.Execute signature.": [
       "CodeExecution.cs"
     ],
-    "Tool: {0}": [
-      "ConsentSession.cs"
-    ],
     "Tools": [
       "CatalogueWindow.xaml",
       "RibbonToolPicker.xaml"
@@ -3802,6 +3805,9 @@
     ],
     "Undo in Revit reverts model edits.": [
       "PackRunWindow.Cards.cs"
+    ],
+    "Undo in Revit takes back the changes in one step in each model that was open before the run. Models that the code opens are not covered.": [
+      "CodeReviews.cs"
     ],
     "Undoing the last action": [
       "ActivityTitleBuilder.cs"
@@ -3918,6 +3924,10 @@
     "Version": [
       "PackExportWindow.cs",
       "PackReviewWindow.xaml.cs"
+    ],
+    "Version ID": [
+      "CodeReviews.cs",
+      "ConsentSession.cs"
     ],
     "Version {0}": [
       "PackReviewWindow.xaml.cs"

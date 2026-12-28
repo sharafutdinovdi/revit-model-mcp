@@ -185,7 +185,7 @@ Polling `revit_jobs` with the returned job ID retrieves the original result.
 A timeout or failed verification can follow a committed change.
 Resubmitting can repeat that change.
 
-The first local run of an execution binding in each Revit process opens **Review saved tool**.
+The first local run of an execution binding in each Revit process opens an approval window named **Run &lt;label&gt;**.
 A changed definition or transaction mode requires a new review.
 The window shows the complete source inline with line numbers and wrapping.
 **Approve and run** becomes available after the window has been in the foreground for 1.5 seconds.
@@ -199,7 +199,7 @@ With the switch on, each chat run requires a separate approval in Revit, even fo
 An AI app confirmation token, a saved-tool signature, and pack installation do not grant this approval.
 The approval click comes from the person controlling the Revit desktop; it is not a sandbox.
 
-Tools with inputs open **Run <label>**, a schema-generated form with typed controls, optional-field labels and a hint below each field.
+Tools with inputs open **Run &lt;label&gt;**, a schema-generated form with typed controls, optional-field labels and a hint below each field.
 Validation uses the same Core validator as `revit_run_tool` and identifies the field by its title or parameter name in errors.
 An empty or whitespace-only text box is omitted from arguments; a required field then reports its missing field label before execution.
 Optional blank text boxes and enum fields without a selection are also omitted.
@@ -208,7 +208,7 @@ The form remembers the last validated arguments for the current Windows user.
 Action tools with inputs also offer **Preview**, which rolls back Revit model changes and displays the result.
 Transaction mode comes from **Edit…** in the **My tools** window, not from a per-run choice.
 Tools without inputs skip the form and use the stored transaction mode.
-Action tools without inputs require **Run <label>?** confirmation before execution.
+Action tools without inputs require **Run &lt;label&gt;?** confirmation before execution.
 Read tools run with rollback.
 Execution displays a wait cursor and a status window.
 The result window shows **Done**, **Preview finished. Nothing was changed.** or **Failed**, followed by the summary.

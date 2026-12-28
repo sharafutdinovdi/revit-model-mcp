@@ -97,23 +97,23 @@ internal sealed class PackBridgeHandlers(IPackBridgeBackend backend, PackTransfe
         var entry = FindReview(scope, request.ReviewId, request.ConfirmToken);
         var review = entry?.Mutation?.Review ?? throw new InvalidOperationException("The pack review expired or changed. Review it again.");
         if (MutationRefusal(review.Operation, scope.Origin) is string refusal) throw new InvalidOperationException(refusal);
-        var full = new StringBuilder();
-        foreach (var member in review.Members)
-        {
-            if (member.Before is not null) full.AppendLine($"// Current source: {member.OriginalName}").AppendLine(member.Before.Code);
-            if (member.After is not null) full.AppendLine($"// Incoming source: {member.OriginalName}").AppendLine(member.After.Code);
-        }
         var manifest = review.Manifest;
-        var details = string.Join("\n",
-            Loc.F("Client: {0} (reported by the AI app, not verified)", ConsentSession.CurrentJob?.ClientName ?? scope.Client),
-            Loc.F("Pack: {0} {1}", manifest?.Name, manifest?.Version),
-            Loc.F("Declared publisher: {0} (not verified)", manifest?.Publisher),
-            Loc.F("Fingerprint: {0}", review.Identity?.Fingerprint),
-            Loc.T("This action does not approve or run the pack's tools."),
-            string.Join("\n", review.Warnings.Select(warning => Loc.Message(warning))),
-            string.Join("\n", review.Members.Select(member => $"{member.OriginalName} → {member.FinalName}: {PackReviewWindow.DispositionText(member.Disposition)}")));
+        var facts = new List<ConsentFact> { CodeReviews.PackFact(manifest?.Name, manifest?.Version) };
+        facts.AddRange(CodeReviews.PublisherFacts(manifest?.Publisher, review.Identity is not null && FirstPartyPacks.IsPinned(review.Identity)));
+        facts.Add(new(Loc.F("Fingerprint: {0}", review.Identity?.Fingerprint)));
+        facts.Add(CodeReviews.ClientFact(ConsentSession.CurrentJob?.ClientName ?? scope.Client));
+        facts.AddRange(review.Warnings.Select(warning => new ConsentFact(DisplayText.Block(Loc.Message(warning)))));
+        if (!string.IsNullOrWhiteSpace(manifest?.AiInstruction))
+            facts.Add(new(Loc.T("Pack author’s instructions (untrusted)"), DisplayText.Block(manifest!.AiInstruction), IsBlock: true));
+        facts.AddRange(review.Members.Select(member =>
+            new ConsentFact($"{member.OriginalName} → {member.FinalName}: {PackReviewWindow.DispositionText(member.Disposition)}")));
         var heading = review.Status == "update" || review.Installed is not null ? Loc.T("Update tool pack") : Loc.T("Install tool pack");
-        return new(heading, details, full.ToString(), heading, ReviewBinding(entry!));
+        return new(heading, null, facts, null, heading, ReviewBinding(entry!))
+        {
+            Warning = Loc.T("These tools run with your Windows account. Installing adds them to My tools and does not run them."),
+            Changes = [.. review.Members.Where(member => member.Before is not null || member.After is not null).Select(member =>
+                new ConsentChange($"{member.OriginalName}: {PackReviewWindow.DispositionText(member.Disposition)}", member.Before?.Code, member.After?.Code))]
+        };
     }
 
     internal PackApplyResponse Apply(UIApplication application, PackBridgeScope scope, PackApplyRequest request)

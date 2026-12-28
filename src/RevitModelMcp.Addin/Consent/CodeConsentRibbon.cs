@@ -68,9 +68,13 @@ internal sealed class CodeConsentRibbon : ICommand
         }
         else
         {
-            var window = new ConsentWindow(Loc.T("Allow code requests?"),
-                Loc.T("Each request still needs approval in Revit. The switch turns off when Revit closes."), null,
-                Loc.T("Turn on for this session"), DateTimeOffset.UtcNow + CodeConsent.Lifetime, ComponentManager.ApplicationWindow);
+            var review = new ConsentReview(Loc.T("Allow code requests?"), null,
+                [new(Loc.T("Each request still needs approval in Revit. The switch turns off when Revit closes."))],
+                null, Loc.T("Turn on for this session"), "")
+            {
+                Warning = Loc.T("C# code from an AI app can change your model and files, run programs and send data with your Windows account.")
+            };
+            var window = new ConsentWindow(review, DateTimeOffset.UtcNow + CodeConsent.Lifetime, ComponentManager.ApplicationWindow);
             window.ShowDialog();
             if (window.Approved && CanExecute(parameter)) channel.Consent.SetEnabled(true);
         }

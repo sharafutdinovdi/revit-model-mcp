@@ -292,12 +292,55 @@ public sealed class CommandResponseJsonSerializerTests
     [Arguments(@"C:\O'Brien; Sons, Inc\A.rvt", "A.rvt")]
     [Arguments(@"C:\\Clients, Inc\\A.rvt", "A.rvt")]
     [Arguments(@"\\?\C:\Clients, Inc\A.rvt", "A.rvt")]
+    [Arguments(@"Cannot open C:\Smith, Jones\Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"Cannot open C:\Smith; Jones\O'Brien\Tower.rvt.", "Cannot open Tower.rvt.")]
+    [Arguments(@"Cannot open 'C:\O'Brien, Inc\Tower.rvt', skipped", "Cannot open 'Tower.rvt', skipped")]
+    [Arguments(@"Cannot open ""C:\Smith, Jones\Tower.rvt"", skipped", @"Cannot open ""Tower.rvt"", skipped")]
+    [Arguments(@"Cannot open C:\\Smith, Jones\\Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"Cannot open \\?\C:\Smith, Jones\Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"Copied C:\Smith, Jones\A.rvt, \\srv\Smith, Jones\B.rvt and RSN://srv/Smith, Jones/C.rvt", "Copied A.rvt, B.rvt and C.rvt")]
+    [Arguments(@"Cannot open C:\'24 Projects\Private\Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"Cannot open C:\, old\; new\Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"Saved C:\Models\A.rvt; rollback unverified (1/2 elements).", "Saved A.rvt; rollback unverified (1/2 elements).")]
+    [Arguments(@"C:\Models\A.rvt; rollback unverified (1/2 elements).", "A.rvt; rollback unverified (1/2 elements).")]
+    [Arguments(@"Saved C:/Smith, Jones/A.rvt; rollback unverified (1/2 elements).", "Saved A.rvt; rollback unverified (1/2 elements).")]
+    [Arguments(@"Saved RSN://srv/AR/A.rvt; view/sheet skipped", "Saved A.rvt; view/sheet skipped")]
+    [Arguments(@"Saved 'C:\Models\A.rvt'; view/sheet skipped", "Saved 'A.rvt'; view/sheet skipped")]
+    [Arguments(@"Exported to C:\Smith\Out; 1/2 views done", "Exported to Out; 1/2 views done")]
+    [Arguments(@"Cannot open C:\v1.2; final\Private\Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"Cannot open C:/Smith, 2024/01/Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"Cannot open C:\Smith; 1/2 done\Private\Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"path=/\\srv\Smith, Jones\Tower.rvt", "path=/Tower.rvt")]
+    [Arguments(@"Drive C:\ is full", "Drive  is full")]
+    [Arguments(@"Drive 'C:\' is full", @"Drive 'C:\' is full")]
+    [Arguments(@"Copied C:\Smith, Jones\A.rvt, see https://host/a/b", "Copied A.rvt, see https://host/a/b")]
     public async Task RedactPaths_PreservesUrlsAndRedactsWindowsPaths(string value, string expected)
     {
         var response = CommandResponse<string>.Ok("test", value, 1);
         var redacted = CommandResponseJsonSerializer.RedactPaths(CommandResponseJsonSerializer.Serialize(response));
         using var json = JsonDocument.Parse(redacted);
         await Assert.That(json.RootElement.GetProperty("data").GetString()).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments("", @"\", 8000)]
+    [Arguments("", "/", 8000)]
+    [Arguments("", @"\\/", 3000)]
+    [Arguments("C:", @"\", 8000)]
+    [Arguments(@"C:\a", @"\", 8000)]
+    [Arguments(@"C:\", "a, ", 3000)]
+    public async Task RedactPaths_IsFastOnLongSeparatorRuns(string start, string part, int count)
+    {
+        var json = CommandResponseJsonSerializer.Serialize(
+            CommandResponse<string>.Ok("test", "Log " + start + string.Concat(Enumerable.Repeat(part, count)) + "\"", 1));
+        // The fastest of several runs does not depend on the first compilation or on other tests that run at the same time.
+        var fastest = Enumerable.Range(0, 5).Min(_ =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            CommandResponseJsonSerializer.RedactPaths(json);
+            return watch.Elapsed;
+        });
+        await Assert.That(fastest).IsLessThan(TimeSpan.FromMilliseconds(500));
     }
 
     [Test]
