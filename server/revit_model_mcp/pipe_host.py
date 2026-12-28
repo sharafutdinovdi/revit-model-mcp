@@ -242,7 +242,7 @@ class PipeConnection:
             except asyncio.CancelledError:
                 return
             except Exception:
-                LOGGER.warning("Could not forward Revit pipe progress notification.")
+                LOGGER.debug("Could not forward Revit pipe progress notification.")
 
     async def aclose(self) -> None:
         self._task.cancel()
@@ -281,7 +281,7 @@ class PipeConnection:
                 if future is not None and not future.done():
                     future.set_result(message)
                 elif message.get("type") == "error":
-                    LOGGER.warning("Revit pipe error: %s", message.get("message"))
+                    LOGGER.warning("Revit reported a connection error: %s", message.get("message"))
         except (ConnectionError, OSError, ValueError) as failure:
             error = PipeDisconnectedError(f"The Revit pipe connection failed: {failure}")
         finally:

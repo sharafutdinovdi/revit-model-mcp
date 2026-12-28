@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -1932,4 +1933,20 @@ def test_required_document_error_on_file_channel(
     assert result["error"] == result["message"] == expected
     assert json.loads(remote.written_content).get("targetDocument") == (
         document if matches else None
+    )
+
+
+def test_server_log_lines_have_time_and_no_folders():
+    script = (
+        "import logging; from revit_model_mcp import server; server._configure_logging(); "
+        "logging.getLogger('demo').warning('Cannot open %s', r'C:\\Clients\\Tower.rvt')"
+    )
+    environment = {**os.environ, "REVIT_MCP_REDACT_PATHS": "1"}
+    result = subprocess.run(
+        [sys.executable, "-c", script], env=environment, capture_output=True, text=True, check=True
+    )
+    lines = [line for line in result.stderr.splitlines() if "demo" in line]
+    assert len(lines) == 1
+    assert re.fullmatch(
+        r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} \[WARNING\] demo: Cannot open Tower\.rvt", lines[0]
     )
