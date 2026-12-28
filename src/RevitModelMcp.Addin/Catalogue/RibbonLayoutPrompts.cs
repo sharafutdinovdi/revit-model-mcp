@@ -16,13 +16,13 @@ internal static class RibbonLayoutPrompts
     internal static RibbonPlaceKind KindAt(int index) => index == 1 ? RibbonPlaceKind.SmallButtons : RibbonPlaceKind.Menu;
 
     internal static string KindHelp(RibbonPlaceKind kind) => kind == RibbonPlaceKind.SmallButtons
-        ? Loc.T("Up to 15 small buttons on a panel with the group name.")
-        : Loc.T("One drop-down button with the group name and up to 15 tools.");
+        ? Loc.T("Up to 15 small buttons.")
+        : Loc.T("One menu with up to 15 tools.");
 
     /// <summary>Asks for a group name, and for its kind when <paramref name="kind"/> is given.</summary>
     internal static (string Label, RibbonPlaceKind Kind)? Group(Window owner, string heading, string label, RibbonPlaceKind? kind, Func<string, string?> refusal)
     {
-        var (dialog, content, accept) = Create(owner, heading, kind is null ? Loc.T("Rename") : Loc.T("Add"));
+        var (dialog, content, accept) = Create(owner, heading, kind is null ? Loc.T("Rename") : Loc.T("Create"));
         content.Children.Add(CatalogueChrome.Text(dialog, Loc.T("Name"), "Caption"));
         var name = new TextBox { Text = label, MaxLength = RibbonLayoutStore.MaxLabelLength, Margin = new Thickness(0, 4, 0, 0) };
         name.SetResourceReference(FrameworkElement.StyleProperty, "HouseTextField");

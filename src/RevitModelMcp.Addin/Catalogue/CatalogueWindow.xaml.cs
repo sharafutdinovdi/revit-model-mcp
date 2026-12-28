@@ -359,8 +359,9 @@ public partial class CatalogueWindow : Window
             owner = store.Owner(row.Name);
         }
         var description = owner is null
-            ? Loc.T("This deletes the saved tool and all its revisions. Deletion cannot be undone.")
-            : Loc.F("This deletes the saved tool and all its revisions. Deletion cannot be undone. This tool belongs to pack {0}.", owner.Id);
+            ? Loc.T("This deletes the tool and all its saved versions. You cannot undo this.")
+            : Loc.F("This deletes the tool and all its saved versions. You cannot undo this. This tool is part of the pack {0}.",
+                _packs.FirstOrDefault(pack => pack.Exchange.Pack.Id == owner.Id)?.Exchange.Pack.Name ?? owner.Id);
         if (!KitDialog.Show(Loc.F("Delete {0}?", row.Label), description, Loc.T("Delete tool"), this, danger: true)) return;
         string? note;
         using (MyTools.Store.AcquireStoreLock())

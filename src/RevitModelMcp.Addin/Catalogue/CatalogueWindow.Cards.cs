@@ -206,7 +206,7 @@ public partial class CatalogueWindow
     private Grid Columns()
     {
         var grid = new Grid();
-        foreach (var width in new[] { new GridLength(36), new GridLength(1, GridUnitType.Star), _wide ? new GridLength(1.3, GridUnitType.Star) : new GridLength(0),
+        foreach (var width in new[] { new GridLength(36), new GridLength(1, GridUnitType.Star), _wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0),
                      new GridLength(_groupWidth), new GridLength(_switchWidth), new GridLength(_runWidth), new GridLength(32) })
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         return grid;
@@ -257,8 +257,18 @@ public partial class CatalogueWindow
         label.VerticalAlignment = VerticalAlignment.Center;
         label.FontWeight = FontWeights.SemiBold;
         label.SetResourceReference(TextBlock.ForegroundProperty, "TextHeading");
-        Place(line, label, 1);
-        if (_wide)
+        FrameworkElement name = label;
+        if (row.Tool is { Mode: not "read" })
+        {
+            var effect = CatalogueChrome.Badge(CatalogueChrome.Text(this, Loc.T("Edits model"), "Caption"), "Muted");
+            effect.Padding = new Thickness(6, 0, 6, 0);
+            effect.HorizontalAlignment = HorizontalAlignment.Left;
+            effect.Margin = _wide ? new Thickness(8, 0, 0, 0) : new Thickness(0, 1, 0, 3);
+            DockPanel.SetDock(effect, _wide ? Dock.Right : Dock.Bottom);
+            name = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Children = { effect, label } };
+        }
+        Place(line, name, 1);
+        if (_wide && !expanded)
         {
             var description = CatalogueChrome.Name(this, row.Description);
             description.VerticalAlignment = VerticalAlignment.Center;
@@ -303,7 +313,8 @@ public partial class CatalogueWindow
 
         var control = new CatalogueRow { Content = rail, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 1, 4, 1) };
         control.SetResourceReference(FocusVisualStyleProperty, "KitFocus");
-        Identify(control, "Tool." + row.Name, row.Description.Length == 0 ? row.Label : $"{row.Label}. {row.Description}");
+        var spoken = name == label ? row.Label : $"{row.Label}. {Loc.T("Edits model")}";
+        Identify(control, "Tool." + row.Name, row.Description.Length == 0 ? spoken : $"{spoken}. {row.Description}");
         AutomationProperties.SetHelpText(control, Loc.T("Press Enter to run this tool."));
         control.PreviewKeyDown += (_, args) => RowKeyDown(row, control, menu, args);
         control.MouseRightButtonUp += (_, args) => { OpenMenu(row, menu); args.Handled = true; };
@@ -328,9 +339,9 @@ public partial class CatalogueWindow
         var saved = DateTimeOffset.TryParse(tool.Created, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
             ? string.Format(CultureInfo.CurrentCulture, Loc.T("Saved {0}", "date"),
                 time.LocalDateTime.ToString(Loc.Language == "en" ? "dd MMM yyyy" : "d", CultureInfo.GetCultureInfo(Loc.Language))) : "";
-        var mode = tool.Mode == "read" ? Loc.T("Read only") : Loc.T("Changes the model");
+        var mode = tool.Mode == "read" ? Loc.T("Read-only") : Loc.T("Edits model");
         var meta = Text(saved.Length == 0 ? mode : $"{mode} · {saved}", true);
-        if (row.Presentation.TransactionMode == "group") meta.Text += " · " + Loc.T("Manages its own transactions");
+        if (row.Presentation.TransactionMode == "group") meta.Text += " · " + Loc.T("Manages its own model changes");
         meta.FontSize = 11.5;
         meta.Margin = new Thickness(0, 8, 0, 8);
         details.Children.Add(meta);

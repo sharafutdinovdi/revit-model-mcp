@@ -47,7 +47,7 @@ public partial class RibbonToolPicker : Window
         InitializeComponent();
         Icon = Control.AppDialog.LoadAppIcon();
         HouseTheme.Attach(this);
-        Heading.Text = Loc.F("Add tools to {0}", place);
+        Heading.Text = Loc.F("Choose tools for {0}", place);
         Heading.ToolTip = Heading.Text;
         foreach (var choice in choices) choice.PropertyChanged += (_, _) => ShowStatus();
         Choices.ItemsSource = choices;

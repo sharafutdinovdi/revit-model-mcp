@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -86,8 +85,8 @@ public partial class RibbonLayoutWindow : Window
     private static string KindText(RibbonDraft.Place place) => place.Kind switch
     {
         RibbonPlaceKind.Favorites => Loc.T("Large buttons"),
-        RibbonPlaceKind.Menu => place.TakesNewTools ? Loc.T("Menu, takes new tools") : Loc.T("Menu"),
-        _ => place.TakesNewTools ? Loc.T("Small buttons, takes new tools") : Loc.T("Small buttons")
+        RibbonPlaceKind.Menu => place.TakesNewTools ? Loc.T("Menu · new tools go here") : Loc.T("Menu"),
+        _ => place.TakesNewTools ? Loc.T("Small buttons · new tools go here") : Loc.T("Small buttons")
     };
 
     private void ShowPlace(params string[] selected)
@@ -159,7 +158,7 @@ public partial class RibbonLayoutWindow : Window
             AddPreviewPanel(_draft.Places[index].DisplayLabel, PreviewStacks(_draft.Shown(index).Select(PreviewSmall).ToArray()));
         var count = Enumerable.Range(0, _draft.Places.Count).Sum(index => _draft.Count(index));
         if (count == 0) Preview.Children.Add(new TextBlock { Text = Loc.T("No tools on the ribbon."), Margin = new Thickness(8), VerticalAlignment = VerticalAlignment.Center });
-        Counter.Text = Loc.F("{0} of {1} on ribbon", count, RibbonPlan.Capacity);
+        Counter.Text = RibbonPlan.Counter(count);
     }
 
     private void AddPreviewPanel(string title, UIElement content)
@@ -252,7 +251,7 @@ public partial class RibbonLayoutWindow : Window
 
     private void AddGroupClick(object sender, RoutedEventArgs args) => Edit(() =>
     {
-        if (RibbonLayoutPrompts.Group(this, Loc.T("Add group"), "", RibbonPlaceKind.Menu, label => _draft.LabelRefusal(label)) is not { } created) return;
+        if (RibbonLayoutPrompts.Group(this, Loc.T("New group"), "", RibbonPlaceKind.Menu, label => _draft.LabelRefusal(label)) is not { } created) return;
         ShowPlaces(_draft.AddGroup(created.Label, created.Kind));
         FocusItem(PlaceList);
     });
@@ -299,7 +298,7 @@ public partial class RibbonLayoutWindow : Window
             .OrderBy(tool => tool.Label, StringComparer.CurrentCultureIgnoreCase)
             .Select(tool => new RibbonToolChoice(tool, _draft.IsHidden(tool.Name) || _draft.PlaceOf(tool.Name) < 0
                 ? Loc.T("Not on ribbon")
-                : string.Format(CultureInfo.CurrentCulture, Loc.T("In {0}", "ribbon group"), _draft.Places[_draft.PlaceOf(tool.Name)].DisplayLabel))).ToArray();
+                : Loc.F("Moves from {0}", _draft.Places[_draft.PlaceOf(tool.Name)].DisplayLabel))).ToArray();
         var picker = new RibbonToolPicker(_draft.Places[place].DisplayLabel, choices, _draft.Room(place)) { Owner = this };
         if (picker.ShowDialog() != true) return;
         var names = picker.Chosen;

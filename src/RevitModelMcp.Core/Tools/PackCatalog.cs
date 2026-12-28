@@ -108,13 +108,13 @@ internal static class PackCatalog
             entry.DownloadUrl.StartsWith(OfficialDownloadPrefix, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Plain-language summary of what a pack may do, for example "Read-only" or "Edits model, File I/O".</summary>
-    internal static string CapabilitySummary(IReadOnlyCollection<string> capabilities)
+    /// <summary>What a pack may do in plain words, for example "Read-only", or "Edits model" and "Reads or writes files".</summary>
+    internal static IReadOnlyList<string> Effects(IReadOnlyCollection<string> capabilities)
     {
         if (capabilities is null) throw new ArgumentNullException(nameof(capabilities));
         var parts = new List<string> { capabilities.Contains("action") ? Loc.T("Edits model") : Loc.T("Read-only") };
-        if (capabilities.Contains("file-io")) parts.Add(Loc.T("File I/O"));
-        return string.Join(", ", parts);
+        if (capabilities.Contains("file-io")) parts.Add(Loc.T("Reads or writes files"));
+        return parts;
     }
 
     /// <summary>Compatibility line such as "v1.0.0 · 3 tools · Revit 2022-2027 · Tested: 2026".</summary>
