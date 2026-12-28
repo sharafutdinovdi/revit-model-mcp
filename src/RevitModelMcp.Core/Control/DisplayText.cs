@@ -67,6 +67,10 @@ internal static class DisplayText
         return builder.ToString();
     }
 
+    /// <summary>JSON for a chat. Paths are cut to file names when path redaction is on.</summary>
+    internal static string ChatJson(string json, bool redactPaths) =>
+        Json(redactPaths ? Serialization.CommandResponseJsonSerializer.RedactJson(json) : json);
+
     /// <summary>Ascending years with neighbours joined, for example "2022-2024, 2026".</summary>
     internal static string Years(IReadOnlyList<int> years)
     {
@@ -107,7 +111,9 @@ internal static class DisplayText
             ? (char)unit : null;
 
     private static bool IsHidden(string text, int index) =>
-        // These letters and marks have no visible shape.
+        // Variation selectors and these letters have no visible shape of their own.
+        text[index] is >= '\uFE00' and <= '\uFE0F' or >= '\u180B' and <= '\u180F' ||
+        char.IsSurrogatePair(text, index) && char.ConvertToUtf32(text, index) is >= 0xE0100 and <= 0xE01EF ||
         text[index] is '\u034F' or '\u115F' or '\u1160' or '\u17B4' or '\u17B5' or '\u2800' or '\u3164' or '\uFFA0' ||
         CharUnicodeInfo.GetUnicodeCategory(text, index) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.Surrogate
             or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;

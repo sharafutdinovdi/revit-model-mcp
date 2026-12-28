@@ -258,6 +258,7 @@ internal sealed class ConsentSession
         {
             new(Loc.T("Tool ID"), tool.Name),
             new(Loc.T("Version ID"), tool.Revision),
+            new(Loc.F("Transaction: {0}", presentation.TransactionMode)),
             CodeReviews.UndoFact(keepsChanges: tool.Mode != "read")
         };
         if (tool.Pack is not null)

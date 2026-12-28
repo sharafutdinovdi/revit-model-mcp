@@ -462,8 +462,7 @@
       "SettingsWindow.cs"
     ],
     "Changes the model": [
-      "CatalogueWindow.Cards.cs",
-      "ToolShareDialogs.cs"
+      "CatalogueWindow.Cards.cs"
     ],
     "Change…": [
       "PackRunWindow.Cards.cs"
@@ -831,6 +830,9 @@
       "PackRunWindow.Cards.cs",
       "PaneText.cs"
     ],
+    "Copy changes": [
+      "CodeDiffViewer.cs"
+    ],
     "Copy code": [
       "CodeDiffViewer.cs",
       "ToolCodeWindow.xaml"
@@ -1113,7 +1115,8 @@
       "PackCatalog.cs",
       "PackReviewWindow.xaml.cs",
       "PackRunWindow.Cards.cs",
-      "RibbonToolRunner.cs"
+      "RibbonToolRunner.cs",
+      "ToolShareDialogs.cs"
     ],
     "Edit…": [
       "CatalogueWindow.xaml.cs"
@@ -1615,8 +1618,7 @@
       "ControlChannel.cs"
     ],
     "Manages its own transactions": [
-      "CatalogueWindow.Cards.cs",
-      "ToolShareDialogs.cs"
+      "CatalogueWindow.Cards.cs"
     ],
     "Maximum: {0}.": [
       "RibbonToolRunner.cs"
@@ -2320,12 +2322,12 @@
     "Read only": [
       "CatalogueWindow.Cards.cs",
       "PackRunWindow.Cards.cs",
-      "SettingsWindow.cs",
-      "ToolShareDialogs.cs"
+      "SettingsWindow.cs"
     ],
     "Read-only": [
       "PackCatalog.cs",
-      "ReadOnlyRibbon.cs"
+      "ReadOnlyRibbon.cs",
+      "ToolShareDialogs.cs"
     ],
     "Read-only is enforced by workstation policy.": [
       "ReadOnlyRibbon.cs"
@@ -2522,7 +2524,7 @@
     "Revit could not queue this request. Finish any active command and try again.": [
       "PackRunHost.cs"
     ],
-    "Revit does not keep the model changes from this run.": [
+    "Revit does not keep the changes in models that were open before the run. Models that the code opens are not covered.": [
       "CodeReviews.cs"
     ],
     "Revit is already processing a form request.": [
@@ -3591,6 +3593,9 @@
     "This tool changes the model. Preview runs it and rolls the changes back.": [
       "RibbonToolRunner.cs"
     ],
+    "This tool manages its own model changes": [
+      "ToolShareDialogs.cs"
+    ],
     "This update is temporarily blocked after a failed installation or checksum check.": [
       "UpdateService.cs"
     ],
@@ -3769,6 +3774,10 @@
     "Transaction rollback failed: {0}": [
       "CodeExecution.cs"
     ],
+    "Transaction: {0}": [
+      "CodeReviews.cs",
+      "ConsentSession.cs"
+    ],
     "Try again": [
       "CatalogueWindow.Catalog.cs",
       "ConnectText.cs"
@@ -3794,7 +3803,7 @@
     "Undo in Revit reverts model edits.": [
       "PackRunWindow.Cards.cs"
     ],
-    "Undo takes one step in Revit for each changed model.": [
+    "Undo in Revit takes back the changes in one step in each model that was open before the run. Models that the code opens are not covered.": [
       "CodeReviews.cs"
     ],
     "Undoing the last action": [

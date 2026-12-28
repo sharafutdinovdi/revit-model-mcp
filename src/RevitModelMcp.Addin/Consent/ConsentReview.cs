@@ -15,7 +15,7 @@ internal sealed record ConsentReview(string Heading, string? Model, IReadOnlyLis
     internal bool Remembered { get; init; }
 
     /// <summary>The model and the facts as plain text for a chat.</summary>
-    internal string Details => string.Join("\n", Facts.Select(fact => fact.ToString()).Prepend(ModelLine).OfType<string>());
+    internal string Details => string.Join("\n", Facts.Select(fact => fact.ChatText).Prepend(ModelLine).OfType<string>());
 
     internal string? ModelLine => Model is null ? null : Loc.F("Model: {0}", Model);
 }
@@ -23,7 +23,10 @@ internal sealed record ConsentReview(string Heading, string? Model, IReadOnlyLis
 /// <summary>A sentence, a short value after its label, or a block of text under its label.</summary>
 internal sealed record ConsentFact(string Label, string? Value = null, bool IsBlock = false)
 {
-    public override string ToString() => Value is null ? Label : Label + (IsBlock ? "\n" : ": ") + Value;
+    /// <summary>The value for a chat, when it differs from what the window in Revit shows.</summary>
+    internal string? ChatValue { get; init; }
+
+    internal string ChatText => Value is null ? Label : Label + (IsBlock ? "\n" : ": ") + (ChatValue ?? Value);
 }
 
 internal sealed record ConsentChange(string Name, string? Before, string? After);

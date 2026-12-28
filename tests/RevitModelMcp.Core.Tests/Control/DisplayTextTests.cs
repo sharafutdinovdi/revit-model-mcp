@@ -12,6 +12,9 @@ public sealed class DisplayTextTests
     [Arguments("""{"a":"x\u0022,\u0022b\u0022:1\u005c"}""", """{"a":"x\u0022,\u0022b\u0022:1\u005c"}""")]
     [Arguments("""{"a":"C:\\u0421\n\ud83c"}""", """{"a":"C:\\u0421\n\ud83c"}""")]
     [Arguments("\\u04", "\\u04")]
+    [Arguments("""{"name":"ABC\ufe00"}""", """{"name":"ABC\ufe00"}""")]
+    [Arguments("""{"name":"ABC\udb40\udd00"}""", """{"name":"ABC\udb40\udd00"}""")]
+    [Arguments("ABC\uFE0F\U000E01EF", """ABC\uFE0F\uDB40\uDDEF""")]
     public async Task Json_ShowsLettersAndKeepsHiddenCharactersEscaped(string json, string expected)
     {
         await Assert.That(DisplayText.Json(json)).IsEqualTo(expected);
@@ -33,6 +36,14 @@ public sealed class DisplayTextTests
         await Assert.That(DisplayText.Line(new string('x', 81), 80)).IsEqualTo(new string('x', 80) + "…");
         await Assert.That(DisplayText.Line(new string('x', 80), 80)).IsEqualTo(new string('x', 80));
         await Assert.That(DisplayText.Line("abc🏠", 4)).IsEqualTo("abc…");
+    }
+
+    [Test]
+    public async Task ChatJson_HidesFoldersOnlyWhenAsked()
+    {
+        const string json = """{"file":"C:\\Smith, Jones\\Tower.rvt","name":"\u0421"}""";
+        await Assert.That(DisplayText.ChatJson(json, redactPaths: true)).IsEqualTo("""{"file":"Tower.rvt","name":"С"}""");
+        await Assert.That(DisplayText.ChatJson(json, redactPaths: false)).Contains("Smith, Jones");
     }
 
     [Test]

@@ -47,6 +47,7 @@ internal static class CodeReviews
         var facts = new List<ConsentFact>();
         if (action.ToolName is not null) facts.Add(new(Loc.T("Tool ID"), action.ToolName));
         if (action.ToolRevision is not null) facts.Add(new(Loc.T("Version ID"), action.ToolRevision));
+        facts.Add(new(Loc.F("Transaction: {0}", action.TransactionMode)));
         // Only a saved tool has a read mode. Direct code keeps its changes even when the request calls itself a read.
         facts.Add(UndoFact(keepsChanges: !action.DryRun && (action.ToolName is null || action.ToolMode != "read")));
         facts.Add(ClientFact(clientName));
@@ -54,15 +55,19 @@ internal static class CodeReviews
         if (action.Profile) facts.Add(new(Loc.T("Profile: on")));
         if (inputDigests is not null) facts.Add(new(Loc.T("Input SHA-256 digests:"), DisplayText.Block(inputDigests), IsBlock: true));
         if (elementIds is not null) facts.Add(new(Loc.T("Element inputs:"), DisplayText.Json(elementIds), IsBlock: true));
-        facts.Add(new(Loc.T("Arguments:"), DisplayText.Json(action.ToolArgs), IsBlock: true));
+        var redactPaths = action.RedactPaths || Environment.GetEnvironmentVariable("REVIT_MCP_REDACT_PATHS") == "1";
+        facts.Add(new(Loc.T("Arguments:"), DisplayText.Json(action.ToolArgs), IsBlock: true)
+        {
+            ChatValue = redactPaths ? DisplayText.ChatJson(action.ToolArgs, redactPaths) : null
+        });
         return new(heading, DisplayText.Line(document?.Title ?? Loc.T("No model")), facts, source, Loc.T("Approve and run"),
             ConsentSession.Binding(command, action, document, managedBinding ?? inputDigests).Fingerprint());
     }
 
-    /// <summary>Both transaction modes put all changes of a run in one transaction group per model, so Undo takes one step in each.</summary>
+    /// <summary>Both transaction modes keep all changes in one group per model, but only for models that are open when the run starts.</summary>
     internal static ConsentFact UndoFact(bool keepsChanges) => new(keepsChanges
-        ? Loc.T("Undo takes one step in Revit for each changed model.")
-        : Loc.T("Revit does not keep the model changes from this run."));
+        ? Loc.T("Undo in Revit takes back the changes in one step in each model that was open before the run. Models that the code opens are not covered.")
+        : Loc.T("Revit does not keep the changes in models that were open before the run. Models that the code opens are not covered."));
 
     internal static ConsentFact PackFact(string? name, string? version) =>
         new(Loc.F("Pack: {0} {1}", DisplayText.Line(name, DisplayText.NameLength), DisplayText.Line(version, DisplayText.NameLength)));

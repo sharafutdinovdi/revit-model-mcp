@@ -485,9 +485,9 @@ internal static class ToolShareDialogs
                 input.TextChanged += (_, _) => { entry.Name = input.Text; UpdateStates(); };
                 entry.Details.Children.Add(input);
                 entry.Details.Children.Add(Text(share.Description));
-                var meta = (share.Mode == "read" ? Loc.T("Read only") : Loc.T("Changes the model")) + " · " +
+                var meta = (share.Mode == "read" ? Loc.T("Read-only") : Loc.T("Edits model")) + " · " +
                     Loc.F("Tested in Revit {0}", string.Join(", ", share.TestedRevitYears));
-                if (share.Transaction == "group") meta += " · " + Loc.T("Manages its own transactions");
+                if (share.Transaction == "group") meta += " · " + Loc.T("This tool manages its own model changes");
                 entry.Details.Children.Add(Text(meta, true));
                 foreach (var field in new ToolParameterForm(share.Parameters).Fields)
                 {
