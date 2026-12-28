@@ -19,10 +19,14 @@ internal static class CodeReviews
             var result = CodeExecution.Execute(application, null, null, action, new ActionCommandExecutor.ActionFailures(), "import", null, compileOnly: true);
             if (result.CodeError is not null)
                 throw new InvalidOperationException(string.Join("\n", result.Diagnostics?.Select(item => $"{item.Line}:{item.Column} {item.Id} {item.Message}") ?? [result.CodeError]));
-            var text = string.Join(" ", review.Select(sentence => Loc.Message(sentence))) + "\n" + ClientLine(job.ClientName) +
-                ApiGotchas.ReviewText(result.ScriptWarnings) + "\n" + Loc.T("Schema:") + "\n" + definition.Parameters;
-            if (definition.Tests is not null) text += "\n" + Loc.T("Test cases:") + "\n" + definition.Tests;
-            return new ConsentReview(Loc.F("Save tool {0}", definition.Name), text, definition.Code, Loc.T("Save tool"), binding);
+            var facts = new List<ConsentFact> { new(Loc.T("Description"), DisplayText.Block(definition.Description), IsBlock: true) };
+            facts.AddRange(review.Select(sentence => new ConsentFact(Loc.Message(sentence))));
+            facts.Add(ClientFact(job.ClientName));
+            facts.Add(new(Loc.T("Version ID"), definition.Revision));
+            if (ApiGotchas.ReviewText(result.ScriptWarnings) is { Length: > 0 } warnings) facts.Add(new(DisplayText.Block(warnings).Trim()));
+            facts.Add(new(Loc.T("Schema:"), DisplayText.Json(definition.Parameters), IsBlock: true));
+            if (definition.Tests is not null) facts.Add(new(Loc.T("Test cases:"), DisplayText.Json(definition.Tests), IsBlock: true));
+            return new ConsentReview(Loc.F("Save tool {0}", definition.Name), null, facts, definition.Code, Loc.T("Save tool"), binding);
         }
         if (job.Command == "run-tool") MyTools.PrepareRun(action);
         return RunReview(job.Command, job.ClientName, action, ConsentSession.ResolveTarget(application, job.TargetDocument));
@@ -40,23 +44,35 @@ internal static class CodeReviews
             (var name, false) => Loc.F("Run {0}", name),
             (var name, true) => Loc.F("Run {0} as a dry run", name)
         };
-        var details = new List<string>
-        {
-            ClientLine(clientName),
-            Loc.F("Target model: {0}", document?.Title ?? Loc.T("No model")),
-            Loc.F("Transaction: {0}", action.TransactionMode)
-        };
-        if (action.ToolRevision is not null) details.Add(Loc.F("Revision: {0}", action.ToolRevision));
-        if (action.MaxSeconds is int maxSeconds) details.Add(Loc.N("Time limit: {0} seconds", "Time limit: {0} seconds", maxSeconds));
-        if (action.Profile) details.Add(Loc.T("Profile: on"));
-        if (action.DryRun || action.ToolMode == "read")
-            details.Add(Loc.T("Revit rolls back model changes. File, process, network, and explicit save effects are not rolled back."));
-        if (inputDigests is not null) details.Add(Loc.T("Input SHA-256 digests:") + "\n" + inputDigests);
-        if (elementIds is not null) details.Add(Loc.T("Element inputs:") + "\n" + elementIds);
-        details.Add(Loc.T("Arguments:") + "\n" + action.ToolArgs);
-        return new(heading, string.Join("\n", details), source, Loc.T("Run"),
+        var facts = new List<ConsentFact>();
+        if (action.ToolName is not null) facts.Add(new(Loc.T("Tool ID"), action.ToolName));
+        if (action.ToolRevision is not null) facts.Add(new(Loc.T("Version ID"), action.ToolRevision));
+        // Only a saved tool has a read mode. Direct code keeps its changes even when the request calls itself a read.
+        facts.Add(UndoFact(keepsChanges: !action.DryRun && (action.ToolName is null || action.ToolMode != "read")));
+        facts.Add(ClientFact(clientName));
+        if (action.MaxSeconds is int maxSeconds) facts.Add(new(Loc.N("Time limit: {0} seconds", "Time limit: {0} seconds", maxSeconds)));
+        if (action.Profile) facts.Add(new(Loc.T("Profile: on")));
+        if (inputDigests is not null) facts.Add(new(Loc.T("Input SHA-256 digests:"), DisplayText.Block(inputDigests), IsBlock: true));
+        if (elementIds is not null) facts.Add(new(Loc.T("Element inputs:"), DisplayText.Json(elementIds), IsBlock: true));
+        facts.Add(new(Loc.T("Arguments:"), DisplayText.Json(action.ToolArgs), IsBlock: true));
+        return new(heading, DisplayText.Line(document?.Title ?? Loc.T("No model")), facts, source, Loc.T("Approve and run"),
             ConsentSession.Binding(command, action, document, managedBinding ?? inputDigests).Fingerprint());
     }
 
-    private static string ClientLine(string clientName) => Loc.F("Client: {0} (reported by the AI app, not verified)", clientName);
+    /// <summary>Both transaction modes put all changes of a run in one transaction group per model, so Undo takes one step in each.</summary>
+    internal static ConsentFact UndoFact(bool keepsChanges) => new(keepsChanges
+        ? Loc.T("Undo takes one step in Revit for each changed model.")
+        : Loc.T("Revit does not keep the model changes from this run."));
+
+    internal static ConsentFact PackFact(string? name, string? version) =>
+        new(Loc.F("Pack: {0} {1}", DisplayText.Line(name, DisplayText.NameLength), DisplayText.Line(version, DisplayText.NameLength)));
+
+    internal static ConsentFact[] PublisherFacts(string? publisher, bool pinned) =>
+    [
+        new(Loc.T("Publisher named in the pack"), DisplayText.Line(publisher, DisplayText.NameLength)),
+        new(pinned ? Loc.T("From the Model MCP catalog") : Loc.T("Publisher not verified"))
+    ];
+
+    internal static ConsentFact ClientFact(string clientName) =>
+        new(Loc.F("Client: {0} (reported by the AI app, not verified)", DisplayText.Line(clientName, DisplayText.NameLength)));
 }

@@ -7,6 +7,10 @@ public static class FirstPartyPacks
 {
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Pins { get; } = LoadPins();
 
+    /// <summary>True only when the release pins this exact pack content under this id.</summary>
+    internal static bool IsPinned(PackIdentity identity, IReadOnlyDictionary<string, IReadOnlyList<string>>? pins = null) =>
+        (pins ?? Pins).TryGetValue(identity.Id, out var fingerprints) && fingerprints.Contains(identity.Fingerprint, StringComparer.Ordinal);
+
     private static IReadOnlyDictionary<string, IReadOnlyList<string>> LoadPins()
     {
         const string resourceName = "RevitModelMcp.Core.Tools.first-party-pins.json";
