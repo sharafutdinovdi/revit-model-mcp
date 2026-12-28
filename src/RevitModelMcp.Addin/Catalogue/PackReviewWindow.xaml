@@ -14,8 +14,8 @@
             </DockPanel>
             <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
                 <StackPanel Orientation="Horizontal">
-                    <RadioButton x:Name="OverviewTab" Content="{loc:T 'Overview'}" GroupName="ReviewPage" IsChecked="True" Click="ChangePage" Style="{DynamicResource KitTab}"/>
-                    <RadioButton x:Name="CodeTab" Content="{loc:T 'Code'}" GroupName="ReviewPage" Click="ChangePage" Style="{DynamicResource KitTab}"/>
+                    <RadioButton x:Name="OverviewTab" Content="{loc:T 'Overview'}" GroupName="ReviewPage" IsChecked="True" Checked="ChangePage" Style="{DynamicResource KitTab}"/>
+                    <RadioButton x:Name="CodeTab" Content="{loc:T 'Code'}" GroupName="ReviewPage" Checked="ChangePage" Style="{DynamicResource KitTab}"/>
                 </StackPanel>
             </Border>
         </StackPanel>
@@ -35,7 +35,7 @@
                         <ContentControl x:Name="Summary" Margin="0,8,0,0" Focusable="False"/>
                         <ContentControl x:Name="TrustBadge" Margin="0,6,0,0" HorizontalAlignment="Left" Focusable="False"/>
                         <Border x:Name="Warning" Style="{DynamicResource AlertWarning}" Margin="0,12,0,0">
-                            <TextBlock Text="{loc:T 'Runs with your Windows permissions. Installing does not run tools or approve later runs.'}" Foreground="{DynamicResource Warning}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{loc:T 'These tools run with your Windows account. Installing adds them to My tools and does not run them.'}" Foreground="{DynamicResource Warning}" TextWrapping="Wrap"/>
                         </Border>
                         <Expander Header="{loc:T 'Pack details'}" Margin="0,12,0,0"><StackPanel x:Name="Details" Margin="12,4,0,0"/></Expander>
                     </StackPanel>

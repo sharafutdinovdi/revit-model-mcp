@@ -25,11 +25,17 @@
                     <TextBlock x:Name="ContextLabel" Style="{DynamicResource BodyText}" Foreground="{DynamicResource Muted}"
                                TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                 </StackPanel>
-                <Border x:Name="StatusBadge" Grid.Column="2" VerticalAlignment="Center" CornerRadius="4"
-                        Padding="8,2" Margin="8,0,0,0" MinHeight="20">
-                    <TextBlock x:Name="StatusLabel" Style="{DynamicResource Caption}" FontWeight="SemiBold"
-                               AutomationProperties.LiveSetting="Polite" />
-                </Border>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border x:Name="StatusBadge" CornerRadius="4" Padding="8,2" Margin="8,0,0,0" MinHeight="20">
+                        <TextBlock x:Name="StatusLabel" Style="{DynamicResource Caption}" FontWeight="SemiBold"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </Border>
+                    <Border x:Name="FilesBadge" CornerRadius="4" Padding="8,2" Margin="8,0,0,0" MinHeight="20"
+                            Background="{DynamicResource SelectedTint}">
+                        <TextBlock x:Name="FilesLabel" Style="{DynamicResource Caption}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Link}" />
+                    </Border>
+                </StackPanel>
             </Grid>
         </Border>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

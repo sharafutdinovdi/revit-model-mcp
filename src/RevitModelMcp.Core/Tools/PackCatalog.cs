@@ -108,13 +108,18 @@ internal static class PackCatalog
             entry.DownloadUrl.StartsWith(OfficialDownloadPrefix, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Plain-language summary of what a pack may do, for example "Read-only" or "Edits model, File I/O".</summary>
-    internal static string CapabilitySummary(IReadOnlyCollection<string> capabilities)
+    /// <summary>
+    ///     What a pack declares in plain words, for example "Edits model" and "Reads or writes files". "Read-only" needs
+    ///     <c>read</c> and nothing else. Other declarations get no label, because nothing safe can be said about them.
+    /// </summary>
+    internal static IReadOnlyList<string> Effects(IReadOnlyCollection<string> capabilities)
     {
         if (capabilities is null) throw new ArgumentNullException(nameof(capabilities));
-        var parts = new List<string> { capabilities.Contains("action") ? Loc.T("Edits model") : Loc.T("Read-only") };
-        if (capabilities.Contains("file-io")) parts.Add(Loc.T("File I/O"));
-        return string.Join(", ", parts);
+        var parts = new List<string>();
+        if (capabilities.Contains("action")) parts.Add(Loc.T("Edits model"));
+        else if (capabilities.Count == 1 && capabilities.Contains("read")) parts.Add(Loc.T("Read-only"));
+        if (capabilities.Contains("file-io")) parts.Add(Loc.T("Reads or writes files"));
+        return parts;
     }
 
     /// <summary>Compatibility line such as "v1.0.0 · 3 tools · Revit 2022-2027 · Tested: 2026".</summary>

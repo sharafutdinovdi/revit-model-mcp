@@ -70,11 +70,7 @@ public partial class PackReviewWindow : Window
         KitTheme.ThemeChanged += RefreshGlyph;
         Closed += (_, _) => KitTheme.ThemeChanged -= RefreshGlyph;
         Render(review);
-        if (review.Status == "update" && _defaultDiff is not null)
-        {
-            CodeTab.IsChecked = true;
-            ChangePage(this, new RoutedEventArgs());
-        }
+        if (review.Status == "update" && _defaultDiff is not null) CodeTab.IsChecked = true;
     }
 
     private void RefreshGlyph() => PageGlyph.Content = BimIconKit.CreateWpfIcon(_pageGlyph, BimAccent.Blue, 25);
@@ -107,18 +103,18 @@ public partial class PackReviewWindow : Window
         if (pack is not null)
         {
             var facts = new StackPanel();
-            facts.Children.Add(CatalogueChrome.Text(this, Loc.T("Declared publisher"), "Caption"));
-            facts.Children.Add(CatalogueChrome.Text(this, pack.Publisher, "SectionHeading"));
+            facts.Children.Add(CatalogueChrome.Text(this, Loc.T("Publisher named in the pack"), "Caption"));
+            facts.Children.Add(CatalogueChrome.Text(this, DisplayText.Line(pack.Publisher), "SectionHeading"));
             if (pack.RevitYears is { Length: > 0 } supported)
-                facts.Children.Add(CatalogueChrome.Text(this, $"Revit {string.Join(", ", supported)}", "Caption"));
+                facts.Children.Add(CatalogueChrome.Text(this, $"Revit {DisplayText.Years(supported)}", "Caption"));
             Summary.Content = facts;
-            var pinned = review.PublisherTrust == "pinned";
-            TrustBadge.Content = CatalogueChrome.Badge(CatalogueChrome.Text(this, pinned ? Loc.T("Pinned first-party pack") : Loc.T("Publisher not verified"), "Caption"),
+            var pinned = review.Identity is not null && FirstPartyPacks.IsPinned(review.Identity);
+            TrustBadge.Content = CatalogueChrome.Badge(CatalogueChrome.Text(this, pinned ? Loc.T("From the Model MCP catalog") : Loc.T("Publisher not verified"), "Caption"),
                 pinned ? "Success" : "Warning", pinned ? "SuccessBg" : "WarningBg");
             AddDetail(Loc.T("Pack ID"), pack.Id);
             AddDetail(Loc.T("Version"), pack.Version);
             AddDetail(Loc.T("Minimum product version"), pack.MinProductVersion);
-            AddDetail(Loc.T("Tested in Revit"), pack.RevitYears is { Length: > 0 } years ? string.Join(", ", years) : Loc.T("Not specified"));
+            AddDetail(Loc.T("Supported Revit versions"), pack.RevitYears is { Length: > 0 } years ? DisplayText.Years(years) : Loc.T("Not specified"));
             AddDetail(Loc.T("Description"), pack.Description);
             AddDetail(Loc.T("Publisher URL"), pack.PublisherUrl);
             AddDetail(Loc.T("Homepage"), pack.Homepage);
@@ -190,11 +186,11 @@ public partial class PackReviewWindow : Window
             if (member.LocallyModified) AddBadge(Loc.T("Locally modified"), "Warning", "WarningBg");
             var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(labels);
-            var name = shown?.Label ?? member.OriginalName;
+            var name = DisplayText.Line(shown?.Label ?? member.OriginalName);
             var label = CatalogueChrome.Name(this, name);
             label.FontWeight = FontWeights.SemiBold;
             labels.Children.Add(label);
-            if (shown is not null) labels.Children.Add(CatalogueChrome.Text(this, shown.Description, "Caption"));
+            if (shown is not null) labels.Children.Add(CatalogueChrome.Text(this, DisplayText.Block(shown.Description), "Caption"));
             if (!detail && (shown is null || member.FinalName != member.OriginalName || member.LocallyModified))
                 labels.Children.Add(CatalogueChrome.Text(this, $"{member.FinalName} · {Caption(DispositionText(member.Disposition))}", "Caption"));
             if (member.LocallyModified && after is not null && _replan is not null)
@@ -238,7 +234,7 @@ public partial class PackReviewWindow : Window
 
         void AddDetail(string label, string? value)
         {
-            if (!string.IsNullOrEmpty(value)) Details.Children.Add(CatalogueChrome.Text(this, $"{label}: {value}", "Caption"));
+            if (!string.IsNullOrEmpty(value)) Details.Children.Add(CatalogueChrome.Text(this, $"{label}: {DisplayText.Block(value)}", "Caption"));
         }
     }
 
@@ -275,6 +271,8 @@ public partial class PackReviewWindow : Window
 
     private void ChangePage(object sender, RoutedEventArgs args)
     {
+        // The markup checks the first tab before the pages exist.
+        if (!IsInitialized) return;
         var code = CodeTab.IsChecked == true;
         Overview.Visibility = code ? WpfVisibility.Collapsed : WpfVisibility.Visible;
         CodePage.Visibility = code ? WpfVisibility.Visible : WpfVisibility.Collapsed;

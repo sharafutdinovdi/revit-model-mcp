@@ -18,7 +18,7 @@
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button Content="{loc:T 'Cancel'}" IsCancel="True" Style="{DynamicResource SecondaryButton}" AutomationProperties.AutomationId="RibbonPicker.Cancel"/>
-                <Button x:Name="Accept" Content="{loc:T 'Add'}" IsDefault="True" Click="AcceptClick" Style="{DynamicResource PrimaryButton}" Margin="8,0,0,0" AutomationProperties.AutomationId="RibbonPicker.Add"/>
+                <Button x:Name="Accept" Content="{loc:T 'Add to group'}" IsDefault="True" Click="AcceptClick" Style="{DynamicResource PrimaryButton}" Margin="8,0,0,0" AutomationProperties.AutomationId="RibbonPicker.Add"/>
             </StackPanel>
             <TextBlock x:Name="Status" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="RibbonPicker.Status"/>
         </DockPanel>

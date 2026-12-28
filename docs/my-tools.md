@@ -13,19 +13,20 @@ The `code` toolset contains the saved tool commands.
 The **My tools** window has two tabs.
 
 - **My tools** lists your own tools under **Made by you**, then each installed pack as a section.
-- **Get more** lists the packs in the online catalog.
+- **Get packs** lists the packs in the online catalog.
 
 ![My tools window with a search box and an On ribbon switch for every tool](assets/v4/my-tools.png)
 
 The search box looks in the names and descriptions of all tools.
 Each row has an **On ribbon** switch, a **Run** button and a **⋯** menu.
+Tools that change the model have an **Edits model** label next to the name.
 Your own tools also have a **Group** list that says where the button sits on the ribbon.
 
 The buttons at the top open the other windows:
 
 - **Arrange ribbon** sets up the ribbon for your own tools. See [Arrange the ribbon](#arrange-the-ribbon).
 - **What AI can use** opens the settings for the tool sets your AI app can use.
-- **Add from file** installs a pack from a file.
+- **Install pack from file…** installs a pack from a file.
 
 The switch in a pack heading shows or hides all buttons of the pack.
 **Small ribbon buttons** and **Large ribbon buttons** in the **⋯** menu of the pack set the button size for the whole pack.
@@ -35,7 +36,7 @@ Small buttons are stacked by three.
 ### Export and install a pack
 
 Use **Export as pack…** in the **⋯** menu of **Made by you** to write selected tools to a `.mcptools.json` pack.
-Use **Add from file** to review and install a pack from a colleague.
+Use **Install pack from file…** to review and install a pack from a colleague.
 The review lists every tool, its source and its fingerprint before anything is saved.
 Installing never runs the code and never grants approval to run it.
 
@@ -89,7 +90,7 @@ Revit validates the pack again before it installs it.
 ### Model QA Starter example pack
 
 [`examples/model-qa-starter.mcptools.json`](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/examples/model-qa-starter.mcptools.json) is a ready pack with three QA tools: a linked clash check, a pre-issue model cleanup and a hidden element diagnostic.
-Copy it into the exchange folder, then ask your AI app to review and install it, or use **Add from file** in the window.
+Copy it into the exchange folder, then ask your AI app to review and install it, or use **Install pack from file…** in the window.
 To build your own pack, use the [tool pack builder skill](https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/skills/revit-tool-pack-builder/SKILL.md).
 
 ### Result cards and tables
@@ -185,7 +186,7 @@ Polling `revit_jobs` with the returned job ID retrieves the original result.
 A timeout or failed verification can follow a committed change.
 Resubmitting can repeat that change.
 
-The first local run of an execution binding in each Revit process opens **Review saved tool**.
+The first local run of an execution binding in each Revit process opens an approval window named **Run &lt;label&gt;**.
 A changed definition or transaction mode requires a new review.
 The window shows the complete source inline with line numbers and wrapping.
 **Approve and run** becomes available after the window has been in the foreground for 1.5 seconds.
@@ -199,19 +200,25 @@ With the switch on, each chat run requires a separate approval in Revit, even fo
 An AI app confirmation token, a saved-tool signature, and pack installation do not grant this approval.
 The approval click comes from the person controlling the Revit desktop; it is not a sandbox.
 
-Tools with inputs open **Run <label>**, a schema-generated form with typed controls, optional-field labels and a hint below each field.
-Validation uses the same Core validator as `revit_run_tool` and identifies the field by its title or parameter name in errors.
+Tools with inputs open a schema-generated form with typed controls, optional-field labels and a hint below each field.
+The window title is the tool label.
+A parameter without a title shows its name as words: `max_count` becomes **Max count**.
+An optional yes or no input is a list with **Not set**, **Yes** and **No**.
+Validation uses the same Core validator as `revit_run_tool` and identifies the field by its label in errors.
 An empty or whitespace-only text box is omitted from arguments; a required field then reports its missing field label before execution.
 Optional blank text boxes and enum fields without a selection are also omitted.
 The form remembers the last validated arguments for the current Windows user.
 **Run** executes the tool; **Cancel** closes the form.
 Action tools with inputs also offer **Preview**, which rolls back Revit model changes and displays the result.
+Preview cannot undo changes to files or data sent over the network.
 Transaction mode comes from **Edit…** in the **My tools** window, not from a per-run choice.
 Tools without inputs skip the form and use the stored transaction mode.
-Action tools without inputs require **Run <label>?** confirmation before execution.
+Action tools without inputs require **Run &lt;label&gt;?** confirmation before execution.
 Read tools run with rollback.
 Execution displays a wait cursor and a status window.
-The result window shows **Done**, **Preview finished. Nothing was changed.** or **Failed**, followed by the summary.
+The result window shows **Done**, **Preview** or **Failed**, followed by the summary.
+A preview also shows **The model was not changed.**
+If Revit does not confirm the rollback, it shows **Changes may remain in the model. Check the model before you save it.** instead.
 It shows the returned value and log when present, truncated for display with **Copy result**.
 
 ![Run form of an action tool with one text input, Preview and Run](screenshots/my-tools-run-form.png)
@@ -327,14 +334,14 @@ The **My tools** window opens without a document; tool buttons require an active
 Your own tools that are on the ribbon come first in **Made by you**, in ribbon order.
 Other valid tools follow by label; invalid tools appear last with a reason.
 A tool that is switched off stays available to AI apps and **Run**.
-**Show details** in the **⋯** menu expands the inputs, read or action mode, saved date and **View code**.
+**Show details** in the **⋯** menu opens the full description, the inputs, **Read-only** or **Edits model**, the saved date and **View code**.
 **View code** opens a read-only source viewer with metadata and **Copy code**.
 
 The **⋯** button or a right click opens **Run…**, **Edit…**, **Export…** and **Delete…**.
-Your own ribbon tools also have **Move up** and **Move down** for the order inside their place.
-**Edit…** opens **Edit tool** with a label of 1 to 80 characters, **Load PNG…**, **Use default** and **The tool manages its own transactions**.
+Your own ribbon tools also have **Move up** and **Move down** for the order inside their group.
+**Edit…** opens **Edit tool** with a label of 1 to 80 characters, **Load PNG…**, **Use default** and **This tool manages its own model changes**.
 The label overrides the schema root title; the MCP name remains the identifier.
-The transaction checkbox stores `group` when ticked and `auto` otherwise.
+That checkbox stores `group` when ticked and `auto` otherwise.
 The default transaction mode is `auto`.
 Icons use the default script icon or an imported, single-frame PNG of at most 256 KB and 1024 pixels per dimension.
 Imported icons are resized into 16 px and 32 px copies.
@@ -352,29 +359,30 @@ An empty list explains how to save or import the first tool.
 Load errors appear in the window.
 
 `revit_delete_tool(name)` returns a confirmation challenge.
-A confirmed repeat deletes the tool and all its revisions.
+A confirmed repeat deletes the tool and all its saved versions.
 Deletion cannot be undone in Revit.
 
 ### Arrange the ribbon
 
-You choose the places, their names and their tools.
-There are three kinds of places for your own tools:
+You choose the groups, their names and their tools.
+There are three kinds of groups for your own tools:
 
-| Place | Looks like | Room |
+| Group | Looks like | Room |
 | --- | --- | --- |
 | **Favorites** | Large buttons on the **Favorites** panel | 8 tools |
-| Menu group | One drop-down button with your label on the **All tools** panel | 15 tools |
-| Small button group | A panel with your label and small buttons stacked by three | 15 tools |
+| Menu | One menu with your label on the **All tools** panel | 15 tools |
+| Small buttons | A panel with your label and small buttons stacked by three | 15 tools |
 
-You can have up to 12 groups in any mix, so the ribbon holds up to 188 of your own tools.
-A tool sits in one place.
-Tool packs have their own panels and do not use these places.
+You can have **Favorites** and up to 12 more groups in any mix, so the ribbon holds up to 188 of your own tools.
+A tool sits in one group.
+Tool packs have their own panels and do not use these groups.
 
 Select **Arrange ribbon** in the **My tools** window.
-The left side lists the places with counts such as `12 / 15`.
-There you add, rename, delete and move groups, and choose **Menu** or **Small buttons**.
-The right side lists the tools of the selected place.
-There you add, remove and move tools.
+**Ribbon groups** on the left lists the groups with counts such as `12 / 15`.
+There you use **New group…**, **Rename…** and **Delete…**, move groups, and choose **Menu** or **Small buttons**.
+The right side lists the tools of the selected group.
+There you use **Add tools…**, **Hide from ribbon** and **Move to…**, and move tools up and down.
+A hidden tool stays in **My tools**.
 When you delete a group with tools, choose whether they move to another group or leave the ribbon.
 The preview at the top shows the result.
 Nothing is saved until you select **Save**.
@@ -494,7 +502,7 @@ Lock acquisition retries for up to two seconds and then reports `My tools store 
 The revision hash covers source normalized to LF line endings with outer whitespace removed and one final newline.
 Approval also covers metadata and schema with a store-local HMAC signature.
 A changed source, signature, schema, mode, or pointer causes `revision not approved` at run time.
-Copying revision files from another store does not approve them; use **Import tools…** or **Add from file** with source review or the MCP save confirmation flow.
+Copying revision files from another store does not approve them; use **Import tools…** or **Install pack from file…** with source review or the MCP save confirmation flow.
 The local approval key remains in the per-user tools directory.
 
 Presentation lives separately under `%LOCALAPPDATA%\RevitModelMcp\tool-presentation\<name>.json`.

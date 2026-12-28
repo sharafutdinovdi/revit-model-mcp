@@ -103,15 +103,7 @@ internal static class UpdateService
             }
         }
 
-        var assemblyPath = typeof(Application).Assembly.Location;
-        var perUserRoot = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var perUser = assemblyPath.StartsWith(perUserRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-        var programData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "RevitModelMcp");
-        var machine = ReadJson<UpdateSettings>(Path.Combine(programData, "settings.json"));
-        var user = ReadJson<UpdateSettings>(Path.Combine(LocalDirectory, "settings.json"));
-        var mode = UpdateDecision.Decide(new UpdateInputs(Channel(), perUser, PolicyProvider.Current.UpdateMode,
-            machine?.UpdateMode, user?.UpdateMode, machine?.UpdateCheck, user?.UpdateCheck,
-            Environment.GetEnvironmentVariable("REVIT_MCP_NO_UPDATE_CHECK")));
+        var mode = Mode();
         if (mode == UpdateMode.Off)
         {
             if (manual) ActivityRecorder.RecordSystemNotice(Loc.Source("Update checks are disabled by the configured update policy."));
@@ -159,7 +151,7 @@ internal static class UpdateService
         {
             if (!manual && state.NotifiedVersion == release.TagName) return;
             var available = release.TagName.TrimStart('v', 'V');
-            ActivityRecorder.RecordSystemNotice(perUser
+            ActivityRecorder.RecordSystemNotice(IsPerUser
                 ? Loc.Source("Update available: {0}. To install updates automatically, set \"updateMode\": \"auto\" in %LOCALAPPDATA%\\RevitModelMcp\\settings.json.", available)
                 : Loc.Source("Update available: {0}.", available), releaseUrl);
             state.NotifiedVersion = release.TagName;
@@ -210,7 +202,7 @@ internal static class UpdateService
             if (File.Exists(msiPath)) File.Delete(msiPath);
             throw;
         }
-        var updaterPath = Path.Combine(Path.GetDirectoryName(assemblyPath)!, "RevitModelMcp.Updater.exe");
+        var updaterPath = Path.Combine(Path.GetDirectoryName(typeof(Application).Assembly.Location)!, "RevitModelMcp.Updater.exe");
         if (!File.Exists(updaterPath))
         {
             ActivityRecorder.RecordSystemNotice(Loc.Source("Update to {0} failed: updater is missing.", version), releaseUrl, true);
@@ -234,6 +226,20 @@ internal static class UpdateService
               (uri.Host == "127.0.0.1" || uri.Host == "localhost")))
             throw new InvalidDataException("REVIT_MCP_UPDATE_FEED must use HTTPS or loopback HTTP.");
         return uri;
+    }
+
+    private static bool IsPerUser => typeof(Application).Assembly.Location.StartsWith(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What the update check does on this computer. The check and the About window use the same answer.</summary>
+    internal static UpdateMode Mode()
+    {
+        var programData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "RevitModelMcp");
+        var machine = ReadJson<UpdateSettings>(Path.Combine(programData, "settings.json"));
+        var user = ReadJson<UpdateSettings>(Path.Combine(LocalDirectory, "settings.json"));
+        return UpdateDecision.Decide(new UpdateInputs(Channel(), IsPerUser, PolicyProvider.Current.UpdateMode,
+            machine?.UpdateMode, user?.UpdateMode, machine?.UpdateCheck, user?.UpdateCheck,
+            Environment.GetEnvironmentVariable("REVIT_MCP_NO_UPDATE_CHECK")));
     }
 
     internal static UpdateChannel Channel()

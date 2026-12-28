@@ -55,7 +55,7 @@ public sealed record ChannelRibbonStatus(string Pipe, string Http, string File)
                                File == HttpListenerStatus.Listening;
 
     public string Description =>
-        Loc.F("Pipe: {0}. HTTP: {1}. File channel and discovery: {2}.", StateText(Pipe), StateText(Http), StateText(File));
+        Loc.F("Local connection: {0}. HTTP connection: {1}. File connection: {2}.", StateText(Pipe), StateText(Http), StateText(File));
 
     public static ChannelRibbonStatus Derive(bool pipeListening, HttpListenerStatus http, bool fileEnabled) =>
         new(pipeListening ? HttpListenerStatus.Listening : HttpListenerStatus.Failed, http.State,

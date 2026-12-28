@@ -291,12 +291,12 @@ internal sealed partial class PackRunWindow : Window
             if (preview)
             {
                 token.ThrowIfCancellationRequested();
-                _preview = receipt;
+                _preview = receipt with { ChangesMayRemain = RibbonToolRunner.ChangesMayRemain(response.Data) };
                 _previewArguments = arguments;
             }
             else _receipt = receipt;
         }
-        catch (OperationCanceledException) { _error = Loc.Source("The run stopped before completion."); }
+        catch (OperationCanceledException) { _error = RunError(Loc.Source("The run stopped before completion."), response?.Data); }
         catch (PackChangedInputException exception)
         {
             var field = exception.Field;
@@ -315,10 +315,16 @@ internal sealed partial class PackRunWindow : Window
                 _receipt = new PackRunReceipt(0, 0, 0, "", response.Data.Committed == true ? Loc.T("Model changes applied") : Loc.T("Tool finished"),
                     [], [], Loc.Source("Details or files could not be produced."), Loc.T("Row counts are unavailable."), response.Data.Committed == true,
                     response.Data.Committed == true && response.Data.UndoName is not null, CountsAvailable: false);
-            else _error = exception.Message;
+            else _error = RunError(exception.Message, response?.Data);
         }
         finally { End(); }
     }
+
+    /// <summary>Adds a warning to the error when Revit did not confirm what happened to the changes of the run.</summary>
+    private static string RunError(string error, ActionResultData? data) =>
+        data?.DocumentReceipts?.Any(receipt => receipt.Outcome == "unknown") == true
+            ? Loc.Message(error) + Environment.NewLine + Loc.T("Changes may remain in the model. Check the model before you save it.")
+            : error;
 
     private void Begin(string phase)
     {

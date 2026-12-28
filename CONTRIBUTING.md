@@ -124,6 +124,7 @@ The test runner is Microsoft.Testing.Platform; use `--project` as shown.
 Release builds cover `Release.R22` through `Release.R27`.
 Run `dotnet format RevitModelMcp.sln` with the same environment variables to apply formatting.
 
+CI runs the Core and Python tests on Linux and Windows.
 Run Python tests and package builds on Windows, macOS or Linux with Python 3.11+ and uv:
 
 ```sh
@@ -195,6 +196,9 @@ Windows CI builds this project for Revit 2022 and 2027; execution still requires
 
 `-Model` defaults to `RMM_TEST_MODEL`, then `C:\Projects\rmm-test\<year>\Snowdon Towers Sample Architectural.rvt`.
 Each test opens a private temporary copy and closes it without saving.
+Before the first test, a saved copy of the model becomes the active document, because some tests switch the active document and return to it.
+If that copy does not open, those tests fail and name the cause and the dialogs Revit showed.
+The copy stays in `%TEMP%\rmm-addin-tests\session` until the next run.
 Actions commit inside an outer transaction group that teardown rolls back.
 The tests compare summary text, the returned undo name, the distinct underlying action transaction name, and resulting model state.
 The fixture uses `RevitApiUiTest` because the add-in assembly and executor reference RevitAPIUI.
@@ -204,16 +208,20 @@ Revit updates can change that runtime independently of the project's compile-tim
 Direct project runs require `-p:RevitTestRuntimeVersion=<installed-runtime-version>` when the installed API requires a newer runtime.
 Script dependencies bind to the executor's loaded assemblies, including when the test host uses an isolated assembly load context.
 The tests check the returned undo name and commit events; native undo menu inspection remains a manual check.
-The runner refuses to start while any `Revit.exe` exists and requires at least 15 passing tests with no failures; a run that executes no tests fails.
+The runner refuses to start while any `Revit.exe` exists.
+It requires every test case of the project in the report and no failures.
+A skipped test fails the run unless its name, year and reason are in `$allowedSkips` in the script.
+When you add a test case, add its name to `$expectedTests` there.
 TRX files default to `C:\Projects\rmm-test\out\tests\addin-<year>.trx`; `-OutputDirectory` overrides the directory.
 A missing model skips the tests when the executable runs directly; the script treats that condition as an error.
 PR validation records the workstation years, TRX counters, and any failures.
 See [manual test plan](docs/manual-test-plan.md#workstation-regression-and-release-smoke) and [validation evidence](docs/validation.md).
 
-The runner's isolated self-test requires PowerShell on Windows and does not launch Revit:
+The isolated self-tests of the runner and the release check require PowerShell and do not start Revit or change your files:
 
 ```powershell
 .\build\test-run-addin-tests.ps1
+.\build\test-release-smoke.ps1
 ```
 
 ## Release ritual
@@ -225,12 +233,16 @@ I run the release check from elevated PowerShell in an interactive Windows accou
 .\build\release-smoke.ps1 -BuildDirectory . -ModelDirectory .\test-models
 ```
 
+To check an MSI before publication, I use `-Msi <path to the SingleUser .msi>` instead of `-BuildDirectory`.
+This mode prints the SHA256 of the file and does not check a published checksum or attestation.
 After publication, I repeat with `-Tag <release-tag>` instead of `-BuildDirectory` to verify checksums, provenance and the SingleUser MSI.
-Tag mode requires an account without an existing Model MCP MSI.
+Tag and MSI modes require an account without an existing Model MCP MSI.
 The default covers every installed supported Revit year; `-Years` narrows the selection.
 I use the [documented model layout and fixed result format](docs/validation.md#repeatable-release-check).
-The check exercises ping, move and undo, image capture, read-only refusal and token unlock, and HTTP health on a free loopback port.
-Cleanup restores affected add-in folders and settings, removes its HTTP reservation, unlocks read-only and closes only the Revit processes it starts.
+The check exercises ping, move and undo, image capture, read-only refusal of an edit, a script and a saved tool, token unlock, and HTTP health on a free loopback port.
+Close Revit first: the check refuses to start while it is running.
+Cleanup puts back the add-ins, programs, settings, tools and logs of the account, removes its HTTP reservation, unlocks read-only and closes only the Revit processes it starts.
+If a check is stopped before cleanup, run it with `-Restore` to [put your files back](docs/validation.md#your-files-during-the-check); the next run also does this first.
 Any failed check or cleanup row returns exit code 1.
 Attach the table and TRX counters to release validation before publication.
 

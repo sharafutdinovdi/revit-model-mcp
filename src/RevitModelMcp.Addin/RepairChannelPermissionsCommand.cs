@@ -30,7 +30,7 @@ public sealed class RepairChannelPermissionsCommand : ExternalCommand
                 target.Path == root.Path ? "." : target.Path[(root.Path.Length + 1)..]);
             var details = root.Plan.Confirmation(root.Path, PrincipalName(root.Plan.OwnerSid),
                 removed.Select(PrincipalName), changedPaths);
-            if (!AppDialog.Show(Loc.T("Repair channel permissions"),
+            if (!AppDialog.Show(Loc.T("Repair connection permissions"),
                     Loc.T("Replace channel folder permissions?") + "\n\n" + details,
                     confirm: true)) return;
             ActivityRecorder.RecordSystemNotice(Loc.Source("Channel permission repair confirmed from the ribbon."));
@@ -44,7 +44,7 @@ public sealed class RepairChannelPermissionsCommand : ExternalCommand
                 notice = notice.With(Loc.Source("Windows refused an owner change (WRITE_OWNER). The existing owner remains subject to the channel ACL check."))
                     .With(ChannelAclRepairPolicy.ManualInstructions);
             ActivityRecorder.RecordSystemNotice(notice, failed: !enabled);
-            AppDialog.Show(Loc.T("Repair channel permissions"), notice.Shown + (enabled && !ownerChangeDenied ? string.Empty
+            AppDialog.Show(Loc.T("Repair connection permissions"), notice.Shown + (enabled && !ownerChangeDenied ? string.Empty
                 : "\n\n" + manualCommands));
         }
         catch (Exception exception)
@@ -52,7 +52,7 @@ public sealed class RepairChannelPermissionsCommand : ExternalCommand
             PluginLog.Error("Channel permission repair failed or was incomplete.", exception);
             var message = ChannelAclRepairPolicy.ManualInstructions;
             ActivityRecorder.RecordSystemNotice(message, failed: true);
-            AppDialog.Show(Loc.T("Repair channel permissions"), Loc.Message(message) + "\n\n" +
+            AppDialog.Show(Loc.T("Repair connection permissions"), Loc.Message(message) + "\n\n" +
                 manualCommands);
         }
     }

@@ -19,7 +19,7 @@ internal sealed class DiscoveryCatalogue
         public bool IsReadOnly => Access == "read_only";
         public string Label => Name switch
         {
-            "core" => Loc.T("Connection, jobs and My tools"),
+            "core" => Loc.T("Connection and saved tools"),
             "read" => Loc.T("Model review"),
             "actions" => Loc.T("Model editing"),
             "documents" => Loc.T("Documents"),
@@ -29,12 +29,12 @@ internal sealed class DiscoveryCatalogue
             "cad-mep" => Loc.T("CAD and MEP"),
             "export" => Loc.T("Export and reports"),
             "batch" => Loc.T("Batch processing"),
-            CodeSet => Loc.T("Run C#"),
+            CodeSet => Loc.T("Run AI-written code"),
             _ => Name
         };
         public string Description => Name switch
         {
-            "core" => Loc.T("Connects to Revit. Runs your saved tools."),
+            "core" => Loc.T("Connects to Revit. Runs, saves and deletes your tools."),
             "read" => Loc.T("Finds, counts and checks elements, warnings, links and schedules. Can save reports."),
             "actions" => Loc.T("Moves, copies, deletes and changes elements."),
             "documents" => Loc.T("Opens, saves, syncs and closes models."),
@@ -44,7 +44,7 @@ internal sealed class DiscoveryCatalogue
             "cad-mep" => Loc.T("Links CAD files. Draws walls, ducts and pipes."),
             "export" => Loc.T("Saves PDF, DWG, IFC, NWC and Excel files."),
             "batch" => Loc.T("Opens many models in turn. Can edit, run C# code and save."),
-            CodeSet => Loc.T("Runs code written by the AI. It can change anything you can change."),
+            CodeSet => Loc.T("Code can change your model and files and use the network. When this is off, saved tools and Batch processing can still run code."),
             _ => ""
         };
     }

@@ -26,7 +26,7 @@ public sealed record ConnectApp(string Id, string Name, string Description, stri
             new("claude", "Claude", ClaudeDescription, "https://claude.com/download", claude),
             new("codex", "Codex", Loc.T("In the ChatGPT desktop app and the Codex terminal"), "https://chatgpt.com/codex/", Targets("codex")),
             new("vscode", "Visual Studio Code", Loc.T("Code editor with an AI chat"), "https://code.visualstudio.com/download", Targets("vscode")),
-            new("cursor", "Cursor", Loc.T("Now called Grok Build"), "https://grok.com/product/download#build", Targets("cursor")),
+            new("cursor", "Cursor", Loc.T("Code editor with an AI chat (now Grok Build)"), "https://grok.com/product/download#build", Targets("cursor")),
             new("opencode", "OpenCode", Loc.T("AI helper for the terminal"), "https://opencode.ai/download", Targets("opencode"))
         ];
 
@@ -69,14 +69,14 @@ public sealed record ConnectApp(string Id, string Name, string Description, stri
 
     /// <summary>
     ///     One state for all parts: another command comes first, because it is only replaced when the user asks for an update,
-    ///     then a missing entry, then a file that cannot be read.
+    ///     then a missing entry, then a file that cannot be read, then a server on another computer.
     ///     <see cref="McpClientState.Configured" /> needs every installed part to have the entry.
     /// </summary>
     public static McpClientState Combine(IEnumerable<McpClientState> states)
     {
         var installed = states.Where(state => state != McpClientState.NotInstalled).ToList();
         if (installed.Count == 0) return McpClientState.NotInstalled;
-        foreach (var state in new[] { McpClientState.ConfiguredDifferentCommand, McpClientState.NotConfigured, McpClientState.Unreadable })
+        foreach (var state in new[] { McpClientState.ConfiguredDifferentCommand, McpClientState.NotConfigured, McpClientState.Unreadable, McpClientState.RemoteServer })
             if (installed.Contains(state)) return state;
         return McpClientState.Configured;
     }

@@ -45,7 +45,8 @@ internal sealed class RibbonPlan
     /// <summary>Visible tools that found no place. They stay in the My tools list.</summary>
     internal IReadOnlyList<string> ListOnly { get; }
     internal int Count => _shown.Count;
-    internal string CounterText => Loc.F("{0} of {1} on ribbon", Count, Capacity);
+    internal string CounterText => Counter(Count);
+    internal static string Counter(int count) => Loc.N("{0} of your tools on the ribbon (up to {1})", "{0} of your tools on the ribbon (up to {1})", count, Capacity);
     internal IEnumerable<RibbonPlace> Places => new[] { Favorites }.Concat(Groups);
 
     internal string? OverflowNotice => ListOnly.Count == 0 ? null : Loc.N(

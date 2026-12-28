@@ -51,7 +51,7 @@ ACTIVATION_DELAY_SECONDS = 60.0
 INSTANCE_STALE_SECONDS = 60.0
 CHANNEL_LOG_TAIL_BYTES = 65536
 CHANNEL_REPAIR_HINT = (
-    "Use Repair channel permissions on the Model MCP ribbon, "
+    "Use Repair connection permissions on the Model MCP ribbon, "
     "or see docs/transport.md#channel-permissions."
 )
 HANDSHAKE_TIMEOUT_SECONDS = 60.0

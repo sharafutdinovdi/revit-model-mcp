@@ -3714,7 +3714,7 @@ def test_process_without_heartbeat_explains_unconfirmed_channel(local, tmp_path)
     assert reason in message
     assert "Unsupported file channel version" not in message
     assert message.endswith(
-        "Use Repair channel permissions on the Model MCP ribbon, or see docs/transport.md#channel-permissions."
+        "Use Repair connection permissions on the Model MCP ribbon, or see docs/transport.md#channel-permissions."
     )
 
 

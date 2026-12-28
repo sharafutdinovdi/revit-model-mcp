@@ -70,7 +70,7 @@ Report `skipped` and `skippedCount`; an incomplete run is not a pass.
 Export the finished tools to a `.mcptools.json` file with `My tools` > `⋯` > `Export as pack…`, or with `revit_export_pack`.
 Colleagues install it in one of two ways:
 
-- In Revit, use `My tools` > `Add from file` and review the contents.
+- In Revit, use `My tools` > `Install pack from file…` and review the contents.
 - Through their AI client with `revit_install_pack`.
 
 For the client route, copy the file to `~/Documents/Model MCP/Packs` or to `REVIT_MCP_EXCHANGE_ROOT`.

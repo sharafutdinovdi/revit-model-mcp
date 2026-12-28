@@ -1,3 +1,4 @@
+using System.IO;
 using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
@@ -351,23 +352,21 @@ public partial class CatalogueWindow : Window
     {
         EditGate("delete-tool");
         var store = new PackStore(MyTools.Store);
-        string? binding;
-        PackIdentity? owner;
-        using (MyTools.Store.AcquireStoreLock())
-        {
-            binding = MyTools.Store.DeletionBinding(row.Name);
-            owner = store.Owner(row.Name);
-        }
-        var description = owner is null
-            ? Loc.T("This deletes the saved tool and all its revisions. Deletion cannot be undone.")
-            : Loc.F("This deletes the saved tool and all its revisions. Deletion cannot be undone. This tool belongs to pack {0}.", owner.Id);
+        // The question describes the tool in the list, so exactly that tool is deleted.
+        var binding = row.Tool?.ApprovalBinding() ?? "not approved";
+        var pack = _packs.FirstOrDefault(entry => entry.Members.Any(member => member.Disposition == "managed" && member.FinalName == row.Name))?.Exchange;
+        var owner = pack is null ? null : new PackIdentity(pack.Pack.Id, pack.Pack.Version, pack.Fingerprint);
+        if (!IsInstalled()) throw Changed();
+        var description = pack is null
+            ? Loc.T("This deletes the tool and all its saved versions. You cannot undo this.")
+            : Loc.F("This deletes the tool and all its saved versions. You cannot undo this. This tool is part of the pack {0}.",
+                pack.Pack.Name);
         if (!KitDialog.Show(Loc.F("Delete {0}?", row.Label), description, Loc.T("Delete tool"), this, danger: true)) return;
         string? note;
         using (MyTools.Store.AcquireStoreLock())
         {
             EditGate("delete-tool");
-            if (MyTools.Store.DeletionBinding(row.Name) != binding || store.Owner(row.Name) != owner)
-                throw new InvalidOperationException(Loc.Source("The installed tool or owning pack changed during review."));
+            if (!IsInstalled()) throw Changed();
             MyTools.Store.Delete(row.Name, binding);
             note = MyTools.Presentation.Delete(row.Name);
         }
@@ -377,6 +376,19 @@ public partial class CatalogueWindow : Window
         Refresh();
         SetNotice(note is null
             ? Loc.F("Deleted saved tool {0}.", row.Label) : Loc.F("Deleted saved tool {0}. {1}", row.Label, Loc.Message(note)));
+
+        bool IsInstalled()
+        {
+            using var storeLock = MyTools.Store.AcquireStoreLock();
+            return Directory.Exists(Path.Combine(MyTools.Store.DirectoryPath, row.Name)) &&
+                MyTools.Store.DeletionBinding(row.Name) == binding && store.Owner(row.Name) == owner;
+        }
+
+        InvalidOperationException Changed()
+        {
+            Refresh();
+            return new InvalidOperationException(Loc.Source("This tool or its pack changed. Check it in the list, then choose Delete again."));
+        }
     }
 
     private void OpenMenu(ToolRow row, FrameworkElement target)

@@ -10,20 +10,20 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <StackPanel Margin="20,12,20,0">
             <DockPanel Margin="0,0,0,6">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <ContentControl x:Name="PageGlyph" Margin="0,0,8,0" Focusable="False" VerticalAlignment="Top"/>
+                <TextBlock x:Name="PageHeading" Focusable="True" Text="{loc:T 'My tools'}" TextTrimming="CharacterEllipsis" Style="{DynamicResource WindowHeading}" VerticalAlignment="Top" Margin="0,2,12,0"/>
+                <WrapPanel HorizontalAlignment="Right">
                     <Button x:Name="ArrangeButton" Content="{loc:T 'Arrange ribbon'}" Click="ArrangeClick" Style="{DynamicResource SecondaryButton}" ToolTipService.ShowOnDisabled="True" AutomationProperties.AutomationId="MyTools.ArrangeRibbon"/>
                     <Button Content="{loc:T 'What AI can use'}" Click="SettingsClick" Style="{DynamicResource TextLinkButton}" Margin="8,0,0,0" AutomationProperties.AutomationId="MyTools.AiTools"/>
-                    <Button x:Name="ImportButton" Content="{loc:T 'Add from file'}" Click="ImportClick" Style="{DynamicResource PrimaryButton}" Margin="8,0,0,0" ToolTipService.ShowOnDisabled="True" AutomationProperties.AutomationId="MyTools.Import"/>
-                </StackPanel>
-                <ContentControl x:Name="PageGlyph" Margin="0,0,8,0" Focusable="False"/>
-                <TextBlock x:Name="PageHeading" Focusable="True" Text="{loc:T 'My tools'}" TextTrimming="CharacterEllipsis" Style="{DynamicResource WindowHeading}" VerticalAlignment="Center"/>
+                    <Button x:Name="ImportButton" Content="{loc:T 'Install pack from file…'}" Click="ImportClick" Style="{DynamicResource PrimaryButton}" Margin="8,0,0,0" ToolTipService.ShowOnDisabled="True" AutomationProperties.AutomationId="MyTools.Import"/>
+                </WrapPanel>
             </DockPanel>
             <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
                 <DockPanel>
                     <TextBlock x:Name="SlotHeader" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" AutomationProperties.AutomationId="MyTools.SlotSummary"/>
                     <StackPanel Orientation="Horizontal">
                         <RadioButton x:Name="ToolsTab" GroupName="CataloguePage" IsChecked="True" Content="{loc:T 'My tools'}" Checked="PageChecked" Style="{DynamicResource KitTab}" AutomationProperties.AutomationId="MyTools.ToolsTab"/>
-                        <RadioButton x:Name="CatalogTab" GroupName="CataloguePage" Content="{loc:T 'Get more'}" Checked="PageChecked" Style="{DynamicResource KitTab}" AutomationProperties.AutomationId="MyTools.CatalogTab"/>
+                        <RadioButton x:Name="CatalogTab" GroupName="CataloguePage" Content="{loc:T 'Get packs'}" Checked="PageChecked" Style="{DynamicResource KitTab}" AutomationProperties.AutomationId="MyTools.CatalogTab"/>
                     </StackPanel>
                 </DockPanel>
             </Border>

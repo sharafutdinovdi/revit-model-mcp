@@ -98,27 +98,22 @@ public partial class CatalogueWindow
         else
         {
             var update = status == PackCatalogStatus.UpdateAvailable;
-            button = Button(update ? Loc.T("Update & Review") : Loc.T("Download & Review"), () => _ = DownloadAsync(entry), $"Catalog.{entry.Id}.Download", "PrimaryButton");
+            button = Button(update ? Loc.T("Review update…") : Loc.T("Review and install…"), () => _ = DownloadAsync(entry), $"Catalog.{entry.Id}.Download", "SecondaryButton");
             button.IsEnabled = installRefusal is null && _downloadingId is null;
             button.ToolTip = installRefusal;
         }
         button.VerticalAlignment = VerticalAlignment.Center;
         button.Margin = new Thickness(12, 0, 0, 0);
         ToolTipService.SetShowOnDisabled(button, true);
-        var label = status switch
-        {
-            PackCatalogStatus.Installed => Loc.T("Installed"),
-            PackCatalogStatus.UpdateAvailable => Loc.T("Update available"),
-            _ => Loc.T("Available")
-        };
-        var badge = CatalogueChrome.Badge(CatalogueChrome.Text(this, label, "Caption"),
-            status == PackCatalogStatus.UpdateAvailable ? "Link" : "Muted", "SelectedTint");
-        badge.Margin = new Thickness(8, 0, 0, 0);
-        var title = new StackPanel { Orientation = Orientation.Horizontal };
+        var title = new WrapPanel();
         var name = CatalogueChrome.Name(this, entry.Name);
         name.FontWeight = FontWeights.SemiBold;
+        name.Margin = new Thickness(0, 0, 8, 0);
+        name.VerticalAlignment = VerticalAlignment.Center;
         title.Children.Add(name);
-        title.Children.Add(badge);
+        foreach (var effect in PackCatalog.Effects(entry.Capabilities)) AddBadge(effect, "Muted");
+        if (status == PackCatalogStatus.Installed) AddBadge(Loc.T("Installed"), "Muted");
+        else if (status == PackCatalogStatus.UpdateAvailable) AddBadge(Loc.T("Update available"), "Link");
         var info = new StackPanel { Children = { title } };
         var installed = InstalledVersion(entry.Id);
         var compatibility = Loc.Message(PackCatalog.CompatibilitySummary(entry));
@@ -131,10 +126,11 @@ public partial class CatalogueWindow
             author.Inlines.Add(new Run("  "));
             author.Inlines.Add(link);
         }
-        info.Children.Add(author);
+        var description = CatalogueChrome.Text(this, entry.Description);
+        description.Margin = new Thickness(0, 2, 0, 4);
+        info.Children.Add(description);
         info.Children.Add(CatalogueChrome.Text(this, compatibility, "Caption"));
-        info.Children.Add(CatalogueChrome.Text(this, entry.Description, "Caption"));
-        info.Children.Add(CatalogueChrome.Text(this, Loc.Message(PackCatalog.CapabilitySummary(entry.Capabilities)), "Caption"));
+        info.Children.Add(author);
         var line = new DockPanel { Margin = new Thickness(0, 8, 0, 8) };
         DockPanel.SetDock(button, Dock.Right);
         line.Children.Add(button);
@@ -142,6 +138,13 @@ public partial class CatalogueWindow
         var card = new Border { Child = line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(12, 0, 4, 0) };
         card.SetResourceReference(Border.BorderBrushProperty, "Border");
         return card;
+
+        void AddBadge(string text, string color)
+        {
+            var badge = CatalogueChrome.Badge(CatalogueChrome.Text(this, text, "Caption"), color);
+            badge.Margin = new Thickness(0, 0, 6, 0);
+            title.Children.Add(badge);
+        }
     }
 
     private Hyperlink? SourceLink(PackCatalogIndexEntry entry)

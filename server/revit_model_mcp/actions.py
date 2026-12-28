@@ -671,12 +671,18 @@ def env_flag(name: str, default: bool = False) -> bool:
     raise ValueError(f"{name} must be 1/0, true/false, yes/no or on/off.")
 
 
+# The rules match PathInText in CommandResponseJsonSerializer.cs. A folder can contain a comma, a semicolon
+# or an apostrophe, so the path goes on while a separator follows. Hiding too much is safer than showing a folder.
+_FORWARD_SHARE = r"(?<![:\w/])//(?=[^\\/\s]+[\\/])"
+_PATH_END = (
+    r"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|(?<=[\s\"'(\[,;=])\\\\[^\\/\s]|RSN://"
+    rf"|{_FORWARD_SHARE}|(?<![A-Za-z])[A-Za-z][A-Za-z0-9+.-]{{1,20}}://)"
+)
 _WINDOWS_PATH = re.compile(
-    r"(?<!\w)(?:[A-Za-z]:[\\/]|(?:\\\\|(?<!:)//)[^\\/\s\"'`,;:!?()<>|]+[\\/]"
-    r"(?:[^\\/\s\"'`,;:!?()<>|]+(?: [^\\/\s\"'`,;:!?()<>|]+)*)[\\/])"
-    r"(?:(?>[^\\/\s\"'`,;:!?()<>|]+(?: [^\\/\s\"'`,;:!?()<>|]+)*)[\\/])*"
-    r"(?:[^\\/\s\"'`,;:!?()<>|]+(?: [^\\/\s\"'`,;:!?()<>|]+)*?\.[A-Za-z0-9]{1,10}\b"
-    r"|[^\\/\s\"'`,;:!?()<>|]*[^\\/\s\"'`,;:!?()<>|.])"
+    rf"(?:(?:\\\\[?.]\\)?(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|RSN://|{_FORWARD_SHARE})[\\/]*"
+    rf"(?:(?:(?:(?!{_PATH_END})[^\"\r\n<>|\\/])+(?:(?!{_PATH_END})[\\/])+)+"
+    rf"(?:(?!{_PATH_END})[^\"'\r\n,;<>|\\/])*"
+    rf"|(?:(?!{_PATH_END})[^\"'\r\n,;<>|\\/])+)"
 )
 _TEXT_FIELDS = {
     "confirmationText",
@@ -713,7 +719,7 @@ def redact_model_paths(value: Any) -> Any:
         if isinstance(item, list):
             return [scrub(nested, text_field, (*path, "[]")) for nested in item]
         if text_field and isinstance(item, str):
-            return _WINDOWS_PATH.sub(lambda match: PureWindowsPath(match.group()).name, item)
+            return _WINDOWS_PATH.sub(lambda match: re.split(r"[\\/]", match.group())[-1], item)
         return item
 
     return scrub(value)

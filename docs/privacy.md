@@ -102,7 +102,8 @@ Logs stay on the workstation. The project never uploads them; they leave the mac
 Python diagnostics go to the MCP client's logging stream; client retention is controlled by that client.
 
 To remove project data, close Revit and the MCP server, uninstall the add-in and desktop extension, and remove both local data folders, `%LOCALAPPDATA%\RevitModelMcp` and `%LOCALAPPDATA%\revit-model-mcp`.
-Closing Revit first and running `revit-model-mcp clear-data --yes` removes both completely; **Delete local data...** in the add-in About window cannot, because Model MCP recreates a few active lock, key and instance files while Revit is open.
+Closing Revit first and running `revit-model-mcp clear-data --yes` removes both completely; **Delete Model MCP data…** in the add-in About window cannot, because Model MCP recreates a few active lock, key and instance files while Revit is open.
+Both ways also delete exported PDF, DWG and IFC files, images and reports saved in these folders.
 Also remove any overridden channel directory, the log directories above and downloaded PNG files on the client.
 Uninstalling alone leaves local settings intact.
 Client conversations, client logs and package caches require separate deletion through the client or package manager.

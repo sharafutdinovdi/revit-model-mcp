@@ -31,9 +31,10 @@ internal sealed class SettingsWindow : Window
         Title = Loc.T("What AI can use");
         Icon = Control.AppDialog.LoadAppIcon();
         Width = 900;
-        Height = Math.Min(760, SystemParameters.WorkArea.Height);
+        SizeToContent = SizeToContent.Height;
+        MaxHeight = SystemParameters.WorkArea.Height;
         MinWidth = 640;
-        MinHeight = 420;
+        MinHeight = 520;
         ShowInTaskbar = false;
         HouseTheme.Attach(this);
         _all = _catalogue.ResolveEnvironment(null);
@@ -49,7 +50,7 @@ internal sealed class SettingsWindow : Window
         Content = layout;
         var header = new StackPanel { Margin = new Thickness(20, 12, 20, 8) };
         header.Children.Add(CatalogueChrome.Text(this, Title, "WindowHeading"));
-        var lead = CatalogueChrome.Text(this, Loc.T("Choose what your AI app may do in Revit."));
+        var lead = CatalogueChrome.Text(this, Loc.T("Choose which built-in tools your AI app can use. To block all model changes, turn on Read-only on the ribbon."));
         lead.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         header.Children.Add(lead);
         AddDock(header, Dock.Top);
@@ -59,10 +60,10 @@ internal sealed class SettingsWindow : Window
         DockPanel.SetDock(buttons, Dock.Right);
         actions.Children.Add(buttons);
         buttons.Children.Add(new Button { Content = Loc.T("Cancel"), IsCancel = true });
-        var apply = new Button { Content = Loc.T("Apply"), Margin = new Thickness(8, 0, 0, 0), Style = (Style)FindResource("PrimaryButton") };
-        apply.Click += (_, _) => Apply();
-        buttons.Children.Add(apply);
-        var timing = Description(Loc.T("Changes start working within about 10 seconds. You do not need to restart Revit.\nIf a new tool does not appear, restart your AI app."));
+        var save = new Button { Content = Loc.T("Save"), Margin = new Thickness(8, 0, 0, 0), Style = (Style)FindResource("PrimaryButton") };
+        save.Click += (_, _) => Save();
+        buttons.Children.Add(save);
+        var timing = Description(Loc.T("Changes work in about 10 seconds without a Revit restart. If a new tool does not appear, restart your AI app."));
         timing.Margin = new Thickness(0, 0, 16, 0);
         timing.VerticalAlignment = VerticalAlignment.Center;
         actions.Children.Add(timing);
@@ -70,7 +71,10 @@ internal sealed class SettingsWindow : Window
         actionBar.SetResourceReference(Border.BorderBrushProperty, "Border");
         AddDock(actionBar, Dock.Bottom);
 
-        var body = new StackPanel { Margin = new Thickness(20, 4, 20, 16) };
+        // The role and the code switch stay in view while the list of sets scrolls.
+        var top = new StackPanel { Margin = new Thickness(20, 4, 20, 0) };
+        AddDock(top, Dock.Top);
+        var body = new StackPanel { Margin = new Thickness(20, 0, 20, 12) };
         layout.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
         var roleLabel = CatalogueChrome.Text(this, Loc.T("Role"));
@@ -105,20 +109,26 @@ internal sealed class SettingsWindow : Window
         DockPanel.SetDock(_count, Dock.Right);
         roleRow.Children.Add(_count);
         roleRow.Children.Add(_roleDescription);
-        body.Children.Add(new Border { Child = roleRow, Style = (Style)FindResource("Card") });
+        top.Children.Add(new Border { Child = roleRow, Style = (Style)FindResource("Card") });
+        top.Children.Add(CodeRow(_catalogue.Sets.Single(set => set.Name == DiscoveryCatalogue.CodeSet)));
 
         _notice = Description(Loc.Message(diagnostic) ?? (_all.SetEquals(_environment) ? "" : Loc.T("Deployment settings (REVIT_MCP_TOOLSETS) limit which sets the AI app can see.")));
         _notice.Margin = new Thickness(0, 8, 0, 0);
         _notice.Visibility = _notice.Text.Length == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
         AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite);
-        body.Children.Add(_notice);
+        top.Children.Add(_notice);
 
         var sets = _catalogue.Sets.Where(set => set.Name != DiscoveryCatalogue.CodeSet).ToArray();
-        AddSection(Loc.T("Read only"), null, sets.Where(set => set.IsReadOnly).ToArray());
-        AddSection(Loc.T("Can change the model"), Loc.T("or save files", "smaller text after the heading Can change the model"), sets.Where(set => !set.IsReadOnly).ToArray());
-        body.Children.Add(CodeRow(_catalogue.Sets.Single(set => set.Name == DiscoveryCatalogue.CodeSet)));
+        AddSection(Loc.T("Read only"), sets.Where(set => set.IsReadOnly).ToArray());
+        AddSection(Loc.T("Can change the model or save files"), sets.Where(set => !set.IsReadOnly).ToArray());
         UpdateSelection();
-        Loaded += (_, _) => _role.Focus();
+        Loaded += (_, _) =>
+        {
+            // The window opens as tall as its content and then keeps the size the user gives it.
+            SizeToContent = SizeToContent.Manual;
+            MaxHeight = double.PositiveInfinity;
+            _role.Focus();
+        };
 
         void AddDock(FrameworkElement element, Dock edge)
         {
@@ -126,18 +136,11 @@ internal sealed class SettingsWindow : Window
             layout.Children.Add(element);
         }
 
-        void AddSection(string heading, string? detail, DiscoveryCatalogue.Toolset[] sectionSets)
+        void AddSection(string heading, DiscoveryCatalogue.Toolset[] sectionSets)
         {
             if (sectionSets.Length == 0) return;
-            var title = new WrapPanel { Margin = new Thickness(0, 16, 0, 2) };
-            title.Children.Add(CatalogueChrome.Text(this, heading, "SectionHeading"));
-            if (detail is not null)
-            {
-                var detailText = Description(detail);
-                detailText.Margin = new Thickness(8, 0, 0, 0);
-                detailText.VerticalAlignment = VerticalAlignment.Center;
-                title.Children.Add(detailText);
-            }
+            var title = CatalogueChrome.Text(this, heading, "SectionHeading");
+            title.Margin = new Thickness(0, 12, 0, 2);
             body.Children.Add(title);
 
             var columns = sectionSets.Length == 1 ? 1 : 2;
@@ -149,8 +152,8 @@ internal sealed class SettingsWindow : Window
                 var row = new Border
                 {
                     Child = SetRow(sectionSets[index]),
-                    MinHeight = 56,
-                    Padding = new Thickness(0, 8, 0, 8),
+                    MinHeight = 48,
+                    Padding = new Thickness(0, 6, 0, 6),
                     BorderThickness = new Thickness(0, 0, 0, 1),
                     Margin = columns == 1 ? new Thickness() : index % 2 == 0 ? new Thickness(0, 0, 16, 0) : new Thickness(16, 0, 0, 0)
                 };
@@ -165,15 +168,12 @@ internal sealed class SettingsWindow : Window
 
     private Border CodeRow(DiscoveryCatalogue.Toolset set)
     {
-        var badge = CatalogueChrome.Badge(CatalogueChrome.Text(this, Loc.T("Runs C# code"), "Caption"), "Warning", "WarningBg");
-        badge.BorderThickness = new Thickness(1);
-        badge.SetResourceReference(Border.BorderBrushProperty, "Warning");
-        var row = new Border { Child = SetRow(set, badge, Loc.T("When this is off, saved tools and Batch processing can still run C#.")), Style = (Style)FindResource("Card"), Margin = new Thickness(0, 16, 0, 0) };
+        var row = new Border { Child = SetRow(set, "Text"), Style = (Style)FindResource("Card"), Margin = new Thickness(0, 8, 0, 0) };
         row.SetResourceReference(Border.BackgroundProperty, "WarningBg");
         return row;
     }
 
-    private DockPanel SetRow(DiscoveryCatalogue.Toolset set, Border? badge = null, string? warning = null)
+    private DockPanel SetRow(DiscoveryCatalogue.Toolset set, string descriptionColor = "Muted")
     {
         var row = new DockPanel();
         var allowed = _environment.Contains(set.Name);
@@ -187,7 +187,7 @@ internal sealed class SettingsWindow : Window
         else
         {
             var toggle = new ToggleButton { Style = (Style)FindResource("HouseSwitch"), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            var help = warning is null ? set.Description : set.Description + " " + warning;
+            var help = set.Description;
             if (!allowed)
             {
                 var reason = Loc.T("Excluded by deployment settings. Local preferences cannot enable this set for the current connection.");
@@ -214,11 +214,6 @@ internal sealed class SettingsWindow : Window
         name.SetResourceReference(TextBlock.ForegroundProperty, "TextHeading");
         var title = new WrapPanel();
         title.Children.Add(name);
-        if (badge is not null)
-        {
-            badge.Margin = new Thickness(0, 0, 8, 0);
-            title.Children.Add(badge);
-        }
         var count = Description(CatalogueChrome.ToolCount(set.Tools.Length) + (allowed ? "" : " · " + Loc.T("Deployment off")));
         count.VerticalAlignment = VerticalAlignment.Center;
         title.Children.Add(count);
@@ -227,13 +222,8 @@ internal sealed class SettingsWindow : Window
         labels.Children.Add(title);
         var description = Description(set.Description);
         labels.Children.Add(description);
-        if (warning is not null)
-        {
-            var warningText = Description(warning);
-            labels.Children.Add(warningText);
-            foreach (var text in new[] { count, description, warningText })
-                text.SetResourceReference(TextBlock.ForegroundProperty, "Text");
-        }
+        foreach (var text in new[] { count, description })
+            text.SetResourceReference(TextBlock.ForegroundProperty, descriptionColor);
         row.Children.Add(labels);
         return row;
     }
@@ -262,7 +252,7 @@ internal sealed class SettingsWindow : Window
         _count.Text = Loc.N("{1} of {0} tools on", "{1} of {0} tools on", _catalogue.CountTools(_all, _all), _catalogue.CountTools(_selected, _environment));
     }
 
-    private void Apply()
+    private void Save()
     {
         try
         {
@@ -274,7 +264,6 @@ internal sealed class SettingsWindow : Window
             _notice.Text = Loc.T("Your choice could not be saved. Check access to the Model MCP folder and try again.");
             _notice.SetResourceReference(TextBlock.ForegroundProperty, "Error");
             _notice.Visibility = WpfVisibility.Visible;
-            _notice.BringIntoView();
         }
     }
 }

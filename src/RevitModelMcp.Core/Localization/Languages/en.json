@@ -363,13 +363,25 @@
       "{0:N0} skipped",
       "{0:N0} skipped"
     ],
+    "{0} added": [
+      "{0} added",
+      "{0} added"
+    ],
+    "{0} changed": [
+      "{0} changed",
+      "{0} changed"
+    ],
+    "{0} deleted": [
+      "{0} deleted",
+      "{0} deleted"
+    ],
     "{0} elements affected, including dependents": [
       "{0} elements affected, including dependents",
       "{0} elements affected, including dependents"
     ],
-    "{0} files will be removed. This cannot be undone.": [
-      "{0} files will be removed. This cannot be undone.",
-      "{0} files will be removed. This cannot be undone."
+    "{0} files will be deleted. You cannot undo this.": [
+      "{0} file will be deleted. You cannot undo this.",
+      "{0} files will be deleted. You cannot undo this."
     ],
     "{0} imported tools are in the list only because the ribbon has no free place.": [
       "{0} imported tool is in the list only because the ribbon has no free place.",
@@ -378,6 +390,10 @@
     "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.": [
       "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.",
       "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish."
+    ],
+    "{0} of your tools on the ribbon (up to {1})": [
+      "{0} of your tools on the ribbon (up to {1})",
+      "{0} of your tools on the ribbon (up to {1})"
     ],
     "{0} references in {1} tools may contain private data.": [
       "{0} references in {1} tools may contain private data.",

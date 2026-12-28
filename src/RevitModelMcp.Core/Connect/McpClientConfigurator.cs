@@ -81,7 +81,7 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
         {
             Mode.Add => state == McpClientState.NotConfigured,
             Mode.Update => state == McpClientState.ConfiguredDifferentCommand,
-            _ => state is McpClientState.Configured or McpClientState.ConfiguredDifferentCommand
+            _ => state is McpClientState.Configured or McpClientState.ConfiguredDifferentCommand or McpClientState.RemoteServer
         };
     }
 

@@ -183,21 +183,21 @@ public sealed class McpClientConfiguratorTests
         var command = format == McpConfigFormat.OpenCode ? "[\"old\"]" : "\"old\"";
         File.WriteAllText(target.ConfigPath,
             $"{{ \"{rootKey}\": {{ \"revit-model-mcp\": {{ \"command\": {command}, \"{envKey}\": " +
-            "{ \"HTTPS_PROXY\": \"http://proxy:1/\\u00e9\", \"REVIT_MCP_HOST\": \"ssh:old\", \"MY_KEY\": \"a\\\\b\" } } } }");
+            "{ \"HTTPS_PROXY\": \"http://proxy:1/\\u00e9\", \"REVIT_MCP_HOST\": \"LOCAL\", \"MY_KEY\": \"a\\\\b\" } } } }");
         var configurator = new McpClientConfigurator(() => Now, Bundled);
         await Assert.That(configurator.Update(target).Changed).IsTrue();
         var text = File.ReadAllText(target.ConfigPath);
         await Assert.That(text).Contains("\"HTTPS_PROXY\": \"http://proxy:1/\\u00e9\"");
         await Assert.That(text).Contains("\"MY_KEY\": \"a\\\\b\"");
         await Assert.That(text).Contains("\"REVIT_MCP_HOST\": \"local\"");
-        await Assert.That(text).DoesNotContain("ssh:old");
+        await Assert.That(text).DoesNotContain("LOCAL");
         await Assert.That(ConnectionCheck.Client(target, text, Bundled).Level).IsEqualTo(ConnectionCheckLevel.Ok);
     }
 
     [Test]
-    [Arguments("[mcp_servers.revit-model-mcp]\ncommand = \"old\"\n\n[mcp_servers.revit-model-mcp.env]\n# proxy\nHTTPS_PROXY = 'http://proxy:1' # mine\nREVIT_MCP_HOST = \"ssh:old\"\nMY_KEY = \"a,}b\"\n")]
-    [Arguments("[mcp_servers.revit-model-mcp]\ncommand = \"old\"\nenv = { HTTPS_PROXY = 'http://proxy:1', \"REVIT_MCP_HOST\" = \"ssh:old\", MY_KEY = \"a,}b\" }\n")]
-    [Arguments("[mcp_servers.revit-model-mcp]\ncommand = \"old\"\nenv.HTTPS_PROXY = 'http://proxy:1'\nenv.REVIT_MCP_HOST = \"ssh:old\"\nenv.MY_KEY = \"a,}b\"\n")]
+    [Arguments("[mcp_servers.revit-model-mcp]\ncommand = \"old\"\n\n[mcp_servers.revit-model-mcp.env]\n# proxy\nHTTPS_PROXY = 'http://proxy:1' # mine\nREVIT_MCP_HOST = \"LOCAL\"\nMY_KEY = \"a,}b\"\n")]
+    [Arguments("[mcp_servers.revit-model-mcp]\ncommand = \"old\"\nenv = { HTTPS_PROXY = 'http://proxy:1', \"REVIT_MCP_HOST\" = \"LOCAL\", MY_KEY = \"a,}b\" }\n")]
+    [Arguments("[mcp_servers.revit-model-mcp]\ncommand = \"old\"\nenv.HTTPS_PROXY = 'http://proxy:1'\nenv.REVIT_MCP_HOST = \"LOCAL\"\nenv.MY_KEY = \"a,}b\"\n")]
     public async Task TomlUpdateKeepsUserVariablesAndResetsOurs(string original)
     {
         using var temp = new TempDirectory();
@@ -210,7 +210,7 @@ public sealed class McpClientConfiguratorTests
         await Assert.That(text).Contains("\nHTTPS_PROXY = 'http://proxy:1'");
         await Assert.That(text).Contains("\nMY_KEY = \"a,}b\"\n");
         await Assert.That(text).Contains("\nREVIT_MCP_HOST = \"local\"\n");
-        await Assert.That(text).DoesNotContain("ssh:old");
+        await Assert.That(text).DoesNotContain("LOCAL");
         await Assert.That(text).Contains("[tui]\nnotifications = true");
         await Assert.That(ConnectionCheck.Client(target, text, Bundled).Level).IsEqualTo(ConnectionCheckLevel.Ok);
     }
@@ -233,8 +233,8 @@ public sealed class McpClientConfiguratorTests
     }
 
     [Test]
-    [Arguments("[mcp_servers.revit-model-mcp]\ncommand = \"old\"\n[mcp_servers.revit-model-mcp.\"e\\u006Ev\"]\n\"MY\\u005FKEY\" = \"value\"\n\"REVIT_MCP\\u005FHOST\" = \"ssh:old\"\n\"a\\\"b\\tc\" = \"q\"\n")]
-    [Arguments("[mcp_servers.\"revit\\u002Dmodel-mcp\"]\ncommand = \"old\"\n\"\\u0065nv\" = { \"MY\\u005FKEY\" = \"value\", \"REVIT_MCP\\u005FHOST\" = \"ssh:old\", \"a\\\"b\\tc\" = \"q\" }\n")]
+    [Arguments("[mcp_servers.revit-model-mcp]\ncommand = \"old\"\n[mcp_servers.revit-model-mcp.\"e\\u006Ev\"]\n\"MY\\u005FKEY\" = \"value\"\n\"REVIT_MCP\\u005FHOST\" = \"LOCAL\"\n\"a\\\"b\\tc\" = \"q\"\n")]
+    [Arguments("[mcp_servers.\"revit\\u002Dmodel-mcp\"]\ncommand = \"old\"\n\"\\u0065nv\" = { \"MY\\u005FKEY\" = \"value\", \"REVIT_MCP\\u005FHOST\" = \"LOCAL\", \"a\\\"b\\tc\" = \"q\" }\n")]
     public async Task TomlUpdateKeepsTheNamesOfEscapedKeys(string original)
     {
         using var temp = new TempDirectory();
@@ -246,7 +246,7 @@ public sealed class McpClientConfiguratorTests
         await Assert.That(text).Contains("\nMY_KEY = \"value\"\n");
         await Assert.That(text).Contains("\n\"a\\\"b\\u0009c\" = \"q\"\n");
         await Assert.That(text).Contains("\nREVIT_MCP_HOST = \"local\"\n");
-        await Assert.That(text).DoesNotContain("ssh:old");
+        await Assert.That(text).DoesNotContain("LOCAL");
         await Assert.That(ConnectionCheck.Client(target, text, Bundled).Level).IsEqualTo(ConnectionCheckLevel.Ok);
     }
 
@@ -289,9 +289,30 @@ public sealed class McpClientConfiguratorTests
     [Test]
     public async Task JsonEntryWithoutCommandCountsAsDifferent()
     {
-        const string text = "{ \"mcpServers\": { \"revit-model-mcp\": { \"url\": \"http://x\" } } }";
+        const string text = "{ \"mcpServers\": { \"revit-model-mcp\": { \"args\": [] } } }";
         await Assert.That(JsonConfigEditor.Inspect(ConnectTestSupport.Desktop, text, McpServerSpec.Uvx).State)
             .IsEqualTo(McpClientState.ConfiguredDifferentCommand);
         await Assert.That(JsonConfigEditor.Inspect(ConnectTestSupport.Desktop, text).State).IsEqualTo(McpClientState.Configured);
+    }
+
+    [Test]
+    [Arguments("{\"mcpServers\":{\"revit-model-mcp\":{\"url\":\"http://x\"}}}")]
+    [Arguments("{\"mcpServers\":{\"revit-model-mcp\":{\"type\":\"http\"}}}")]
+    [Arguments("{\"mcpServers\":{\"revit-model-mcp\":{\"command\":\"uvx\",\"args\":[\"revit-model-mcp\"],\"env\":{\"REVIT_MCP_HOST\":\"ssh:bim\"}}}}")]
+    [Arguments("[mcp_servers.revit-model-mcp]\nurl = \"http://x\"\n")]
+    [Arguments("[mcp_servers.revit-model-mcp]\ncommand = \"uvx\"\nargs = [\"revit-model-mcp\"]\n[mcp_servers.revit-model-mcp.env]\nREVIT_MCP_HOST = \"http://bim:8765\"\n")]
+    [Arguments("[mcp_servers.revit-model-mcp]\ncommand = \"old\"\nenv = { MY_KEY = \"a\", REVIT_MCP_HOST = \"ssh:bim\" }\n")]
+    public async Task EntryForAnotherComputerIsNeverReplaced(string text)
+    {
+        using var temporary = new TempDirectory();
+        var target = (text[0] == '{' ? ConnectTestSupport.Desktop : ConnectTestSupport.Codex) with
+        { InstallProbe = temporary.Path, ConfigPath = temporary.Combine("config") };
+        File.WriteAllText(target.ConfigPath, text);
+        var configurator = new McpClientConfigurator(null, McpServerSpec.Uvx);
+        await Assert.That(configurator.Inspect(target).State).IsEqualTo(McpClientState.RemoteServer);
+        await Assert.That(configurator.Update(target).Changed).IsFalse();
+        await Assert.That(configurator.Add(target).Changed).IsFalse();
+        await Assert.That(File.ReadAllText(target.ConfigPath)).IsEqualTo(text);
+        await Assert.That(configurator.Remove(target).Changed).IsTrue();
     }
 }

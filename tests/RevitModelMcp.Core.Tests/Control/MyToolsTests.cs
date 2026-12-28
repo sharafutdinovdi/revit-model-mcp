@@ -750,7 +750,10 @@ public sealed class MyToolsTests
         await Assert.That(save).Contains($"replaces {previous.Revision[..12]}, mode read -> action");
         var longText = ToolSession.RunText(tool, new Dictionary<string, object> { ["text"] = new string('x', 400) });
         var preview = longText.Split(["Validated args: "], StringSplitOptions.None)[1].Split([". C#"], StringSplitOptions.None)[0];
-        await Assert.That(preview.Length).IsEqualTo(300);
+        // The arguments are {"text":"xxx"} with 400 letters, which is 411 characters.
+        await Assert.That(preview).IsEqualTo("{\"text\":\"" + new string('x', 291) + "… 111 more characters not shown");
+        var russian = new Dictionary<string, object> { ["text"] = "Стена" };
+        await Assert.That(ToolSession.RunText(tool, russian)).Contains("Стена");
         var paths = new Dictionary<string, object> { ["file"] = @"C:\Clients, Inc\Secret\Tower.rvt" };
         await Assert.That(ToolSession.RunText(tool, paths)).Contains("Clients");
         var redactedText = ToolSession.RunText(tool, paths, redactPaths: true);

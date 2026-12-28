@@ -122,6 +122,7 @@ internal sealed class ConnectAppRow : Border
         var name = snapshot.App.Name;
         var (action, accessibleName) = row.Action switch
         {
+            ConnectRowAction.Update when row.ConnectsMissing => (ConnectText.ConnectAndUpdate, ConnectText.ConnectAndUpdateName(name)),
             ConnectRowAction.Update => (ConnectText.Update, ConnectText.UpdateName(name)),
             ConnectRowAction.TryAgain => (ConnectText.TryAgain, ConnectText.TryAgainName(name)),
             ConnectRowAction.Check => (ConnectText.Check, ConnectText.CheckName(name)),

@@ -97,7 +97,7 @@ internal static class CatalogueChrome
         versionText.Margin = new Thickness(8, 0, 0, 0);
         DockPanel.SetDock(versionText, Dock.Right); dock.Children.Add(versionText);
         var links = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (label, url) in new[] { (Loc.T("Star on GitHub"), HelpLinks.Source), (Loc.T("Support"), HelpLinks.Support), (Loc.T("Documentation"), HelpLinks.Documentation) })
+        foreach (var (label, url) in new[] { (Loc.T("Documentation"), HelpLinks.Documentation), (Loc.T("Star on GitHub"), HelpLinks.Source), (Loc.T("Support the project"), HelpLinks.Support) })
         {
             var text = Text(owner, "");
             text.Margin = new Thickness(0, 0, 16, 0);
