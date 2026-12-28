@@ -1,85 +1,90 @@
-using System.Globalization;
+using System.Diagnostics;
 using System.IO;
-using System.Text;
+using RevitModelMcp.Core.Diagnostics;
 using RevitModelMcp.Core.Models;
 
 namespace RevitModelMcp;
 
+/// <summary>The add-in log. Paths are redacted here, so a caller passes its text as it is.</summary>
 internal static class PluginLog
 {
-    private const long FileSizeLimitBytes = 10 * 1024 * 1024;
-    private const int RetainedFileCountLimit = 14;
-    private const int SameDayRotatedFileCountLimit = 10;
-    private static readonly UTF8Encoding Utf8WithoutBom = new(false);
-    private static readonly object SyncRoot = new();
-    private static string? _directory;
+    /// <summary>Set to 1 in the Revit environment to write debug lines and stack traces.</summary>
+    private const string DebugVariable = "REVIT_MCP_DEBUG_LOG";
 
-    public static string FilePath => ResolveFilePath(DateTime.Now);
+    private const int MaximumSkippedLines = 20;
+    private const int ShutdownWaitMilliseconds = 200;
+    private static readonly LogFileWriter Writer = new(ResolveLogDirectory,
+        () => Policy.PolicyProvider.Current.LogRetentionDays, @"Local\RevitModelMcp.Log");
+    private static readonly bool DebugEnabled = Environment.GetEnvironmentVariable(DebugVariable) == "1";
+    private static string _prefix = LogLine.Prefix(null, Process.GetCurrentProcess().Id);
+    private static volatile string? _directory;
 
-    public static void Start()
+    public static bool RedactsPaths => Environment.GetEnvironmentVariable("REVIT_MCP_REDACT_PATHS") == "1";
+
+    public static void Start(string revitVersion, string addinVersion)
     {
-        lock (SyncRoot)
-        {
-            _directory = ResolveLogDirectory();
-            DeleteExpiredFiles(_directory);
-        }
-
-        Info($"Logging started. PluginVersion='{typeof(PluginLog).Assembly.GetName().Version}'.");
+        _prefix = LogLine.Prefix(revitVersion, Process.GetCurrentProcess().Id);
+        Writer.DeleteExpiredFiles();
+        Info($"Model MCP {addinVersion.Split('+')[0]} is starting in Revit {revitVersion}.");
+        if (DebugEnabled) Info($"Debug lines are on ({DebugVariable}=1).");
     }
 
-    public static void Info(string message)
-    {
-        Write("INF", message, null);
-    }
+    public static void Info(string message) => Write("INF", message, null);
 
-    public static void Warn(string message)
-    {
-        Write("WRN", message, null);
-    }
+    public static void Warn(string message) => Write("WRN", message, null);
 
-    public static void Error(string message, Exception exception)
-    {
-        Write("ERR", message, exception);
-    }
+    public static void Warn(string message, Exception exception) => Write("WRN", message, exception);
+
+    public static void Error(string message, Exception exception) => Write("ERR", message, exception);
 
     public static void Debug(string message, Exception? exception = null)
     {
-        Write("DBG", message, exception);
+        if (DebugEnabled) Write("DBG", message, exception);
+    }
+
+    /// <summary>Writes the one result line of a request.</summary>
+    public static void RequestFinished(RequestRun run, RequestResult result)
+    {
+        var (isProblem, text) = RequestLog.Finished(run, result);
+        Write(isProblem ? "WRN" : "INF", text, null);
+    }
+
+    /// <summary>Writes an error of one request. A refusal by Revit or by a check is not a defect: its reason is in the result line.</summary>
+    public static void RequestError(string? requestId, string command, Exception exception)
+    {
+        if (exception is ArgumentException or InvalidOperationException or OperationCanceledException or IOException
+            or UnauthorizedAccessException or Autodesk.Revit.Exceptions.ApplicationException)
+            Debug(RequestLog.About(requestId, $"{command} failed."), exception);
+        else
+            Error(RequestLog.UnexpectedError(requestId, command), exception);
     }
 
     public static void Skipped(string what, Exception exception)
     {
-        SkippedReadDiagnostics.Current?.Add(what, exception);
-        Debug($"Skipped {what}.", exception);
+        var diagnostics = SkippedReadDiagnostics.Current;
+        diagnostics?.Add(what, exception);
+        var count = diagnostics?.Count ?? 0;
+        if (count <= MaximumSkippedLines) Debug($"Skipped {what}.", exception);
+        else if (count == MaximumSkippedLines + 1) Debug("More items were skipped. The answer has the count.");
     }
 
     public static void Shutdown()
     {
-        Info("Logging stopped.");
+        Info("Model MCP stopped.");
+        Writer.TryFlush(ShutdownWaitMilliseconds);
     }
 
     private static void Write(string level, string message, Exception? exception)
     {
         try
         {
-            lock (SyncRoot)
-            {
-                _directory ??= ResolveLogDirectory();
-                var path = RotateBySize(ResolveFilePath(DateTime.Now), out var rotated);
-                var timestamp = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss.fff zzz", CultureInfo.InvariantCulture);
-                var line = $"{timestamp} [{level}] {Sanitize(message)}";
-                if (exception is not null)
-                {
-                    line += Environment.GetEnvironmentVariable("REVIT_MCP_REDACT_PATHS") == "1"
-                        ? $"{Environment.NewLine}{exception.GetType().FullName}"
-                        : level == "DBG"
-                            ? $"{Environment.NewLine}{exception.GetType().Name}: {Sanitize(exception.Message)}"
-                            : $"{Environment.NewLine}{exception}";
-                }
-
-                File.AppendAllText(path, line + Environment.NewLine, Utf8WithoutBom);
-                if (rotated) DeleteExpiredFiles(_directory);
-            }
+            var time = DateTimeOffset.Now;
+            var redact = RedactsPaths;
+            var line = LogLine.Format(time, level, _prefix,
+                exception is null ? message : $"{message} {LogLine.Reason(exception)}", redact);
+            if (exception is not null && DebugEnabled && level != "DBG")
+                line += Environment.NewLine + LogLine.FormatDetails(time, _prefix, exception, redact);
+            Writer.Write(line);
         }
         catch
         {
@@ -87,100 +92,25 @@ internal static class PluginLog
         }
     }
 
-    private static string ResolveFilePath(DateTime now)
-    {
-        var directory = _directory ?? ResolveLogDirectory();
-        return Path.Combine(directory, $"RevitModelMcp-{now:yyyyMMdd}.log");
-    }
-
-    private static string RotateBySize(string path, out bool rotated)
-    {
-        rotated = false;
-        if (!File.Exists(path) || new FileInfo(path).Length < FileSizeLimitBytes)
-        {
-            return path;
-        }
-
-        var directory = Path.GetDirectoryName(path)!;
-        var fileName = Path.GetFileNameWithoutExtension(path);
-        for (var index = 1; index <= SameDayRotatedFileCountLimit; index++)
-        {
-            var rotatedPath = Path.Combine(directory, $"{fileName}_{index:000}.log");
-            if (!File.Exists(rotatedPath))
-            {
-                rotated = true;
-                return rotatedPath;
-            }
-            if (new FileInfo(rotatedPath).Length < FileSizeLimitBytes) return rotatedPath;
-        }
-
-        var oldestPath = Enumerable.Range(1, SameDayRotatedFileCountLimit)
-            .Select(index => Path.Combine(directory, $"{fileName}_{index:000}.log"))
-            .OrderBy(File.GetLastWriteTimeUtc)
-            .First();
-        File.Delete(oldestPath);
-        rotated = true;
-        return oldestPath;
-    }
-
     private static string ResolveLogDirectory()
     {
+        if (_directory is { } known) return known;
+        string directory;
         try
         {
-            var directory = Policy.PolicyProvider.Current.LogDir ?? Path.Combine(
+            directory = Policy.PolicyProvider.Current.LogDir ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
                 "RevitModelMcp",
                 "Logs");
             Directory.CreateDirectory(directory);
-            return directory;
         }
         catch
         {
             // The fallback preserves diagnostics when Documents is temporarily unavailable.
-            var fallback = Path.Combine(Path.GetTempPath(), "RevitModelMcp", "Logs");
-            Directory.CreateDirectory(fallback);
-            return fallback;
+            directory = Path.Combine(Path.GetTempPath(), "RevitModelMcp", "Logs");
+            Directory.CreateDirectory(directory);
         }
-    }
-
-    private static void DeleteExpiredFiles(string directory)
-    {
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(directory, $"RevitModelMcp-{DateTime.Now:yyyyMMdd}_*.log")
-                         .OrderByDescending(File.GetLastWriteTimeUtc)
-                         .Skip(SameDayRotatedFileCountLimit))
-            {
-                File.Delete(file);
-            }
-
-            foreach (var file in Directory.EnumerateFiles(directory, "RevitModelMcp-*.log")
-                         .OrderByDescending(File.GetLastWriteTimeUtc)
-                         .Skip(RetainedFileCountLimit))
-            {
-                File.Delete(file);
-            }
-
-            if (Policy.PolicyProvider.Current.LogRetentionDays is { } retentionDays)
-            {
-                var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
-                foreach (var file in Directory.EnumerateFiles(directory, "RevitModelMcp-*.log")
-                             .Where(file => File.GetLastWriteTimeUtc(file) < cutoff))
-                {
-                    File.Delete(file);
-                }
-            }
-        }
-        catch
-        {
-            // Logging must continue even if rotation fails.
-        }
-    }
-
-    private static string Sanitize(string message)
-    {
-        return (message ?? string.Empty)
-            .Replace("\r", "\\r")
-            .Replace("\n", "\\n");
+        _directory = directory;
+        return directory;
     }
 }

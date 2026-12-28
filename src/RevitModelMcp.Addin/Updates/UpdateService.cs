@@ -50,19 +50,17 @@ internal static class UpdateService
         }
         catch (UpdateDownloadRefusedException exception)
         {
-            checkResult = "failed (download refused)";
-            PluginLog.Warn(exception.Message);
+            checkResult = null;
             ActivityRecorder.RecordSystemNotice(exception.Message, failed: true);
         }
         catch (Exception exception)
         {
-            checkResult = $"failed ({exception.GetType().Name})";
-            PluginLog.Warn($"Update check failed. Type='{exception.GetType().Name}'.");
+            checkResult = null;
             ActivityRecorder.RecordSystemNotice(Loc.Source("Update check failed: {0}.", exception.GetType().Name), failed: true);
         }
         finally
         {
-            if (checkResult is not null) PluginLog.Info($"Update check completed: {checkResult}.");
+            if (checkResult is not null) PluginLog.Info($"Update check: {checkResult}.");
         }
     }
 

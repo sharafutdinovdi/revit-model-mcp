@@ -33,7 +33,6 @@ public sealed class RepairChannelPermissionsCommand : ExternalCommand
             if (!AppDialog.Show(Loc.T("Repair channel permissions"),
                     Loc.T("Replace channel folder permissions?") + "\n\n" + details,
                     confirm: true)) return;
-            PluginLog.Info("Channel permission repair confirmed from the ribbon.");
             ActivityRecorder.RecordSystemNotice(Loc.Source("Channel permission repair confirmed from the ribbon."));
             var ownerChangeDenied = ChannelDirectory.Repair(targets);
             var enabled = RevitModelMcp.Application.RetryFileChannel();
@@ -44,7 +43,6 @@ public sealed class RepairChannelPermissionsCommand : ExternalCommand
             if (ownerChangeDenied)
                 notice = notice.With(Loc.Source("Windows refused an owner change (WRITE_OWNER). The existing owner remains subject to the channel ACL check."))
                     .With(ChannelAclRepairPolicy.ManualInstructions);
-            PluginLog.Info(notice.English);
             ActivityRecorder.RecordSystemNotice(notice, failed: !enabled);
             AppDialog.Show(Loc.T("Repair channel permissions"), notice.Shown + (enabled && !ownerChangeDenied ? string.Empty
                 : "\n\n" + manualCommands));

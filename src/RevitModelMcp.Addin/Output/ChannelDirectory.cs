@@ -161,7 +161,7 @@ internal static class ChannelDirectory
         var parent = Path.GetDirectoryName(path) ?? throw new InvalidOperationException("The channel directory parent is unavailable.");
         var aside = Path.Combine(parent, ChannelDirectoryPolicy.AsideName(process.Id, Guid.NewGuid().ToString("N").Substring(0, 8)));
         Directory.Move(path, aside);
-        PluginLog.Info($"Stale channel directory replaced. Reason='{reason}'.");
+        PluginLog.Debug($"An old request folder was replaced ({reason}).");
         try
         {
             var asideIsReparsePoint = (File.GetAttributes(aside) & FileAttributes.ReparsePoint) != 0;
@@ -197,7 +197,7 @@ internal static class ChannelDirectory
                     // A child directory failure does not interrupt pruning.
                 }
             }
-            if (count > 0) PluginLog.Info($"Pruned stale channel directories. Count={count}.");
+            if (count > 0) PluginLog.Debug($"Deleted {count} old request folders.");
         }
         catch (Exception)
         {
@@ -287,7 +287,7 @@ internal static class ChannelDirectory
             catch (UnauthorizedAccessException)
             {
                 ownerChangeDenied = true;
-                PluginLog.Warn("Channel DACL repaired; Windows refused the owner change. The owner is checked during initialization.");
+                PluginLog.Warn("The request folder permissions were repaired, but Windows did not change its owner.");
             }
         }
         return ownerChangeDenied;

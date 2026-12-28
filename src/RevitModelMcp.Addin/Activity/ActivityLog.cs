@@ -92,12 +92,12 @@ internal static class ActivityLog
                         File.Move(LogPath, RotatedLogPath);
                     }
                 }
-                catch (IOException exception) { PluginLog.Error("Activity log rotation failed.", exception); }
-                catch (UnauthorizedAccessException exception) { PluginLog.Error("Activity log rotation failed.", exception); }
+                catch (IOException exception) { PluginLog.Warn($"activity.log could not be rotated ({exception.GetType().Name})."); }
+                catch (UnauthorizedAccessException exception) { PluginLog.Warn($"activity.log could not be rotated ({exception.GetType().Name})."); }
                 File.AppendAllText(LogPath, line + Environment.NewLine, Utf8WithoutBom);
             }
         }
-        catch (IOException exception) { PluginLog.Error("Activity log append failed.", exception); }
-        catch (UnauthorizedAccessException exception) { PluginLog.Error("Activity log append failed.", exception); }
+        catch (IOException exception) { PluginLog.Warn("An entry could not be written to activity.log.", exception); }
+        catch (UnauthorizedAccessException exception) { PluginLog.Warn("An entry could not be written to activity.log.", exception); }
     }
 }

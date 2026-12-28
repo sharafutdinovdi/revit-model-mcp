@@ -35,7 +35,11 @@ public sealed record ScheduledJob(
     string? TargetDocument = null,
     DateTimeOffset? CompletedUtc = null);
 
-public sealed record JobSubmission(ScheduledJob? Job, string? Error, int RetryAfterMs);
+public sealed record JobSubmission(ScheduledJob? Job, string? Error, int RetryAfterMs)
+{
+    /// <summary>True when the job was accepted earlier and this submission repeats it.</summary>
+    internal bool IsRepeat { get; init; }
+}
 
 public sealed record JobCancellation(bool Cancelled, JobState? State, string Message);
 
@@ -110,7 +114,7 @@ public sealed class JobScheduler
                 if (!IsDurable(command)) return new(null, "duplicate_job_id", 0);
                 return previous.Command == command && previous.Fingerprint == Fingerprint(payload)
                        && (previous.Origin is null || previous.Origin == origin && previous.ClientId == clientId)
-                    ? new(Snapshot(previous), null, 0)
+                    ? new(Snapshot(previous), null, 0) { IsRepeat = true }
                     : new(null, "payload_mismatch", 0);
             }
             if (IsDurable(command) && retry) return new(null, "outcome_unknown", 0);
@@ -145,7 +149,7 @@ public sealed class JobScheduler
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    _log($"Job {jobId} was not recorded: {ex.GetType().Name}.");
+                    _log($"Request {jobId}: it could not be saved to disk ({ex.GetType().Name}). It does not run.");
                     return new(null, "persist_failed", 1000);
                 }
             }
@@ -287,7 +291,7 @@ public sealed class JobScheduler
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                _log($"Job {jobId} result was not persisted: {ex.GetType().Name}.");
+                _log($"Request {jobId}: the result could not be saved to disk ({ex.GetType().Name}). It is lost if Revit closes.");
             }
             finally
             {
@@ -503,7 +507,7 @@ public sealed class JobScheduler
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                _log($"Job {jobId} .{extension} file was not deleted: {ex.GetType().Name}.");
+                _log($"Request {jobId}: the old {extension} file could not be deleted ({ex.GetType().Name}).");
             }
         }
     }
@@ -532,7 +536,7 @@ public sealed class JobScheduler
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _log($"Job {entry.JobId} result was not persisted: {ex.GetType().Name}.");
+            _log($"Request {entry.JobId}: the result could not be saved to disk ({ex.GetType().Name}). It is lost if Revit closes.");
         }
     }
 

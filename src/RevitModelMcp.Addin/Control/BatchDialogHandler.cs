@@ -117,7 +117,7 @@ internal sealed class BatchDialogHandler
         }
         catch (Exception exception)
         {
-            PluginLog.Info($"Batch dialog capture failed: {exception.GetType().Name}.");
+            PluginLog.Debug($"The text of a Revit dialog could not be read ({exception.GetType().Name}).");
         }
         ReplaceRecord(recordIndex, record);
         CompleteUnknown(record);
@@ -144,22 +144,20 @@ internal sealed class BatchDialogHandler
 
     private void Log(BatchDialogRecord record)
     {
-        var redact = Environment.GetEnvironmentVariable("REVIT_MCP_REDACT_PATHS") == "1";
-        var loggedPath = redact ? Path.GetFileName(_modelPath) : _modelPath;
         var buttonDetails = record.Buttons is { Count: > 0 } buttons
             ? string.Join(", ", buttons.Select(button => $"{button.Result}={button.Caption}"))
             : "none";
         var description = record.Decision == "unknown"
             ? BatchDialogText.DescribeUnknown(record)
             : $"{record.Message ?? "No message available."} Buttons: {buttonDetails}.";
-        var loggedDescription = redact
-            ? BatchDialogGuard.RedactPaths(description)
-            : description;
-        PluginLog.Info($"Batch dialog. DialogId='{SingleLine(record.DialogId)}' Type='{SingleLine(record.Type)}' Details='{SingleLine(loggedDescription)}' Decision='{record.Decision}' Result='{record.Result}' ModelPath='{SingleLine(loggedPath)}' Phase='{record.Phase}' TimeUtc='{record.TimeUtc}'.");
+        var text = $"Batch: Revit dialog {record.DialogId} in model {Path.GetFileName(_modelPath)} while {record.Phase}. " +
+            $"Decision: {record.Decision}, button {record.Result}. {description}";
+        if (record.Decision == "unknown") PluginLog.Warn(text);
+        else PluginLog.Info(text);
     }
 
     private static void ReportFailure(Exception exception) =>
-        PluginLog.Info($"Batch dialog handler failed: {exception.GetType().Name}. No additional dialog override was applied.");
+        PluginLog.Warn($"Batch: a Revit dialog could not be handled ({exception.GetType().Name}). It stays open.");
 
     private static List<BatchDialogButton>? StandardButtons(int dialogType)
     {
@@ -178,6 +176,4 @@ internal sealed class BatchDialogHandler
             ? null
             : buttons.Select(button => new BatchDialogButton { Caption = button.Item1, Result = button.Item2 }).ToList();
     }
-
-    private static string SingleLine(string? value) => value?.Replace('\r', ' ').Replace('\n', ' ') ?? "null";
 }

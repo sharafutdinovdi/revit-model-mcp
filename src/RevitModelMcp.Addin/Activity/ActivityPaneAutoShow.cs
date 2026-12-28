@@ -37,7 +37,7 @@ internal static class ActivityPaneAutoShow
         }
         catch (Exception exception)
         {
-            PluginLog.Error("Could not show the MCP activity pane automatically.", exception);
+            PluginLog.Warn("The activity pane could not be opened.", exception);
         }
     }
 }

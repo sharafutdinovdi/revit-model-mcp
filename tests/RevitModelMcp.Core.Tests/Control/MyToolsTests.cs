@@ -1,5 +1,6 @@
 using System.Text;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Diagnostics;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
 using RevitModelMcp.Core.Tools;
@@ -756,11 +757,9 @@ public sealed class MyToolsTests
         await Assert.That(redactedText).Contains("{\"file\":\"Tower.rvt\"}");
         await Assert.That(redactedText).DoesNotContain("Clients");
         await Assert.That(ToolSession.CacheKey(tool.Revision)).IsEqualTo("tool:" + tool.Revision);
-        var audit = ToolSession.AuditText(tool.Name, tool.Revision, args.Keys);
-        await Assert.That(audit).Contains(tool.Name);
-        await Assert.That(audit).Contains(tool.Revision);
-        await Assert.That(audit).Contains("arg names=[\"count\"]");
-        await Assert.That(audit).IsEqualTo($"Tool run: name={tool.Name}; revision={tool.Revision}; arg names=[\"count\"]");
+        var audit = RequestLog.ToolRun("a1b2", tool.Name, tool.Revision, args.Keys, fromRibbon: false);
+        await Assert.That(audit).IsEqualTo(
+            $"Request a1b2: Saved tool {tool.Name}, revision {tool.Revision[..12]}, inputs: count, started from the AI app.");
     }
 
     [Test]

@@ -1,3 +1,4 @@
+using RevitModelMcp.Core.Diagnostics;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
 
@@ -15,8 +16,6 @@ internal sealed class CommandResponseFileWriter
         _responder = responder;
         _correlationId = correlationId;
     }
-
-    public string FilePath => _path;
 
     public static CommandResponseFileWriter Create(
         DateTime localTime,
@@ -50,15 +49,11 @@ internal sealed class CommandResponseFileWriter
                 return;
             }
             CommandResponseJsonFile.Write(_path, response);
-            var outcome = response.Success ? "success" : response.Partial ? "partial" : "error";
-            var loggedMessage = Core.Policy.MachinePolicy.IsCodeCommand(response.Command) ? "[omitted]" : response.Message ?? string.Empty;
-            PluginLog.Info(
-                $"Response written. Command='{response.Command}'. Outcome='{outcome}'. " +
-                $"ElapsedMs={response.ElapsedMs}. Path='{_path}'. Message='{loggedMessage}'.");
         }
         catch (Exception exception)
         {
-            PluginLog.Error($"Response write failed. Command='{response.Command}'. Path='{_path}'.", exception);
+            var requestId = JobResponseMetadata.Current?.JobId;
+            PluginLog.Error(RequestLog.About(requestId, $"the answer to {response.Command} could not be written."), exception);
             var message = $"Response delivery failed ({exception.GetType().Name}).";
             var failure = CommandResponse<object>.Fail(response.Command, message, response.ElapsedMs, _correlationId);
             failure.Error = message;
@@ -72,18 +67,11 @@ internal sealed class CommandResponseFileWriter
             }
             catch (Exception fallbackException)
             {
-                PluginLog.Error($"Fallback response write failed. Command='{response.Command}'. Path='{_path}'.", fallbackException);
+                PluginLog.Error(RequestLog.About(requestId,
+                    $"the error answer to {response.Command} could not be written either. The AI app gets no answer."), fallbackException);
                 throw;
             }
         }
-    }
-
-    public void Log(string command, string state, int processed, int total, long elapsedMs, string? currentView)
-    {
-        var safeView = currentView?.Replace('\r', ' ').Replace('\n', ' ');
-        PluginLog.Info(
-            $"Progress. Command='{command}'. State='{state}'. Processed={processed}. " +
-            $"Total={total}. ElapsedMs={elapsedMs}. CurrentView='{safeView ?? string.Empty}'.");
     }
 }
 

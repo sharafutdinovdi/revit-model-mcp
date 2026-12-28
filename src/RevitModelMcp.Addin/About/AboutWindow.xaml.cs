@@ -51,7 +51,7 @@ public partial class AboutWindow : Window
             ManifestWarningText.Text = Loc.Message(report.Warning);
             ManifestWarningText.Visibility = System.Windows.Visibility.Visible;
         }
-        catch (Exception exception) { PluginLog.Warn($"Duplicate manifests could not be checked. {exception.GetType().Name}."); }
+        catch (Exception exception) { PluginLog.Warn($"Could not check for a second copy of the plugin ({exception.GetType().Name})."); }
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs args)

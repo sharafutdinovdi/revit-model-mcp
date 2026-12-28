@@ -151,9 +151,10 @@ internal partial class ConnectAiWindow : Window
         catch (OperationCanceledException) { return; }
         foreach (var result in results)
         {
-            var text = $"Connect AI app: {change.ToString().ToLowerInvariant()} for '{result.Part.Id}'. Changed={result.Changed}. Failure={result.Failure?.ToString() ?? "none"}. Skill={result.Skill?.Status.ToString() ?? "none"}.";
-            if (result.Failure is null) PluginLog.Info(text);
-            else PluginLog.Warn(text);
+            var state = connect ? "connected" : "disconnected";
+            var skill = result.Skill is null ? string.Empty : $" Skills: {result.Skill.Status}.";
+            if (result.Failure is not null) PluginLog.Warn($"AI app {result.Part.Id} could not be {state}: {result.Failure}.");
+            else PluginLog.Info($"AI app {result.Part.Id} {(result.Changed ? state : $"was already {state}")}.{skill}");
         }
         if (_queue.IsClosed) return;
         row.Show(snapshot, ConnectRow.After(snapshot, change, results), true);

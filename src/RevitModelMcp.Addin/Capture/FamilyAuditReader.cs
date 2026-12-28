@@ -193,7 +193,7 @@ internal static class FamilyAuditReader
         var arrayLabels = new FilteredElementCollector(familyDocument).OfClass(typeof(BaseArray))
             .Cast<BaseArray>().Select(array => ReadLabel(() => array.Label, $"array {RevitValueReader.GetId(array.Id)} label", ref unlabelableCount)?.Definition.Name)
             .OfType<string>().ToList();
-        if (unlabelableCount > 0) PluginLog.Debug($"{unlabelableCount} dimensions cannot be labeled");
+        if (unlabelableCount > 0) PluginLog.Debug($"{unlabelableCount} dimensions in family {familyDocument.Title} cannot be labeled.");
         var usage = ParameterUsage.Evaluate(parameters.Select(parameter => new ParameterUsageInput(
             parameter.Definition.Name, parameter.IsShared,
             parameter.Definition is InternalDefinition definition && definition.BuiltInParameter != BuiltInParameter.INVALID,
