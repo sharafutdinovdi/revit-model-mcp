@@ -84,6 +84,16 @@ public sealed class ActivityTitleTests
     }
 
     [Test]
+    [Arguments("done")]
+    [Arguments("dry_run")]
+    public async Task Build_IncompleteJob_DoesNotSayDone(string state)
+    {
+        var entry = Entry("process-models", state: state);
+        entry.Incomplete = true;
+        await Assert.That(ActivityTitleBuilder.Build(entry)).IsEqualTo("Not completed: process models");
+    }
+
+    [Test]
     public async Task Build_ToolNamedLikeACommand_KeepsTheToolName()
     {
         var entry = Entry("run-tool", state: "failed");

@@ -66,7 +66,7 @@ public sealed class ActivityRowView(ActivityEntry entry) : Observable
     public bool HasReleaseUrl => Entry.ReleaseUrl is not null;
     public bool IsFailed => Entry.State == "failed";
     public bool IsDryRun => Entry.DryRun || Entry.State == "dry_run";
-    public string ErrorText => IsFailed && Entry.Command != "system-notice" ? Entry.DisplaySummary : string.Empty;
+    public string ErrorText => (IsFailed || Entry.Incomplete) && Entry.Command != "system-notice" ? Entry.DisplaySummary : string.Empty;
     public int ChangedCount => Entry.ChangedCount;
     public int CreatedCount => Entry.CreatedCount;
     public int DeletedCount => Entry.DeletedCount;
@@ -133,10 +133,10 @@ public sealed class ActivityRowView(ActivityEntry entry) : Observable
     private List<object> BuildItems()
     {
         var items = new List<object>();
-        // Created elements of a dry run were rolled back; deleted ones no longer exist after a real run.
+        // After a dry run, created elements are gone and deleted ones still exist. After a real run, it is the reverse.
         Add(PaneText.ChangedSection, ChangedCount, Entry.Changed, true, null);
         Add(PaneText.CreatedSection, CreatedCount, Entry.Created, !IsDryRun, PaneText.ProvisionalToolTip);
-        Add(PaneText.DeletedSection, DeletedCount, Entry.Deleted, false, PaneText.DeletedItemToolTip);
+        Add(PaneText.DeletedSection, DeletedCount, Entry.Deleted, IsDryRun, PaneText.DeletedItemToolTip);
         return items;
 
         void Add(string header, int total, List<ActivityElementRef> refs, bool selectable, string? reason)
@@ -170,7 +170,7 @@ public sealed class ActivityElementRefView(ActivityElementRef reference, bool is
         {
             var parts = new[] { PaneText.Category(Ref.Category), Ref.Name }.Where(part => !string.IsNullOrEmpty(part)).ToArray();
             if (parts.Length > 0) return string.Join(" · ", parts);
-            return Ref.Category is null && Ref.Name is null && !IsSelectable ? PaneText.DeletedElement : PaneText.Element;
+            return !IsSelectable && notSelectableReason == PaneText.DeletedItemToolTip ? PaneText.DeletedElement : PaneText.Element;
         }
     }
 }

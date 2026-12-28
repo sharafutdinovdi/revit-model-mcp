@@ -34,6 +34,7 @@ public static class ActivityTitleBuilder
             {
                 "failed" => Failed(toolName),
                 "running" or "queued" => Named(Loc.T("Running {0}", "activity title"), toolName),
+                _ when entry.Incomplete => Incomplete(toolName),
                 _ when entry.DryRun => Previewed(toolName),
                 _ => Named(Loc.T("Ran {0}", "activity title"), toolName)
             };
@@ -44,6 +45,7 @@ public static class ActivityTitleBuilder
             "failed" => Failed(CommandLabel(entry.Command)),
             "timeout" or "timed_out" => Named(Loc.T("Timed out: {0}", "activity title"), CommandLabel(entry.Command)),
             "cancelled" or "canceled" => Named(Loc.T("Cancelled: {0}", "activity title"), CommandLabel(entry.Command)),
+            _ when entry.Incomplete => Incomplete(CommandLabel(entry.Command)),
             _ when entry.DryRun || entry.State == "dry_run" => Previewed(CommandLabel(entry.Command)),
             _ => Completed(entry.Command, count)
         };
@@ -167,6 +169,8 @@ public static class ActivityTitleBuilder
         : Named(Loc.T("Running {0}", "activity title"), command);
 
     private static string Failed(string name) => Named(Loc.T("Failed: {0}", "activity title"), name);
+
+    private static string Incomplete(string name) => Named(Loc.T("Not completed: {0}", "activity title"), name);
 
     private static string Previewed(string name) => Named(Loc.T("Preview: {0}", "activity title"), name);
 
