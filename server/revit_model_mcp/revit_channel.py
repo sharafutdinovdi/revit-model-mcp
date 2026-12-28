@@ -975,8 +975,9 @@ def resolve_instance(
     if len(instances) > 1 and action and not (document or "").strip().casefold().startswith("doc:"):
         raise RevitChannelError(
             "Several Revit instances are running. An action requires an exact document ID "
-            "(doc:... from revit_documents) or process_id, not a title or file name. "
-            "Running instances: " + "; ".join(_describe_instance(item) for item in instances)
+            "(doc:... from revit_documents) in document, or process_id, whichever this tool has. "
+            "A title or file name is not enough. Running instances: "
+            + "; ".join(_describe_instance(item) for item in instances)
         )
     if not document:
         if not instances:
@@ -987,7 +988,8 @@ def resolve_instance(
         details = "; ".join(_describe_instance(item) for item in instances)
         raise RevitChannelError(
             "Several Revit instances are running. Pass document (unique title or file name) "
-            f"or process_id to choose one; see revit_list_instances. Running instances: {details}."
+            "or process_id, whichever this tool has; see revit_list_instances. "
+            f"Running instances: {details}."
         )
     matches = matching_instances(instances, document)
     if not matches:
