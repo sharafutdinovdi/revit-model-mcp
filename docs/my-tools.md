@@ -216,7 +216,8 @@ Action tools without inputs require **Run <label>?** confirmation before executi
 Read tools run with rollback.
 Execution displays a wait cursor and a status window.
 The result window shows **Done**, **Preview** or **Failed**, followed by the summary.
-A preview also shows **No changes were saved in the model.**
+A preview also shows **The model was not changed.**
+If Revit does not confirm the rollback, it shows **Changes may remain in the model. Check the model before you save it.** instead.
 It shows the returned value and log when present, truncated for display with **Copy result**.
 
 ![Run form of an action tool with one text input, Preview and Run](screenshots/my-tools-run-form.png)

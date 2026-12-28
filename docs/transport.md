@@ -83,7 +83,8 @@ The message ends with: "Use Repair connection permissions on the Model MCP ribbo
 A heartbeat carrying an unsupported `fileChannelVersion` still reports a version mismatch.
 A missing heartbeat does not establish a version mismatch or prove a permissions failure.
 
-At startup, refusal adds one Activity notice and changes the connection button to **AI connection off**, with a permission-repair tooltip.
+At startup, refusal adds one Activity notice, and the extended tooltip of the connection button names the repair command.
+The button shows **AI connection off** only when the named pipe and the HTTP listener are not available either.
 The named pipe and configured HTTP listener can still run; heartbeat discovery remains unavailable until the file channel starts.
 **Model MCP → Repair connection permissions** is enabled only after an ACL refusal.
 The confirmation lists the channel folder, current owners, and every foreign SID removed from the folder and existing children, with account names where Windows can resolve them.

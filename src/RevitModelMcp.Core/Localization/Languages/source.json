@@ -458,6 +458,10 @@
     "Changed: {0}": [
       "PackReviewWindow.xaml.cs"
     ],
+    "Changes may remain in the model. Check the model before you save it.": [
+      "PackRunWindow.Cards.cs",
+      "RibbonToolRunner.cs"
+    ],
     "Changes start working within about 10 seconds. You do not need to restart Revit.\nIf a new tool does not appear, restart your AI app.": [
       "SettingsWindow.cs"
     ],
@@ -1093,6 +1097,12 @@
     ],
     "Downloading {0} {1}...": [
       "CatalogueWindow.Catalog.cs"
+    ],
+    "Drop a CSV file here": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Drop an Excel file here": [
+      "PackRunWindow.Cards.cs"
     ],
     "Drop an Excel or CSV file here": [
       "PackRunWindow.Cards.cs"
@@ -1811,7 +1821,7 @@
     ],
     "No": [
       "MyToolsWindow.cs",
-      "RibbonToolRunner.cs",
+      "ToolPresentation.cs",
       "ToolResultLayout.cs"
     ],
     "No active Revit document.": [
@@ -1826,9 +1836,6 @@
     ],
     "No changes are ready to apply.": [
       "PackRunWindow.Cards.cs"
-    ],
-    "No changes were saved in the model.": [
-      "RibbonToolRunner.cs"
     ],
     "No existing elements to select": [
       "PaneText.cs"
@@ -1887,6 +1894,9 @@
     "Normalized source exceeds 256 KB.": [
       "ToolShare.cs"
     ],
+    "Not completed: {0} @activity title": [
+      "ActivityTitleBuilder.cs"
+    ],
     "Not on ribbon": [
       "RibbonLayoutWindow.xaml.cs"
     ],
@@ -1898,7 +1908,7 @@
     ],
     "Not set": [
       "CatalogueWindow.Cards.cs",
-      "RibbonToolRunner.cs"
+      "ToolPresentation.cs"
     ],
     "Not specified": [
       "PackReviewWindow.xaml.cs"
@@ -3227,6 +3237,9 @@
     "The mcp_servers table uses an inline or dotted layout the add-in does not edit.": [
       "TomlConfigEditor.cs"
     ],
+    "The model was not changed.": [
+      "RibbonToolRunner.cs"
+    ],
     "The new language starts after you restart Revit.": [
       "LanguageWindow.xaml"
     ],
@@ -4133,7 +4146,7 @@
     ],
     "Yes": [
       "MyToolsWindow.cs",
-      "RibbonToolRunner.cs",
+      "ToolPresentation.cs",
       "ToolResultLayout.cs"
     ],
     "Yesterday": [

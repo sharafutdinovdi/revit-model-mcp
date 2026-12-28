@@ -872,7 +872,8 @@ though its dependent dimensions also changed), falling back to the true totals w
 well-defined target count. Dry runs roll back model changes, so their element lists come from the action result: requested
 element IDs, aligned host datums, removed link types and instances, or the affected view. These lists do not
 include incidental dependents unless the action result reports them explicitly, as deletion does. IDs created
-during a dry run are provisional.
+during a dry run are provisional. Elements that a dry run would delete are listed under "Deleted" and can still be
+selected.
 
 Toggle the dockable pane with the "Activity" button in the **Model MCP** panel on the **Model MCP** tab. The pane uses the
 [language of Model MCP](languages.md). Rows are grouped by day, newest first: "Today", "Yesterday", a weekday name within
@@ -884,6 +885,7 @@ Each row sits on a status rail: a title with the element count, time, client nam
 document, and change counts such as "1 changed", "2 added" or "1 deleted". A row with several kinds of change shows
 `~N`, `+N` and `−N` with the words in a tooltip. Tags mark a "preview", "undone" and "failed" row; failed rows show
 the error message on its own lines. Titles name the action in words, for example "Failed: set a parameter".
+A run that was cancelled or failed for some models reads "Not completed" and shows its summary.
 Hovering a row reveals "Select in Revit" (select and zoom
 to every element that still exists) and, on the newest eligible row, "Undo". A chevron appears on every row
 that has elements. Expanding it lists the elements under "Changed", "Created" and "Deleted" headers with
