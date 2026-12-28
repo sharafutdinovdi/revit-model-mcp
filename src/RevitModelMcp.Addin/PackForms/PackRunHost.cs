@@ -158,7 +158,8 @@ internal sealed class PackRunHost(string documentId,
                 {
                     PluginLog.RequestFinished(new RequestRun(jobId, "run-tool", "Ribbon", modelTitle, stopwatch.ElapsedMilliseconds, 0),
                         (result is null ? new RequestResult(false, false, refusal) : RequestResult.From(result, containsCode: true))
-                        with { Preview = preview });
+                        with
+                        { Preview = preview });
                     _jobs.Complete(jobId, "{}", success);
                 }
             });
