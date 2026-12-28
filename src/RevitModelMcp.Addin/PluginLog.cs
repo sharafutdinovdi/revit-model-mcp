@@ -12,7 +12,7 @@ internal static class PluginLog
     private const string DebugVariable = "REVIT_MCP_DEBUG_LOG";
 
     private const int MaximumSkippedLines = 20;
-    private const int ShutdownWaitMilliseconds = 200;
+    private const int FlushWaitMilliseconds = 200;
     private static readonly LogFileWriter Writer = new(ResolveLogDirectory,
         () => Policy.PolicyProvider.Current.LogRetentionDays, @"Local\RevitModelMcp.Log");
     private static readonly bool DebugEnabled = Environment.GetEnvironmentVariable(DebugVariable) == "1";
@@ -71,9 +71,11 @@ internal static class PluginLog
     public static void Shutdown()
     {
         Info("Model MCP stopped.");
-        // The folder can be on a network share that does not answer, so Revit waits only a short time.
-        Task.Run(() => Writer.TryFlush(ShutdownWaitMilliseconds)).Wait(ShutdownWaitMilliseconds);
+        Flush();
     }
+
+    /// <summary>Waits a short time for the last lines. Only for the end of the process.</summary>
+    public static void Flush() => Writer.Flush(FlushWaitMilliseconds);
 
     private static void Write(string level, string message, Exception? exception)
     {

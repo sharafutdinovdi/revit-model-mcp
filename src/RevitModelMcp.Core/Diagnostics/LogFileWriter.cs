@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text;
 
 namespace RevitModelMcp.Core.Diagnostics;
@@ -15,6 +16,7 @@ internal sealed class LogFileWriter(
     private const int SameDayRotatedFileCountLimit = 10;
     internal const int MaximumPendingLines = 1000;
     internal const int MaximumAttempts = 20;
+    private const int FlushPauseMilliseconds = 10;
     private static readonly UTF8Encoding Utf8WithoutBom = new(false);
     private readonly ConcurrentQueue<string> _pending = new();
     private readonly object _fileLock = new();
@@ -66,6 +68,22 @@ internal sealed class LogFileWriter(
             if (ownsMutex) _processLock!.ReleaseMutex();
             Monitor.Exit(_fileLock);
         }
+    }
+
+    /// <summary>Repeats the write until it succeeds or the time is over. The disk work runs on another thread, so a folder that does not answer cannot hold the caller longer.</summary>
+    public bool Flush(int maximumMilliseconds)
+    {
+        var watch = Stopwatch.StartNew();
+        var flush = Task.Run(() =>
+        {
+            while (!TryFlush(FlushPauseMilliseconds))
+            {
+                if (watch.ElapsedMilliseconds >= maximumMilliseconds) return false;
+                Thread.Sleep(FlushPauseMilliseconds);
+            }
+            return true;
+        });
+        return flush.Wait(maximumMilliseconds) && flush.Result;
     }
 
     private async Task WritePendingAsync()

@@ -281,6 +281,8 @@ public sealed class Application : ExternalApplication
     private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs args)
     {
         if (args.ExceptionObject is Exception exception) LogUnhandledException(exception, "AppDomain");
+        // The process ends now, so the background writer has no more time.
+        if (args.IsTerminating) PluginLog.Flush();
     }
 
     private static void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs args)

@@ -106,6 +106,46 @@ public sealed class LogFileWriterTests
     }
 
     [Test]
+    public async Task Flush_RepeatsUntilTheFileIsFree()
+    {
+        var directory = CreateDirectory();
+        try
+        {
+            // The background writer waits a minute after its first failure, so only Flush can write the line.
+            var attempts = 0;
+            var writer = new LogFileWriter(
+                () => Interlocked.Increment(ref attempts) > 4 ? directory : throw new IOException("The file is busy."),
+                () => null, "RevitModelMcp.Test." + Guid.NewGuid().ToString("N"), retryDelayMilliseconds: 60_000);
+
+            writer.Write("last");
+
+            await Assert.That(writer.Flush(10_000)).IsTrue();
+            await Assert.That(ReadLines(directory)).IsEquivalentTo(["last"]);
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    [Test]
+    public async Task Flush_StopsWaitingForAFolderThatDoesNotAnswer()
+    {
+        var folderAnswers = new ManualResetEventSlim();
+        var writer = new LogFileWriter(() =>
+        {
+            folderAnswers.Wait(TimeSpan.FromSeconds(30));
+            throw new IOException("The folder is not available.");
+        }, () => null, "RevitModelMcp.Test." + Guid.NewGuid().ToString("N"));
+        writer.Write("last");
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var flushed = writer.Flush(50);
+        watch.Stop();
+        folderAnswers.Set();
+
+        await Assert.That(flushed).IsFalse();
+        await Assert.That(watch.Elapsed).IsLessThan(TimeSpan.FromSeconds(10));
+    }
+
+    [Test]
     public async Task Write_BrokenFolderDoesNotStopTheCaller()
     {
         var file = Path.GetTempFileName();
