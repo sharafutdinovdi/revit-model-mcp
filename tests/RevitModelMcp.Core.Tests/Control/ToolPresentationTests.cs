@@ -434,6 +434,29 @@ public sealed class ToolPresentationTests
     }
 
     [Test]
+    public async Task Form_KeyWithoutTitleGetsAReadableCaption()
+    {
+        var form = new ToolParameterForm("""
+            {"type":"object","properties":{"max_count":{"type":"integer"},"view_name":{"type":"string"},"level":{"type":"string","title":"base level"}},"required":["max_count"]}
+            """);
+        await Assert.That(form.Fields.Select(field => field.Caption).SequenceEqual(["Max count", "View name", "base level"])).IsTrue();
+        await Assert.That(form.DisplayError("args.max_count: expected integer.")).IsEqualTo("Max count: expected integer.");
+        await Assert.That(form.DisplayError("The file is missing.")).IsEqualTo("The file is missing.");
+    }
+
+    [Test]
+    [Arguments(null, "")]
+    [Arguments("True", "True")]
+    [Arguments("False", "False")]
+    public async Task Form_OptionalYesNoKeepsNoAnswerApartFromNo(string? answer, string expected)
+    {
+        const string schema = """{"type":"object","properties":{"visible":{"type":"boolean"}}}""";
+        var arguments = ToolArguments.Validate(schema,
+            new ToolParameterForm(schema).Validate(new Dictionary<string, string?> { ["visible"] = answer }));
+        await Assert.That(arguments.TryGetValue("visible", out var value) ? value.ToString() : "").IsEqualTo(expected);
+    }
+
+    [Test]
     [Arguments("")]
     [Arguments(" \t ")]
     public async Task Form_BlankOptionalTextFieldsAreOmitted(string text)

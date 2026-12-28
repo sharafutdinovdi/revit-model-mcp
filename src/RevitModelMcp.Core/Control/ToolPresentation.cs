@@ -339,7 +339,11 @@ public sealed class ToolPresentationStore(string directory)
 }
 
 public sealed record ToolParameterField(string Name, string Label, string Type, string Description, bool Required,
-    IReadOnlyList<object> Choices, string? Minimum, string? Maximum, int? MaxLength);
+    IReadOnlyList<object> Choices, string? Minimum, string? Maximum, int? MaxLength)
+{
+    /// <summary>The label a person sees. Without a title from the author, "max_count" becomes "Max count".</summary>
+    public string Caption => Label == Name ? ToolResultLayout.Humanize(Name, keepName: true) : Label;
+}
 
 public sealed class ToolParameterForm
 {
@@ -363,6 +367,15 @@ public sealed class ToolParameterForm
             property.Element("minimum")?.Value,
             property.Element("maximum")?.Value,
             property.Element("maxLength") is XElement maximumLength ? (int?)Math.Min(int.MaxValue, double.Parse(maximumLength.Value, CultureInfo.InvariantCulture)) : null)).ToArray() ?? [];
+    }
+
+    /// <summary>Names the field of a validation error with the caption that the form shows.</summary>
+    public string DisplayError(string message)
+    {
+        if (!message.StartsWith("args.", StringComparison.Ordinal)) return message;
+        message = message[5..];
+        var field = Fields.FirstOrDefault(field => message.StartsWith(field.Label + ": ", StringComparison.Ordinal));
+        return field is null ? message : field.Caption + message[field.Label.Length..];
     }
 
     private static object Value(XElement element) => (string?)element.Attribute("type") switch

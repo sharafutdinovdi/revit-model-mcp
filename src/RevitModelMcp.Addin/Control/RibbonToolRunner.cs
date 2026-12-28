@@ -48,7 +48,7 @@ internal static class RibbonToolRunner
                 throw new InvalidOperationException(Loc.Source("The saved tool changed. Refresh the ribbon and review the active revision."));
             if (tool.Form is { Length: > 0 })
             {
-                refusal ??= document is null ? Loc.Source("No active Revit document.") : null;
+                refusal ??= document is null ? Loc.Source("Open a model in Revit, then run the tool again.") : null;
                 if (refusal is null && !tool.Form.Any(block => block.Kind == "file" && block.Direction == "in") && !Approve())
                     refusal = Loc.Source("Saved tool approval was not granted.");
                 var documentTitle = document is null ? Loc.T("No active model") :
@@ -64,7 +64,7 @@ internal static class RibbonToolRunner
                 return;
             }
             if (refusal is not null) throw new InvalidOperationException(refusal);
-            if (document is null) throw new InvalidOperationException(Loc.Source("No active Revit document."));
+            if (document is null) throw new InvalidOperationException(Loc.Source("Open a model in Revit, then run the tool again."));
             if (!Approve()) return;
 
             bool Approve()
@@ -99,6 +99,7 @@ internal static class RibbonToolRunner
     /// <summary>Translates a tool error. A failed script puts the exception type before the message; the type stays as it is.</summary>
     internal static string ErrorText(string error)
     {
+        if (error.EndsWith("No active Revit document.", StringComparison.Ordinal)) return Loc.T("Open a model in Revit, then run the tool again.");
         var translated = Loc.Message(error);
         var colon = error.IndexOf(": ", StringComparison.Ordinal);
         if (translated != error || colon <= 0 || error.IndexOf(' ') < colon) return translated;
@@ -179,7 +180,8 @@ internal static class RibbonToolRunner
         bool preview, Window? owner)
     {
         var label = presentation.Label;
-        var statusText = !response.Success ? Loc.T("Failed") : preview ? Loc.T("No changes") : Loc.T("Done");
+        var statusText = !response.Success ? Loc.T("Failed") : preview ? Loc.T("Preview", "result") : Loc.T("Done");
+        var previewText = response.Success && preview ? Loc.T("No changes were saved in the model.") : null;
         var summary = response.Data?.Summary ?? response.Error ?? response.Message;
         var prefix = name + ": ";
         var displaySummary = summary is not null && summary.StartsWith(prefix, StringComparison.Ordinal) ? summary[prefix.Length..] : summary;
@@ -192,20 +194,26 @@ internal static class RibbonToolRunner
             Table = document.Table is { } source ? source with { Columns = source.Columns.Select(column => ToolResultLayout.DisplayLabel(column)).ToArray() } : null
         };
         var wide = document.Table is not null;
+        var messageOnly = !wide && document.Badges.Count == 0 && document.Properties.Count == 0 && document.Callouts.Count == 0 &&
+                          string.IsNullOrWhiteSpace(document.BodyText) && string.IsNullOrEmpty(document.DetailsLog);
         var window = new Window
         {
             Title = label,
             Icon = AppDialog.LoadAppIcon(),
-            Width = wide ? 780 : 680,
-            Height = wide ? 660 : 560,
-            MinWidth = wide ? 640 : 520,
-            MinHeight = wide ? 520 : 360,
+            Width = wide ? 780 : messageOnly ? 520 : 680,
+            MinWidth = wide ? 640 : messageOnly ? 400 : 520,
+            SizeToContent = SizeToContent.Height,
             MaxHeight = SystemParameters.WorkArea.Height * 0.95,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
         if (owner is not null) window.Owner = owner;
         else new WindowInteropHelper(window).Owner = Autodesk.Windows.ComponentManager.ApplicationWindow;
         KitTheme.Apply(window);
+        // A tall window keeps its size when the log opens, so the footer stays on the screen.
+        window.ContentRendered += (_, _) =>
+        {
+            if (window.ActualHeight > SystemParameters.WorkArea.Height / 2) window.SizeToContent = SizeToContent.Manual;
+        };
 
         // Header: icon, title, document and status pill.
         var icon = new System.Windows.Controls.Image { Width = 26, Height = 26, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -219,7 +227,7 @@ internal static class RibbonToolRunner
         var pillText = new TextBlock { Text = statusText };
         Identify(pillText, "Result.Headline", Loc.T("Result"));
         var pill = new Border { Child = pillText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-        pill.SetResourceReference(FrameworkElement.StyleProperty, !response.Success ? "BadgeError" : preview ? "BadgeWarning" : "BadgeSuccess");
+        pill.SetResourceReference(FrameworkElement.StyleProperty, !response.Success ? "BadgeError" : preview ? "BadgeInfo" : "BadgeSuccess");
         var header = new DockPanel { Margin = new Thickness(20, 14, 20, 14), LastChildFill = true };
         DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(pill, Dock.Right);
         header.Children.Add(icon); header.Children.Add(pill); header.Children.Add(titles);
@@ -234,6 +242,12 @@ internal static class RibbonToolRunner
             var leadBlock = new TextBlock { Text = document.LeadSummary, FontSize = 13.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
             leadBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
             Identify(leadBlock, "Result.Summary", Loc.T("Summary")); body.Children.Add(leadBlock);
+        }
+        if (previewText is not null)
+        {
+            var previewBlock = new TextBlock { Text = previewText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+            previewBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
+            body.Children.Add(previewBlock);
         }
         if (errorText is not null)
         {
@@ -275,7 +289,7 @@ internal static class RibbonToolRunner
             logBox.SetResourceReference(TextBox.FontFamilyProperty, "MonoFont"); logBox.FontSize = 11.5;
             logBox.MaxHeight = 180; logBox.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; logBox.Margin = new Thickness(0, 6, 0, 0);
             Identify(logBox, "Result.Log", Loc.T("Log"));
-            var expander = new Expander { Header = Loc.T("Details & log"), IsExpanded = false, Content = logBox, Margin = new Thickness(0, 12, 0, 0) };
+            var expander = new Expander { Header = Loc.T("Details and log"), IsExpanded = false, Content = logBox, Margin = new Thickness(0, 12, 0, 0) };
             expander.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "Muted");
             body.Children.Add(expander);
         }
@@ -284,22 +298,22 @@ internal static class RibbonToolRunner
         var copy = new Button { Content = Loc.T("Copy summary") }; Identify(copy, "Result.Copy", Loc.T("Copy summary"));
         var notice = new TextBlock { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
         notice.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-        var done = new Button { Content = Loc.T("Done"), IsCancel = true, IsDefault = true }; Identify(done, "Result.Close", Loc.T("Done"));
-        done.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
+        var close = new Button { Content = Loc.T("Close"), IsCancel = true, IsDefault = true }; Identify(close, "Result.Close", Loc.T("Close"));
+        close.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
         var footer = new DockPanel { Margin = new Thickness(20, 12, 20, 12), LastChildFill = false };
-        DockPanel.SetDock(done, Dock.Right); DockPanel.SetDock(copy, Dock.Left); DockPanel.SetDock(notice, Dock.Left);
-        footer.Children.Add(done); footer.Children.Add(copy); footer.Children.Add(notice);
+        DockPanel.SetDock(close, Dock.Right); DockPanel.SetDock(copy, Dock.Left); DockPanel.SetDock(notice, Dock.Left);
+        footer.Children.Add(close); footer.Children.Add(copy); footer.Children.Add(notice);
         var footerBar = new Border { Child = footer, BorderThickness = new Thickness(0, 1, 0, 0) };
         footerBar.SetResourceReference(Border.BackgroundProperty, "Surface");
         footerBar.SetResourceReference(Border.BorderBrushProperty, "Border");
-        var plain = PlainSummary(label, documentTitle, statusText, errorText, document);
+        var plain = PlainSummary(label, documentTitle, statusText, previewText ?? errorText, document);
         copy.Click += (_, _) =>
         {
             try { Clipboard.SetText(plain); notice.Text = Loc.T("Copied."); }
             catch (System.Runtime.InteropServices.COMException) { notice.Text = Loc.T("The clipboard is busy. Try again."); }
             notice.Visibility = Visibility.Visible;
         };
-        done.Click += (_, _) => window.Close();
+        close.Click += (_, _) => window.Close();
         var root = new DockPanel();
         DockPanel.SetDock(headerBar, Dock.Top); DockPanel.SetDock(footerBar, Dock.Bottom);
         root.Children.Add(headerBar); root.Children.Add(footerBar);
@@ -307,11 +321,11 @@ internal static class RibbonToolRunner
         window.Content = root; window.ShowDialog();
     }
 
-    private static string PlainSummary(string label, string documentTitle, string statusText, string? error, ToolResultDocument document)
+    private static string PlainSummary(string label, string documentTitle, string statusText, string? note, ToolResultDocument document)
     {
         var plain = new System.Text.StringBuilder().Append(label).Append(" (").Append(documentTitle).Append("): ").Append(statusText);
         if (document.LeadSummary.Length != 0) plain.AppendLine().AppendLine().Append(document.LeadSummary);
-        if (error is not null) plain.AppendLine().Append(error);
+        if (note is not null) plain.AppendLine().Append(note);
         if (document.Badges.Count != 0) plain.AppendLine().AppendLine().Append(string.Join(", ", document.Badges.Select(badge => badge.Text)));
         if (document.Properties.Count != 0)
         {
@@ -404,7 +418,6 @@ internal static class RibbonToolRunner
             GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
             HeadersVisibility = table.HasExplicitHeaders ? DataGridHeadersVisibility.Column : DataGridHeadersVisibility.None,
             RowHeight = 28,
-            MinHeight = 220,
             MaxHeight = 360,
             BorderThickness = new Thickness(0),
             SelectionMode = DataGridSelectionMode.Extended,
@@ -485,11 +498,13 @@ internal static class RibbonToolRunner
 
 internal sealed class ToolParametersWindow : Window
 {
+    private const string OptionalBoolean = "OptionalBoolean";
+
     internal ToolParametersWindow(ToolDefinition tool, ToolParameterForm model,
         Func<string, bool, string, Window, Action, Action, Action<Window?>?> execute)
     {
         var presentation = MyTools.Presentation.Get(tool.Name, ToolArguments.Title(tool.Parameters));
-        Title = Loc.F("Run {0}", presentation.Label);
+        Title = presentation.Label;
         Icon = AppDialog.LoadAppIcon();
         Width = 520;
         MaxHeight = SystemParameters.WorkArea.Height * 0.85;
@@ -514,7 +529,8 @@ internal sealed class ToolParametersWindow : Window
         catch (Exception exception) when (exception is ArgumentException or System.Xml.XmlException) { previous = new Dictionary<string, object>(); }
         foreach (var field in model.Fields)
         {
-            var booleanField = field.Type == "boolean" && field.Choices.Count == 0;
+            var optionalBoolean = field.Type == "boolean" && field.Choices.Count == 0 && !field.Required;
+            var booleanField = field.Type == "boolean" && field.Choices.Count == 0 && field.Required;
             var caption = new TextBlock
             {
                 FontSize = 12.5,
@@ -523,7 +539,7 @@ internal sealed class ToolParametersWindow : Window
                 TextWrapping = TextWrapping.Wrap
             };
             caption.SetResourceReference(TextBlock.ForegroundProperty, "Text");
-            caption.Inlines.Add(new Run(field.Label));
+            caption.Inlines.Add(new Run(field.Caption));
             if (!field.Required)
             {
                 var optional = new Run(" " + Loc.T("(optional)"))
@@ -549,13 +565,19 @@ internal sealed class ToolParametersWindow : Window
                 if (combo.SelectedItem is null && field.Required) combo.SelectedIndex = 0;
                 input = combo;
             }
+            else if (optionalBoolean) input = new ComboBox
+            {
+                ItemsSource = new[] { Loc.T("Not set"), Loc.T("Yes"), Loc.T("No") },
+                SelectedIndex = saved is bool answer ? answer ? 1 : 2 : 0,
+                Tag = OptionalBoolean,
+                MinHeight = 28
+            };
             else if (booleanField) input = new CheckBox
             {
                 Content = caption,
                 FontSize = 12.5,
                 Margin = new Thickness(0, controls.Count == 0 ? 0 : 12, 0, 0),
-                IsThreeState = !field.Required,
-                IsChecked = saved is bool boolean ? boolean : field.Required ? false : null
+                IsChecked = saved is true
             };
             else input = new TextBox
             {
@@ -564,16 +586,18 @@ internal sealed class ToolParametersWindow : Window
                 MaxLength = field.MaxLength ?? 0
             };
             input.ToolTip = field.Description;
-            System.Windows.Automation.AutomationProperties.SetName(input, field.Label);
+            System.Windows.Automation.AutomationProperties.SetName(input, field.Caption);
             AutomationProperties.SetAutomationId(input, "Run.Field." + field.Name);
             controls.Add(field.Name, input);
             content.Children.Add(input);
-            var hintText = string.Join(" ", new[]
+            var hintParts = new[]
             {
                 field.Description,
-                field.Minimum is null ? "" : Loc.F("Minimum: {0}.", field.Minimum),
-                field.Maximum is null ? "" : Loc.F("Maximum: {0}.", field.Maximum)
-            }.Where(part => !string.IsNullOrWhiteSpace(part)));
+                field.Minimum is null ? "" : Loc.F("Minimum: {0}", field.Minimum),
+                field.Maximum is null ? "" : Loc.F("Maximum: {0}", field.Maximum)
+            }.Where(part => !string.IsNullOrWhiteSpace(part)).ToArray();
+            if (hintParts.Length > 1) hintParts[0] = hintParts[0].Trim().TrimEnd('.');
+            var hintText = string.Join(" · ", hintParts);
             if (hintText.Length != 0)
             {
                 var hint = new TextBlock
@@ -589,7 +613,7 @@ internal sealed class ToolParametersWindow : Window
         }
         if (tool.Mode == "action")
         {
-            var warning = new TextBlock { Text = Loc.T("This tool changes the model. Preview runs it and rolls the changes back."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
+            var warning = new TextBlock { Text = Loc.T("Preview runs the tool and undoes model edits. It cannot undo changes to files or data sent over the network."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
             warning.SetResourceReference(TextBlock.ForegroundProperty, "Muted"); content.Children.Add(warning);
         }
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
@@ -615,7 +639,6 @@ internal sealed class ToolParametersWindow : Window
                 case CheckBox check:
                     check.Checked += (_, _) => ClearError();
                     check.Unchecked += (_, _) => ClearError();
-                    check.Indeterminate += (_, _) => ClearError();
                     break;
             }
         }
@@ -669,6 +692,7 @@ internal sealed class ToolParametersWindow : Window
             {
                 var values = controls.ToDictionary(pair => pair.Key, pair => pair.Value switch
                 {
+                    ComboBox { Tag: OptionalBoolean } answer => answer.SelectedIndex switch { 1 => bool.TrueString, 2 => bool.FalseString, _ => null },
                     ComboBox combo => combo.SelectedItem is null ? null : Convert.ToString(combo.SelectedItem, CultureInfo.InvariantCulture),
                     CheckBox check => check.IsChecked?.ToString(),
                     TextBox text => text.Text,
@@ -682,9 +706,7 @@ internal sealed class ToolParametersWindow : Window
             }
             catch (Exception exception)
             {
-                error.Text = Loc.Message(exception.Message.StartsWith("args.", StringComparison.Ordinal)
-                    ? exception.Message[5..]
-                    : exception.Message);
+                error.Text = Loc.Message(model.DisplayError(exception.Message));
                 error.Visibility = Visibility.Visible;
             }
         }
