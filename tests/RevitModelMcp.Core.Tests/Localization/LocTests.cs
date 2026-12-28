@@ -11,10 +11,23 @@ public sealed class LocTests
     {
         var expected = new Dictionary<string, string>
         {
-            ["English_USA"] = "en", ["English_GB"] = "en", ["Russian"] = "ru", ["German"] = "de", ["Spanish"] = "es", ["Czech"] = "cs",
-            ["French"] = "fr", ["Italian"] = "it", ["Polish"] = "pl", ["Brazilian_Portuguese"] = "pt-BR", ["Chinese_Simplified"] = "zh-Hans",
-            ["Japanese"] = "ja", ["Korean"] = "ko",
-            ["Unknown"] = "en", ["Hungarian"] = "en", ["Chinese_Traditional"] = "en", ["Dutch"] = "en"
+            ["English_USA"] = "en",
+            ["English_GB"] = "en",
+            ["Russian"] = "ru",
+            ["German"] = "de",
+            ["Spanish"] = "es",
+            ["Czech"] = "cs",
+            ["French"] = "fr",
+            ["Italian"] = "it",
+            ["Polish"] = "pl",
+            ["Brazilian_Portuguese"] = "pt-BR",
+            ["Chinese_Simplified"] = "zh-Hans",
+            ["Japanese"] = "ja",
+            ["Korean"] = "ko",
+            ["Unknown"] = "en",
+            ["Hungarian"] = "en",
+            ["Chinese_Traditional"] = "en",
+            ["Dutch"] = "en"
         };
         foreach (var (year, _, _) in RevitReferences.Years)
         {
