@@ -12,7 +12,7 @@ namespace RevitModelMcp.Control;
 
 internal static class ToolEditDialog
 {
-    internal static ToolPresentation? Show(Window owner, string label, ToolPresentation presentation, string? error = null)
+    internal static ToolPresentation? Show(Window owner, string toolName, string label, ToolPresentation presentation, string? error = null)
     {
         var dialog = new Window
         {
@@ -50,7 +50,7 @@ internal static class ToolEditDialog
         heading.Margin = new Thickness(0, 0, 0, 12);
         content.Children.Add(heading);
         var labelRow = new DockPanel();
-        var preview = new Image { Source = ToolIcons.Load(chosen, 32, false), Width = 32, Height = 32, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+        var preview = new Image { Source = ToolIcons.Load(chosen, 32, toolName: toolName), Width = 32, Height = 32, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         RenderOptions.SetBitmapScalingMode(preview, BitmapScalingMode.HighQuality);
         DockPanel.SetDock(preview, Dock.Left); labelRow.Children.Add(preview);
         var labelPanel = new StackPanel();
@@ -84,12 +84,12 @@ internal static class ToolEditDialog
             try
             {
                 chosen = ToolIcons.Import(picker.FileName, presentation);
-                preview.Source = ToolIcons.Load(chosen, 32, false);
+                preview.Source = ToolIcons.Load(chosen, 32, toolName: toolName);
                 errorLine.Text = ""; errorLine.Visibility = Visibility.Collapsed;
             }
             catch (Exception exception) { errorLine.Text = Loc.Message(exception.Message); errorLine.Visibility = Visibility.Visible; }
         };
-        reset.Click += (_, _) => { chosen = chosen with { SmallPng = "", LargePng = "" }; preview.Source = ToolIcons.Load(chosen, 32, false); };
+        reset.Click += (_, _) => { chosen = chosen with { SmallPng = "", LargePng = "" }; preview.Source = ToolIcons.Load(chosen, 32, toolName: toolName); };
         save.Click += (_, _) =>
         {
             result = presentation with { Label = box.Text, SmallPng = chosen.SmallPng, LargePng = chosen.LargePng, TransactionMode = own.IsChecked == true ? "group" : "auto" };

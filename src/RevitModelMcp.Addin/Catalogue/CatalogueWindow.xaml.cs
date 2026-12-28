@@ -319,7 +319,7 @@ public partial class CatalogueWindow : Window
         string? error = null;
         while (true)
         {
-            var edited = ToolEditDialog.Show(this, row.Label, current, error);
+            var edited = ToolEditDialog.Show(this, row.Name, row.Label, current, error);
             if (edited is null) return;
             EditGate();
             try
