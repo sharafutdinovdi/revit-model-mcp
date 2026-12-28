@@ -238,6 +238,8 @@ The installers published on the [releases page](https://github.com/sharafutdinov
 The two installers are alternatives: install only one.
 Each refuses to install while the other is present, so uninstall the other first (**Apps > Installed apps**), then install.
 Upgrade within the same scope works in place.
+Before an upgrade, close Revit and every AI app that uses Model MCP: they keep its files open.
+If the installer reports locked files, close these programs and run the installer again.
 A MultiUser upgrade removes the HTTP URL reservation that the installer made, so pass `HTTP_ENABLED=1` and `HTTP_URL_PREFIX` again on every upgrade, unless you manage the reservation yourself; see the [command](admin/deployment.md#silent-install).
 
 Machines that had both 0.9.0 installer scopes need leftover cleanup with Revit and the MCP server closed:

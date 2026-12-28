@@ -372,9 +372,7 @@ internal sealed class PackLifecycle(ToolStore store, string productVersion, int 
 
     private static PackExchange Parse(string snapshot) => ToolShare.ParsePack(Encoding.UTF8.GetBytes(snapshot));
 
-    private bool IsPinned(PackIdentity identity) =>
-        (pins ?? FirstPartyPacks.Pins).TryGetValue(identity.Id, out var fingerprints) &&
-        fingerprints.Contains(identity.Fingerprint, StringComparer.Ordinal);
+    private bool IsPinned(PackIdentity identity) => FirstPartyPacks.IsPinned(identity, pins);
 
     private string[] CheckCompatibility(PackExchange exchange) => ToolShare.CheckPackCompatibility(exchange, productVersion, revitYear,
         IsPinned(PackStore.Identity(exchange)) ? exchange.Fingerprint : null).Concat(LegacyWarning()).ToArray();

@@ -484,7 +484,7 @@ def test_document_action_response_paths_are_redacted_when_enabled():
             "See https://example.com/a/b.html for help.",
             "See https://example.com/a/b.html for help.",
         ),
-        ("Open RSN://srv/AR/Tower.rvt next.", "Open RSN://srv/AR/Tower.rvt next."),
+        ("Open RSN://srv/AR/Tower.rvt next.", "Open Tower.rvt next."),
         ("Open C:/Models/Tower.rvt next.", "Open Tower.rvt next."),
         (
             'Save "C:\\My Models\\Tower North.rvt" now.',
@@ -496,6 +496,42 @@ def test_document_action_response_paths_are_redacted_when_enabled():
             "Copy Tower.rvt to Copy.rvt today.",
         ),
         ("The document is ready.", "The document is ready."),
+        # The same cases as in CommandResponseJsonSerializerTests.cs.
+        ("https://host/a/b", "https://host/a/b"),
+        ("file:///a/b.rvt", "file:///a/b.rvt"),
+        (r"C:\a\b.rvt", "b.rvt"),
+        (r"\\srv\share\x.rvt", "x.rvt"),
+        (
+            r"C:\Models\A.rvt; rollback unverified for D:\Models\B.rvt",
+            "A.rvt; rollback unverified for B.rvt",
+        ),
+        (r"C:\Models\A.rvt and \\srv\share\B.rvt", "A.rvt and B.rvt"),
+        (r"C:\Clients, Inc\A.rvt, RSN://srv/Clients/B.rvt", "A.rvt, B.rvt"),
+        (r"C:\O'Brien; Sons, Inc\A.rvt", "A.rvt"),
+        (r"C:\\Clients, Inc\\A.rvt", "A.rvt"),
+        (r"\\?\C:\Clients, Inc\A.rvt", "A.rvt"),
+        (r"Cannot open C:\Smith, Jones\Private\Tower.rvt", "Cannot open Tower.rvt"),
+        (
+            "Synchronize 'Tower' with central C:\\Central, A\\Tower.rvt\nComment 'Levels 1/2 done', relinquish all",
+            "Synchronize 'Tower' with central Tower.rvt\nComment 'Levels 1/2 done', relinquish all",
+        ),
+        (r"Cannot open C:\Smith; Jones\O'Brien\Tower.rvt.", "Cannot open Tower.rvt."),
+        (r"Cannot open 'C:\O'Brien, Inc\Tower.rvt', skipped", "Cannot open 'Tower.rvt', skipped"),
+        (r'Cannot open "C:\Smith, Jones\Tower.rvt", skipped', 'Cannot open "Tower.rvt", skipped'),
+        (r"Cannot open C:\\Smith, Jones\\Tower.rvt", "Cannot open Tower.rvt"),
+        (r"Cannot open \\?\C:\Smith, Jones\Tower.rvt", "Cannot open Tower.rvt"),
+        (r"Cannot open C:\'24 Projects\Private\Tower.rvt", "Cannot open Tower.rvt"),
+        (r"Cannot open C:\, old\; new\Tower.rvt", "Cannot open Tower.rvt"),
+        (r"Drive C:\ is full", "Drive  is full"),
+        (r"Drive 'C:\' is full", r"Drive 'C:\' is full"),
+        (
+            r"Copied C:\Smith, Jones\A.rvt, \\srv\Smith, Jones\B.rvt and RSN://srv/Smith, Jones/C.rvt",
+            "Copied A.rvt, B.rvt and C.rvt",
+        ),
+        (
+            r"Copied C:\Smith, Jones\A.rvt, see https://host/a/b",
+            "Copied A.rvt, see https://host/a/b",
+        ),
     ],
 )
 def test_response_message_paths_are_redacted_when_enabled(message, expected):

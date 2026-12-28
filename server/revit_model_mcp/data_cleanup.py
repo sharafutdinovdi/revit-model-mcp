@@ -8,6 +8,8 @@ import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from revit_model_mcp.policy import policy_read_only_refusal
+
 DIRECTORY_NAMES = ("RevitModelMcp", "revit-model-mcp")
 
 
@@ -141,6 +143,9 @@ def clear_local_data(local_app_data: Path | None = None, dry_run: bool = False) 
         return result
     if (local_app_data_root(local_app_data) / DIRECTORY_NAMES[0] / "read-only").exists():
         result.blocked = LOCK_MESSAGE
+        return result
+    if (refusal_text := policy_read_only_refusal()) is not None:
+        result.blocked = refusal_text
         return result
     for name in result.existing:
         directory = Path(name)

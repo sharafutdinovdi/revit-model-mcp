@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -11,6 +13,7 @@ using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Ui.Kit;
+using TextElement = System.Windows.Documents.TextElement;
 
 namespace RevitModelMcp.Consent;
 
@@ -22,13 +25,13 @@ internal sealed class ConsentWindow : Window
     private readonly TextBlock _remaining;
     private readonly Button _deny;
 
-    internal ConsentWindow(string heading, string details, string? source, string action, DateTimeOffset deadline,
-        IntPtr ownerHandle, Window? owner = null, Action? poll = null)
+    internal ConsentWindow(ConsentReview review, DateTimeOffset deadline, IntPtr ownerHandle, Window? owner = null, Action? poll = null)
     {
-        Title = "Model MCP";
+        var hasCode = review.Source is not null || review.Changes.Count != 0;
+        Title = review.Heading;
         Icon = AppDialog.LoadAppIcon();
         Width = 780;
-        Height = source is null ? 420 : 590;
+        Height = hasCode ? 640 : 420;
         MinWidth = 520;
         MinHeight = 420;
         ShowInTaskbar = false;
@@ -46,8 +49,16 @@ internal sealed class ConsentWindow : Window
         RefreshIcon();
         KitTheme.ThemeChanged += RefreshIcon;
         title.Children.Add(iconHost);
-        title.Children.Add(KitTheme.Heading(heading, 22));
+        title.Children.Add(KitTheme.Heading(review.Heading, 22));
         header.Children.Add(title);
+        if (review.ModelLine is not null)
+            header.Children.Add(new TextBlock
+            {
+                Text = review.ModelLine,
+                FontSize = 14,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 0)
+            });
         var warning = new Border
         {
             Padding = new Thickness(12, 8, 12, 8),
@@ -55,7 +66,7 @@ internal sealed class ConsentWindow : Window
             CornerRadius = new CornerRadius(4),
             Child = new TextBlock
             {
-                Text = Loc.T("Code is not sandboxed. It runs with your Windows permissions. Revit rollback cannot undo file, process, network, or explicit save effects."),
+                Text = review.Warning,
                 TextWrapping = TextWrapping.Wrap
             }
         };
@@ -75,7 +86,7 @@ internal sealed class ConsentWindow : Window
         _deny.Click += (_, _) => Close();
         _approve = new PhysicalApprovalButton
         {
-            Content = action,
+            Content = review.Verb,
             IsEnabled = false,
             MinHeight = 32,
             Margin = new Thickness(8, 0, 0, 0),
@@ -93,22 +104,34 @@ internal sealed class ConsentWindow : Window
         footer.Children.Add(buttons);
         DockPanel.SetDock(footer, Dock.Bottom);
         layout.Children.Add(footer);
+        if (review.Remembered)
+        {
+            var remembered = new TextBlock
+            {
+                Text = Loc.T("Revit will not ask again for this version of the tool until you close Revit."),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 12, 0, 0)
+            };
+            DockPanel.SetDock(remembered, Dock.Bottom);
+            layout.Children.Add(remembered);
+        }
         var body = new DockPanel();
         var facts = new ScrollViewer
         {
-            MaxHeight = source is null ? 180 : 148,
+            MaxHeight = hasCode ? 160 : 180,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new TextBlock { Text = details, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 8, 8) }
+            Content = Facts(review.Facts)
         };
         DockPanel.SetDock(facts, Dock.Top);
         body.Children.Add(facts);
-        if (source is not null)
+        if (review.Source is not null)
         {
-            CodeSource.ValidateDisplayText(source);
+            CodeSource.ValidateDisplayText(review.Source);
             var viewer = new CodeDiffViewer();
-            viewer.SetCSharpSource(source);
+            viewer.SetCSharpSource(review.Source);
             body.Children.Add(viewer);
         }
+        else if (review.Changes.Count != 0) AddChanges(body, review.Changes);
         layout.Children.Add(body);
         Content = layout;
         Loaded += (_, _) => _deny.Focus();
@@ -140,6 +163,60 @@ internal sealed class ConsentWindow : Window
 
     internal bool Approved { get; private set; }
     internal bool Expired { get; private set; }
+
+    private static StackPanel Facts(IReadOnlyList<ConsentFact> facts)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 8, 8) };
+        foreach (var fact in facts)
+        {
+            var line = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
+            line.Inlines.Add(new Run(fact.Value is null || fact.IsBlock ? fact.Label : fact.Label + ": "));
+            panel.Children.Add(line);
+            if (fact.Value is null) continue;
+            if (!fact.IsBlock)
+            {
+                line.Inlines.Add(Code(new Run(fact.Value)));
+                continue;
+            }
+            // The indent keeps lines inside a value apart from the labels that Model MCP writes.
+            panel.Children.Add(new TextBlock(Code(new Run(fact.Value)))
+            {
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(16, 0, 0, 8)
+            });
+        }
+        return panel;
+
+        static Run Code(Run run)
+        {
+            run.SetResourceReference(TextElement.FontFamilyProperty, "MonoFont");
+            return run;
+        }
+    }
+
+    private static void AddChanges(DockPanel body, IReadOnlyList<ConsentChange> changes)
+    {
+        foreach (var change in changes)
+        {
+            CodeSource.ValidateDisplayText(change.Before ?? "");
+            CodeSource.ValidateDisplayText(change.After ?? "");
+        }
+        var viewer = new CodeDiffViewer();
+        void Show(ConsentChange change)
+        {
+            if (change is { Before: null, After: not null }) viewer.SetCSharpSource(change.After);
+            else viewer.ShowChanges(change.Before ?? "", change.After ?? "");
+        }
+        var picker = new ComboBox { Margin = new Thickness(0, 0, 0, 8) };
+        foreach (var change in changes) picker.Items.Add(new ComboBoxItem { Content = change.Name });
+        AutomationProperties.SetName(picker, Loc.F("Code ({0})", changes.Count));
+        picker.SelectionChanged += (_, _) => Show(changes[picker.SelectedIndex]);
+        picker.SelectedIndex = 0;
+        DockPanel.SetDock(picker, Dock.Top);
+        body.Children.Add(picker);
+        body.Children.Add(viewer);
+    }
 
     private bool CanApprove(DateTimeOffset deadline) => IsActive && _foreground.ElapsedMilliseconds >= 1500 && DateTimeOffset.UtcNow < deadline;
 }
