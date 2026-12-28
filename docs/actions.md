@@ -237,7 +237,7 @@ Code return values can be incomplete independently of transaction success.
 Truncation sets top-level `partial` and skipped diagnostics; `data.resultArtifact` identifies the full JSON file when publication succeeds.
 An artifact publication failure reports `complete:false` and a skipped reason; it does not undo a committed model change.
 Saved-tool runs use the same result limiter and artifact handling.
-Script logs retain the first 2000 non-empty lines, up to 262,144 characters in total; omitted lines appear in `logOmittedCount` beside `log`, including per-model code results in `revit_process_models`; successful results also set `partial`, `skipped` and `skippedCount`, and `resultCompleteness` describes only the return value.
+Script logs hold up to 2000 non-empty lines and 262,144 characters. A longer log keeps its first and last part with the line `… N characters left out …` between them; `logOmittedCount` beside `log` counts the lines that are missing or cut, including per-model code results in `revit_process_models`; successful results also set `partial`, `skipped` and `skippedCount`, and `resultCompleteness` describes only the return value.
 
 `revit_execute_code` accepts up to 200,000 C# characters. Submit either the body of `public static object Execute(ScriptContext ctx)` or a full compilation unit declaring `public static class Script` with that method. Method bodies have common `System` and Revit namespaces imported. `ScriptContext` provides `UiApplication`, `Application`, `UiDocument`, `Document`, `Log`, `ToMm` and `FromMm`. The target document follows the normal `document` resolution rules. Both supported transaction modes require a target document.
 
