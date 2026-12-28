@@ -258,7 +258,8 @@ internal sealed class ConsentSession
             new(Loc.T("Tool ID"), tool.Name),
             new(Loc.T("Version ID"), tool.Revision),
             new(Loc.F("Transaction: {0}", presentation.TransactionMode)),
-            CodeReviews.UndoFact(keepsChanges: tool.Mode != "read")
+            // One approval covers both buttons of the form.
+            tool.Mode == "read" ? CodeReviews.UndoFact(keepsChanges: false) : new(Loc.T("Run keeps the changes, and Undo in Revit takes them back in one step. Preview does not keep them. This covers only models that were open before the run."))
         };
         if (tool.Pack is not null)
         {

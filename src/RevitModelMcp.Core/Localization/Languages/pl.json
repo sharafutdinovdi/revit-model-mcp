@@ -855,6 +855,7 @@
     "Run a saved tool from this group.": "Uruchom zapisane narzędzie z tej grupy.",
     "Run again": "Uruchom ponownie",
     "Run and manage your saved tools.": "Uruchamiaj zapisane narzędzia i zarządzaj nimi.",
+    "Run keeps the changes, and Undo in Revit takes them back in one step. Preview does not keep them. This covers only models that were open before the run.": "„Uruchom” zachowuje zmiany, a polecenie Cofnij w programie Revit wycofuje je w jednym kroku. „Podgląd” ich nie zachowuje. Dotyczy to tylko modeli otwartych przed uruchomieniem.",
     "Run tool": "Uruchom narzędzie",
     "Run {0}": "Uruchom: {0}",
     "Run {0} as a dry run": "Uruchom {0} jako przebieg próbny",

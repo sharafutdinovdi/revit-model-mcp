@@ -1,11 +1,11 @@
 # Stops a release check before each of its changes and tests that the next start puts everything back.
 # Revit, Windows Installer, netsh, the registry and the scheduler are replaced, so nothing on this computer changes.
 [CmdletBinding()]
-param([string]$Script = (Join-Path $PSScriptRoot 'release-smoke.ps1'), [string]$Folder, [int]$StopAt, [ValidateSet('', 'Unregistered', 'Registered')][string]$StopInstall = '')
+param([string]$Script = (Join-Path $PSScriptRoot 'release-smoke.ps1'), [string]$Folder, [int]$StopAt, [ValidateSet('', 'Started', 'Unregistered', 'Registered')][string]$StopInstall = '')
 $ErrorActionPreference = 'Stop'
 $child = !!$Folder
 if (!$child) { $Folder = Join-Path ([IO.Path]::GetTempPath()) ('release-smoke-' + [guid]::NewGuid().ToString('N')) }
-$world = @{ Step = 0; UninstallCode = 0; Suspended = $false }
+$world = @{ Step = 0; InstallCode = 0; UninstallCode = 0; Suspended = $false; Installer = $null; FailCopy = $false }
 $previous = $env:LOCALAPPDATA, $env:APPDATA
 $env:LOCALAPPDATA = Join-Path $Folder 'user/local'
 $env:APPDATA = Join-Path $Folder 'user/roaming'
@@ -30,6 +30,8 @@ function Test-Path {
     if ($args -contains 'Container' -or "$args" -like '*state.json') { Step }
     Microsoft.PowerShell.Management\Test-Path @args
 }
+function Copy-Item { if ($world.FailCopy) { throw 'The disk is full.' }; Microsoft.PowerShell.Management\Copy-Item @args }
+function Get-CimInstance { if ($world.Installer) { $world.Installer } }
 function Get-Process { if ($args[0] -ne 'Revit') { Microsoft.PowerShell.Management\Get-Process @args } }
 function Get-ItemProperty {
     if ("$args" -like '*User Shell Folders*') { return [pscustomobject]@{ Personal = Join-Path $Folder 'user/documents' } }
@@ -53,7 +55,9 @@ function Start-Process {
     param($FilePath, $ArgumentList, [switch]$PassThru, [switch]$Wait)
     Step
     $code = 0
-    if ($ArgumentList -like '/i*') {
+    if ($StopInstall -eq 'Started') { [Environment]::Exit(9) }
+    if ($ArgumentList -like '/i*' -and $world.InstallCode) { $code = $world.InstallCode }
+    elseif ($ArgumentList -like '/i*') {
         Install-Files 'checked package'
         if ($StopInstall -eq 'Unregistered') { [Environment]::Exit(9) }
         Add-Content $products $checkedProduct
@@ -178,6 +182,47 @@ try {
     $output = Invoke-Smoke restore
     Assert ($output -match 'Recovery PASS' -and (Get-Content "$addins/2026/RevitModelMcp.addin") -like 'user *') "The add-in of the user is not back: $output"
     Write-Output 'PASS: add-ins return only after an unfinished installation is gone.'
+
+    Reset-User
+    & $shell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Script $Script -Folder $Folder -StopInstall Started | Out-Null
+    Assert ($LASTEXITCODE -eq 9) 'The check was not stopped at the start of the installer.'
+    foreach ($installer in [pscustomobject]@{ CommandLine = "msiexec.exe /i `"$package`" /qn"; SessionId = 1 }, [pscustomobject]@{ CommandLine = $null; SessionId = 1 }) {
+        $world.Installer = $installer
+        $output = Invoke-Smoke restore
+        Assert ($output -match 'still running') "A running installer was not noticed: $output"
+        Assert (!(Test-Path "$addins/2026/RevitModelMcp.addin")) 'The add-in of the user returned while the installer was running.'
+    }
+    # The installer finishes after the refusal. The installer of another program does not matter.
+    Install-Files 'checked package'
+    Add-Content $products $checkedProduct
+    $world.Installer = [pscustomobject]@{ CommandLine = 'msiexec.exe /i other.msi'; SessionId = 1 }
+    $output = Invoke-Smoke restore
+    $world.Installer = $null
+    Assert-Same 'An installer that ended after the check stopped' $before $output
+    Write-Output 'PASS: add-ins return only after the started installer ends.'
+
+    Reset-User
+    $world.InstallCode = 1603
+    $output = Invoke-Smoke
+    $world.InstallCode = 0
+    Assert ($output -match 'MSI install failed: 1603' -and $output -match 'Uninstall PASS') "A failed installation was reported wrongly: $output"
+    Assert-Same 'A failed installation' $before $output
+    Write-Output 'PASS: a failed installation needs no uninstall.'
+
+    foreach ($folderCreated in $true, $false) {
+        Reset-User
+        [IO.Directory]::Delete($data, $true)
+        & $shell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Script $Script -Folder $Folder -StopInstall Registered | Out-Null
+        Set-Content "$data/read-only" 'ribbon'
+        $world.FailCopy = $true
+        $output = Invoke-Smoke restore
+        $world.FailCopy = $false
+        Assert ($output -match 'The disk is full' -and !(Test-Path "$data/read-only")) "The lock copy was not interrupted: $output"
+        if (!$folderCreated) { [IO.Directory]::Delete($data) }
+        $output = Invoke-Smoke restore
+        Assert ($output -match 'Recovery PASS' -and (Get-Content "$data/read-only") -eq 'ribbon') "Read-only was lost after an interrupted copy: $output"
+    }
+    Write-Output 'PASS: an interrupted copy of the read-only lock is finished by the next restore.'
 
     Reset-User
     Set-Content "$data/read-only" 'ribbon'

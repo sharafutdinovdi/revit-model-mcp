@@ -2,6 +2,7 @@ import json
 import math
 import os
 import sys
+import time
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -522,6 +523,25 @@ def test_document_action_response_paths_are_redacted_when_enabled():
         (r"Cannot open \\?\C:\Smith, Jones\Tower.rvt", "Cannot open Tower.rvt"),
         (r"Cannot open C:\'24 Projects\Private\Tower.rvt", "Cannot open Tower.rvt"),
         (r"Cannot open C:\, old\; new\Tower.rvt", "Cannot open Tower.rvt"),
+        (
+            r"Saved C:\Models\A.rvt; rollback unverified (1/2 elements).",
+            "Saved A.rvt; rollback unverified (1/2 elements).",
+        ),
+        (
+            r"C:\Models\A.rvt; rollback unverified (1/2 elements).",
+            "A.rvt; rollback unverified (1/2 elements).",
+        ),
+        (
+            "Saved C:/Smith, Jones/A.rvt; rollback unverified (1/2 elements).",
+            "Saved A.rvt; rollback unverified (1/2 elements).",
+        ),
+        ("Saved RSN://srv/AR/A.rvt; view/sheet skipped", "Saved A.rvt; view/sheet skipped"),
+        (r"Saved 'C:\Models\A.rvt'; view/sheet skipped", "Saved 'A.rvt'; view/sheet skipped"),
+        (r"Exported to C:\Smith\Out; 1/2 views done", "Exported to Out; 1/2 views done"),
+        (r"Cannot open C:\v1.2; final\Private\Tower.rvt", "Cannot open Tower.rvt"),
+        ("Cannot open C:/Smith, 2024/01/Tower.rvt", "Cannot open Tower.rvt"),
+        (r"Cannot open C:\Smith; 1/2 done\Private\Tower.rvt", "Cannot open Tower.rvt"),
+        (r"path=/\\srv\Smith, Jones\Tower.rvt", "path=/Tower.rvt"),
         (r"Drive C:\ is full", "Drive  is full"),
         (r"Drive 'C:\' is full", r"Drive 'C:\' is full"),
         (
@@ -538,6 +558,24 @@ def test_response_message_paths_are_redacted_when_enabled(message, expected):
     response = {"data": {"confirmationText": message}}
     with patch.dict(os.environ, {"REVIT_MCP_REDACT_PATHS": "1"}):
         assert redact_model_paths(response)["data"]["confirmationText"] == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Log " + "\\" * 8000 + '"',
+        "Log " + "/" * 8000 + '"',
+        "Log " + "\\\\/" * 3000 + '"',
+        "Log C:" + "\\" * 8000 + '"',
+        "Log C:\\a" + "\\" * 8000 + '"',
+        "Log C:\\" + "a, " * 3000,
+    ],
+)
+def test_long_separator_runs_are_redacted_fast(text):
+    with patch.dict(os.environ, {"REVIT_MCP_REDACT_PATHS": "1"}):
+        started = time.monotonic()
+        redact_model_paths({"message": text})
+        assert time.monotonic() - started < 0.5
 
 
 def test_response_message_fields_are_redacted_at_any_depth():
