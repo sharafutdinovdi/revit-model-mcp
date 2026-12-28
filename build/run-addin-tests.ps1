@@ -5,6 +5,16 @@ param(
     [string]$OutputDirectory = 'C:\Projects\rmm-test\out\tests'
 )
 $ErrorActionPreference = 'Stop'
+# Every test case of the project, with each [Arguments] row counted. Raise it when you add a case.
+$expectedTests = 58
+# A skipped test fails the run unless its name, year and reason are listed here.
+$allowedSkips = @(
+    @{
+        Test = 'PlanCaptureDetachesScopeBoxAndPreservesSourceAsync'
+        Years = 2022, 2023
+        Reason = 'The model needs a door on a level whose first floor plan has a scope box.'
+    }
+)
 if (Get-CimInstance Win32_Process -Filter "Name='Revit.exe'") {
     throw 'A Revit process is already running. Close it before starting this isolated test run.'
 }
@@ -41,8 +51,21 @@ try {
     $counters = $trx.TestRun.ResultSummary.Counters
     $counters | Format-List
     if ($testExitCode -ne 0) { throw "Revit $Year tests failed (exit $testExitCode). See $report." }
-    if ([int]$counters.passed -lt 15 -or [int]$counters.failed -ne 0) {
-        throw 'At least 15 passing tests and no failures are required; skipped tests do not satisfy the gate.'
+    $yearSkips = @($allowedSkips | Where-Object { $Year -in $_.Years })
+    $refusedSkips = @()
+    foreach ($result in @($trx.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'NotExecuted' })) {
+        $reason = if ($result.Output) { $result.Output.InnerText.Trim() } else { 'no reason given' }
+        $name = $result.testName -replace '\(.*$', ''
+        $allowed = @($yearSkips | Where-Object { $_.Test -eq $name -and $reason.Contains($_.Reason) })
+        Write-Host "Skipped$(if ($allowed.Count) { ' (allowed)' }): $($result.testName): $reason"
+        if (!$allowed.Count) { $refusedSkips += "$($result.testName): $reason" }
+    }
+    if ($refusedSkips.Count) {
+        throw "Revit $Year skipped $($refusedSkips.Count) tests that must run:`n$($refusedSkips -join "`n")`nSee $report."
+    }
+    $minimumPassed = $expectedTests - $yearSkips.Count
+    if ([int]$counters.failed -ne 0 -or [int]$counters.total -lt $expectedTests -or [int]$counters.passed -lt $minimumPassed) {
+        throw "Revit $Year needs $expectedTests tests, at least $minimumPassed passed and none failed. The report has $($counters.total) tests, $($counters.passed) passed and $($counters.failed) failed. See $report."
     }
 }
 finally { $env:RMM_TEST_MODEL = $previousModel }
