@@ -85,7 +85,7 @@ internal sealed class ControlChannel
     }
 
     internal static void LogRefused(ControlJobParseResult job, JobOrigin origin, string reason, string? jobId = null) =>
-        PluginLog.Warn(RequestLog.Refused(jobId ?? job.JobId, job.Command, job.ClientName, origin, reason));
+        PluginLog.Warn(RequestLog.Refused(jobId ?? job.JobId, job.Command, job.ClientName, origin, RequestLog.RefusalReason(job, reason)));
 
     internal JobSubmission SubmitTransport(ControlJobParseResult job, string payload, JobOrigin origin, out Task<string>? completion)
     {
@@ -444,7 +444,7 @@ internal sealed class ControlChannel
                     }
                 }
                 var result = RequestResult.Read(response, _currentJob is not null && ConsentSession.ContainsCode(_currentJob) ||
-                    _current.Command == "compile-code") with
+                    _current.Command == "compile-code" || ControlExecutionPolicy.IsManagedRun(_current.Command)) with
                 {
                     Preview = _currentJob?.Action is { } action && (action.DryRun || action.ProcessModels?.DryRun == true)
                 };
@@ -471,7 +471,7 @@ internal sealed class ControlChannel
     {
         try
         {
-            var document = FindTarget(application, parsed);
+            var document = FindTarget(application, parsed.TargetDocument);
             if (document is null) return;
             var pointer = IntPtr.Zero;
             try
@@ -488,11 +488,11 @@ internal sealed class ControlChannel
         catch (Exception exception) { _tabActivity.ReportFailure(exception); }
     }
 
-    private static Autodesk.Revit.DB.Document? FindTarget(UIApplication application, ControlJobParseResult parsed) =>
-        parsed.TargetDocument is null
+    private static Autodesk.Revit.DB.Document? FindTarget(UIApplication application, string? reference) =>
+        reference is null
             ? application.ActiveUIDocument?.Document
             : application.Application.Documents.Cast<Autodesk.Revit.DB.Document>().FirstOrDefault(candidate =>
-                JobTargetMatcher.MatchesDocument(candidate.Title, candidate.PathName, parsed.TargetDocument,
+                JobTargetMatcher.MatchesDocument(candidate.Title, candidate.PathName, reference,
                     ReadCommandReader.DocumentId(candidate)));
 
     /// <summary>The model name for the log, taken before the run because a command can close the model.</summary>
@@ -500,7 +500,9 @@ internal sealed class ControlChannel
     {
         // These commands do not work on the model that is active when they start.
         if (parsed.Command is "ping" or "jobs" or "open-document" or "new-document" or "process-models") return null;
-        try { return FindTarget(application, parsed)?.Title; }
+        // The parser keeps the document of a family audit only in the coordinator job.
+        var reference = parsed.Command == "family-audit" ? parsed.CoordinatorJob.TargetDocument?.Trim() : parsed.TargetDocument;
+        try { return FindTarget(application, reference is { Length: > 0 } ? reference : null)?.Title; }
         catch (Autodesk.Revit.Exceptions.ApplicationException) { return null; }
     }
 

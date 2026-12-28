@@ -24,7 +24,7 @@ internal static class PluginLog
     public static void Start(string revitVersion, string addinVersion)
     {
         _prefix = LogLine.Prefix(revitVersion, Process.GetCurrentProcess().Id);
-        Writer.DeleteExpiredFiles();
+        _ = Task.Run(Writer.DeleteExpiredFiles);
         Info($"Model MCP {addinVersion.Split('+')[0]} is starting in Revit {revitVersion}.");
         if (DebugEnabled) Info($"Debug lines are on ({DebugVariable}=1).");
     }
@@ -71,7 +71,8 @@ internal static class PluginLog
     public static void Shutdown()
     {
         Info("Model MCP stopped.");
-        Writer.TryFlush(ShutdownWaitMilliseconds);
+        // The folder can be on a network share that does not answer, so Revit waits only a short time.
+        Task.Run(() => Writer.TryFlush(ShutdownWaitMilliseconds)).Wait(ShutdownWaitMilliseconds);
     }
 
     private static void Write(string level, string message, Exception? exception)

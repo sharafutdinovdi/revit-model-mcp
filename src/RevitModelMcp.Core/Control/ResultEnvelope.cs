@@ -8,14 +8,15 @@ namespace RevitModelMcp.Core.Control;
 public static class ResultEnvelope
 {
     public static bool TryReadFlags(string json, out bool success, out bool partial) =>
-        TryRead(json, out success, out partial, out _);
+        TryRead(json, out success, out partial, out _, out _);
 
     /// <summary>Reads how a request ended. The reason is the text that explains a failed or partial result.</summary>
-    internal static bool TryRead(string json, out bool success, out bool partial, out string? reason)
+    internal static bool TryRead(string json, out bool success, out bool partial, out string? reason, out bool needsConfirmation)
     {
         success = false;
         partial = false;
         reason = null;
+        needsConfirmation = false;
         string? error = null;
         string? message = null;
         if (!json.TrimEnd().EndsWith("}", StringComparison.Ordinal)) return false;
@@ -48,6 +49,19 @@ public static class ResultEnvelope
                 {
                     message = reader.ReadElementContentAsString();
                 }
+                else if (reader.LocalName == "data" && reader.GetAttribute("type") == "object")
+                {
+                    // Only a direct field counts. A script can return the same name deeper in its own result.
+                    reader.ReadStartElement();
+                    while (reader.MoveToContent() == XmlNodeType.Element)
+                    {
+                        if (reader.LocalName == "needsConfirmation" && reader.GetAttribute("type") == "boolean")
+                            needsConfirmation = reader.ReadElementContentAsString() == "true";
+                        else
+                            reader.Skip();
+                    }
+                    reader.ReadEndElement();
+                }
                 else
                 {
                     reader.Skip();
@@ -63,6 +77,7 @@ public static class ResultEnvelope
             success = false;
             partial = false;
             reason = null;
+            needsConfirmation = false;
             return false;
         }
     }

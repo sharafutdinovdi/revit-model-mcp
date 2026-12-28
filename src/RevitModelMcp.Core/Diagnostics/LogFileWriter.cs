@@ -5,28 +5,27 @@ namespace RevitModelMcp.Core.Diagnostics;
 
 /// <summary>
 ///     Appends lines to the daily log file that all Revit processes of one user share.
-///     A caller never waits for another writer: a busy file is written later by a background task. No method throws.
+///     Write only adds the line to a queue. A background task writes the file, so a caller never waits for the disk. No method throws.
 /// </summary>
-internal sealed class LogFileWriter(Func<string> resolveDirectory, Func<int?> retentionDays, string mutexName)
+internal sealed class LogFileWriter(
+    Func<string> resolveDirectory, Func<int?> retentionDays, string mutexName, int retryDelayMilliseconds = 100)
 {
     internal const long FileSizeLimitBytes = 10 * 1024 * 1024;
     internal const int RetainedFileCountLimit = 14;
     private const int SameDayRotatedFileCountLimit = 10;
-    private const int MaximumPendingLines = 1000;
-    private const int MaximumAttempts = 20;
-    private const int RetryDelayMilliseconds = 100;
+    internal const int MaximumPendingLines = 1000;
+    internal const int MaximumAttempts = 20;
     private static readonly UTF8Encoding Utf8WithoutBom = new(false);
     private readonly ConcurrentQueue<string> _pending = new();
     private readonly object _fileLock = new();
     private readonly Mutex? _processLock = CreateMutex(mutexName);
-    private int _retrying;
+    private int _writing;
 
     public void Write(string line)
     {
-        if (_pending.Count >= MaximumPendingLines) return;
-        _pending.Enqueue(line);
-        if (Volatile.Read(ref _retrying) == 0 && TryFlush(0)) return;
-        if (Interlocked.Exchange(ref _retrying, 1) == 0) _ = Task.Run(RetryAsync);
+        // A full queue drops the new line, but the next attempt still starts and can empty the queue.
+        if (_pending.Count < MaximumPendingLines) _pending.Enqueue(line);
+        if (Interlocked.Exchange(ref _writing, 1) == 0) _ = Task.Run(WritePendingAsync);
     }
 
     public void DeleteExpiredFiles()
@@ -69,17 +68,17 @@ internal sealed class LogFileWriter(Func<string> resolveDirectory, Func<int?> re
         }
     }
 
-    private async Task RetryAsync()
+    private async Task WritePendingAsync()
     {
         var attempts = 0;
         do
         {
-            while (!TryFlush(RetryDelayMilliseconds) && ++attempts < MaximumAttempts)
-                await Task.Delay(RetryDelayMilliseconds).ConfigureAwait(false);
-            Volatile.Write(ref _retrying, 0);
+            while (!TryFlush(retryDelayMilliseconds) && ++attempts < MaximumAttempts)
+                await Task.Delay(retryDelayMilliseconds).ConfigureAwait(false);
+            Volatile.Write(ref _writing, 0);
         }
         // A line can arrive between the last flush and the reset of the flag.
-        while (attempts < MaximumAttempts && !_pending.IsEmpty && Interlocked.Exchange(ref _retrying, 1) == 0);
+        while (attempts < MaximumAttempts && !_pending.IsEmpty && Interlocked.Exchange(ref _writing, 1) == 0);
     }
 
     private void Append(string text)

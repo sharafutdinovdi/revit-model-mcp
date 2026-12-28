@@ -1366,7 +1366,7 @@ internal static class ActionCommandExecutor
                     {
                         data.Verification.Error = "Post-commit verification failed: " + exception.Message;
                         PluginLog.Error(RequestLog.About(JobResponseMetadata.Current?.JobId,
-                            "the change is saved in the model, but the check after it failed."), exception);
+                            "the check after the change failed."), exception);
                     }
                     if (group is not null)
                     {

@@ -18,12 +18,11 @@ internal sealed record RequestResult(bool Success, bool Partial, string? Reason)
 
     public static RequestResult Read(string response, bool containsCode)
     {
-        if (!ResultEnvelope.TryRead(response, out var success, out var partial, out var reason))
+        if (!ResultEnvelope.TryRead(response, out var success, out var partial, out var reason, out var needsConfirmation))
             return new(false, false, "The answer could not be read.");
         return new(success, partial, SafeReason(reason, containsCode))
         {
-            // Text values escape their quotes, so only a real field matches.
-            NeedsConfirmation = success && response.Contains("\"needsConfirmation\":true")
+            NeedsConfirmation = success && needsConfirmation
         };
     }
 
@@ -35,8 +34,8 @@ internal sealed record RequestResult(bool Success, bool Partial, string? Reason)
         if (!containsCode || reason is null) return reason;
         var type = Regex.Match(reason, @"\A(?:\w+\.)*(\w+Exception)\b");
         return type.Success
-            ? $"The script failed ({type.Groups[1].Value}). See the answer in the AI app or in Revit."
-            : "The script did not finish. See the answer in the AI app or in Revit.";
+            ? $"The request failed ({type.Groups[1].Value}). See the answer in the AI app or in Revit."
+            : "The request failed. See the answer in the AI app or in Revit.";
     }
 }
 
@@ -51,6 +50,10 @@ internal static class RequestLog
 
     public static string Refused(string? id, string command, string client, JobOrigin origin, string reason) =>
         $"{Subject(id)} refused: {From(command, client)} over {Transport(origin)}. Reason: {reason}";
+
+    /// <summary>The error of a JSON reader can quote a value from the request, so the log gets a fixed text.</summary>
+    public static string RefusalReason(ControlJobParseResult job, string reason) =>
+        job.Cause is null ? reason : "The job JSON is not valid.";
 
     /// <summary>The one result line of a request. IsProblem is true for a failure.</summary>
     public static (bool IsProblem, string Text) Finished(RequestRun run, RequestResult result)

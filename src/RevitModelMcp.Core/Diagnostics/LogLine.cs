@@ -10,12 +10,16 @@ internal static class LogLine
     private const int MaximumMessageLength = 2000;
     private const int MaximumDetailsLength = 16_000;
 
-    private const string NotNextPath =
-        @"(?!(?<![A-Za-z])[A-Za-z]:[\\/]|(?<=[\s""'(\[,;=])\\\\[^\\/\s]|RSN://)";
+    /// <summary>A Revit Server or cloud address. Web addresses stay in the log.</summary>
+    private const string ServerPath =
+        @"(?:Autodesk Docs|Autodesk Forma|BIM 360(?: \w+)?)://|(?<![A-Za-z])(?!https?://)[A-Za-z][A-Za-z0-9+.-]*://";
 
-    /// <summary>A path starts with a drive, a network share or a Revit Server address. It ends at its last separator before a character that no path contains.</summary>
+    private const string NotNextPath =
+        @"(?!(?<![A-Za-z])[A-Za-z]:[\\/]|(?<=[\s""'(\[,;=])(?:\\\\|//)[^\\/\s]|" + ServerPath + ")";
+
+    /// <summary>A path starts with a drive, a network share or a server address. It ends at its last separator before a character that no path contains.</summary>
     private static readonly Regex Folders = new(
-        @"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|RSN://)" +
+        @"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|(?<!:)//|" + ServerPath + ")" +
         $@"(?:(?:{NotNextPath}[^""\r\n<>|])*{NotNextPath}[\\/])?",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 

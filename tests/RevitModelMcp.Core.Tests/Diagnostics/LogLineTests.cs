@@ -35,6 +35,11 @@ public sealed class LogLineTests
     [Arguments(@"Open \\?\C:\Secret\A.rvt", "Open A.rvt")]
     [Arguments("{\"file\":\"C:\\\\Secret\\\\A.rvt\"}", "{\"file\":\"A.rvt\"}")]
     [Arguments("C:/Secret/A.rvt", "A.rvt")]
+    [Arguments("Document '//server/Client/Tower.rvt' is not open.", "Document 'Tower.rvt' is not open.")]
+    [Arguments("Copy //server/Client/A.rvt to //other/Client/B.rvt", "Copy A.rvt to B.rvt")]
+    [Arguments("Open Autodesk Docs://Client/Model.rvt", "Open Model.rvt")]
+    [Arguments("Open BIM 360://Client/Model.rvt", "Open Model.rvt")]
+    [Arguments("Open file:///C:/Secret/A.rvt", "Open A.rvt")]
     [Arguments("HTTP is on at http://127.0.0.1:8765/.", "HTTP is on at http://127.0.0.1:8765/.")]
     public async Task Format_WithRedactionLeavesOnlyFileNames(string message, string expected)
     {

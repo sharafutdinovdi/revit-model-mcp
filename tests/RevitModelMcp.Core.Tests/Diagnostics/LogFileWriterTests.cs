@@ -35,6 +35,7 @@ public sealed class LogFileWriterTests
         {
             var writer = new LogFileWriter(() => directory, () => null, "RevitModelMcp.Test." + Guid.NewGuid().ToString("N"));
             writer.Write("one");
+            await Flush(writer);
             using (new FileStream(Directory.GetFiles(directory).Single(), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
                 writer.Write("two");
@@ -44,6 +45,62 @@ public sealed class LogFileWriterTests
             await Flush(writer);
 
             await Assert.That(ReadLines(directory)).IsEquivalentTo(["one", "two", "three"]);
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    [Test]
+    public async Task Write_DoesNotWaitForASlowFolder()
+    {
+        var directory = CreateDirectory();
+        try
+        {
+            using var folderAnswers = new ManualResetEventSlim();
+            var answeredInTime = false;
+            var writer = new LogFileWriter(() =>
+            {
+                answeredInTime = folderAnswers.Wait(TimeSpan.FromSeconds(10));
+                return directory;
+            }, () => null, "RevitModelMcp.Test." + Guid.NewGuid().ToString("N"));
+
+            writer.Write("one");
+            folderAnswers.Set();
+            await Flush(writer);
+
+            await Assert.That(answeredInTime).IsTrue();
+            await Assert.That(ReadLines(directory)).IsEquivalentTo(["one"]);
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    [Test]
+    public async Task Write_AfterAFullQueueContinuesWhenTheFolderReturns()
+    {
+        var directory = CreateDirectory();
+        try
+        {
+            var attempts = 0;
+            var available = false;
+            var writer = new LogFileWriter(() =>
+            {
+                Interlocked.Increment(ref attempts);
+                return Volatile.Read(ref available) ? directory : throw new IOException("The folder is not available.");
+            }, () => null, "RevitModelMcp.Test." + Guid.NewGuid().ToString("N"), retryDelayMilliseconds: 1);
+
+            for (var index = 0; index < LogFileWriter.MaximumPendingLines; index++) writer.Write($"line {index}");
+            for (var wait = 0; wait < 500 && Volatile.Read(ref attempts) < LogFileWriter.MaximumAttempts; wait++) await Task.Delay(10);
+            Volatile.Write(ref available, true);
+            for (var wait = 0; wait < 500 && Directory.GetFiles(directory).Length == 0; wait++)
+            {
+                writer.Write("next");
+                await Task.Delay(10);
+            }
+            writer.Write("last");
+            await Flush(writer);
+
+            var lines = ReadLines(directory);
+            await Assert.That(lines[0]).IsEqualTo("line 0");
+            await Assert.That(lines[^1]).IsEqualTo("last");
         }
         finally { Directory.Delete(directory, true); }
     }

@@ -76,9 +76,10 @@ public sealed class RequestLogTests
         var compileLine = RequestLog.Finished(run, RequestResult.Read(Json(compile), containsCode: true)).Text;
         var thrownLine = RequestLog.Finished(run, RequestResult.From(thrown, containsCode: true)).Text;
 
-        await Assert.That(compileLine).Contains("The script failed (CompilationException).");
+        await Assert.That(compileLine).Contains("The request failed (CompilationException).");
         await Assert.That(compileLine + thrownLine).DoesNotContain("secretName");
         await Assert.That(thrownLine).DoesNotContain("password");
+        await Assert.That(thrownLine).EndsWith("Reason: The request failed. See the answer in the AI app or in Revit.");
     }
 
     [Test]
@@ -87,7 +88,7 @@ public sealed class RequestLogTests
         var run = new RequestRun(Id, "delete", "Claude", "Tower A", 5, 0);
 
         var waiting = RequestResult.Read("{\"success\":true,\"data\":{\"needsConfirmation\":true}}", false) with { Preview = true };
-        var quoted = RequestResult.Read("{\"success\":true,\"data\":{\"name\":\"\\\"needsConfirmation\\\":true\"}}", false);
+        var quoted = RequestResult.Read("{\"success\":true,\"data\":{\"result\":{\"needsConfirmation\":true}}}", false);
 
         await Assert.That(RequestLog.Finished(run, waiting).Text).EndsWith("Nothing changed yet: the AI app must confirm it first.");
         await Assert.That(RequestLog.Finished(run, quoted with { Preview = true }).Text).EndsWith("It was a preview: nothing changed.");
@@ -99,11 +100,22 @@ public sealed class RequestLogTests
     {
         var scheduler = new JobScheduler();
 
-        var first = scheduler.Submit("a", "client", "Claude", "views", "{}");
-        var second = scheduler.Submit("a", "client", "Claude", "views", "{}", retry: true);
+        var first = scheduler.Submit("a", "client", "Claude", "delete", "{}");
+        var second = scheduler.Submit("a", "client", "Claude", "delete", "{}", retry: true);
 
         await Assert.That(first.IsRepeat).IsFalse();
-        await Assert.That(second.Job is null || second.IsRepeat).IsTrue();
+        await Assert.That(second.Job).IsNotNull();
+        await Assert.That(second.IsRepeat).IsTrue();
+    }
+
+    [Test]
+    public async Task RefusalReason_BrokenJsonDoesNotShowItsValues()
+    {
+        var broken = ControlJobParser.Parse("{\"command\":\"views\",\"targetProcessId\":\"secret value\"}");
+        var unknown = ControlJobParser.Parse("{\"command\":\"no-such-command\"}");
+
+        await Assert.That(RequestLog.RefusalReason(broken, broken.Error!)).IsEqualTo("The job JSON is not valid.");
+        await Assert.That(RequestLog.RefusalReason(unknown, unknown.Error!)).IsEqualTo(unknown.Error);
     }
 
     private static string Json<T>(CommandResponse<T> response) => CommandResponseJsonSerializer.Serialize(response);

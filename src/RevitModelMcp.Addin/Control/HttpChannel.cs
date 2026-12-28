@@ -201,12 +201,18 @@ internal sealed class HttpChannel : IDisposable
             }
             var path = context.Request.Url!.AbsolutePath;
             var method = context.Request.HttpMethod;
+            var authorization = context.Request.Headers["Authorization"];
+            var isHealthProbe = false;
             if (method == "GET" && path == "/health" &&
                 HealthProof.TryCompute(_settings.Token, context.Request.Headers["X-RevitMcp-Nonce"], out var proof))
-                context.Response.Headers["X-RevitMcp-Proof"] = proof;
-            if (!HttpRequestPolicy.Authenticated(_settings.Token, context.Request.Headers["Authorization"]))
             {
-                LogUnauthorized();
+                context.Response.Headers["X-RevitMcp-Proof"] = proof;
+                isHealthProbe = authorization is null;
+            }
+            if (!HttpRequestPolicy.Authenticated(_settings.Token, authorization))
+            {
+                // A client checks the add-in without a key first. This is not a wrong key.
+                if (!isHealthProbe) LogUnauthorized();
                 context.Response.AddHeader("WWW-Authenticate", "Bearer");
                 await JsonAsync(context, 401, new() { ["error"] = "A valid bearer token is required." }).ConfigureAwait(false);
                 return;
