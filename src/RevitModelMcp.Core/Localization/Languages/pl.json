@@ -414,6 +414,8 @@
     "Failed: {0}": "Niepowodzenie: {0}",
     "Failed: {0} @activity title": "Niepowodzenie: {0}",
     "Families": "Rodziny",
+    "Family '{0}' is not loaded.": "Rodzina „{0}” nie jest wczytana.",
+    "Family '{0}' is not loaded. Closest loaded families: {1}": "Rodzina „{0}” nie jest wczytana. Najbardziej podobne wczytane rodziny: {1}",
     "FamilyManager.Set needs an active CurrentType. Create or select a type before setting parameter values.": "FamilyManager.Set wymaga aktywnego CurrentType. Przed ustawieniem wartości parametrów utwórz lub wybierz typ.",
     "Favorites": "Ulubione",
     "File channel disabled:": "Kanał plikowy wyłączony:",
@@ -594,6 +596,7 @@
     "No active model": "Brak aktywnego modelu",
     "No available tool name remains for {0}.": "Brak dostępnej nazwy dla narzędzia {0}.",
     "No changes are ready to apply.": "Brak zmian gotowych do zastosowania.",
+    "No element has the parameter '{0}'. Nothing changed.": "Żaden element nie ma parametru „{0}”. Nic nie zostało zmienione.",
     "No existing elements to select": "Brak istniejących elementów do wybrania",
     "No file selected": "Nie wybrano pliku",
     "No free place": "Brak wolnego miejsca",
@@ -1720,6 +1723,11 @@
       "Wymagane potwierdzenie zapisania {0} modelu w tym samym pliku.",
       "Wymagane potwierdzenie zapisania {0} modeli w tych samych plikach.",
       "Wymagane potwierdzenie zapisania {0} modeli w tych samych plikach."
+    ],
+    "Parameter not found on {0} elements.": [
+      "Nie znaleziono parametru w {0} elemencie.",
+      "Nie znaleziono parametru w {0} elementach.",
+      "Nie znaleziono parametru w {0} elementach."
     ],
     "Place {0} families": [
       "Umieść {0} rodzinę",

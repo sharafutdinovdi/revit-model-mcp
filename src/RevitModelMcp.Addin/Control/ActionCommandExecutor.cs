@@ -1348,7 +1348,7 @@ internal static class ActionCommandExecutor
                             data.Verification.Changed = [];
                             data.Summary = CopyResultReconciler.NothingCreatedSummary(command, document.Title);
                         }
-                        data.Summary += " " + Loc.Source("It changed nothing, so no undo entry was kept.");
+                        if (!data.ParameterMissing) data.Summary += " " + Loc.Source("It changed nothing, so no undo entry was kept.");
                         return data;
                     }
                     data.Verification.After = null;
@@ -1520,6 +1520,7 @@ internal static class ActionCommandExecutor
             Family = action.Family,
             TypeName = action.TypeName,
             Parameter = action.Parameter,
+            ParameterMissing = data.ParameterMissing,
             WallType = action.WallType,
             CadLink = action.CadLink,
             ViewName = data.ViewName ?? data.SheetName ?? action.Name ?? action.View ?? action.Sheet,

@@ -414,6 +414,8 @@
     "Failed: {0}": "Falha: {0}",
     "Failed: {0} @activity title": "Falha: {0}",
     "Families": "Famílias",
+    "Family '{0}' is not loaded.": "A família “{0}” não está carregada.",
+    "Family '{0}' is not loaded. Closest loaded families: {1}": "A família “{0}” não está carregada. Famílias carregadas mais parecidas: {1}",
     "FamilyManager.Set needs an active CurrentType. Create or select a type before setting parameter values.": "FamilyManager.Set precisa de um CurrentType ativo. Crie ou selecione um tipo antes de definir valores de parâmetros.",
     "Favorites": "Favoritos",
     "File channel disabled:": "Canal de arquivos desativado:",
@@ -594,6 +596,7 @@
     "No active model": "Nenhum modelo ativo",
     "No available tool name remains for {0}.": "Não resta nenhum nome de ferramenta disponível para {0}.",
     "No changes are ready to apply.": "Nenhuma alteração está pronta para ser aplicada.",
+    "No element has the parameter '{0}'. Nothing changed.": "Nenhum elemento tem o parâmetro “{0}”. Nada foi alterado.",
     "No existing elements to select": "Nenhum elemento existente para selecionar",
     "No file selected": "Nenhum arquivo selecionado",
     "No free place": "Sem espaço livre",
@@ -1682,6 +1685,10 @@
     "Needs confirmation to save {0} models in place.": [
       "Requer confirmação para salvar {0} modelo no próprio arquivo.",
       "Requer confirmação para salvar {0} modelos nos próprios arquivos."
+    ],
+    "Parameter not found on {0} elements.": [
+      "Parâmetro não encontrado em {0} elemento.",
+      "Parâmetro não encontrado em {0} elementos."
     ],
     "Place {0} families": [
       "Colocar {0} família",

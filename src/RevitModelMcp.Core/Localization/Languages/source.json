@@ -1290,6 +1290,12 @@
       "DiscoveryCatalogue.cs",
       "ToolsetSettingsStore.cs"
     ],
+    "Family '{0}' is not loaded.": [
+      "ActionJobParser.cs"
+    ],
+    "Family '{0}' is not loaded. Closest loaded families: {1}": [
+      "ActionJobParser.cs"
+    ],
     "FamilyManager.Set needs an active CurrentType. Create or select a type before setting parameter values.": [
       "gotchas.json"
     ],
@@ -1582,6 +1588,7 @@
       "ToolShareDialogs.cs"
     ],
     "Line {0}: {1}: {2}": [
+      "ActivityOutcome.cs",
       "CatalogueWindow.xaml.cs"
     ],
     "Linked CAD in {0}.": [
@@ -1849,6 +1856,9 @@
     ],
     "No changes are ready to apply.": [
       "PackRunWindow.Cards.cs"
+    ],
+    "No element has the parameter '{0}'. Nothing changed.": [
+      "ActionSummaryBuilder.cs"
     ],
     "No existing elements to select": [
       "PaneText.cs"
@@ -4834,6 +4844,9 @@
     ],
     "Needs confirmation to save {0} models in place.": [
       "ActionCommandExecutor.cs"
+    ],
+    "Parameter not found on {0} elements.": [
+      "ActivityOutcome.cs"
     ],
     "Place {0} families": [
       "ActionCommandExecutor.cs"

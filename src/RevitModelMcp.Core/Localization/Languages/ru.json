@@ -414,6 +414,8 @@
     "Failed: {0}": "Не удалось подключить: {0}",
     "Failed: {0} @activity title": "Сбой: {0}",
     "Families": "Семейства",
+    "Family '{0}' is not loaded.": "Семейство «{0}» не загружено.",
+    "Family '{0}' is not loaded. Closest loaded families: {1}": "Семейство «{0}» не загружено. Похожие загруженные семейства: {1}",
     "FamilyManager.Set needs an active CurrentType. Create or select a type before setting parameter values.": "Для FamilyManager.Set нужен активный CurrentType. Перед заданием значений параметров создайте или выберите типоразмер.",
     "Favorites": "Избранное",
     "File channel disabled:": "Файловый канал отключён:",
@@ -594,6 +596,7 @@
     "No active model": "Нет активной модели",
     "No available tool name remains for {0}.": "Не осталось свободного имени для инструмента {0}.",
     "No changes are ready to apply.": "Нет изменений, готовых к применению.",
+    "No element has the parameter '{0}'. Nothing changed.": "Ни у одного элемента нет параметра «{0}». Ничего не изменено.",
     "No existing elements to select": "Нет существующих элементов для выбора",
     "No file selected": "Файл не выбран",
     "No free place": "Нет места",
@@ -1720,6 +1723,11 @@
       "Требуется подтверждение, чтобы сохранить {0} модель на прежнем месте.",
       "Требуется подтверждение, чтобы сохранить {0} модели на прежнем месте.",
       "Требуется подтверждение, чтобы сохранить {0} моделей на прежнем месте."
+    ],
+    "Parameter not found on {0} elements.": [
+      "Параметр не найден у {0} элемента.",
+      "Параметр не найден у {0} элементов.",
+      "Параметр не найден у {0} элементов."
     ],
     "Place {0} families": [
       "Размещение {0} семейства",

@@ -414,6 +414,8 @@
     "Failed: {0}": "失敗: {0}",
     "Failed: {0} @activity title": "失敗: {0}",
     "Families": "ファミリ",
+    "Family '{0}' is not loaded.": "ファミリ「{0}」はロードされていません。",
+    "Family '{0}' is not loaded. Closest loaded families: {1}": "ファミリ「{0}」はロードされていません。名前が近いロード済みファミリ: {1}",
     "FamilyManager.Set needs an active CurrentType. Create or select a type before setting parameter values.": "FamilyManager.Set には有効な CurrentType が必要です。パラメータ値を設定する前に、タイプを作成または選択してください。",
     "Favorites": "お気に入り",
     "File channel disabled:": "ファイル チャネルが無効です:",
@@ -594,6 +596,7 @@
     "No active model": "アクティブなモデルなし",
     "No available tool name remains for {0}.": "{0} に使用できるツール名がありません。",
     "No changes are ready to apply.": "適用できる変更はありません。",
+    "No element has the parameter '{0}'. Nothing changed.": "パラメータ「{0}」を持つ要素がありません。変更はありません。",
     "No existing elements to select": "選択できる既存の要素はありません",
     "No file selected": "ファイルが選択されていません",
     "No free place": "空きなし",
@@ -1644,6 +1647,9 @@
     ],
     "Needs confirmation to save {0} models in place.": [
       "{0} 個のモデルを上書き保存するには、確認が必要です。"
+    ],
+    "Parameter not found on {0} elements.": [
+      "{0} 個の要素にパラメータが見つかりません。"
     ],
     "Place {0} families": [
       "{0} 個のファミリを配置"

@@ -414,6 +414,8 @@
     "Failed: {0}": "Selhalo: {0}",
     "Failed: {0} @activity title": "Selhalo: {0}",
     "Families": "Rodiny",
+    "Family '{0}' is not loaded.": "Rodina „{0}“ není načtena.",
+    "Family '{0}' is not loaded. Closest loaded families: {1}": "Rodina „{0}“ není načtena. Podobné načtené rodiny: {1}",
     "FamilyManager.Set needs an active CurrentType. Create or select a type before setting parameter values.": "FamilyManager.Set vyžaduje aktivní CurrentType. Před nastavením hodnot parametrů vytvořte nebo vyberte typ.",
     "Favorites": "Oblíbené",
     "File channel disabled:": "Souborový kanál vypnut:",
@@ -594,6 +596,7 @@
     "No active model": "Žádný aktivní model",
     "No available tool name remains for {0}.": "Pro nástroj {0} už není k dispozici žádný volný název.",
     "No changes are ready to apply.": "Žádné změny nejsou připraveny k použití.",
+    "No element has the parameter '{0}'. Nothing changed.": "Žádný prvek nemá parametr „{0}“. Nic se nezměnilo.",
     "No existing elements to select": "Žádné existující prvky k výběru",
     "No file selected": "Není vybrán žádný soubor",
     "No free place": "Žádné volné místo",
@@ -1720,6 +1723,11 @@
       "Uložení {0} modelu do původního souboru vyžaduje potvrzení.",
       "Uložení {0} modelů do původních souborů vyžaduje potvrzení.",
       "Uložení {0} modelů do původních souborů vyžaduje potvrzení."
+    ],
+    "Parameter not found on {0} elements.": [
+      "Parametr nebyl nalezen u {0} prvku.",
+      "Parametr nebyl nalezen u {0} prvků.",
+      "Parametr nebyl nalezen u {0} prvků."
     ],
     "Place {0} families": [
       "Umístit {0} rodinu",

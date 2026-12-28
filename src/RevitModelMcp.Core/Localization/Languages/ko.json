@@ -414,6 +414,8 @@
     "Failed: {0}": "실패: {0}",
     "Failed: {0} @activity title": "실패: {0}",
     "Families": "패밀리",
+    "Family '{0}' is not loaded.": "패밀리 '{0}'이(가) 로드되지 않았습니다.",
+    "Family '{0}' is not loaded. Closest loaded families: {1}": "패밀리 '{0}'이(가) 로드되지 않았습니다. 이름이 비슷한 로드된 패밀리: {1}",
     "FamilyManager.Set needs an active CurrentType. Create or select a type before setting parameter values.": "FamilyManager.Set을 사용하려면 활성 CurrentType이 필요합니다. 매개변수 값을 설정하기 전에 유형을 작성하거나 선택하십시오.",
     "Favorites": "즐겨찾기",
     "File channel disabled:": "파일 채널 사용 안 함:",
@@ -594,6 +596,7 @@
     "No active model": "활성 모델 없음",
     "No available tool name remains for {0}.": "{0}에 사용할 수 있는 도구 이름이 남아 있지 않습니다.",
     "No changes are ready to apply.": "적용할 변경 사항이 없습니다.",
+    "No element has the parameter '{0}'. Nothing changed.": "'{0}' 매개변수가 있는 요소가 없습니다. 변경된 내용이 없습니다.",
     "No existing elements to select": "선택할 수 있는 기존 요소 없음",
     "No file selected": "선택한 파일 없음",
     "No free place": "빈자리 없음",
@@ -1644,6 +1647,9 @@
     ],
     "Needs confirmation to save {0} models in place.": [
       "모델 {0}개를 원본 파일에 저장하려면 확인이 필요합니다."
+    ],
+    "Parameter not found on {0} elements.": [
+      "요소 {0}개에서 매개변수를 찾을 수 없습니다."
     ],
     "Place {0} families": [
       "패밀리 {0}개 배치"

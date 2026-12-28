@@ -56,25 +56,38 @@ internal static class ActivityRecorder
             DryRun = dryRun,
             UndoEntryName = data?.UndoName,
             ActionCount = data?.Count,
-            Incomplete = data is { Cancelled: true } or { Failed: int and > 0 } or { Failed: System.Collections.ICollection { Count: > 0 } },
+            Incomplete = ActivityOutcome.IsIncomplete(data),
             State = ResolveState(response.Success || response.Partial, dryRun)
         };
+        SetReason(entry, ActivityOutcome.Reason(data, Failure(response)), document);
         Record(entry, document, data?.UndoName, data?.RolledBack == true, changes,
             dryRun && document is not null && data is not null
                 ? () => FillDryRun(entry, document, data) : null, response.Success, response.Partial);
     }
 
+    private static string? Failure<T>(CommandResponse<T> response) =>
+        response.Success || response.Partial ? null : response.Error ?? response.Message;
+
+    private static void SetReason(ActivityEntry entry, string? reason, Document? document)
+    {
+        if (string.IsNullOrWhiteSpace(reason) || reason == entry.Summary) return;
+        entry.Reason = RedactPaths(reason!, document?.PathName);
+    }
+
     private static string CodeActivitySummary(string code, string? documentPath)
     {
-        var firstLine = CodeSource.FirstLine(code);
-        if (Environment.GetEnvironmentVariable("REVIT_MCP_REDACT_PATHS") == "1" &&
-            !string.IsNullOrEmpty(documentPath))
-            firstLine = firstLine.Replace(documentPath!, "[redacted model path]")
-                .Replace(documentPath!.Replace("\\", "\\\\"), "[redacted model path]");
-        if (Environment.GetEnvironmentVariable("REVIT_MCP_REDACT_PATHS") == "1")
-            firstLine = Regex.Replace(firstLine, @"(?:[A-Za-z]:\\|\\\\)[^""']+", "[redacted path]");
+        var firstLine = RedactPaths(CodeSource.FirstLine(code), documentPath);
         if (firstLine.Length > 160) firstLine = firstLine.Substring(0, 160);
         return $"{firstLine} [{CodeSource.CodeHash(code).Substring(0, 12)}]";
+    }
+
+    private static string RedactPaths(string text, string? documentPath)
+    {
+        if (Environment.GetEnvironmentVariable("REVIT_MCP_REDACT_PATHS") != "1") return text;
+        if (!string.IsNullOrEmpty(documentPath))
+            text = text.Replace(documentPath!, "[redacted model path]")
+                .Replace(documentPath!.Replace("\\", "\\\\"), "[redacted model path]");
+        return Regex.Replace(text, @"(?:[A-Za-z]:\\|\\\\)[^""']+", "[redacted path]");
     }
 
     public static void RecordFamilyEdit(ControlJobParseResult job, Document? document, FamilyEditData? data,
@@ -94,6 +107,7 @@ internal static class ActivityRecorder
             Incomplete = data?.FailedFamily is not null,
             State = ResolveState(response.Success || response.Partial, dryRun)
         };
+        SetReason(entry, Failure(response) ?? data?.Families.FirstOrDefault(family => family.Name == data.FailedFamily)?.Reason, document);
         Record(entry, document, data?.UndoName, data?.RolledBack == true, changes,
             dryRun && document is not null && data is not null
                 ? () => FillFamilyDryRun(entry, document, data) : null, response.Success, response.Partial);
