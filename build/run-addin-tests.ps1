@@ -5,8 +5,67 @@ param(
     [string]$OutputDirectory = 'C:\Projects\rmm-test\out\tests'
 )
 $ErrorActionPreference = 'Stop'
-# Every test case of the project, with each [Arguments] row counted. Raise it when you add a case.
-$expectedTests = 58
+# Every test case of the project, one name for each [Arguments] row. Add new cases here.
+$expectedTests = @(
+    'ShowFarWallFromScheduleCompletesWithinThirtySecondsAsync(False, False)'
+    'ShowFarWallFromScheduleCompletesWithinThirtySecondsAsync(True, False)'
+    'ShowFarWallFromScheduleCompletesWithinThirtySecondsAsync(False, True)'
+    'ShowFarWallFromScheduleCompletesWithinThirtySecondsAsync(True, True)'
+    'CatalogLimitAndNameFilterAsync'
+    'AggregateMatchesCollectorAsync'
+    'QueryPagesHaveNoOverlapAsync'
+    'QueryPastEndIsEmptyAsync'
+    'QueryParameterFilterMatchesApiAsync'
+    'MissingElementReportsSkippedReadAsync'
+    'ElementDetailsMatchInstanceAndTypeAsync'
+    'WarningGroupsMatchApiAsync'
+    'HealthCountsMatchApiAsync'
+    'FillCheckAccountsForEveryWallAsync'
+    'FamilyAuditDetailAsync(summary)'
+    'FamilyAuditDetailAsync(full)'
+    'ApiLookupUsesInstalledRevitAssemblyAsync'
+    'ListViewsMatchesNonTemplateViewsAsync'
+    'ReadersRecoverAfterAnotherDocumentClosesAsync'
+    'ClosedFamilyDocumentsDoNotPoisonDocumentIdentityAsync'
+    'PlanCaptureDetachesScopeBoxAndPreservesSourceAsync'
+    'CreateViewKeepsDefaultTemplateControlledDisplaySettingsAsync'
+    'CreateViewAppliesScaleNotControlledByTemplateAsync'
+    'ActionCommitsOneNamedEntryAndRollsBackAsync(set-parameter)'
+    'ActionCommitsOneNamedEntryAndRollsBackAsync(move)'
+    'ActionCommitsOneNamedEntryAndRollsBackAsync(copy)'
+    'ActionCommitsOneNamedEntryAndRollsBackAsync(delete)'
+    'DeletePreviewOfLevelWithWallsMatchesDeletionAsync'
+    'DeleteConfirmationFromOneModelIsRefusedInAnotherAsync'
+    'CodeExecution_FullClassUsesHostContextAsync(auto)'
+    'CodeExecution_FullClassUsesHostContextAsync(group)'
+    'CodeExecution_ProtectsBothDocumentsWithoutConstructorTrackingAsync(group, True, False)'
+    'CodeExecution_ProtectsBothDocumentsWithoutConstructorTrackingAsync(group, False, True)'
+    'CodeExecution_ProtectsBothDocumentsWithoutConstructorTrackingAsync(group, False, False)'
+    'CodeExecution_ProtectsBothDocumentsWithoutConstructorTrackingAsync(auto, True, False)'
+    'CodeExecution_ProtectsBothDocumentsWithoutConstructorTrackingAsync(auto, False, True)'
+    'CodeExecution_ProtectsBothDocumentsWithoutConstructorTrackingAsync(auto, False, False)'
+    'CodeGroup_EditFamilyLoadFamilyUsesConflictOptionsAndHonorsDryRunAsync(True)'
+    'CodeGroup_EditFamilyLoadFamilyUsesConflictOptionsAndHonorsDryRunAsync(False)'
+    'CodeRollback_ClosesDocumentsCreatedDuringTheCallAsync(True, False)'
+    'CodeRollback_ClosesDocumentsCreatedDuringTheCallAsync(False, True)'
+    'CodeExecution_RefusesBeforeRunningWhenAnotherDocumentHasAnOpenTransactionAsync(auto, True)'
+    'CodeExecution_RefusesBeforeRunningWhenAnotherDocumentHasAnOpenTransactionAsync(auto, False)'
+    'CodeExecution_RefusesBeforeRunningWhenAnotherDocumentHasAnOpenTransactionAsync(group, True)'
+    'CodeExecution_RefusesBeforeRunningWhenAnotherDocumentHasAnOpenTransactionAsync(group, False)'
+    'CodeExecution_TimeLimitStopsEndlessLoopAndRollsBackAsync(auto)'
+    'CodeExecution_TimeLimitStopsEndlessLoopAndRollsBackAsync(group)'
+    'NewDocumentActivationFailureAccountsForReplacementDocumentAsync(False)'
+    'NewDocumentActivationFailureAccountsForReplacementDocumentAsync(True)'
+    'NewDocumentSaveFailurePreservesExistingDocumentsAsync(False)'
+    'NewDocumentSaveFailurePreservesExistingDocumentsAsync(True)'
+    'FamilyEditFailureReportsDocumentClosureAsync(edit)'
+    'FamilyEditFailureReportsDocumentClosureAsync(load)'
+    'FamilyEditFailureReportsDocumentClosureAsync(closure)'
+    'FamilyEditKeepsPreExistingFamilyDocumentOpenAsync'
+    'SaveReminder_CancelsQueuedOrRunningJobAndReportsWithoutSaving(False)'
+    'SaveReminder_CancelsQueuedOrRunningJobAndReportsWithoutSaving(True)'
+    'SaveReminder_WithoutPendingJobDoesNotAnswer'
+)
 # A skipped test fails the run unless its name, year and reason are listed here.
 $allowedSkips = @(
     @{
@@ -47,25 +106,27 @@ try {
         -- --report-trx --report-trx-filename "addin-$Year.trx" --results-directory $OutputDirectory
     $testExitCode = $LASTEXITCODE
     if (!(Test-Path $report)) { throw "No TRX report was written: $report" }
-    [xml]$trx = Get-Content -Raw $report
+    $trx = New-Object Xml.XmlDocument
+    $trx.Load((Resolve-Path -LiteralPath $report).Path)
     $counters = $trx.TestRun.ResultSummary.Counters
     $counters | Format-List
     if ($testExitCode -ne 0) { throw "Revit $Year tests failed (exit $testExitCode). See $report." }
-    $yearSkips = @($allowedSkips | Where-Object { $Year -in $_.Years })
-    $refusedSkips = @()
-    foreach ($result in @($trx.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'NotExecuted' })) {
-        $reason = if ($result.Output) { $result.Output.InnerText.Trim() } else { 'no reason given' }
-        $name = $result.testName -replace '\(.*$', ''
-        $allowed = @($yearSkips | Where-Object { $_.Test -eq $name -and $reason.Contains($_.Reason) })
-        Write-Host "Skipped$(if ($allowed.Count) { ' (allowed)' }): $($result.testName): $reason"
-        if (!$allowed.Count) { $refusedSkips += "$($result.testName): $reason" }
+    $rows = @($trx.TestRun.Results.UnitTestResult | Where-Object { $_ })
+    $problems = @()
+    foreach ($test in $expectedTests) {
+        $count = @($rows | Where-Object { $_.testName -ceq $test }).Count
+        if ($count -ne 1) { $problems += "$test ran $count times, expected once" }
     }
-    if ($refusedSkips.Count) {
-        throw "Revit $Year skipped $($refusedSkips.Count) tests that must run:`n$($refusedSkips -join "`n")`nSee $report."
+    foreach ($row in $rows) {
+        if ($row.testName -cnotin $expectedTests) { $problems += "$($row.testName) is not in the list of expected tests" }
+        if ($row.outcome -eq 'Passed') { continue }
+        $reason = if ($row.Output) { $row.Output.InnerText.Trim() } else { 'no reason given' }
+        $name = $row.testName -replace '\(.*$', ''
+        $allowed = @($allowedSkips | Where-Object { $row.outcome -eq 'NotExecuted' -and $Year -in $_.Years -and $_.Test -eq $name -and $reason.Contains($_.Reason) }).Count
+        if ($allowed) { Write-Host "Skipped (allowed): $($row.testName): $reason" }
+        else { $problems += "$($row.testName) is $($row.outcome): $reason" }
     }
-    $minimumPassed = $expectedTests - $yearSkips.Count
-    if ([int]$counters.failed -ne 0 -or [int]$counters.total -lt $expectedTests -or [int]$counters.passed -lt $minimumPassed) {
-        throw "Revit $Year needs $expectedTests tests, at least $minimumPassed passed and none failed. The report has $($counters.total) tests, $($counters.passed) passed and $($counters.failed) failed. See $report."
-    }
+    if ([int]$counters.failed -ne 0 -or [int]$counters.total -ne $rows.Count) { $problems += "The counters show $($counters.failed) failed and $($counters.total) in total for $($rows.Count) results" }
+    if ($problems.Count) { throw "Revit $Year did not pass every expected test:`n$($problems -join "`n")`nSee $report." }
 }
 finally { $env:RMM_TEST_MODEL = $previousModel }
