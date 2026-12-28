@@ -26,7 +26,7 @@ public sealed record ConnectApp(string Id, string Name, string Description, stri
             new("claude", "Claude", ClaudeDescription, "https://claude.com/download", claude),
             new("codex", "Codex", Loc.T("In the ChatGPT desktop app and the Codex terminal"), "https://chatgpt.com/codex/", Targets("codex")),
             new("vscode", "Visual Studio Code", Loc.T("Code editor with an AI chat"), "https://code.visualstudio.com/download", Targets("vscode")),
-            new("cursor", "Cursor", Loc.T("Now called Grok Build"), "https://grok.com/product/download#build", Targets("cursor")),
+            new("cursor", "Cursor", Loc.T("Code editor with an AI chat (now Grok Build)"), "https://grok.com/product/download#build", Targets("cursor")),
             new("opencode", "OpenCode", Loc.T("AI helper for the terminal"), "https://opencode.ai/download", Targets("opencode"))
         ];
 

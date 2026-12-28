@@ -80,7 +80,7 @@ public static class ConnectionCheck
             McpClientState.Configured => new(target.DisplayName, ConnectionCheckLevel.Ok, Loc.T("The configuration parses and its server, local host and redaction settings match.")),
             McpClientState.NotConfigured => new(target.DisplayName, ConnectionCheckLevel.NotConnected, Loc.T("Choose Connect if you want to use this app.")),
             McpClientState.Unreadable => new(target.DisplayName, ConnectionCheckLevel.Problem, Loc.T("The configuration cannot be parsed safely; fix it manually before connecting.")),
-            _ => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("The entry has stale or different settings; review it before choosing Update."))
+            _ => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("The entry has stale or different settings; review it before you choose Update connection."))
         };
     }
 
@@ -102,6 +102,6 @@ public static class ConnectionCheck
             return new(Loc.T("Server starts"), ConnectionCheckLevel.Problem, Loc.T("The server version does not match this add-in; reinstall the matching release."));
         if (tools.Element("id")?.Value != "2" || tools.Element("result")?.Element("tools")?.Elements().Any() != true)
             return new(Loc.T("Server starts"), ConnectionCheckLevel.Problem, Loc.T("The server did not advertise tools; reinstall Model MCP."));
-        return new(Loc.T("Server starts"), ConnectionCheckLevel.Ok, Loc.T("The matching server initializes and advertises tools; close this window and ask your AI app to call revit_ping to check Revit access."));
+        return new(Loc.T("Server starts"), ConnectionCheckLevel.Ok, Loc.T("The server starts and offers its tools."));
     }
 }

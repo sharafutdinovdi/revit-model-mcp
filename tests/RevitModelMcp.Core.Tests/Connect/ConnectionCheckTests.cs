@@ -162,12 +162,11 @@ public sealed class ConnectionCheckTests
     }
 
     [Test]
-    public async Task SuccessfulStartupDoesNotClaimRevitReachability()
+    public async Task SuccessfulStartupSpeaksOnlyAboutTheServer()
     {
         var result = ConnectionCheck.ServerStarted("2.0.0+sha", Initialize, Tools);
         await Assert.That(result.Level).IsEqualTo(ConnectionCheckLevel.Ok);
-        await Assert.That(result.Advice).Contains("close this window");
-        await Assert.That(result.Advice).Contains("revit_ping");
+        await Assert.That(result.Advice).IsEqualTo("The server starts and offers its tools.");
     }
 
     [Test]

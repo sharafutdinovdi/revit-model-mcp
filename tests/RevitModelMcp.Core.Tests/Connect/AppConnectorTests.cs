@@ -112,7 +112,8 @@ public sealed class AppConnectorTests
         var snapshot = connector.Inspect(CodeOnly(temp));
         var row = ConnectRow.For(snapshot);
         await Assert.That(row.Action).IsEqualTo(ConnectRowAction.Update);
-        await Assert.That(row.Lines.Single().Text).IsEqualTo("Connected to a different version.");
+        await Assert.That(row.Lines.Single().Text).IsEqualTo("Connected to another version of Model MCP.");
+        await Assert.That(row.ConnectsMissing).IsFalse();
         var results = connector.Apply(row.Change, row.Targets);
         await Assert.That(cli.Commands).IsEquivalentTo(["mcp remove revit-model-mcp --scope user", Server.ClaudeCodeArguments]);
         await Assert.That(ConnectRow.After(connector.Inspect(snapshot.App), row.Change, results).Lines.Single().Text)
@@ -193,14 +194,16 @@ public sealed class AppConnectorTests
         await Assert.That(row.Change).IsEqualTo(ConnectChange.Update);
         await Assert.That(row.Targets.Select(part => part.Id)).IsEquivalentTo(["claude-desktop", "claude-code"]);
         await Assert.That(row.Lines.Select(line => line.Text)).IsEquivalentTo(
-            ["Claude app is connected to a different version.", "Claude Code in the terminal is not connected yet."]);
+            ["Claude app is connected to another version of Model MCP.", "Claude Code in the terminal is not connected yet. The button connects it too."]);
+        await Assert.That(row.ConnectsMissing).IsTrue();
 
         // The entry can become a custom one after the window has read it.
         var results = connector.Apply(ConnectChange.Connect, snapshot.App.Parts);
         await Assert.That(File.ReadAllText(desktop)).IsEqualTo(OldEntry());
         row = ConnectRow.After(connector.Inspect(snapshot.App), ConnectChange.Connect, results);
         await Assert.That(row.Action).IsEqualTo(ConnectRowAction.Update);
-        await Assert.That(row.Lines.Single().Text).IsEqualTo("Claude app is connected to a different version.");
+        await Assert.That(row.Lines.Single().Text).IsEqualTo("Claude app is connected to another version of Model MCP.");
+        await Assert.That(row.ConnectsMissing).IsFalse();
 
         results = connector.Apply(row.Change, row.Targets);
         await Assert.That(ConnectRow.After(connector.Inspect(snapshot.App), row.Change, results).Lines.Single().Text)

@@ -47,7 +47,7 @@ internal partial class ConnectAiWindow : Window
         Status.Text = ConnectText.Looking;
         Advanced.Header = ConnectText.Advanced;
         InstallSkillText.Text = ConnectText.InstallSkill;
-        Test.Content = ConnectText.TestConnection;
+        Test.Content = ConnectText.CheckSetup;
         CloseButton.Content = ConnectText.Close;
         if (_spec is null)
         {
@@ -201,7 +201,7 @@ internal partial class ConnectAiWindow : Window
         // The button stays enabled during the test, because a disabled one loses the keyboard focus.
         if (_testing) return;
         _testing = true;
-        Test.Content = ConnectText.Testing;
+        Test.Content = ConnectText.Checking;
         Test.Opacity = 0.55;
         CheckResults.Children.Clear();
         ShowCheck(ConnectionCheck.LocalChannel(RevitModelMcp.Application.LocalChannelListening));
@@ -213,13 +213,13 @@ internal partial class ConnectAiWindow : Window
             }.Concat(ConnectionCheck.Clients(_apps.SelectMany(app => app.Parts), _spec, McpClientLocator.ClaudeConfigFolder)).ToList());
             foreach (var result in results) ShowCheck(result);
             ShowCheck(await ConnectionServerProbe.CheckAsync(_spec, RevitModelMcp.Application.AddinVersion, _queue.Closed));
-            ShowCheck(ConnectText.RevitAccess, "Muted");
+            ShowCheck(ConnectText.CheckRevit(ConnectRow.Question), "Muted");
         }
         catch (OperationCanceledException) { }
         finally
         {
             _testing = false;
-            Test.Content = ConnectText.TestConnection;
+            Test.Content = ConnectText.CheckSetup;
             Test.Opacity = 1;
         }
     }

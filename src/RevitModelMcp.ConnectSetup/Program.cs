@@ -72,7 +72,7 @@ internal sealed class ConnectWindow : Form
         {
             Text = apps.Items.Count == 0
                 ? Loc.T("No supported apps detected. Install an app, then use Connect AI app in Revit.")
-                : Loc.T("Restart connected apps. Then open Revit and ask the app to call revit_ping and describe the open model."),
+                : Loc.F("Restart the connected apps. Then open a model in Revit and ask your AI app: \"{0}\"", ConnectRow.Question),
             AutoSize = true,
             MaximumSize = new Size(790, 0),
             Margin = new Padding(0, 12, 0, 12)

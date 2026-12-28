@@ -35,6 +35,7 @@ public sealed record ConnectRowLine(string Text, ConnectRowTone Tone);
 /// <param name="CanDisconnect">Whether at least one part has the entry.</param>
 /// <param name="AskQuestion">Whether to suggest the first question.</param>
 /// <param name="Detail">The technical text behind an error, or null.</param>
+/// <param name="ConnectsMissing">Whether an update also connects a part that has no entry yet.</param>
 public sealed record ConnectRow(
     ConnectRowAction Action,
     IReadOnlyList<McpClientTarget> Targets,
@@ -42,7 +43,8 @@ public sealed record ConnectRow(
     ConnectChange Change = ConnectChange.Connect,
     bool CanDisconnect = false,
     bool AskQuestion = false,
-    string? Detail = null)
+    string? Detail = null,
+    bool ConnectsMissing = false)
 {
     /// <summary>The first question to ask after connecting.</summary>
     public static string Question => Loc.T("What model is open in Revit?");
@@ -63,9 +65,10 @@ public sealed record ConnectRow(
             case McpClientState.ConfiguredDifferentCommand:
                 return new ConnectRow(ConnectRowAction.Update, targets,
                     snapshot.Statuses.All(status => status.State == McpClientState.ConfiguredDifferentCommand)
-                        ? [new(Loc.T("Connected to a different version."), ConnectRowTone.Warning)]
-                        : OpenLines(app, open, true),
-                    ConnectChange.Update, CanDisconnect: true, Detail: UnreadableDetail(open));
+                        ? [new(Loc.T("Connected to another version of Model MCP."), ConnectRowTone.Warning)]
+                        : OpenLines(app, open, true, true),
+                    ConnectChange.Update, CanDisconnect: true, Detail: UnreadableDetail(open),
+                    ConnectsMissing: open.Any(status => status.State == McpClientState.NotConfigured));
             case McpClientState.Unreadable:
                 // A share may only be offline, so a network folder is checked again before anything is written.
                 return new ConnectRow(snapshot.IsNetwork ? ConnectRowAction.Check : ConnectRowAction.TryAgain, targets,
@@ -134,12 +137,14 @@ public sealed record ConnectRow(
         McpClientStatus? Status(McpClientTarget part) => snapshot.Statuses.FirstOrDefault(status => status.Target == part);
     }
 
-    private static IReadOnlyList<ConnectRowLine> OpenLines(ConnectApp app, IReadOnlyList<McpClientStatus> open, bool nameMissing) =>
+    private static IReadOnlyList<ConnectRowLine> OpenLines(ConnectApp app, IReadOnlyList<McpClientStatus> open, bool nameMissing, bool updates = false) =>
         open.Where(status => nameMissing || status.State != McpClientState.NotConfigured).Select(status => status.State switch
         {
-            McpClientState.ConfiguredDifferentCommand => new ConnectRowLine(Loc.F("{0} is connected to a different version.", app.PartName(status.Target)), ConnectRowTone.Warning),
+            McpClientState.ConfiguredDifferentCommand => new ConnectRowLine(Loc.F("{0} is connected to another version of Model MCP.", app.PartName(status.Target)), ConnectRowTone.Warning),
             McpClientState.Unreadable => new ConnectRowLine(Reason(app, status.Target, ConnectFailure.SettingsUnreadable), ConnectRowTone.Error),
-            _ => new ConnectRowLine(Loc.F("{0} is not connected yet.", app.PartName(status.Target)), ConnectRowTone.Neutral)
+            _ => new ConnectRowLine(updates
+                ? Loc.F("{0} is not connected yet. The button connects it too.", app.PartName(status.Target))
+                : Loc.F("{0} is not connected yet.", app.PartName(status.Target)), ConnectRowTone.Neutral)
         }).ToList();
 
     private static string? UnreadableDetail(IReadOnlyList<McpClientStatus> open)
