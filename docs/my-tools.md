@@ -185,7 +185,7 @@ Polling `revit_jobs` with the returned job ID retrieves the original result.
 A timeout or failed verification can follow a committed change.
 Resubmitting can repeat that change.
 
-The first local run of an execution binding in each Revit process opens **Review saved tool**.
+The first local run of an execution binding in each Revit process opens an approval window named **Run <label>**.
 A changed definition or transaction mode requires a new review.
 The window shows the complete source inline with line numbers and wrapping.
 **Approve and run** becomes available after the window has been in the foreground for 1.5 seconds.
