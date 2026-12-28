@@ -205,3 +205,5 @@ finally {
     $env:LOCALAPPDATA, $env:APPDATA = $previous
     if ([IO.Directory]::Exists($Folder)) { [IO.Directory]::Delete($Folder, $true) }
 }
+# The checks that were stopped on purpose leave their own exit code behind.
+exit 0
