@@ -47,6 +47,7 @@ public partial class ActivityPaneView : UserControl
         RowsView = CollectionViewSource.GetDefaultView(Rows);
         RowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ActivityRowView.DayLabel)));
         InitializeComponent();
+        RevitModelMcp.Localization.GlyphLanguage.Apply(this);
         DataContext = this;
         ApplyTheme(PaneTheme.IsDark);
         PaneTheme.Changed += OnThemeChanged;
