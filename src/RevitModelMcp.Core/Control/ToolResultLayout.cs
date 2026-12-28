@@ -225,7 +225,10 @@ internal static class ToolResultLayout
 
     private static string RowsText(int count) => Loc.N("{1} row", "{1} rows", count, count.ToString("N0", CultureInfo.InvariantCulture));
 
-    /// <summary>The same number is shown once: a count with a name replaces the row count, and the row count replaces "items".</summary>
+    /// <summary>
+    /// The same number is shown once: a neutral count with a name replaces the row count, and the row count replaces
+    /// "items". A warning or error count is about something else, so the row count stays.
+    /// </summary>
     private static void KeepOneRowCount(State state)
     {
         if (state.Table is not { } table) return;
@@ -233,7 +236,7 @@ internal static class ToolResultLayout
         var rows = RowsText(table.Rows.Length);
         if (items != rows) state.Badges.RemoveAll(badge => badge.Text == items);
         var amount = table.Rows.Length.ToString("N0", CultureInfo.InvariantCulture) + " ";
-        if (state.Badges.Any(badge => badge.Text != rows && badge.Text.StartsWith(amount, StringComparison.Ordinal)))
+        if (state.Badges.Any(badge => badge.Tone == "neutral" && badge.Text != rows && badge.Text.StartsWith(amount, StringComparison.Ordinal)))
             state.Badges.RemoveAll(badge => badge.Text == rows);
     }
 

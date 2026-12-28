@@ -48,7 +48,8 @@ internal sealed partial class PackRunWindow
         StatusLabel.SetResourceReference(ForegroundProperty, warning ? "Warning" : _entryRefusal is not null ? "Error" : "Link");
         StatusBadge.SetResourceReference(Border.BackgroundProperty, warning ? "WarningBg" : _entryRefusal is not null ? "ErrorBg" : "SelectedTint");
         InputRail.Visibility = !finished && !locked && _fields.Length != 0 ? Visibility.Visible : Visibility.Collapsed;
-        var inputOnly = !_needsPreview && !finished && !busy && _entryRefusal is null && string.IsNullOrEmpty(_error);
+        var inputOnly = !_needsPreview && !finished && !busy && _entryRefusal is null && string.IsNullOrEmpty(_error) &&
+                        !_fields.Any(field => field.Error is not null);
         Body.Visibility = inputOnly ? Visibility.Collapsed : Visibility.Visible;
         if (!_needsPreview) InputRail.BorderThickness = new Thickness(0, 0, 0, inputOnly ? 0 : 1);
         if (InputRail.Visibility == Visibility.Visible) RenderInputs(canInteract && !busy);
@@ -61,7 +62,8 @@ internal sealed partial class PackRunWindow
         Secondary.IsEnabled = !_selecting && !stopping && (!finished || !locked);
         ActionMessage.Text = finished && _receipt!.CanUndo ? (_receipt.Files.Count == 0 ? Loc.T("Undo in Revit reverts model edits.") :
             Loc.T("Undo in Revit reverts model edits, not written files.")) : busy ? Loc.T("Stop takes effect at the next safe point.") :
-            _preview is not null && !finished ? Loc.T("Preview only. No model changes yet.") : "";
+            _preview is null || finished ? "" : _preview.ChangesMayRemain
+                ? Loc.T("Changes may remain in the model. Check the model before you save it.") : Loc.T("Preview only. No model changes yet.");
         Announce(ActionMessage);
 
         var error = _entryRefusal ?? _error;
@@ -79,7 +81,7 @@ internal sealed partial class PackRunWindow
 
         if (busy) RenderProgress(stopping);
         else if (finished) RenderReceipt(_receipt!);
-        else if (_needsPreview && !locked) RenderPreview(canInteract);
+        else if (_needsPreview && _entryRefusal is null && !locked) RenderPreview(canInteract);
     }
 
     private void RenderInputs(bool enabled)
@@ -142,6 +144,9 @@ internal sealed partial class PackRunWindow
         }
     }
 
+    private static string DropHint(string[] extensions) => extensions.Length > 1 ? Loc.T("Drop an Excel or CSV file here")
+        : extensions.Contains(".csv") ? Loc.T("Drop a CSV file here") : Loc.T("Drop an Excel file here");
+
     private StackPanel FileField(PackField field, bool enabled)
     {
         var output = field.Block.Direction == "out";
@@ -149,7 +154,7 @@ internal sealed partial class PackRunWindow
         var fullPath = output ? _outputRoot ?? PackRunArguments.RunRoot : field.InputPath;
         var empty = fullPath is null && field.RejectedName is null;
         var name = CatalogueChrome.Name(this, output ? _outputRoot is null ? Loc.T("Default folder") : Path.GetFileName(_outputRoot) :
-            field.RejectedName ?? (fullPath is null ? Loc.T("Drop an Excel or CSV file here") : Path.GetFileName(fullPath)), tooltip: fullPath);
+            field.RejectedName ?? (fullPath is null ? DropHint(PackField.ExtensionsFor(field.Block)) : Path.GetFileName(fullPath)), tooltip: fullPath);
         if (empty) (name.TextWrapping, name.TextTrimming) = (TextWrapping.Wrap, TextTrimming.None);
         else name.FontWeight = FontWeights.SemiBold;
         var path = new Border { Focusable = fullPath is not null, ToolTip = fullPath, Padding = new Thickness(6), Margin = new Thickness(0, 4, 0, 0) };

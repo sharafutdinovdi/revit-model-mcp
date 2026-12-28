@@ -115,7 +115,8 @@ internal sealed record PackRunRow(string Row, string Element, string Status, str
 
 internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, string Action, string Heading,
     IReadOnlyList<PackRunRow> Rows, IReadOnlyList<PackPublishedArtifact> Files, string? OutputError, string? Detail,
-    bool Committed, bool CanUndo, bool CountsAvailable = true, int Omitted = 0, IReadOnlyList<string>? Columns = null)
+    bool Committed, bool CanUndo, bool CountsAvailable = true, int Omitted = 0, IReadOnlyList<string>? Columns = null,
+    bool ChangesMayRemain = false)
 {
     internal static PackRunReceipt Read(ActionResultData data, bool preview, PackRunArguments arguments, CancellationToken cancellationToken)
     {

@@ -75,6 +75,7 @@ public sealed class ToolResultLayoutTests
     [Arguments("count", 2L, "2 rows")]
     [Arguments("roomCount", 2L, "2 room")]
     [Arguments("count", 5L, "2 rows|5 items")]
+    [Arguments("warningCount", 2L, "2 rows|2 warning")]
     public async Task RowCountIsShownOnce(string key, long count, string expected)
     {
         var value = new Dictionary<string, object?>

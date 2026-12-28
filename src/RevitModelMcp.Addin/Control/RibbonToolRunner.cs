@@ -169,6 +169,9 @@ internal static class RibbonToolRunner
         return parent => ShowResult(finished, tool.Name, presentation, documentTitle, preview, parent);
     }
 
+    /// <summary>True when a preview touched documents and Revit did not confirm the rollback of all of them.</summary>
+    internal static bool ChangesMayRemain(ActionResultData? data) => data is { DocumentReceipts.Count: > 0, RolledBack: not true };
+
     private static void Identify(DependencyObject control, string id, string name)
     {
         AutomationProperties.SetAutomationId(control, id);
@@ -181,7 +184,9 @@ internal static class RibbonToolRunner
     {
         var label = presentation.Label;
         var statusText = !response.Success ? Loc.T("Failed") : preview ? Loc.T("Preview", "result") : Loc.T("Done");
-        var previewText = response.Success && preview ? Loc.T("No changes were saved in the model.") : null;
+        var changesMayRemain = response.Success && preview && ChangesMayRemain(response.Data);
+        var previewText = changesMayRemain ? Loc.T("Changes may remain in the model. Check the model before you save it.")
+            : response.Success && preview && response.Data?.RolledBack == true ? Loc.T("The model was not changed.") : null;
         var summary = response.Data?.Summary ?? response.Error ?? response.Message;
         var prefix = name + ": ";
         var displaySummary = summary is not null && summary.StartsWith(prefix, StringComparison.Ordinal) ? summary[prefix.Length..] : summary;
@@ -227,7 +232,7 @@ internal static class RibbonToolRunner
         var pillText = new TextBlock { Text = statusText };
         Identify(pillText, "Result.Headline", Loc.T("Result"));
         var pill = new Border { Child = pillText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-        pill.SetResourceReference(FrameworkElement.StyleProperty, !response.Success ? "BadgeError" : preview ? "BadgeInfo" : "BadgeSuccess");
+        pill.SetResourceReference(FrameworkElement.StyleProperty, !response.Success ? "BadgeError" : changesMayRemain ? "BadgeWarning" : preview ? "BadgeInfo" : "BadgeSuccess");
         var header = new DockPanel { Margin = new Thickness(20, 14, 20, 14), LastChildFill = true };
         DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(pill, Dock.Right);
         header.Children.Add(icon); header.Children.Add(pill); header.Children.Add(titles);
@@ -246,7 +251,7 @@ internal static class RibbonToolRunner
         if (previewText is not null)
         {
             var previewBlock = new TextBlock { Text = previewText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
-            previewBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextBody");
+            previewBlock.SetResourceReference(TextBlock.ForegroundProperty, changesMayRemain ? "Warning" : "TextBody");
             body.Children.Add(previewBlock);
         }
         if (errorText is not null)
@@ -567,8 +572,8 @@ internal sealed class ToolParametersWindow : Window
             }
             else if (optionalBoolean) input = new ComboBox
             {
-                ItemsSource = new[] { Loc.T("Not set"), Loc.T("Yes"), Loc.T("No") },
-                SelectedIndex = saved is bool answer ? answer ? 1 : 2 : 0,
+                ItemsSource = OptionalAnswer.Labels,
+                SelectedIndex = OptionalAnswer.IndexOf(saved),
                 Tag = OptionalBoolean,
                 MinHeight = 28
             };
@@ -692,7 +697,7 @@ internal sealed class ToolParametersWindow : Window
             {
                 var values = controls.ToDictionary(pair => pair.Key, pair => pair.Value switch
                 {
-                    ComboBox { Tag: OptionalBoolean } answer => answer.SelectedIndex switch { 1 => bool.TrueString, 2 => bool.FalseString, _ => null },
+                    ComboBox { Tag: OptionalBoolean } answer => OptionalAnswer.Value(answer.SelectedIndex),
                     ComboBox combo => combo.SelectedItem is null ? null : Convert.ToString(combo.SelectedItem, CultureInfo.InvariantCulture),
                     CheckBox check => check.IsChecked?.ToString(),
                     TextBox text => text.Text,
