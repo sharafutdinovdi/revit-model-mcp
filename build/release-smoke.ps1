@@ -1,6 +1,7 @@
 ﻿[CmdletBinding(DefaultParameterSetName = 'Build')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Release')][string]$Tag,
+    [Parameter(Mandatory, ParameterSetName = 'Msi')][string]$Msi,
     [Parameter(Mandatory, ParameterSetName = 'Build')][string]$BuildDirectory,
     [ValidateRange(2022, 2027)][int[]]$Years,
     [Parameter(Mandatory)][string]$ModelDirectory,
@@ -25,9 +26,81 @@ $root = Split-Path $PSScriptRoot -Parent
 $addinRoot = Join-Path $env:APPDATA 'Autodesk\Revit\Addins'
 $settings = Join-Path $env:LOCALAPPDATA 'RevitModelMcp\settings.json'
 $lock = Join-Path $env:LOCALAPPDATA 'RevitModelMcp\read-only'
-$hadSettings = Test-Path $settings
-$settingsChanged = $false
-$backedUp = @()
+# Everything this run changes on the workstation, with the backups. It is saved before each change, so the next run can undo a stopped one.
+$pendingDirectory = Join-Path $env:LOCALAPPDATA 'RevitModelMcp\release-check-pending'
+$pendingFile = Join-Path $pendingDirectory 'state.json'
+$state = $null
+function Save-State {
+    $state | ConvertTo-Json | Set-Content "$pendingFile.new" -Encoding UTF8
+    Move-Item "$pendingFile.new" $pendingFile -Force
+}
+function Backup-Addin([int]$Year) {
+    $target = Join-Path $addinRoot $Year
+    $backup = Join-Path $pendingDirectory "backup\$Year"
+    New-Item -ItemType Directory -Force $backup | Out-Null
+    foreach ($name in 'RevitModelMcp.addin', 'RevitModelMcp') {
+        if (Test-Path (Join-Path $target $name)) { Copy-Item (Join-Path $target $name) $backup -Recurse }
+    }
+    $state.BackedUp += $Year
+    Save-State
+}
+function Restore-Files($State) {
+    if ($State.SettingsChanged) {
+        if (Test-Path $lock) { Remove-Item $lock -Force }
+        if ($State.HadSettings) { Copy-Item (Join-Path $pendingDirectory 'settings.json') $settings -Force }
+        elseif (Test-Path $settings) { Remove-Item $settings -Force }
+    }
+    foreach ($year in $State.BackedUp) {
+        $target = Join-Path $addinRoot $year
+        foreach ($name in 'RevitModelMcp.addin', 'RevitModelMcp') {
+            $destination = Join-Path $target $name
+            if (Test-Path $destination) { Remove-Item $destination -Recurse -Force }
+            $saved = Join-Path $pendingDirectory "backup\$year\$name"
+            if (Test-Path $saved) {
+                New-Item -ItemType Directory -Force $target | Out-Null
+                Copy-Item $saved $target -Recurse
+            }
+        }
+    }
+}
+function Remove-UrlReservation([string]$Url) {
+    if ((& netsh http show urlacl "url=$Url") -match [regex]::Escape($Url)) {
+        & netsh http delete urlacl "url=$Url" | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "HTTP URL reservation cleanup failed: $Url" }
+    }
+}
+function Get-InstalledPackage {
+    Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'Model MCP'
+}
+function Restore-StoppedRun {
+    if (!(Test-Path $pendingFile)) {
+        # Without a state file nothing was changed yet.
+        if (Test-Path $pendingDirectory) { Remove-Item $pendingDirectory -Recurse -Force }
+        return
+    }
+    $previous = Get-Content $pendingFile -Raw | ConvertFrom-Json
+    $owner = Get-Process -Id $previous.ScriptId -ErrorAction SilentlyContinue
+    if ($owner -and $owner.Id -ne $PID -and [string]$owner.StartTime.ToFileTimeUtc() -eq $previous.ScriptStarted) { throw "Another release check is running (process $($owner.Id))." }
+    foreach ($pidFile in $previous.PidFiles) {
+        if (!(Test-Path $pidFile)) { continue }
+        $revit = Get-Process -Id ([int](Get-Content $pidFile -Raw)) -ErrorAction SilentlyContinue
+        if ($revit -and $revit.ProcessName -eq 'Revit') { throw "Revit from a stopped release check is still running (process $($revit.Id)). Close it without saving and start the check again." }
+    }
+    foreach ($taskName in $previous.TaskNames) {
+        Unregister-ScheduledTask $taskName -Confirm:$false -ErrorAction SilentlyContinue
+    }
+    foreach ($url in $previous.Urls) { Remove-UrlReservation $url }
+    if ($previous.Installing) {
+        # The stopped run started only after it found no Model MCP package, so an installed one is its own.
+        foreach ($product in @(Get-InstalledPackage)) {
+            $remove = Start-Process msiexec.exe -ArgumentList "/x $($product.PSChildName) /qn /norestart" -PassThru -Wait
+            if ($remove.ExitCode -notin 0, 3010) { throw "Could not uninstall Model MCP from a stopped release check: exit $($remove.ExitCode)." }
+        }
+    }
+    Restore-Files $previous
+    Remove-Item $pendingDirectory -Recurse -Force
+    Result 0 'Recovery' $true "Undid the changes of a stopped release check: $($previous.RunDirectory)"
+}
 $launchSource = @'
 param([string]$Model, [string]$PidFile, [string]$Executable)
 $ErrorActionPreference = 'Stop'
@@ -75,7 +148,7 @@ import urllib.request
 from pathlib import Path
 from revit_model_mcp.http_host import HttpHost
 from revit_model_mcp.pipe_host import LocalPipeHost, PipeJobHost
-from revit_model_mcp.revit_channel import Job, RevitChannel, ReadOnlyRefusedError
+from revit_model_mcp.revit_channel import Job, PolicyRefusedError, RevitChannel, ReadOnlyRefusedError
 
 pid, folder, port, token = int(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
 rows = []
@@ -151,17 +224,24 @@ async def main():
         record("Capture", True, "Nonempty PNG with valid signature")
         await send("set-read-only", enabled=True)
         locked = True
-        refused = False
-        try:
-            result = await channel.execute(Job("move", dict(command="move", targetProcessId=pid, elementIds=[element], dxMm=25, dyMm=0, dzMm=0)), timeout_seconds=30)
-            refused = result.get("errorCode") == "read_only"
-        except ReadOnlyRefusedError:
-            refused = True
-        assert refused, "Locked action was not refused as read_only"
+        for command, payload in (
+            ("move", dict(elementIds=[element], dxMm=25, dyMm=0, dzMm=0)),
+            ("execute-code", dict(code="ctx.Document.Delete(new ElementId(%d)); return null;" % element, transaction="auto")),
+            ("run-tool", dict(name="release_check", toolArgs="{}", transaction="auto")),
+        ):
+            try:
+                result = await channel.execute(Job(command, dict(command=command, targetProcessId=pid, **payload)), timeout_seconds=30)
+                refused = result.get("errorCode") == "read_only"
+                detail = json.dumps(result, ensure_ascii=True)
+            except ReadOnlyRefusedError as error:
+                # A policy refusal says nothing about the read-only lock.
+                refused = not isinstance(error, PolicyRefusedError)
+                detail = str(error)
+            assert refused, "%s was not refused as read_only: %s" % (command, detail)
         await unlock()
         locked = False
         assert await send("element-details", id=element) == before, "Refused action changed the element"
-        record("Read-only", True, "Action refused; token unlock; element unchanged")
+        record("Read-only", True, "Move, script and saved tool refused; token unlock; element unchanged")
         await check_http("http://127.0.0.1:%d" % port, token)
     except Exception as error:
         record("Live checks", False, str(error))
@@ -181,9 +261,25 @@ try {
     if (!$Years) { $Years = @(2022..2027 | Where-Object { Test-Path "C:\Program Files\Autodesk\Revit $_\Revit.exe" }) }
     $Years = @($Years | Sort-Object -Unique)
     if (!$Years.Count) { throw 'No supported Revit installation found.' }
+    Restore-StoppedRun
     # Settings and the lock are shared by all years of this Windows user.
     if (Test-Path $lock) { throw 'Read-only is already enabled. Unlock explicitly before the release check.' }
-    if ($hadSettings) { Copy-Item $settings (Join-Path $runDirectory 'settings.json') }
+    New-Item -ItemType Directory -Force $pendingDirectory | Out-Null
+    $hadSettings = Test-Path $settings
+    if ($hadSettings) { Copy-Item $settings (Join-Path $pendingDirectory 'settings.json') }
+    $state = @{
+        ScriptId = $PID
+        ScriptStarted = [string](Get-Process -Id $PID).StartTime.ToFileTimeUtc()
+        RunDirectory = $runDirectory
+        HadSettings = $hadSettings
+        SettingsChanged = $false
+        BackedUp = @()
+        Installing = $false
+        Urls = @()
+        TaskNames = @()
+        PidFiles = @()
+    }
+    Save-State
     if ($Tag) {
         $assets = Join-Path $runDirectory 'assets'
         New-Item -ItemType Directory $assets | Out-Null
@@ -197,21 +293,21 @@ try {
         & gh attestation verify $package.FullName --repo sharafutdinovdi/revit-model-mcp
         if ($LASTEXITCODE -ne 0) { throw 'Release attestation verification failed.' }
         Result 0 'Assets' $true 'SHA256 and attestation verified'
+    }
+    elseif ($Msi) {
+        $package = Get-Item -LiteralPath $Msi
+        # The arguments below install for one user; the MultiUser package installs elsewhere.
+        if ($package.Name -notlike '*SingleUser*.msi') { throw "Expected a SingleUser .msi file: $Msi" }
+        Result 0 'Package' $true "$($package.Name); SHA256 $((Get-FileHash $package.FullName -Algorithm SHA256).Hash); no published checksum or attestation"
+    }
+    if ($package) {
         if (@(Get-Process Revit -ErrorAction SilentlyContinue).Count) { throw 'Close Revit before installing an MSI.' }
-        $existing = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'Model MCP')
-        if ($existing.Count) { throw 'MSI smoke requires a disposable Windows account without an existing Model MCP MSI.' }
-        foreach ($installedYear in @(2022..2027 | Where-Object { Test-Path "C:\Program Files\Autodesk\Revit $_\Revit.exe" })) {
-            $target = Join-Path $addinRoot $installedYear
-            $backup = Join-Path $runDirectory "backup\$installedYear"
-            New-Item -ItemType Directory -Force $backup | Out-Null
-            foreach ($name in 'RevitModelMcp.addin', 'RevitModelMcp') {
-                if (Test-Path (Join-Path $target $name)) { Copy-Item (Join-Path $target $name) $backup -Recurse }
-            }
-            $backedUp += $installedYear
-        }
-        $installationAttempted = $true
-        $msi = Start-Process msiexec.exe -ArgumentList "/i `"$($package.FullName)`" /qn /norestart ALLUSERS=2 MSIINSTALLPERUSER=1 /l*v `"$(Join-Path $runDirectory 'install.log')`"" -PassThru -Wait
-        if ($msi.ExitCode -notin 0, 3010) { throw "MSI install failed: $($msi.ExitCode)" }
+        if (@(Get-InstalledPackage).Count) { throw 'MSI smoke requires a disposable Windows account without an existing Model MCP MSI.' }
+        foreach ($installedYear in @(2022..2027 | Where-Object { Test-Path "C:\Program Files\Autodesk\Revit $_\Revit.exe" })) { Backup-Addin $installedYear }
+        $state.Installing = $true
+        Save-State
+        $install = Start-Process msiexec.exe -ArgumentList "/i `"$($package.FullName)`" /qn /norestart ALLUSERS=2 MSIINSTALLPERUSER=1 /l*v `"$(Join-Path $runDirectory 'install.log')`"" -PassThru -Wait
+        if ($install.ExitCode -notin 0, 3010) { throw "MSI install failed: $($install.ExitCode)" }
     }
     else {
         $BuildDirectory = (Resolve-Path $BuildDirectory).Path
@@ -221,15 +317,7 @@ try {
                 if ($running.ExecutablePath -like "*\Revit $year\Revit.exe") { throw "Revit $year is already running. Its installation will not be changed." }
             }
         }
-        foreach ($year in $Years) {
-            $target = Join-Path $addinRoot $year
-            $backup = Join-Path $runDirectory "backup\$year"
-            New-Item -ItemType Directory -Force $backup | Out-Null
-            foreach ($name in 'RevitModelMcp.addin', 'RevitModelMcp') {
-                if (Test-Path (Join-Path $target $name)) { Copy-Item (Join-Path $target $name) $backup -Recurse }
-            }
-            $backedUp += $year
-        }
+        foreach ($year in $Years) { Backup-Addin $year }
         $previousReuse = $env:MSBUILDDISABLENODEREUSE
         $previousCompilation = $env:UseSharedCompilation
         try {
@@ -261,18 +349,24 @@ try {
             $listener.Stop()
             $url = "http://127.0.0.1:$port/"
             & netsh http show urlacl "url=$url" | Out-File (Join-Path $yearDirectory 'urlacl-before.txt')
+            $state.Urls += $url
+            Save-State
             Write-Host "HTTP reservation rollback: netsh http delete urlacl url=$url"
             & netsh http add urlacl "url=$url" "user=$([Security.Principal.WindowsIdentity]::GetCurrent().Name)" | Out-Host
             if ($LASTEXITCODE -ne 0) { throw 'HTTP URL reservation failed. Run the release check from elevated PowerShell.' }
             $reservedUrl = $url
             $httpToken = [guid]::NewGuid().ToString('N')
+            $state.SettingsChanged = $true
+            Save-State
             @{ httpEnabled = $true; httpBind = '127.0.0.1'; httpPort = $port; token = $httpToken; showActivityPaneOnAction = $false } | ConvertTo-Json | Set-Content $settings -Encoding UTF8
-            $settingsChanged = $true
             $launcher = Join-Path $yearDirectory 'launch.ps1'
             $launchSource | Set-Content $launcher -Encoding UTF8
             $pidFile = Join-Path $yearDirectory 'revit.pid'
             $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$launcher`" -Model `"$model`" -PidFile `"$pidFile`" -Executable `"$executable`""
             $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive
+            $state.TaskNames += $taskName
+            $state.PidFiles += $pidFile
+            Save-State
             Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal | Out-Null
             Wait-Capacity
             Start-ScheduledTask $taskName
@@ -290,7 +384,7 @@ try {
                 Start-Sleep 2
             }
             if (!$ready) { throw 'Timed out waiting for the test model heartbeat.' }
-            Result $year 'Install/start' $true 'Fresh test model heartbeat'
+            Result $year 'Install/start' $true "Fresh test model heartbeat; add-in $($heartbeat.addinVersion)"
             $driver = Join-Path $yearDirectory 'checks.py'
             $driverSource | Set-Content $driver -Encoding UTF8
             $server = if ($BuildDirectory) { Join-Path $BuildDirectory 'server' } else { Join-Path $root 'server' }
@@ -317,7 +411,7 @@ try {
         finally {
             if (!$ownedId -and (Test-Path (Join-Path $yearDirectory 'revit.pid'))) { $ownedId = [int](Get-Content (Join-Path $yearDirectory 'revit.pid') -Raw) }
             try {
-                if ($settingsChanged -and (Test-Path $lock)) { Remove-Item $lock -Force }
+                if ($state.SettingsChanged -and (Test-Path $lock)) { Remove-Item $lock -Force }
                 if ($ownedId) {
                     $process = Get-Process -Id $ownedId -ErrorAction SilentlyContinue
                     if ($process -and $process.ProcessName -eq 'Revit') {
@@ -325,10 +419,7 @@ try {
                         if (!$process.WaitForExit(20000)) { Stop-Process -Id $ownedId -Force; $process.WaitForExit() }
                     }
                 }
-                if ($reservedUrl) {
-                    & netsh http delete urlacl "url=$reservedUrl" | Out-Host
-                    if ($LASTEXITCODE -ne 0) { throw 'HTTP URL reservation cleanup failed.' }
-                }
+                if ($reservedUrl) { Remove-UrlReservation $reservedUrl }
                 Result $year 'Cleanup' (!(Test-Path $lock)) 'Read-only off; owned Revit closed without saving'
             }
             catch { Result $year 'Cleanup' $false $_.Exception.Message }
@@ -339,30 +430,23 @@ try {
 }
 catch { Result 0 'Setup' $false $_.Exception.Message }
 finally {
-    if ($installationAttempted) {
+    if ($state.Installing) {
         try {
             $remove = Start-Process msiexec.exe -ArgumentList "/x `"$($package.FullName)`" /qn /norestart" -PassThru -Wait
-            Result 0 'Uninstall' ($remove.ExitCode -in 0, 3010, 1605) "Exit $($remove.ExitCode)"
+            $remaining = @($state.BackedUp | ForEach-Object { Join-Path $addinRoot "$_\RevitModelMcp.addin"; Join-Path $addinRoot "$_\RevitModelMcp\RevitModelMcp.dll" } | Where-Object { Test-Path $_ })
+            Result 0 'Uninstall' ($remove.ExitCode -in 0, 3010 -and !$remaining.Count) "Exit $($remove.ExitCode)$(if ($remaining.Count) { "; still installed: $($remaining -join ', ')" })"
         }
         catch { Result 0 'Uninstall' $false $_.Exception.Message }
     }
-    try {
-        if ($settingsChanged) {
-            if ($hadSettings) { Copy-Item (Join-Path $runDirectory 'settings.json') $settings -Force }
-            else { Remove-Item $settings -Force -ErrorAction SilentlyContinue }
+    if ($state) {
+        try {
+            Restore-Files $state
+            Result 0 'Restore' $true 'Settings and selected add-in folders restored'
         }
-        foreach ($year in $backedUp) {
-            $target = Join-Path $addinRoot $year
-            foreach ($name in 'RevitModelMcp.addin', 'RevitModelMcp') {
-                $destination = Join-Path $target $name
-                if (Test-Path $destination) { Remove-Item $destination -Recurse -Force }
-                $saved = Join-Path $runDirectory "backup\$year\$name"
-                if (Test-Path $saved) { Copy-Item $saved $target -Recurse }
-            }
-        }
-        Result 0 'Restore' $true 'Settings and selected add-in folders restored'
+        catch { Result 0 'Restore' $false $_.Exception.Message }
+        # After a failed cleanup the saved state stays, and the next run tries again.
+        if (!@($results | Where-Object { $_.Check -in 'Cleanup', 'Uninstall', 'Restore' -and $_.Result -eq 'FAIL' }).Count) { Remove-Item $pendingDirectory -Recurse -Force }
     }
-    catch { Result 0 'Restore' $false $_.Exception.Message }
     $results | Export-Csv (Join-Path $runDirectory 'summary.csv') -NoTypeInformation -Encoding UTF8
     $results | Format-Table Year, Check, Result, Detail -AutoSize | Out-String -Width 240 | Tee-Object (Join-Path $runDirectory 'summary.txt') | Write-Host
 }
