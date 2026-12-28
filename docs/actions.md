@@ -817,7 +817,7 @@ Five more calls use the same two-step flow, with the same response fields (`need
 
 The token guards against mistakes and against instructions injected into model data or tool output. It does not stop an MCP client that confirms by itself: a client that gets the token can send it back. For unattended use, switch on read-only mode.
 
-These operations require no open transaction and cannot be included in `revit_run_actions`. Read-only mode applies. A committed open, close, save or sync carries a `summary` and appears in the MCP activity pane, but opens no undo entry: use Revit's own history for these document-level changes.
+These operations require no open transaction and cannot be included in `revit_run_actions`. Read-only mode applies. A committed open, close, save or sync carries a `summary` and appears in the Model MCP activity pane, but opens no undo entry: use Revit's own history for these document-level changes.
 
 ### Workshared rollbacks and borrowed elements
 
@@ -849,9 +849,9 @@ undo` when nothing has run yet. When Revit reports no matching undo entry, for e
 undo of an older entry. After `revit_isolate`, including its reset, the newest change in Revit is a temporary view change, so `revit_undo_last` refuses with "The newest change in Revit is a temporary view change (revit_isolate)." and earlier MCP actions can no longer be undone with it; use Undo in Revit to revert them. The same button appears on the newest row of the activity pane, disabled once it no
 longer applies.
 
-### MCP activity pane
+### Model MCP activity pane
 
-![MCP activity pane with two finished runs and an expanded row listing changed elements](screenshots/activity-pane-expanded.png)
+![Model MCP activity pane with two finished runs and an expanded row listing changed elements](screenshots/activity-pane-expanded.png)
 
 The add-in keeps an in-memory ring buffer of the last 500 finished action jobs, also appended as JSON lines
 to `%LOCALAPPDATA%\RevitModelMcp\activity.log`: time, client, command, document, state (`done`, `failed` or
@@ -872,17 +872,21 @@ though its dependent dimensions also changed), falling back to the true totals w
 well-defined target count. Dry runs roll back model changes, so their element lists come from the action result: requested
 element IDs, aligned host datums, removed link types and instances, or the affected view. These lists do not
 include incidental dependents unless the action result reports them explicitly, as deletion does. IDs created
-during a dry run are provisional.
+during a dry run are provisional. Elements that a dry run would delete are listed under "Deleted" and can still be
+selected.
 
-Toggle the dockable pane with the "Activity" button in the **Model MCP** panel on the **Model MCP** tab. The pane is English in
-every Revit UI language. Rows are grouped by day, newest first: "Today", "Yesterday", a weekday name within
+Toggle the dockable pane with the "Activity" button in the **Model MCP** panel on the **Model MCP** tab. The pane uses the
+[language of Model MCP](languages.md). Rows are grouped by day, newest first: "Today", "Yesterday", a weekday name within
 the last six days, then a date such as "Sep 21" (or "Sep 21, 2025" in an earlier year). Labels use the local
 calendar date of the entry and of now, so they follow midnight and daylight saving changes; the pane refreshes
 them when the date changes.
 
 Each row sits on a status rail: a title with the element count, time, client name in a stable client colour,
-document, and change chips `~N` (changed), `+N` (created) and `−N` (deleted), plus "dry run", "undone" and
-"failed" tags; failed rows show the error message. Hovering a row reveals "Select in Revit" (select and zoom
+document, and change counts such as "1 changed", "2 added" or "1 deleted". A row with several kinds of change shows
+`~N`, `+N` and `−N` with the words in a tooltip. Tags mark a "preview", "undone" and "failed" row; failed rows show
+the error message on its own lines. Titles name the action in words, for example "Failed: set a parameter".
+A run that was cancelled or failed for some models reads "Not completed" and shows its summary.
+Hovering a row reveals "Select in Revit" (select and zoom
 to every element that still exists) and, on the newest eligible row, "Undo". A chevron appears on every row
 that has elements. Expanding it lists the elements under "Changed", "Created" and "Deleted" headers with
 counts, each as `Category · Name` with its ID. Long lists show the first 100 elements, then "Show all N".

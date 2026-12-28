@@ -49,6 +49,7 @@ internal static class ActivityRecorder
             DryRun = dryRun,
             UndoEntryName = data?.UndoName,
             ActionCount = data?.Count,
+            Incomplete = data is { Cancelled: true } or { Failed: int and > 0 },
             State = ResolveState(response.Success || response.Partial, dryRun)
         };
         Record(entry, document, data?.UndoName, data?.RolledBack == true, changes,
@@ -113,8 +114,9 @@ internal static class ActivityRecorder
     {
         var changed = new Dictionary<long, ActivityElementRef>();
         var created = new Dictionary<long, ActivityElementRef>();
+        var deleted = new Dictionary<long, ActivityElementRef>();
 
-        void Add(long id, bool isCreated = false, string? category = null, string? name = null)
+        void Add(long id, bool isCreated = false, string? category = null, string? name = null, bool isDeleted = false)
         {
             var element = document.GetElement(ActionCommandExecutor.CreateId(id));
             var reference = new ActivityElementRef
@@ -123,20 +125,26 @@ internal static class ActivityRecorder
                 Category = element?.Category?.Name ?? category,
                 Name = element?.Name ?? name
             };
-            if (isCreated) created[id] = reference;
-            else changed[id] = reference;
+            if (isDeleted)
+            {
+                changed.Remove(id);
+                deleted[id] = reference;
+            }
+            // The rollback removed the elements that the dry run created, so a missing element is a created one.
+            else if (isCreated || element is null) created[id] = reference;
+            else if (!deleted.ContainsKey(id)) changed[id] = reference;
         }
 
-        void AddResult(ActionResultData result)
+        void AddResult(string command, ActionResultData result)
         {
             if (result.Steps is not null)
             {
                 foreach (var step in result.Steps)
                     if (step.Data is not null)
-                        AddResult(step.Data);
+                        AddResult(step.Command, step.Data);
                 return;
             }
-            foreach (var id in result.Verification?.Changed ?? []) Add(id);
+            foreach (var id in result.Verification?.Changed ?? []) Add(id, isDeleted: command is "delete" or "remove-links");
             if (result.Id is long createdId) Add(createdId, isCreated: true, category: result.Category);
             if (result.Items is not null)
                 foreach (var item in result.Items.Where(item => item.HostId.HasValue && item.Status is ("moved" or "created")))
@@ -147,14 +155,16 @@ internal static class ActivityRecorder
             if (result.Visibility is { Changes.Count: > 0 } visibility)
                 Add(visibility.ViewId, visibility.Changes.Any(change => change.Setting == "duplicatedFrom"),
                     "View", visibility.ViewName);
-            foreach (var link in result.LinkRemoval?.Removed ?? []) Add(link.Id, category: link.Kind, name: link.Name);
+            foreach (var link in result.LinkRemoval?.Removed ?? []) Add(link.Id, category: link.Kind, name: link.Name, isDeleted: true);
         }
 
-        AddResult(data);
+        AddResult(entry.Command, data);
         entry.ChangedTotal = changed.Count;
         entry.CreatedTotal = created.Count;
+        entry.DeletedTotal = deleted.Count;
         entry.Changed = changed.Values.Take(ChangeCapture.MaxRefs).ToList();
         entry.Created = created.Values.Take(ChangeCapture.MaxRefs).ToList();
+        entry.Deleted = deleted.Values.Take(ChangeCapture.MaxRefs).ToList();
     }
 
     private static void FillFamilyDryRun(ActivityEntry entry, Document document, FamilyEditData data)

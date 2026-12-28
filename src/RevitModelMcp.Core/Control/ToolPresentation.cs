@@ -339,7 +339,26 @@ public sealed class ToolPresentationStore(string directory)
 }
 
 public sealed record ToolParameterField(string Name, string Label, string Type, string Description, bool Required,
-    IReadOnlyList<object> Choices, string? Minimum, string? Maximum, int? MaxLength);
+    IReadOnlyList<object> Choices, string? Minimum, string? Maximum, int? MaxLength, bool HasTitle)
+{
+    /// <summary>The label a person sees. Without a title from the author, "max_count" becomes "Max count".</summary>
+    public string Caption => HasTitle ? Label : ToolResultLayout.Humanize(Name, keepName: true);
+}
+
+/// <summary>The list for an optional yes or no input. "Not set" is a separate answer, so the tool can use its default.</summary>
+public static class OptionalAnswer
+{
+    public static string[] Labels => [Loc.T("Not set"), Loc.T("Yes"), Loc.T("No")];
+
+    public static int IndexOf(object? saved) => saved is bool answer ? answer ? 1 : 2 : 0;
+
+    public static string? Value(int index) => index switch
+    {
+        1 => bool.TrueString,
+        2 => bool.FalseString,
+        _ => null
+    };
+}
 
 public sealed class ToolParameterForm
 {
@@ -362,7 +381,17 @@ public sealed class ToolParameterForm
             property.Element("enum")?.Elements().Select(Value).ToArray() ?? [],
             property.Element("minimum")?.Value,
             property.Element("maximum")?.Value,
-            property.Element("maxLength") is XElement maximumLength ? (int?)Math.Min(int.MaxValue, double.Parse(maximumLength.Value, CultureInfo.InvariantCulture)) : null)).ToArray() ?? [];
+            property.Element("maxLength") is XElement maximumLength ? (int?)Math.Min(int.MaxValue, double.Parse(maximumLength.Value, CultureInfo.InvariantCulture)) : null,
+            property.Element("title") is not null)).ToArray() ?? [];
+    }
+
+    /// <summary>Names the field of a validation error with the caption that the form shows.</summary>
+    public string DisplayError(string message)
+    {
+        if (!message.StartsWith("args.", StringComparison.Ordinal)) return message;
+        message = message[5..];
+        var field = Fields.FirstOrDefault(field => message.StartsWith(field.Label + ": ", StringComparison.Ordinal));
+        return field is null ? message : field.Caption + message[field.Label.Length..];
     }
 
     private static object Value(XElement element) => (string?)element.Attribute("type") switch

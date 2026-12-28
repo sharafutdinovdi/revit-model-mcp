@@ -291,7 +291,7 @@ internal sealed partial class PackRunWindow : Window
             if (preview)
             {
                 token.ThrowIfCancellationRequested();
-                _preview = receipt;
+                _preview = receipt with { ChangesMayRemain = RibbonToolRunner.ChangesMayRemain(response.Data) };
                 _previewArguments = arguments;
             }
             else _receipt = receipt;

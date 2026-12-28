@@ -363,6 +363,18 @@
       "{0:N0} skipped",
       "{0:N0} skipped"
     ],
+    "{0} added": [
+      "{0} added",
+      "{0} added"
+    ],
+    "{0} changed": [
+      "{0} changed",
+      "{0} changed"
+    ],
+    "{0} deleted": [
+      "{0} deleted",
+      "{0} deleted"
+    ],
     "{0} elements affected, including dependents": [
       "{0} elements affected, including dependents",
       "{0} elements affected, including dependents"

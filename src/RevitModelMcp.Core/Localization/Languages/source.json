@@ -104,10 +104,13 @@
     "AI app": [
       "Program.cs"
     ],
+    "AI apps cannot connect to this Revit now.": [
+      "Application.cs"
+    ],
     "AI apps were not connected. {0}": [
       "Program.cs"
     ],
-    "AI connection off": [
+    "AI connection\noff": [
       "Application.cs"
     ],
     "AI helper for the terminal": [
@@ -382,7 +385,7 @@
     "Cancelled before the next model; completed changes remain committed.": [
       "ActionCommandExecutor.cs"
     ],
-    "Cancelled {0} @activity title": [
+    "Cancelled: {0} @activity title": [
       "ActivityTitleBuilder.cs"
     ],
     "Cannot import": [
@@ -438,6 +441,10 @@
     ],
     "Changed: {0}": [
       "PackReviewWindow.xaml.cs"
+    ],
+    "Changes may remain in the model. Check the model before you save it.": [
+      "PackRunWindow.Cards.cs",
+      "RibbonToolRunner.cs"
     ],
     "Changes the model": [
       "ToolShareDialogs.cs"
@@ -520,11 +527,11 @@
     "Choose a file for {0}.": [
       "PackRunInputs.cs"
     ],
+    "Choose a file on the left to preview the changes.": [
+      "PackRunWindow.Cards.cs"
+    ],
     "Choose a file or folder on a local drive.": [
       "PackRunArtifacts.cs"
-    ],
-    "Choose a file to preview changes.": [
-      "PackRunWindow.Cards.cs"
     ],
     "Choose a local folder without links or junctions.": [
       "PackRunArtifacts.cs"
@@ -646,6 +653,7 @@
       "PackReviewWindow.xaml.cs",
       "PackRunWindow.Cards.cs",
       "Program.cs",
+      "RibbonToolRunner.cs",
       "ToolCodeWindow.xaml",
       "ToolShareDialogs.cs"
     ],
@@ -754,6 +762,9 @@
       "ReadOnlyLock.cs"
     ],
     "Connect": [
+      "ConnectText.cs"
+    ],
+    "Connect\nAI app": [
       "ConnectText.cs"
     ],
     "Connect AI app": [
@@ -908,9 +919,6 @@
     "Created a {0} wall in {1}.": [
       "ActionSummaryBuilder.cs"
     ],
-    "Created by a dry run and rolled back; not selectable": [
-      "PaneText.cs"
-    ],
     "Created ceiling plan '{0}' in {1}.": [
       "ActionSummaryBuilder.cs"
     ],
@@ -919,6 +927,9 @@
     ],
     "Created floor plan '{0}' in {1}.": [
       "ActionSummaryBuilder.cs"
+    ],
+    "Created in a preview and undone, so you cannot select it": [
+      "PaneText.cs"
     ],
     "Created section '{0}' in {1}.": [
       "ActionSummaryBuilder.cs"
@@ -1022,7 +1033,7 @@
       "PackExportWindow.cs",
       "PackReviewWindow.xaml.cs"
     ],
-    "Details & log": [
+    "Details and log": [
       "RibbonToolRunner.cs"
     ],
     "Details or files could not be produced.": [
@@ -1084,13 +1095,21 @@
       "CatalogueWindow.Cards.cs"
     ],
     "Done": [
-      "PackRunWindow.Cards.cs",
       "RibbonToolRunner.cs"
+    ],
+    "Done: {0} @activity title": [
+      "ActivityTitleBuilder.cs"
     ],
     "Downloading {0} {1}...": [
       "CatalogueWindow.Catalog.cs"
     ],
-    "Drop a spreadsheet here": [
+    "Drop a CSV file here": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Drop an Excel file here": [
+      "PackRunWindow.Cards.cs"
+    ],
+    "Drop an Excel or CSV file here": [
       "PackRunWindow.Cards.cs"
     ],
     "Duplicate JSON properties are not allowed.": [
@@ -1262,14 +1281,14 @@
       "RibbonToolRunner.cs",
       "ToolShareDialogs.cs"
     ],
-    "Failed {0} @activity title": [
-      "ActivityTitleBuilder.cs"
-    ],
     "Failed: the app settings cannot be read. Open Connect AI app in Revit for details.": [
       "InstallerConnect.cs"
     ],
     "Failed: {0}": [
       "InstallerConnect.cs"
+    ],
+    "Failed: {0} @activity title": [
+      "ActivityTitleBuilder.cs"
     ],
     "Families": [
       "DiscoveryCatalogue.cs",
@@ -1386,9 +1405,6 @@
     ],
     "Icon": [
       "ToolEditDialog.cs"
-    ],
-    "If permitted, turn off Read-only on the Model MCP ribbon, then reopen this tool.": [
-      "PackRunWindow.Cards.cs"
     ],
     "Import canceled.": [
       "ToolShareDialogs.cs"
@@ -1592,6 +1608,9 @@
     "Loads, places, edits and checks families.": [
       "DiscoveryCatalogue.cs"
     ],
+    "Local connection: {0}. HTTP connection: {1}. File connection: {2}.": [
+      "HttpListenerStatus.cs"
+    ],
     "Locally modified": [
       "PackReviewWindow.xaml.cs"
     ],
@@ -1606,9 +1625,6 @@
     ],
     "LookupParameter returns the first parameter with that name, depends on the UI language and returns null when missing. Prefer BuiltInParameter or a shared parameter GUID, and check for null.": [
       "gotchas.json"
-    ],
-    "MCP activity": [
-      "PaneText.cs"
     ],
     "Made by you": [
       "CatalogueWindow.Cards.cs"
@@ -1631,7 +1647,7 @@
     "Manages its own transactions": [
       "ToolShareDialogs.cs"
     ],
-    "Maximum: {0}.": [
+    "Maximum: {0}": [
       "RibbonToolRunner.cs"
     ],
     "Menu": [
@@ -1647,7 +1663,7 @@
     "Minimum product version": [
       "PackReviewWindow.xaml.cs"
     ],
-    "Minimum: {0}.": [
+    "Minimum: {0}": [
       "RibbonToolRunner.cs"
     ],
     "Mirror created nothing in {0}: Revit removed every copy.": [
@@ -1668,6 +1684,9 @@
     ],
     "Mode must be read or action.": [
       "ToolShare.cs"
+    ],
+    "Model MCP activity": [
+      "PaneText.cs"
     ],
     "Model MCP adds one entry to the app's settings; you can remove it later in Revit under Connect AI app": [
       "Program.cs"
@@ -1780,6 +1799,9 @@
       "CatalogueWindow.xaml",
       "CatalogueWindow.xaml.cs"
     ],
+    "My tools @ribbon button": [
+      "Application.cs"
+    ],
     "My tools store cannot be opened. Check its folder permissions. ({0})": [
       "MyTools.cs"
     ],
@@ -1815,21 +1837,18 @@
     ],
     "No": [
       "MyToolsWindow.cs",
+      "ToolPresentation.cs",
       "ToolResultLayout.cs"
     ],
     "No active Revit document.": [
       "CodeExecution.cs",
-      "PaneText.cs",
-      "RibbonToolRunner.cs"
+      "PaneText.cs"
     ],
     "No active model": [
       "RibbonToolRunner.cs"
     ],
     "No available tool name remains for {0}.": [
       "PackLifecycle.cs"
-    ],
-    "No changes": [
-      "RibbonToolRunner.cs"
     ],
     "No changes are ready to apply.": [
       "PackRunWindow.Cards.cs"
@@ -1891,6 +1910,9 @@
     "Normalized source exceeds 256 KB.": [
       "ToolShare.cs"
     ],
+    "Not completed: {0} @activity title": [
+      "ActivityTitleBuilder.cs"
+    ],
     "Not on ribbon": [
       "RibbonLayoutWindow.xaml.cs"
     ],
@@ -1901,7 +1923,8 @@
       "Program.cs"
     ],
     "Not set": [
-      "CatalogueWindow.Cards.cs"
+      "CatalogueWindow.Cards.cs",
+      "ToolPresentation.cs"
     ],
     "Not specified": [
       "PackReviewWindow.xaml.cs"
@@ -1950,9 +1973,6 @@
     "One menu with up to 15 tools.": [
       "RibbonLayoutPrompts.cs"
     ],
-    "One workstation lock applies to all running Revit versions for this Windows user. While locked, Model MCP can read models but cannot change them. Turning off read-only from chat requires your explicit confirmation. Workstation policy cannot be overridden from the ribbon or chat.": [
-      "ReadOnlyRibbon.cs"
-    ],
     "Only XLSX and CSV files are supported.": [
       "Spreadsheet.cs"
     ],
@@ -1977,7 +1997,10 @@
     "Open a document to run this tool.": [
       "CatalogueWindow.xaml.cs"
     ],
-    "Open a window with the installed Model MCP version, Revit year and update channel. Use these details to check which installation you are running or include them in a support request.": [
+    "Open a model in Revit, then run the tool again.": [
+      "RibbonToolRunner.cs"
+    ],
+    "Open a window with the installed Model MCP version, the Revit year and the source of updates. Use these details to check which installation you are running or include them in a support request.": [
       "Application.cs"
     ],
     "Open backup folder": [
@@ -2001,7 +2024,7 @@
     "Open the connection window to add or remove Model MCP in a supported AI app's settings, or copy the Claude Code command. This lets your AI app use the models open on this Revit workstation. Existing settings are backed up before changes. Restart the AI app after setup.": [
       "Application.cs"
     ],
-    "Open the folder containing this workstation's settings and policy files in Windows Explorer. Use these files to review or adjust Model MCP behaviour. The tabActivityHighlight setting controls document tab indicators and requires a Revit restart after changes.": [
+    "Open the folder with the Model MCP settings of this computer in Windows Explorer. Restart Revit after you change a file.": [
       "Application.cs"
     ],
     "Open the local settings folder in Explorer.": [
@@ -2192,10 +2215,10 @@
     "Pick elements for the saved tool": [
       "PackRunHost.cs"
     ],
-    "Pick {0}": [
+    "Pick in Revit…": [
       "PackRunWindow.Cards.cs"
     ],
-    "Pick…": [
+    "Pick {0}": [
       "PackRunWindow.Cards.cs"
     ],
     "Pinned elements and group members fail to move or break group consistency. Check Pinned and GroupId first.": [
@@ -2203,9 +2226,6 @@
     ],
     "Pinned first-party pack": [
       "PackReviewWindow.xaml.cs"
-    ],
-    "Pipe: {0}. HTTP: {1}. File channel and discovery: {2}.": [
-      "HttpListenerStatus.cs"
     ],
     "Placed a family": [
       "ActivityTitleBuilder.cs"
@@ -2237,6 +2257,9 @@
     "Preview": [
       "RibbonToolRunner.cs"
     ],
+    "Preview @result": [
+      "RibbonToolRunner.cs"
+    ],
     "Preview again": [
       "PackRunWindow.Cards.cs"
     ],
@@ -2246,10 +2269,13 @@
     "Preview only. No model changes yet.": [
       "PackRunWindow.Cards.cs"
     ],
+    "Preview runs the tool and undoes model edits. It cannot undo changes to files or data sent over the network.": [
+      "RibbonToolRunner.cs"
+    ],
     "Preview to review changes before running.": [
       "PackRunWindow.Cards.cs"
     ],
-    "Previewed {0} @activity title": [
+    "Preview: {0} @activity title": [
       "ActivityTitleBuilder.cs"
     ],
     "Previewed {0} of {1} models; {2} failed, {3} skipped, {4} cancelled.": [
@@ -2328,16 +2354,16 @@
       "ControlChannel.cs"
     ],
     "Read only": [
-      "PackRunWindow.Cards.cs",
       "SettingsWindow.cs",
       "ToolShareDialogs.cs"
     ],
     "Read-only": [
       "CatalogueWindow.Cards.cs",
       "PackCatalog.cs",
+      "PackRunWindow.Cards.cs",
       "ReadOnlyRibbon.cs"
     ],
-    "Read-only is enforced by workstation policy.": [
+    "Read-only blocks model changes by AI apps and saved tools in every open Revit of this Windows user. AI apps can still read models. If an AI app wants to turn off Read-only, it needs your confirmation. If your company locked it, only your administrator can turn it off.": [
       "ReadOnlyRibbon.cs"
     ],
     "Read-only is enforced by workstation policy; ask your administrator.": [
@@ -2349,14 +2375,14 @@
     "Read-only is on for this Windows user (set from {0} at {1}). Turn it off with the Model MCP ribbon button or by asking the assistant.": [
       "ReadOnlyLock.cs"
     ],
+    "Read-only is on, so this tool cannot run or preview. Turn off Read-only on the Model MCP tab and open the tool again. If your company locked it, ask your administrator.": [
+      "PackRunWindow.Cards.cs"
+    ],
     "Read-only is on. Click to allow changes.": [
       "ReadOnlyRibbon.cs"
     ],
-    "Read-only is on. Saved tools cannot run, even for preview. No model changes were made.": [
-      "PackRunWindow.Cards.cs"
-    ],
-    "Read-only lock": [
-      "PackRunWindow.Cards.cs"
+    "Read-only is on. Your company locked it, so you cannot turn it off here.": [
+      "ReadOnlyRibbon.cs"
     ],
     "Read-only mode is on.": [
       "PaneText.cs"
@@ -2372,6 +2398,12 @@
     ],
     "Read-only turned on for this Windows user.": [
       "ReadOnlyLock.cs"
+    ],
+    "Read-only:\noff": [
+      "ReadOnlyRibbon.cs"
+    ],
+    "Read-only:\non": [
+      "ReadOnlyRibbon.cs"
     ],
     "Read-only: agents cannot change the model": [
       "PaneText.cs"
@@ -2451,11 +2483,11 @@
     "Rename…": [
       "RibbonLayoutWindow.xaml"
     ],
-    "Repair channel permissions": [
+    "Repair connection permissions": [
       "Application.cs",
       "RepairChannelPermissionsCommand.cs"
     ],
-    "Repair the refused file channel after reviewing folder permissions.": [
+    "Repair the folder permissions that AI apps need to connect.": [
       "Application.cs"
     ],
     "Replace channel folder permissions?": [
@@ -2530,9 +2562,6 @@
     ],
     "Review the full source and parameters. Saved C# has the user's file, network and Revit API rights.": [
       "MyTools.cs"
-    ],
-    "Review the owner and every principal removed from the channel folder and existing children. Changes require confirmation.": [
-      "Application.cs"
     ],
     "Review update…": [
       "CatalogueWindow.Catalog.cs"
@@ -2624,7 +2653,7 @@
     "Run again": [
       "PackRunWindow.Cards.cs"
     ],
-    "Run and manage approved saved C# tools.": [
+    "Run and manage your saved tools.": [
       "Application.cs"
     ],
     "Run tool": [
@@ -2633,8 +2662,7 @@
     ],
     "Run {0}": [
       "CatalogueWindow.Cards.cs",
-      "CodeReviews.cs",
-      "RibbonToolRunner.cs"
+      "CodeReviews.cs"
     ],
     "Run {0} as a dry run": [
       "CodeReviews.cs"
@@ -2642,7 +2670,7 @@
     "Run {0}?": [
       "RibbonToolRunner.cs"
     ],
-    "Run, edit and share your saved tools, and arrange them on the ribbon. Saved tools follow the ExecuteCode policy and workstation read-only lock.": [
+    "Run, edit and share your saved tools, and arrange them on the ribbon. Read-only and the rules of your company also apply to saved tools.": [
       "Application.cs"
     ],
     "Running": [
@@ -2661,6 +2689,9 @@
       "PackRunWindow.xaml.cs"
     ],
     "Running {0} @activity title": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "Running: {0} @activity title": [
       "ActivityTitleBuilder.cs"
     ],
     "Running… {0}s": [
@@ -2833,7 +2864,7 @@
     "Show or hide all tools in this pack on the Revit ribbon": [
       "CatalogueWindow.Cards.cs"
     ],
-    "Show or hide the MCP activity pane.": [
+    "Show or hide the Model MCP activity pane.": [
       "Application.cs"
     ],
     "Show or hide the pane that lists AI requests, queued work and changes to the model. Review affected elements and results to understand what happened. Use the pane's undo controls when you need to reverse a model change.": [
@@ -3040,7 +3071,7 @@
     "The add-in is loaded and its local channel is available.": [
       "ConnectionCheck.cs"
     ],
-    "The add-in is loaded but its local channel is unavailable; use Repair channel permissions or restart Revit.": [
+    "The add-in is loaded but its local channel is unavailable; use Repair connection permissions or restart Revit.": [
       "ConnectionCheck.cs"
     ],
     "The apps start the server with uv, so uv must be installed.": [
@@ -3209,6 +3240,9 @@
     ],
     "The mcp_servers table uses an inline or dotted layout the add-in does not edit.": [
       "TomlConfigEditor.cs"
+    ],
+    "The model was not changed.": [
+      "RibbonToolRunner.cs"
     ],
     "The newest change in Revit is a temporary view change (revit_isolate). Earlier MCP actions can no longer be undone with revit_undo_last; use Undo in Revit if you need to revert them.": [
       "UndoEligibility.cs"
@@ -3595,9 +3629,6 @@
     "This tool changes the active model.": [
       "RibbonToolRunner.cs"
     ],
-    "This tool changes the model. Preview runs it and rolls the changes back.": [
-      "RibbonToolRunner.cs"
-    ],
     "This tool manages its own model changes": [
       "ToolEditDialog.cs"
     ],
@@ -3613,7 +3644,7 @@
     "Time remaining: {0}": [
       "ConsentWindow.cs"
     ],
-    "Timed out {0} @activity title": [
+    "Timed out: {0} @activity title": [
       "ActivityTitleBuilder.cs"
     ],
     "To check Revit, close this window and ask your AI app: \"{0}\"": [
@@ -3825,6 +3856,9 @@
     "Unicode Format characters are not allowed in tool definitions.": [
       "MyTools.cs"
     ],
+    "Unknown app": [
+      "ActivityTitleBuilder.cs"
+    ],
     "Unknown table column type.": [
       "PackModels.cs"
     ],
@@ -3915,20 +3949,20 @@
     "Use Install pack for managed v2 tool packs.": [
       "ToolShare.cs"
     ],
-    "Use Repair channel permissions in the Model MCP menu. File discovery is unavailable; configure a working transport explicitly.": [
+    "Use Repair connection permissions in the Model MCP menu. Until then, AI apps may not find this Revit.": [
       "Application.cs"
     ],
-    "Use Repair channel permissions on the Model MCP ribbon.": [
+    "Use Repair connection permissions on the Model MCP ribbon.": [
       "Application.cs"
     ],
     "Use all": [
       "PackRunWindow.Cards.cs"
     ],
-    "Use current selection": [
-      "PackRunWindow.Cards.cs"
-    ],
     "Use default": [
       "ToolEditDialog.cs"
+    ],
+    "Use selected elements": [
+      "PackRunWindow.Cards.cs"
     ],
     "Uses other Model MCP settings.": [
       "ConnectRow.cs"
@@ -4130,6 +4164,7 @@
     ],
     "Yes": [
       "MyToolsWindow.cs",
+      "ToolPresentation.cs",
       "ToolResultLayout.cs"
     ],
     "Yesterday": [
@@ -4137,6 +4172,9 @@
     ],
     "You changed the agent skill for {0}, so it was not updated.": [
       "AgentSkillInstaller.cs"
+    ],
+    "You see the folder owner and every user and group that loses access. Nothing changes until you confirm.": [
+      "Application.cs"
     ],
     "Your choice could not be saved. Check access to the Model MCP folder and try again.": [
       "SettingsWindow.cs"
@@ -4163,9 +4201,27 @@
     "additionalProperties must be false.": [
       "MyTools.cs"
     ],
+    "align levels and grids to a link @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
     "and {0} more": [
       "ChannelAclPolicy.cs",
       "ToolShareDialogs.cs"
+    ],
+    "apply a view template @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "change Read-only @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "change element graphics @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "change element types @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "change view visibility @operation": [
+      "ActivityTitleBuilder.cs"
     ],
     "changed": [
       "PackReviewWindow.xaml.cs"
@@ -4173,6 +4229,12 @@
     "claude.exe was not found on PATH.": [
       "AppConnector.cs",
       "InstallerConnect.cs"
+    ],
+    "close the document @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "close views @operation": [
+      "ActivityTitleBuilder.cs"
     ],
     "code @tool field": [
       "ToolShareDialogs.cs"
@@ -4182,6 +4244,36 @@
     ],
     "compilation failed": [
       "CodeExecution.cs"
+    ],
+    "copy elements @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "create a document @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "create a schedule @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "create a sheet @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "create a view @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "create a wall @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "create an MEP run @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "create walls from CAD @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "delete a saved tool @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "delete elements @operation": [
+      "ActivityTitleBuilder.cs"
     ],
     "description @tool field": [
       "ToolShareDialogs.cs"
@@ -4198,11 +4290,11 @@
     "done @activity state": [
       "PaneText.cs"
     ],
-    "dry run": [
-      "PaneText.cs"
+    "duplicate a view @operation": [
+      "ActivityTitleBuilder.cs"
     ],
-    "dry_run @activity state": [
-      "PaneText.cs"
+    "edit families @operation": [
+      "ActivityTitleBuilder.cs"
     ],
     "email address": [
       "ToolShare.cs"
@@ -4210,7 +4302,10 @@
     "entry {0}": [
       "ToolShare.cs"
     ],
-    "execute-code @activity title": [
+    "export NWC @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "export files @operation": [
       "ActivityTitleBuilder.cs"
     ],
     "failed @activity state": [
@@ -4237,6 +4332,9 @@
     "installer exit code {0}": [
       "UpdateService.cs"
     ],
+    "isolate elements @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
     "jobId must be a 32-character hexadecimal GUID without dashes.": [
       "JobScheduler.cs"
     ],
@@ -4246,8 +4344,20 @@
     "level @element kind": [
       "PaneText.cs"
     ],
+    "link a CAD file @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "list saved tools @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
     "listening @channel state": [
       "HttpListenerStatus.cs"
+    ],
+    "load a family @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "mirror elements @operation": [
+      "ActivityTitleBuilder.cs"
     ],
     "missing": [
       "PackReviewWindow.xaml.cs"
@@ -4257,6 +4367,9 @@
     ],
     "model or project name": [
       "ToolShareDialogs.cs"
+    ],
+    "move elements @operation": [
+      "ActivityTitleBuilder.cs"
     ],
     "name @tool field": [
       "ToolShareDialogs.cs"
@@ -4272,6 +4385,9 @@
     ],
     "ok": [
       "ConnectionCheck.cs"
+    ],
+    "open the document @operation": [
+      "ActivityTitleBuilder.cs"
     ],
     "optional": [
       "CatalogueWindow.Cards.cs",
@@ -4301,14 +4417,32 @@
     "parameters.{0}: type must be string, number, integer or boolean.": [
       "MyTools.cs"
     ],
+    "place a family @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "place families @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "place views on a sheet @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
     "point_cloud @element kind": [
       "PaneText.cs"
     ],
     "preserve": [
       "PackReviewWindow.xaml.cs"
     ],
+    "preview @activity tag": [
+      "PaneText.cs"
+    ],
     "problem": [
       "ConnectionCheck.cs"
+    ],
+    "process models @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "read a saved tool @operation": [
+      "ActivityTitleBuilder.cs"
     ],
     "read-only batch mode": [
       "ControlChannel.cs"
@@ -4318,6 +4452,9 @@
     ],
     "remove": [
       "PackReviewWindow.xaml.cs"
+    ],
+    "remove links @operation": [
+      "ActivityTitleBuilder.cs"
     ],
     "removed": [
       "PackReviewWindow.xaml.cs"
@@ -4338,14 +4475,53 @@
     "revision {0}": [
       "ToolCodeWindow.xaml.cs"
     ],
+    "rotate elements @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "run a batch @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "run a saved tool @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "run code @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
     "running @queue": [
       "PaneText.cs"
+    ],
+    "save a tool @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "save the document @operation": [
+      "ActivityTitleBuilder.cs"
     ],
     "saved {0}": [
       "ToolCodeWindow.xaml.cs"
     ],
+    "select elements @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "set a parameter @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "show elements @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
     "source must contain 1 to 256 KB of UTF-8 text.": [
       "MyTools.cs"
+    ],
+    "switch the document @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "switch the view @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "synchronize with central @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
+    "tag elements @operation": [
+      "ActivityTitleBuilder.cs"
     ],
     "tested Revit years must be between 2022 and 2027.": [
       "MyTools.cs"
@@ -4389,10 +4565,13 @@
     "unchanged": [
       "PackReviewWindow.xaml.cs"
     ],
+    "undo the last action @operation": [
+      "ActivityTitleBuilder.cs"
+    ],
     "undone": [
       "PaneText.cs"
     ],
-    "unknown @client name": [
+    "update parameters @operation": [
       "ActivityTitleBuilder.cs"
     ],
     "user or computer name": [
@@ -4806,6 +4985,15 @@
     ],
     "{0:N0} skipped": [
       "PackRunWindow.Cards.cs"
+    ],
+    "{0} added": [
+      "PaneText.cs"
+    ],
+    "{0} changed": [
+      "PaneText.cs"
+    ],
+    "{0} deleted": [
+      "PaneText.cs"
     ],
     "{0} elements affected, including dependents": [
       "PaneText.cs"

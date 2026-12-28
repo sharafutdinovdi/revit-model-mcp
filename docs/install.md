@@ -131,7 +131,7 @@ The Read-only toggle has an expanded tooltip with its lock scope and policy rule
 - **Activity** shows or hides the activity pane.
 - **Read-only** toggles one workstation lock for all running Revit versions under the current Windows user.
   While locked, Model MCP reads models and refuses actions.
-  The button shows the lock state and becomes disabled when workstation policy enforces read-only mode.
+  The button shows **Read-only: on** or **Read-only: off** and becomes disabled when workstation policy enforces read-only mode.
   `revit_set_read_only` controls the same lock; turning it off from chat requires explicit confirmation.
   Ribbon and chat controls cannot override machine policy.
 - **Help** opens the installation documentation.

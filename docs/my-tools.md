@@ -200,19 +200,25 @@ With the switch on, each chat run requires a separate approval in Revit, even fo
 An AI app confirmation token, a saved-tool signature, and pack installation do not grant this approval.
 The approval click comes from the person controlling the Revit desktop; it is not a sandbox.
 
-Tools with inputs open **Run <label>**, a schema-generated form with typed controls, optional-field labels and a hint below each field.
-Validation uses the same Core validator as `revit_run_tool` and identifies the field by its title or parameter name in errors.
+Tools with inputs open a schema-generated form with typed controls, optional-field labels and a hint below each field.
+The window title is the tool label.
+A parameter without a title shows its name as words: `max_count` becomes **Max count**.
+An optional yes or no input is a list with **Not set**, **Yes** and **No**.
+Validation uses the same Core validator as `revit_run_tool` and identifies the field by its label in errors.
 An empty or whitespace-only text box is omitted from arguments; a required field then reports its missing field label before execution.
 Optional blank text boxes and enum fields without a selection are also omitted.
 The form remembers the last validated arguments for the current Windows user.
 **Run** executes the tool; **Cancel** closes the form.
 Action tools with inputs also offer **Preview**, which rolls back Revit model changes and displays the result.
+Preview cannot undo changes to files or data sent over the network.
 Transaction mode comes from **Edit…** in the **My tools** window, not from a per-run choice.
 Tools without inputs skip the form and use the stored transaction mode.
 Action tools without inputs require **Run <label>?** confirmation before execution.
 Read tools run with rollback.
 Execution displays a wait cursor and a status window.
-The result window shows **Done**, **Preview finished. Nothing was changed.** or **Failed**, followed by the summary.
+The result window shows **Done**, **Preview** or **Failed**, followed by the summary.
+A preview also shows **The model was not changed.**
+If Revit does not confirm the rollback, it shows **Changes may remain in the model. Check the model before you save it.** instead.
 It shows the returned value and log when present, truncated for display with **Copy result**.
 
 ![Run form of an action tool with one text input, Preview and Run](screenshots/my-tools-run-form.png)

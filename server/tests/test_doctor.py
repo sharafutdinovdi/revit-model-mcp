@@ -83,7 +83,7 @@ def test_live_channel_diagnostics_redact_models(monkeypatch):
     result = asyncio.run(doctor.diagnose("2.0.0"))
     assert not result["ok"]
     assert "ACL refusal" in result["problems"][0]
-    assert "Repair channel permissions" in result["problems"][0]
+    assert "Repair connection permissions" in result["problems"][0]
     assert "private-model" not in json.dumps(result)
 
 

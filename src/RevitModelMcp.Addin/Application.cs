@@ -206,7 +206,7 @@ public sealed class Application : ExternalApplication
         RegisterActivityPane();
         if (!fileChannelEnabled)
             ActivityRecorder.RecordSystemNotice(
-                fileChannelWarning!.With(Loc.Source("Use Repair channel permissions on the Model MCP ribbon.")), failed: true);
+                fileChannelWarning!.With(Loc.Source("Use Repair connection permissions on the Model MCP ribbon.")), failed: true);
         _instanceHeartbeat?.Start(_activeDocument, _documents);
         var httpStatus = httpSettings is null
             ? HttpListenerStatus.ConfigError(httpSettingsError!)
@@ -356,9 +356,9 @@ public sealed class Application : ExternalApplication
             RibbonText.SettingsToolTip, RibbonText.SettingsDescription, HelpLinks.AddinHelpUrl);
         ConfigureRibbonButton(brand.AddPushButton<Localization.LanguageCommand>(RibbonText.Language), "Language",
             RibbonText.LanguageToolTip, RibbonText.LanguageDescription, HelpLinks.AddinHelpUrl);
-        _repairButton = brand.AddPushButton<RepairChannelPermissionsCommand>(Loc.T("Repair channel permissions"));
-        ConfigureRibbonButton(_repairButton, "Settings", Loc.T("Repair the refused file channel after reviewing folder permissions."),
-            Loc.T("Review the owner and every principal removed from the channel folder and existing children. Changes require confirmation."), HelpLinks.AddinHelpUrl);
+        _repairButton = brand.AddPushButton<RepairChannelPermissionsCommand>(Loc.T("Repair connection permissions"));
+        ConfigureRibbonButton(_repairButton, "Settings", Loc.T("Repair the folder permissions that AI apps need to connect."),
+            Loc.T("You see the folder owner and every user and group that loses access. Nothing changes until you confirm."), HelpLinks.AddinHelpUrl);
         _repairButton.SetAvailabilityController<RepairChannelPermissionsAvailability>();
         _connectButton = panel.AddPushButton<ConnectAiCommand>(ConnectText.RibbonButton);
         ConfigureRibbonButton(_connectButton, "Connect",
@@ -366,8 +366,9 @@ public sealed class Application : ExternalApplication
         ConfigureRibbonButton(panel.AddPushButton<ShowActivityPaneCommand>(PaneText.RibbonButton), "Activity",
             RibbonText.ActivityToolTip, RibbonText.ActivityDescription, HelpLinks.AddinHelpUrl);
         var myTools = panel.AddPullDownButton(Loc.T("My tools"));
-        ConfigureRibbonButton(myTools, "Mytools", Loc.T("Run and manage approved saved C# tools."),
-            Loc.T("Run, edit and share your saved tools, and arrange them on the ribbon. Saved tools follow the ExecuteCode policy and workstation read-only lock."), HelpLinks.AddinHelpUrl);
+        myTools.ItemText = Loc.T("My tools", "ribbon button");
+        ConfigureRibbonButton(myTools, "Mytools", Loc.T("Run and manage your saved tools."),
+            Loc.T("Run, edit and share your saved tools, and arrange them on the ribbon. Read-only and the rules of your company also apply to saved tools."), HelpLinks.AddinHelpUrl);
         MyToolsRibbon.Initialize(Application, RibbonText.TabName, myTools);
         var items = panel.AddStackedItems(
             UrlButtonData<ToolsetSettingsCommand>(Loc.T("What AI can use")),
@@ -395,11 +396,11 @@ public sealed class Application : ExternalApplication
         if (_repairButton is not null) _repairButton.Enabled = Output.ChannelDirectory.AclRepairAvailable;
         if (_connectButton is null) return;
         var status = ChannelRibbonStatus.Derive(_pipeChannel?.PipeName is not null, _httpStatus, _controlChannel.FileChannelEnabled);
-        _connectButton.ItemText = status.IsAvailable ? ConnectText.RibbonButton : Loc.T("AI connection off");
-        _connectButton.ToolTip = status.Description;
+        _connectButton.ItemText = status.IsAvailable ? ConnectText.RibbonButton : Loc.T("AI connection\noff");
+        _connectButton.ToolTip = status.IsAvailable ? RibbonText.ConnectToolTip : Loc.T("AI apps cannot connect to this Revit now.");
         _connectButton.LongDescription = status.Description + " " + RibbonText.ConnectDescription +
             (_controlChannel.FileChannelEnabled ? string.Empty : " " + _fileChannelWarning?.Shown + " " +
-                Loc.T("Use Repair channel permissions in the Model MCP menu. File discovery is unavailable; configure a working transport explicitly."));
+                Loc.T("Use Repair connection permissions in the Model MCP menu. Until then, AI apps may not find this Revit."));
     }
 
     internal static bool RetryFileChannel()
@@ -838,7 +839,7 @@ internal static class RibbonText
 
     internal static string AboutToolTip => Loc.T("View your Model MCP installation details.");
     internal static string AboutDescription => Loc.T(
-        "Open a window with the installed Model MCP version, Revit year and update channel. " +
+        "Open a window with the installed Model MCP version, the Revit year and the source of updates. " +
         "Use these details to check which installation you are running or include them in a support request.");
 
     internal static string UpdateToolTip => Loc.T("Check for a newer Model MCP release.");
@@ -848,9 +849,8 @@ internal static class RibbonText
 
     internal static string SettingsToolTip => Loc.T("Open the local settings folder in Explorer.");
     internal static string SettingsDescription => Loc.T(
-        "Open the folder containing this workstation's settings and policy files in Windows Explorer. " +
-        "Use these files to review or adjust Model MCP behaviour. " +
-        "The tabActivityHighlight setting controls document tab indicators and requires a Revit restart after changes.");
+        "Open the folder with the Model MCP settings of this computer in Windows Explorer. " +
+        "Restart Revit after you change a file.");
 
     internal static string Language => Loc.T("Language");
     internal static string LanguageToolTip => Loc.T("Choose the language of Model MCP.");
@@ -863,7 +863,7 @@ internal static class RibbonText
         "This lets your AI app use the models open on this Revit workstation. " +
         "Existing settings are backed up before changes. Restart the AI app after setup.");
 
-    internal static string ActivityToolTip => Loc.T("Show or hide the MCP activity pane.");
+    internal static string ActivityToolTip => Loc.T("Show or hide the Model MCP activity pane.");
     internal static string ActivityDescription => Loc.T(
         "Show or hide the pane that lists AI requests, queued work and changes to the model. " +
         "Review affected elements and results to understand what happened. " +

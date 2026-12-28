@@ -18,7 +18,7 @@ public sealed class HttpListenerStatusTests
             await Assert.That(status.Pipe).IsEqualTo(pipeListening ? "listening" : "failed");
             await Assert.That(status.Http).IsEqualTo(http.State);
             await Assert.That(status.File).IsEqualTo(fileEnabled ? "listening" : "failed");
-            await Assert.That(status.Description).IsEqualTo($"Pipe: {status.Pipe}. HTTP: {http.State}. File channel and discovery: {status.File}.");
+            await Assert.That(status.Description).IsEqualTo($"Local connection: {status.Pipe}. HTTP connection: {http.State}. File connection: {status.File}.");
         }
     }
 
