@@ -35,7 +35,7 @@ from revit_model_mcp.revit_channel import (
     SshUnavailableError,
     TransportUnavailableError,
     current_client_id,
-    matches_document,
+    matching_instances,
     resolve_document_selector,
     select_instance,
 )
@@ -439,9 +439,7 @@ class SshPowerShellHost:
     async def list_revit_instances(self, document: str | None = None) -> list[dict[str, object]]:
         instances = await self._discover_instances()
         document = resolve_document_selector(instances, document)
-        candidates = [
-            item for item in instances if not document or matches_document(item, document)
-        ]
+        candidates = matching_instances(instances, document) if document else instances
 
         async def ping(instance: dict[str, object]) -> None:
             if instance.get("fileChannelVersion") == 2:
@@ -1131,7 +1129,7 @@ def _parse_instance_package(
             }
         )
     return sorted(
-        (item for item in fallback if not filter_text or matches_document(item, filter_text)),
+        matching_instances(fallback, filter_text) if filter_text else fallback,
         key=lambda item: int(item["processId"]),
     )
 

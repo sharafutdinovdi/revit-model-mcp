@@ -30,10 +30,11 @@ All IDs are unitless Revit element IDs.
 Revit 2022-2023 accept IDs up to 2,147,483,647 only; larger IDs fail on those years.
 
 Action jobs with `targetDocument` resolve that reference when the add-in executes the job.
-The reference matches an exact session document ID, an exact full path, or exactly one open document by a case-insensitive substring of its title or file name.
+The reference matches an exact session document ID, an exact full path, or an exact title or file name (case-insensitive, with or without `.rvt`).
+Without an exact match, it must match exactly one open document by a case-insensitive substring of its title or file name.
 The resolved document is bound by its title and full path for all mutations and verification, even if another document is active.
 An unknown or closed target returns `The addressed document '<TargetDocument>' is not open.`
-An ambiguous target returns `The document reference '<TargetDocument>' is ambiguous (N open documents match); use a more specific substring.`
+An ambiguous target returns `The document reference '<TargetDocument>' is ambiguous (N open documents match): <title> (<documentId>); ... Use a session documentId or full path.`
 Resolution failure aborts the whole batch before any step runs; an addressed job never falls back to the active document.
 The target is resolved once before the batch loop, and a later document or transaction failure is reported as a step error.
 `select`, `show` and `isolate` (including `reset=true`) require the resolved document to be active.

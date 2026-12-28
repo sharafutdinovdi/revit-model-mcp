@@ -459,7 +459,12 @@ def running_job(
     documents = [entry for entry in identity.get("documents", []) if isinstance(entry, dict)]
     active_document = next((entry for entry in documents if entry.get("isActive")), None)
     targets = (
-        [entry for entry in documents if matches_document({"documents": [entry]}, target_document)]
+        [
+            item["documents"][0]
+            for item in matching_instances(
+                [{"documents": [entry]} for entry in documents], target_document
+            )
+        ]
         if target_document
         else ([active_document] if active_document else [])
     )
@@ -891,7 +896,8 @@ def _unique_texts(values: list[str]) -> list[str]:
     return result
 
 
-def matches_document(instance: dict[str, Any], document: str) -> bool:
+def _document_match(instance: dict[str, Any], document: str) -> int:
+    """2 for an exact document ID, path, title or file name, 1 for a part of a name, 0 for none."""
     needle = document.strip().casefold()
     filename = str(instance.get("documentPath", "")).replace("\\", "/").rsplit("/", 1)[-1]
     candidates = [
@@ -903,7 +909,7 @@ def matches_document(instance: dict[str, Any], document: str) -> bool:
         paths = [instance.get("documentPath", "")]
         if isinstance(documents, list):
             paths.extend(entry.get("path", "") for entry in documents if isinstance(entry, dict))
-        return any(
+        return 2 * any(
             needle.replace("\\", "/") == str(path).replace("\\", "/").casefold() for path in paths
         )
     if isinstance(documents, list):
@@ -913,12 +919,26 @@ def matches_document(instance: dict[str, Any], document: str) -> bool:
             entry_path = str(entry.get("path", "")).replace("\\", "/").rsplit("/", 1)[-1]
             if needle.startswith("doc:"):
                 if needle == str(entry.get("documentId", "")).casefold():
-                    return True
+                    return 2
                 continue
             candidates.extend([entry.get("title", ""), entry_path])
-    return not needle.startswith("doc:") and any(
-        needle in str(value).casefold() for value in candidates
-    )
+    if needle.startswith("doc:"):
+        return 0
+    names = [str(value).casefold() for value in candidates if value]
+    if any(name.removesuffix(".rvt") == needle.removesuffix(".rvt") for name in names):
+        return 2
+    return int(any(needle in name for name in names))
+
+
+def matches_document(instance: dict[str, Any], document: str) -> bool:
+    return _document_match(instance, document) > 0
+
+
+def matching_instances(instances: list[dict[str, Any]], document: str) -> list[dict[str, Any]]:
+    """The instances with an exact match, or the partial matches when nothing matches exactly."""
+    ranked = [(_document_match(instance, document), instance) for instance in instances]
+    best = max((rank for rank, _ in ranked), default=0)
+    return [instance for rank, instance in ranked if rank == best] if best else []
 
 
 def is_active_document_selector(document: str | None) -> bool:
@@ -969,7 +989,7 @@ def resolve_instance(
             "Several Revit instances are running. Pass document (unique title or file name) "
             f"or process_id to choose one; see revit_list_instances. Running instances: {details}."
         )
-    matches = [item for item in instances if matches_document(item, document)]
+    matches = matching_instances(instances, document)
     if not matches:
         raise RevitChannelError(
             f"No running Revit process has document '{document}' open. "
@@ -1007,7 +1027,7 @@ def select_instance(instances: list[dict[str, Any]], job: Job) -> tuple[dict[str
         and (process_id is not None or isinstance(selected.get("documents"), list))
         and not matches_document(selected, document)
     ):
-        matches = [item for item in instances if matches_document(item, document)]
+        matches = matching_instances(instances, document)
         raise RevitChannelError(
             f"Document '{document}' is not open in Revit process {selected.get('processId')}. "
             f"Open documents in that process: {_describe_instance(selected)}. "

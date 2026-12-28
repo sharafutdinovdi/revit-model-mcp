@@ -2013,6 +2013,23 @@ class MatchesDocumentAndResolveInstanceTests(unittest.TestCase):
         self.assertTrue(matches_document(instance, "Architectural.rvt"))
         self.assertFalse(matches_document(instance, "Mechanical"))
 
+    def test_resolve_instance_prefers_an_exact_title_or_file_name(self):
+        annex = {"processId": 1, "documentTitle": "Tower annex", "documentPath": ""}
+        tower = {
+            "processId": 2,
+            "documentTitle": "Other",
+            "documentPath": "",
+            "documents": [{"title": "Tower", "path": r"C:\Models\Central.rvt"}],
+        }
+        for reference in ("Tower", " tower.RVT ", "central", "Central.rvt"):
+            with self.subTest(reference=reference):
+                self.assertIs(resolve_instance([annex, tower], reference), tower)
+        self.assertIs(resolve_instance([annex, tower], "annex"), annex)
+        with self.assertRaisesRegex(RevitChannelError, "ambiguous.*pid 1.*pid 2"):
+            resolve_instance([annex, tower], "Tow")
+        with self.assertRaisesRegex(RevitChannelError, "ambiguous.*pid 2.*pid 3"):
+            resolve_instance([annex, tower, {"processId": 3, "documentTitle": "TOWER"}], "Tower")
+
     def test_resolve_instance_single_instance_always_wins(self):
         instance = {"processId": 42}
         self.assertEqual(resolve_instance([instance], None), instance)

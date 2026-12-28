@@ -223,6 +223,17 @@ def test_timeout_keeps_last_authoritative_snapshot_if_job_lookup_fails():
     asyncio.run(scenario())
 
 
+def test_running_receipt_names_the_document_with_the_exact_title():
+    identity = {
+        "documents": [
+            {"title": "Tower annex", "documentId": "doc:annex"},
+            {"title": "Tower", "documentId": "doc:tower"},
+        ]
+    }
+    receipt = running_job("a" * 32, identity=identity, target_document="Tower")
+    assert receipt["responder"]["documentId"] == "doc:tower"
+
+
 @pytest.mark.parametrize("command", ["process-models", "open-document", "new-document"])
 def test_queued_process_operation_does_not_claim_the_active_document_as_its_target(command):
     remote = Instance(42, "doc:second")

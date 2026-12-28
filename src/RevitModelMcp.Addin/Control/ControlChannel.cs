@@ -488,12 +488,12 @@ internal sealed class ControlChannel
         catch (Exception exception) { _tabActivity.ReportFailure(exception); }
     }
 
-    private static Autodesk.Revit.DB.Document? FindTarget(UIApplication application, string? reference) =>
-        reference is null
-            ? application.ActiveUIDocument?.Document
-            : application.Application.Documents.Cast<Autodesk.Revit.DB.Document>().FirstOrDefault(candidate =>
-                JobTargetMatcher.MatchesDocument(candidate.Title, candidate.PathName, reference,
-                    ReadCommandReader.DocumentId(candidate)));
+    private static Autodesk.Revit.DB.Document? FindTarget(UIApplication application, string? reference)
+    {
+        if (reference is null) return application.ActiveUIDocument?.Document;
+        var matches = ActionCommandExecutor.FindDocuments(application, reference);
+        return matches.Count == 1 ? matches[0] : null;
+    }
 
     /// <summary>The model name for the log, taken before the run because a command can close the model.</summary>
     private static string? ModelTitle(UIApplication application, ControlJobParseResult parsed)

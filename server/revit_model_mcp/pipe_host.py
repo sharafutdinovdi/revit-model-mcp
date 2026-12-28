@@ -35,7 +35,7 @@ from revit_model_mcp.revit_channel import (
     TransportUnavailableError,
     current_client_id,
     current_progress_reporter,
-    matches_document,
+    matching_instances,
     resolve_document_selector,
     select_instance,
 )
@@ -447,7 +447,7 @@ class LocalPipeHost:
         if not instances or any(PIPE_PROTOCOL not in _protocols(item) for item in instances):
             return await self.fallback.list_revit_instances(document)
         document = resolve_document_selector(instances, document)
-        matched = [item for item in instances if not document or matches_document(item, document)]
+        matched = matching_instances(instances, document) if document else instances
 
         async def ping(instance: dict[str, Any]) -> dict[str, Any]:
             try:

@@ -176,9 +176,8 @@ internal sealed class ConsentSession
     internal static Document? ResolveTarget(UIApplication application, string? reference)
     {
         if (reference is null) return application.ActiveUIDocument?.Document;
-        var matches = application.Application.Documents.Cast<Document>().Where(document => document.IsValidObject &&
-            JobTargetMatcher.MatchesDocument(document.Title, document.PathName, reference, ReadCommandReader.DocumentId(document))).ToArray();
-        if (matches.Length != 1) throw new InvalidOperationException(Loc.Source("The selected target document is no longer open or is ambiguous."));
+        var matches = ActionCommandExecutor.FindDocuments(application, reference);
+        if (matches.Count != 1) throw new InvalidOperationException(Loc.Source("The selected target document is no longer open or is ambiguous."));
         return matches[0];
     }
 
