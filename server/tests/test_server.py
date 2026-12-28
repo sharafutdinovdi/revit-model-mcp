@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
 import os
 import re
 import runpy
@@ -1950,3 +1951,12 @@ def test_server_log_lines_have_time_and_no_folders():
     assert re.fullmatch(
         r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} \[WARNING\] demo: Cannot open Tower\.rvt", lines[0]
     )
+
+
+def test_server_log_hides_folders_before_it_cuts_a_long_line(monkeypatch):
+    monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
+    message = "x" * 4080 + r" C:\Clients\Tower.rvt"
+    record = logging.LogRecord("demo", logging.WARNING, "", 0, message, None, None)
+    line = revit_server._LogFormatter("%(message)s").format(record)
+    assert len(line) <= 4096
+    assert "Clients" not in line

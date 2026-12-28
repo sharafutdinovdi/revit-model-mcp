@@ -2106,14 +2106,20 @@ def pack_main(argv: list[str]) -> int:
 
 
 class _LogFormatter(logging.Formatter):
-    def format(self, record: logging.LogRecord) -> str:
-        return redact_model_paths({"message": super().format(record)})["message"]
+    """Redact before the cut: a cut path would show a folder as if it were a file name."""
+
+    def formatMessage(self, record: logging.LogRecord) -> str:
+        record.message = redact_model_paths({"message": record.message})["message"][:4096]
+        return super().formatMessage(record)
+
+    def formatException(self, ei: Any) -> str:
+        return redact_model_paths({"message": super().formatException(ei)})["message"]
 
 
 def _configure_logging() -> None:
     """Write one plain line per event to stderr, where MCP clients collect server logs."""
     handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(_LogFormatter("%(asctime)s [%(levelname)s] %(name)s: %(message).4096s"))
+    handler.setFormatter(_LogFormatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
     # The SDK has already installed its own handler, so it must be replaced.
     logging.basicConfig(level=mcp.settings.log_level, handlers=[handler], force=True)
 
