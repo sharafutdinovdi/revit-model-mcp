@@ -146,27 +146,17 @@
     "Activity": [
       "PaneText.cs"
     ],
-    "Add": [
-      "RibbonLayoutPrompts.cs",
-      "RibbonToolPicker.xaml"
+    "Add Revit instructions to the AI app": [
+      "ConnectText.cs"
     ],
     "Add another group first": [
       "RibbonLayoutWindow.xaml.cs"
     ],
-    "Add from file": [
-      "CatalogueWindow.xaml"
-    ],
-    "Add group": [
-      "RibbonLayoutWindow.xaml.cs"
-    ],
-    "Add group…": [
-      "RibbonLayoutWindow.xaml"
+    "Add to group": [
+      "RibbonToolPicker.xaml"
     ],
     "Add tools": [
       "RibbonToolPicker.xaml"
-    ],
-    "Add tools to {0}": [
-      "RibbonToolPicker.xaml.cs"
     ],
     "Add tools…": [
       "RibbonLayoutWindow.xaml"
@@ -283,9 +273,6 @@
     "Another window or another Revit saved a different ribbon layout while you were editing. Replace it with your layout, or cancel to keep editing. Close this window without saving to see the other layout.": [
       "RibbonLayoutWindow.xaml.cs"
     ],
-    "Apply": [
-      "SettingsWindow.cs"
-    ],
     "Approval for the selected files is unavailable. Reopen this tool.": [
       "PackRunHost.cs"
     ],
@@ -310,9 +297,6 @@
     "Arrange ribbon": [
       "CatalogueWindow.xaml",
       "RibbonLayoutWindow.xaml"
-    ],
-    "Available": [
-      "CatalogueWindow.Catalog.cs"
     ],
     "BIM coordinator": [
       "ToolsetSettingsStore.cs"
@@ -376,7 +360,7 @@
     "Call Document.Regenerate before reading geometry or bounding boxes changed earlier in the same transaction.": [
       "gotchas.json"
     ],
-    "Can change the model": [
+    "Can change the model or save files": [
       "SettingsWindow.cs"
     ],
     "Cancel": [
@@ -455,12 +439,11 @@
     "Changed: {0}": [
       "PackReviewWindow.xaml.cs"
     ],
-    "Changes start working within about 10 seconds. You do not need to restart Revit.\nIf a new tool does not appear, restart your AI app.": [
-      "SettingsWindow.cs"
-    ],
     "Changes the model": [
-      "CatalogueWindow.Cards.cs",
       "ToolShareDialogs.cs"
+    ],
+    "Changes work in about 10 seconds without a Revit restart. If a new tool does not appear, restart your AI app.": [
+      "SettingsWindow.cs"
     ],
     "Change…": [
       "PackRunWindow.Cards.cs"
@@ -497,6 +480,9 @@
     ],
     "Check models and links, export files, work with many models.": [
       "ToolsetSettingsStore.cs"
+    ],
+    "Check setup": [
+      "ConnectText.cs"
     ],
     "Check the channel directory ownership and write permissions.": [
       "ChannelDirectory.cs"
@@ -594,20 +580,18 @@
     "Choose file…": [
       "PackRunWindow.Cards.cs"
     ],
-    "Choose the AI app you use. It will work with the model open in Revit.": [
-      "ConnectText.cs"
-    ],
     "Choose the apps to connect": [
       "Program.cs"
     ],
     "Choose the language of Model MCP.": [
-      "Application.cs"
-    ],
-    "Choose the language of the Model MCP buttons, windows and messages.": [
+      "Application.cs",
       "LanguageWindow.xaml"
     ],
     "Choose the output folder": [
       "PackRunWindow.xaml.cs"
+    ],
+    "Choose tools for {0}": [
+      "RibbonToolPicker.xaml.cs"
     ],
     "Choose tools…": [
       "PackExportWindow.cs"
@@ -615,14 +599,14 @@
     "Choose unique element instance IDs for {0}.": [
       "PackRunHost.cs"
     ],
-    "Choose what your AI app may do in Revit.": [
-      "SettingsWindow.cs"
-    ],
     "Choose where your own tools sit on the Model MCP tab. Packs keep their own panels.": [
       "RibbonLayoutWindow.xaml"
     ],
     "Choose which built-in tools your AI app can see.": [
       "Application.cs"
+    ],
+    "Choose which built-in tools your AI app can use. To block all model changes, turn on Read-only on the ribbon.": [
+      "SettingsWindow.cs"
     ],
     "Choose {0}": [
       "PackRunWindow.Cards.cs"
@@ -691,7 +675,13 @@
     "Code approval policy changed. Request a fresh review.": [
       "ControlChannel.cs"
     ],
+    "Code can change your model and files and use the network. When this is off, saved tools and Batch processing can still run code.": [
+      "DiscoveryCatalogue.cs"
+    ],
     "Code editor with an AI chat": [
+      "ConnectApp.cs"
+    ],
+    "Code editor with an AI chat (now Grok Build)": [
       "ConnectApp.cs"
     ],
     "Code execution completed with unconfirmed document changes. Changes may remain; inspect documentReceipts.": [
@@ -772,6 +762,15 @@
     "Connect Claude, Codex, Visual Studio Code, Cursor or OpenCode on this computer to the model open in Revit.": [
       "ConnectText.cs"
     ],
+    "Connect an AI app to your Revit models. Restart the app after you connect it.": [
+      "ConnectText.cs"
+    ],
+    "Connect and update": [
+      "ConnectText.cs"
+    ],
+    "Connect and update: {0}": [
+      "ConnectText.cs"
+    ],
     "Connect selected apps": [
       "Program.cs"
     ],
@@ -784,7 +783,7 @@
     "Connected for this user. Restart Claude Code.": [
       "InstallerConnect.cs"
     ],
-    "Connected to a different version.": [
+    "Connected to another version of Model MCP.": [
       "ConnectRow.cs"
     ],
     "Connected. Restart the ChatGPT app or the Codex terminal to finish.": [
@@ -806,10 +805,10 @@
     "Connecting... {0}": [
       "ConnectText.cs"
     ],
-    "Connection, jobs and My tools": [
+    "Connection and saved tools": [
       "DiscoveryCatalogue.cs"
     ],
-    "Connects to Revit. Runs your saved tools.": [
+    "Connects to Revit. Runs, saves and deletes your tools.": [
       "DiscoveryCatalogue.cs"
     ],
     "Continue without this file": [
@@ -885,6 +884,9 @@
     "Could not start the document transaction group.": [
       "CodeExecution.cs"
     ],
+    "Create": [
+      "RibbonLayoutPrompts.cs"
+    ],
     "Created '{0}'.": [
       "ActionSummaryBuilder.cs"
     ],
@@ -952,20 +954,23 @@
     "Default folder": [
       "PackRunWindow.Cards.cs"
     ],
+    "Delete Model MCP data": [
+      "AboutWindow.xaml.cs"
+    ],
+    "Delete Model MCP data?": [
+      "AboutWindow.xaml.cs"
+    ],
+    "Delete Model MCP data…": [
+      "AboutWindow.xaml"
+    ],
     "Delete cascades to dependent elements such as hosted elements, dimensions, tags and constraints. Run with dry_run and inspect the returned IDs and blastRadius.": [
       "gotchas.json"
     ],
+    "Delete data": [
+      "AboutWindow.xaml.cs"
+    ],
     "Delete group": [
       "RibbonLayoutPrompts.cs"
-    ],
-    "Delete local data": [
-      "AboutWindow.xaml.cs"
-    ],
-    "Delete local data...": [
-      "AboutWindow.xaml"
-    ],
-    "Delete local data?": [
-      "AboutWindow.xaml.cs"
     ],
     "Delete tool": [
       "CatalogueWindow.xaml.cs"
@@ -1079,9 +1084,6 @@
       "PackRunWindow.Cards.cs",
       "RibbonToolRunner.cs"
     ],
-    "Download & Review": [
-      "CatalogueWindow.Catalog.cs"
-    ],
     "Downloading {0} {1}...": [
       "CatalogueWindow.Catalog.cs"
     ],
@@ -1116,6 +1118,7 @@
       "ActivityTitleBuilder.cs"
     ],
     "Edits model": [
+      "CatalogueWindow.Cards.cs",
       "PackCatalog.cs",
       "PackReviewWindow.xaml.cs",
       "PackRunWindow.Cards.cs",
@@ -1272,9 +1275,6 @@
     "Favorites": [
       "RibbonPlan.cs"
     ],
-    "File I/O": [
-      "PackCatalog.cs"
-    ],
     "File channel disabled:": [
       "ChannelDirectory.cs"
     ],
@@ -1326,7 +1326,7 @@
     "Found {0} {1} manifests for Revit {2}: {3}. Remove the extra copy so older builds do not shadow updates.": [
       "AddinManifestDiagnostic.cs"
     ],
-    "Get more": [
+    "Get packs": [
       "CatalogueWindow.xaml"
     ],
     "Get the app": [
@@ -1362,6 +1362,9 @@
     "Hide details": [
       "CatalogueWindow.xaml.cs",
       "ConnectText.cs"
+    ],
+    "Hide from ribbon": [
+      "RibbonLayoutWindow.xaml"
     ],
     "Highlight in Revit": [
       "PackRunWindow.Cards.cs"
@@ -1411,9 +1414,6 @@
     "In the ChatGPT desktop app and the Codex terminal": [
       "ConnectApp.cs"
     ],
-    "In {0} @ribbon group": [
-      "RibbonLayoutWindow.xaml.cs"
-    ],
     "Input SHA-256 digests:": [
       "CodeReviews.cs",
       "ConsentSession.cs"
@@ -1424,6 +1424,9 @@
     "Install pack": [
       "PackReviewWindow.xaml",
       "PackReviewWindow.xaml.cs"
+    ],
+    "Install pack from file…": [
+      "CatalogueWindow.xaml"
     ],
     "Install pack requires a managed v2 tool pack. Review and re-export named prototype drafts as v2.": [
       "ToolShare.cs"
@@ -1531,7 +1534,7 @@
     "Layout applies on next Revit start.": [
       "CatalogueWindow.Cards.cs"
     ],
-    "Leave this off unless the tool was written to open its own transactions.": [
+    "Leave this off unless the author of the tool asks for it.": [
       "ToolEditDialog.cs"
     ],
     "Legacy tool store integrity cannot be verified.": [
@@ -1616,8 +1619,10 @@
     "Managed file run cancelled.": [
       "ControlChannel.cs"
     ],
+    "Manages its own model changes": [
+      "CatalogueWindow.Cards.cs"
+    ],
     "Manages its own transactions": [
-      "CatalogueWindow.Cards.cs",
       "ToolShareDialogs.cs"
     ],
     "Maximum: {0}.": [
@@ -1627,7 +1632,7 @@
       "RibbonLayoutPrompts.cs",
       "RibbonLayoutWindow.xaml.cs"
     ],
-    "Menu, takes new tools": [
+    "Menu · new tools go here": [
       "RibbonLayoutWindow.xaml.cs"
     ],
     "Minimum Model MCP version": [
@@ -1755,6 +1760,9 @@
     "Moved elements": [
       "ActivityTitleBuilder.cs"
     ],
+    "Moves from {0}": [
+      "RibbonLayoutWindow.xaml.cs"
+    ],
     "Moves, copies, deletes and changes elements.": [
       "DiscoveryCatalogue.cs"
     ],
@@ -1792,10 +1800,12 @@
       "ToolShare.cs"
     ],
     "New group": [
-      "CatalogueWindow.Cards.cs"
+      "CatalogueWindow.Cards.cs",
+      "RibbonLayoutWindow.xaml.cs"
     ],
     "New group…": [
-      "CatalogueWindow.Cards.cs"
+      "CatalogueWindow.Cards.cs",
+      "RibbonLayoutWindow.xaml"
     ],
     "No": [
       "MyToolsWindow.cs",
@@ -1902,9 +1912,6 @@
     "Now": [
       "PaneText.cs"
     ],
-    "Now called Grok Build": [
-      "ConnectApp.cs"
-    ],
     "Numeric form values must be finite JSON numbers.": [
       "PackCanonicalJson.cs"
     ],
@@ -1934,7 +1941,7 @@
     "On ribbon: {0}": [
       "CatalogueWindow.Cards.cs"
     ],
-    "One drop-down button with the group name and up to 15 tools.": [
+    "One menu with up to 15 tools.": [
       "RibbonLayoutPrompts.cs"
     ],
     "One workstation lock applies to all running Revit versions for this Windows user. While locked, Model MCP can read models but cannot change them. Turning off read-only from chat requires your explicit confirmation. Workstation policy cannot be overridden from the ribbon or chat.": [
@@ -2203,9 +2210,6 @@
     "Placed {0} in {1}.": [
       "ActionSummaryBuilder.cs"
     ],
-    "Places on the ribbon": [
-      "RibbonLayoutWindow.xaml"
-    ],
     "Placing a family": [
       "ActivityTitleBuilder.cs"
     ],
@@ -2318,12 +2322,12 @@
       "ControlChannel.cs"
     ],
     "Read only": [
-      "CatalogueWindow.Cards.cs",
       "PackRunWindow.Cards.cs",
       "SettingsWindow.cs",
       "ToolShareDialogs.cs"
     ],
     "Read-only": [
+      "CatalogueWindow.Cards.cs",
       "PackCatalog.cs",
       "ReadOnlyRibbon.cs"
     ],
@@ -2366,6 +2370,9 @@
     "Read-only: agents cannot change the model": [
       "PaneText.cs"
     ],
+    "Reads or writes files": [
+      "PackCatalog.cs"
+    ],
     "Ready": [
       "PackRunData.cs"
     ],
@@ -2397,8 +2404,7 @@
       "ToolShareDialogs.cs"
     ],
     "Remove": [
-      "CatalogueWindow.Catalog.cs",
-      "RibbonLayoutWindow.xaml"
+      "CatalogueWindow.Catalog.cs"
     ],
     "Remove external links from the workbook and choose it again.": [
       "Spreadsheet.Xlsx.cs"
@@ -2479,7 +2485,10 @@
     "Restart Revit to show all pack buttons.": [
       "PackRibbon.cs"
     ],
-    "Restart connected apps. Then open Revit and ask the app to call revit_ping and describe the open model.": [
+    "Restart Revit to use the new language.": [
+      "LanguageWindow.xaml"
+    ],
+    "Restart the connected apps. Then open a model in Revit and ask your AI app: \"{0}\"": [
       "Program.cs"
     ],
     "Result": [
@@ -2501,6 +2510,9 @@
     "Review": [
       "PaneText.cs"
     ],
+    "Review and install…": [
+      "CatalogueWindow.Catalog.cs"
+    ],
     "Review and re-export named prototype drafts as v2, then use Install pack.": [
       "ToolShare.cs"
     ],
@@ -2516,15 +2528,15 @@
     "Review the owner and every principal removed from the channel folder and existing children. Changes require confirmation.": [
       "Application.cs"
     ],
+    "Review update…": [
+      "CatalogueWindow.Catalog.cs"
+    ],
     "Review {0}": [
       "ToolShareDialogs.cs"
     ],
     "Revision: {0}": [
       "CodeReviews.cs",
       "ConsentSession.cs"
-    ],
-    "Revit access: this window blocks Revit requests. Close it and ask your AI app to call revit_ping.": [
-      "ConnectText.cs"
     ],
     "Revit could not queue this request. Finish any active command and try again.": [
       "PackRunHost.cs"
@@ -2546,6 +2558,9 @@
     ],
     "Ribbon @client name": [
       "ActivityTitleBuilder.cs"
+    ],
+    "Ribbon groups": [
+      "RibbonLayoutWindow.xaml"
     ],
     "Ribbon preview": [
       "RibbonLayoutWindow.xaml"
@@ -2588,7 +2603,7 @@
       "CodeReviews.cs",
       "RibbonToolRunner.cs"
     ],
-    "Run C#": [
+    "Run AI-written code": [
       "DiscoveryCatalogue.cs"
     ],
     "Run C# code": [
@@ -2645,12 +2660,6 @@
     "Running… {0}s": [
       "RibbonToolRunner.cs"
     ],
-    "Runs C# code": [
-      "SettingsWindow.cs"
-    ],
-    "Runs code written by the AI. It can change anything you can change.": [
-      "DiscoveryCatalogue.cs"
-    ],
     "Runs with your Windows permissions. Installing does not run tools or approve later runs.": [
       "PackReviewWindow.xaml"
     ],
@@ -2666,6 +2675,7 @@
     "Save": [
       "LanguageWindow.xaml",
       "RibbonLayoutWindow.xaml",
+      "SettingsWindow.cs",
       "ToolEditDialog.cs"
     ],
     "Save the CSV as UTF-8 or UTF-16 and choose it again.": [
@@ -2846,7 +2856,7 @@
       "RibbonLayoutPrompts.cs",
       "RibbonLayoutWindow.xaml.cs"
     ],
-    "Small buttons, takes new tools": [
+    "Small buttons · new tools go here": [
       "RibbonLayoutWindow.xaml.cs"
     ],
     "Small ribbon buttons": [
@@ -2861,11 +2871,11 @@
     "Source @link to the source code": [
       "CatalogueWindow.Catalog.cs"
     ],
-    "Source @source code link": [
-      "AboutWindow.xaml"
-    ],
     "Source approval was not granted. Choose the file again to continue.": [
       "PackRunWindow.xaml.cs"
+    ],
+    "Source code": [
+      "AboutWindow.xaml"
     ],
     "Source must contain 1 to 256 KB of UTF-8 text.": [
       "ToolShare.cs"
@@ -2930,14 +2940,12 @@
     "Summary": [
       "RibbonToolRunner.cs"
     ],
-    "Support": [
-      "CatalogueChrome.cs"
-    ],
     "Support @pack contact": [
       "PackReviewWindow.xaml.cs"
     ],
-    "Support developer": [
-      "AboutWindow.xaml"
+    "Support the project": [
+      "AboutWindow.xaml",
+      "CatalogueChrome.cs"
     ],
     "Switching from true to false silently overwrites differing values across group instances, and some parameter types do not support it.": [
       "gotchas.json"
@@ -2972,9 +2980,6 @@
     "Target process or document '{0}' is not open in this Revit instance; the active document is '{1}'. Pass `document` or call revit_activate_document.": [
       "ControlChannel.cs"
     ],
-    "Teach the app how to use Revit tools (agent skill)": [
-      "ConnectText.cs"
-    ],
     "Test case names must be distinct.": [
       "ToolTestCases.cs"
     ],
@@ -2996,9 +3001,6 @@
     "Test cases: {0} (unchanged).": [
       "ToolTestCases.cs"
     ],
-    "Test connection": [
-      "ConnectText.cs"
-    ],
     "Tested in Revit": [
       "PackReviewWindow.xaml.cs"
     ],
@@ -3007,9 +3009,6 @@
     ],
     "Tested: {0}": [
       "PackCatalog.cs"
-    ],
-    "Testing...": [
-      "ConnectText.cs"
     ],
     "Text to copy": [
       "ConnectText.cs"
@@ -3145,7 +3144,7 @@
     "The entry has more than a command and arguments. To replace it, run \"claude {0}\" in a terminal, then the command from Advanced > Copy the Claude Code command.": [
       "AppConnector.cs"
     ],
-    "The entry has stale or different settings; review it before choosing Update.": [
+    "The entry has stale or different settings; review it before you choose Update connection.": [
       "ConnectionCheck.cs"
     ],
     "The env settings of the revit-model-mcp entry use a layout the add-in does not edit.": [
@@ -3200,14 +3199,8 @@
     "The legacy active revision changed during migration.": [
       "MyTools.cs"
     ],
-    "The matching server initializes and advertises tools; close this window and ask your AI app to call revit_ping to check Revit access.": [
-      "ConnectionCheck.cs"
-    ],
     "The mcp_servers table uses an inline or dotted layout the add-in does not edit.": [
       "TomlConfigEditor.cs"
-    ],
-    "The new language starts after you restart Revit.": [
-      "LanguageWindow.xaml"
     ],
     "The newest change in Revit is a temporary view change (revit_isolate). Earlier MCP actions can no longer be undone with revit_undo_last; use Undo in Revit if you need to revert them.": [
       "UndoEligibility.cs"
@@ -3411,6 +3404,9 @@
     "The server did not advertise tools; reinstall Model MCP.": [
       "ConnectionCheck.cs"
     ],
+    "The server starts and offers its tools.": [
+      "ConnectionCheck.cs"
+    ],
     "The server version does not match this add-in; reinstall the matching release.": [
       "ConnectionCheck.cs"
     ],
@@ -3461,9 +3457,6 @@
     ],
     "The tool did not supply a declared output file.": [
       "PackRunArtifacts.cs"
-    ],
-    "The tool manages its own transactions": [
-      "ToolEditDialog.cs"
     ],
     "The tool returned an invalid receipt row.": [
       "PackRunData.cs"
@@ -3522,23 +3515,20 @@
     "Then ask: \"{0}\"": [
       "ConnectText.cs"
     ],
-    "They hold activity logs, settings and the HTTP access key, saved tools and packs, and audit history.": [
-      "AboutWindow.xaml.cs"
-    ],
     "This Revit": [
       "ConnectionCheck.cs"
     ],
     "This action does not approve or run the pack's tools.": [
       "PackBridgeHandlers.cs"
     ],
-    "This deletes the following folders and everything in them:": [
+    "This deletes the tool and all its saved versions. You cannot undo this.": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "This deletes the tool and all its saved versions. You cannot undo this. This tool is part of the pack {0}.": [
+      "CatalogueWindow.xaml.cs"
+    ],
+    "This deletes your saved tools, packs, settings, access key and history from this computer.": [
       "AboutWindow.xaml.cs"
-    ],
-    "This deletes the saved tool and all its revisions. Deletion cannot be undone.": [
-      "CatalogueWindow.xaml.cs"
-    ],
-    "This deletes the saved tool and all its revisions. Deletion cannot be undone. This tool belongs to pack {0}.": [
-      "CatalogueWindow.xaml.cs"
     ],
     "This file exceeds 50 MB. Choose a smaller spreadsheet.": [
       "PackRunInputs.cs"
@@ -3597,6 +3587,9 @@
     "This tool changes the model. Preview runs it and rolls the changes back.": [
       "RibbonToolRunner.cs"
     ],
+    "This tool manages its own model changes": [
+      "ToolEditDialog.cs"
+    ],
     "This update is temporarily blocked after a failed installation or checksum check.": [
       "UpdateService.cs"
     ],
@@ -3608,6 +3601,9 @@
     ],
     "Timed out {0} @activity title": [
       "ActivityTitleBuilder.cs"
+    ],
+    "To check Revit, close this window and ask your AI app: \"{0}\"": [
+      "ConnectText.cs"
     ],
     "Today": [
       "ActivityDayLabel.cs"
@@ -3749,11 +3745,11 @@
     "Tools could not be loaded. {0}": [
       "CatalogueWindow.xaml.cs"
     ],
+    "Tools in this group": [
+      "RibbonLayoutWindow.xaml"
+    ],
     "Tools in this pack": [
       "PackReviewWindow.xaml.cs"
-    ],
-    "Tools in this place": [
-      "RibbonLayoutWindow.xaml"
     ],
     "Tools in {0}": [
       "RibbonLayoutWindow.xaml.cs"
@@ -3830,14 +3826,8 @@
     "Unsupported tool pack formatVersion.": [
       "ToolShare.cs"
     ],
-    "Up to 15 small buttons on a panel with the group name.": [
+    "Up to 15 small buttons.": [
       "RibbonLayoutPrompts.cs"
-    ],
-    "Update": [
-      "ConnectText.cs"
-    ],
-    "Update & Review": [
-      "CatalogueWindow.Catalog.cs"
     ],
     "Update available": [
       "CatalogueWindow.Catalog.cs"
@@ -3848,14 +3838,17 @@
     "Update available: {0}. To install updates automatically, set \"updateMode\": \"auto\" in %LOCALAPPDATA%\\RevitModelMcp\\settings.json.": [
       "UpdateService.cs"
     ],
-    "Update channel: {0}": [
-      "AboutWindow.xaml.cs"
-    ],
     "Update check failed: {0}.": [
       "UpdateService.cs"
     ],
     "Update checks are disabled by the configured update policy.": [
       "UpdateService.cs"
+    ],
+    "Update connection": [
+      "ConnectText.cs"
+    ],
+    "Update connection: {0}": [
+      "ConnectText.cs"
     ],
     "Update download refused: host {0} is not allowed.": [
       "UpdatePolicy.cs"
@@ -3885,7 +3878,6 @@
       "PackBridgeHandlers.cs"
     ],
     "Update {0}": [
-      "ConnectText.cs",
       "PackReviewWindow.xaml.cs"
     ],
     "Updated to {0}": [
@@ -3893,6 +3885,18 @@
     ],
     "Updated to {0}. Restart the computer to finish the update.": [
       "UpdateService.cs"
+    ],
+    "Updates: automatic check": [
+      "AboutWindow.xaml.cs"
+    ],
+    "Updates: automatic check is off": [
+      "AboutWindow.xaml.cs"
+    ],
+    "Updates: from the Autodesk App Store": [
+      "AboutWindow.xaml.cs"
+    ],
+    "Updates: installed by your organization": [
+      "AboutWindow.xaml.cs"
     ],
     "Use Install pack for managed v2 tool packs.": [
       "ToolShare.cs"
@@ -3968,10 +3972,7 @@
     "What will change": [
       "PackReviewWindow.xaml.cs"
     ],
-    "When this is off, saved tools and Batch processing can still run C#.": [
-      "SettingsWindow.cs"
-    ],
-    "While Revit is open, a few active lock, key and instance files are recreated until Revit closes. To remove both folders completely, close Revit and run \"revit-model-mcp clear-data --yes\".": [
+    "While Revit is open, Model MCP creates a few small files again.": [
       "AboutWindow.xaml.cs"
     ],
     "Windows refused an owner change (WRITE_OWNER). The existing owner remains subject to the channel ACL check.": [
@@ -4231,9 +4232,6 @@
     "listening @channel state": [
       "HttpListenerStatus.cs"
     ],
-    "managed @update channel": [
-      "AboutWindow.xaml.cs"
-    ],
     "missing": [
       "PackReviewWindow.xaml.cs"
     ],
@@ -4261,9 +4259,6 @@
     "optional": [
       "CatalogueWindow.Cards.cs",
       "ToolShareDialogs.cs"
-    ],
-    "or save files @smaller text after the heading Can change the model": [
-      "SettingsWindow.cs"
     ],
     "parameters @tool field": [
       "ToolShareDialogs.cs"
@@ -4304,9 +4299,6 @@
     "read; revision {0}; tested Revit years: {1}. Saved C# has full Revit API and user rights.": [
       "MyToolsRibbon.cs"
     ],
-    "release @update channel": [
-      "AboutWindow.xaml.cs"
-    ],
     "remove": [
       "PackReviewWindow.xaml.cs"
     ],
@@ -4337,9 +4329,6 @@
     ],
     "source must contain 1 to 256 KB of UTF-8 text.": [
       "MyTools.cs"
-    ],
-    "store @update channel": [
-      "AboutWindow.xaml.cs"
     ],
     "tested Revit years must be between 2022 and 2027.": [
       "MyTools.cs"
@@ -4437,7 +4426,7 @@
     "{0} is a symbolic link or reparse point.": [
       "AgentSkillInstaller.cs"
     ],
-    "{0} is connected to a different version.": [
+    "{0} is connected to another version of Model MCP.": [
       "ConnectRow.cs"
     ],
     "{0} is full ({1} / {1}).": [
@@ -4459,12 +4448,11 @@
     "{0} is not connected yet.": [
       "ConnectRow.cs"
     ],
+    "{0} is not connected yet. The button connects it too.": [
+      "ConnectRow.cs"
+    ],
     "{0} is not installed.": [
       "McpClientConfigurator.cs"
-    ],
-    "{0} of {1} on ribbon": [
-      "RibbonLayoutWindow.xaml.cs",
-      "RibbonPlan.cs"
     ],
     "{0} selected": [
       "ToolShareDialogs.cs"
@@ -4802,7 +4790,7 @@
     "{0} elements affected, including dependents": [
       "PaneText.cs"
     ],
-    "{0} files will be removed. This cannot be undone.": [
+    "{0} files will be deleted. You cannot undo this.": [
       "AboutWindow.xaml.cs"
     ],
     "{0} imported tools are in the list only because the ribbon has no free place.": [
@@ -4829,6 +4817,9 @@
     ],
     "{0} tools from {1} files": [
       "ToolShareDialogs.cs"
+    ],
+    "{0} tools on the ribbon (up to {1})": [
+      "RibbonPlan.cs"
     ],
     "{0} tools were not scanned. Read their text yourself.": [
       "ToolShareDialogs.cs"

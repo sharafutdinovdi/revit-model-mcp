@@ -367,9 +367,9 @@
       "{0} elements affected, including dependents",
       "{0} elements affected, including dependents"
     ],
-    "{0} files will be removed. This cannot be undone.": [
-      "{0} files will be removed. This cannot be undone.",
-      "{0} files will be removed. This cannot be undone."
+    "{0} files will be deleted. You cannot undo this.": [
+      "{0} file will be deleted. You cannot undo this.",
+      "{0} files will be deleted. You cannot undo this."
     ],
     "{0} imported tools are in the list only because the ribbon has no free place.": [
       "{0} imported tool is in the list only because the ribbon has no free place.",
@@ -402,6 +402,10 @@
     "{0} tools from {1} files": [
       "{0} tool from {1} files",
       "{0} tools from {1} files"
+    ],
+    "{0} tools on the ribbon (up to {1})": [
+      "{0} tool on the ribbon (up to {1})",
+      "{0} tools on the ribbon (up to {1})"
     ],
     "{0} tools were not scanned. Read their text yourself.": [
       "{0} tools were not scanned. Read their text yourself.",
