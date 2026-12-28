@@ -30,14 +30,6 @@ public sealed class RevitTests : RevitApiUiTest
     [HookExecutor<RevitUiThreadExecutor>]
     public static void ActivateSessionModel()
     {
-        var dialogs = new List<string>();
-        void AnswerDialog(object? sender, DialogBoxShowingEventArgs arguments)
-        {
-            dialogs.Add(arguments.DialogId);
-            // The copy has no links next to it. Ignore them; cancel any other question instead of waiting for a person.
-            if (arguments.DialogId == "TaskDialog_Unresolved_References" && arguments.OverrideResult((int)Autodesk.Revit.UI.TaskDialogResult.CommandLink2)) return;
-            arguments.OverrideResult((int)Autodesk.Revit.UI.TaskDialogResult.Cancel);
-        }
         try
         {
             if (Directory.Exists(SessionDirectory)) Directory.Delete(SessionDirectory, true);
@@ -50,19 +42,40 @@ public sealed class RevitTests : RevitApiUiTest
             // A model without worksets opens later without questions about a copied central model.
             if (BasicFileInfo.Extract(copy).IsWorkshared)
                 options.DetachFromCentralOption = DetachFromCentralOption.DetachAndDiscardWorksets;
-            var document = Application.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(copy), options);
-            try { document.SaveAs(saved); }
-            finally { document.Close(false); }
-            UiApplication.DialogBoxShowing += AnswerDialog;
-            try { UiApplication.OpenAndActivateDocument(saved); }
-            finally { UiApplication.DialogBoxShowing -= AnswerDialog; }
+            AnswerDialogs(() =>
+            {
+                var document = Application.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(copy), options);
+                try { document.SaveAs(saved); }
+                finally { document.Close(false); }
+                return UiApplication.OpenAndActivateDocument(saved);
+            });
             _sessionFailure = null;
         }
         catch (Exception exception)
         {
             // Only the tests that need an active document fail; they repeat this message.
-            _sessionFailure = $"{exception.GetType().Name}: {exception.Message} Dialogs shown: {(dialogs.Count == 0 ? "none" : string.Join(", ", dialogs))}.";
+            _sessionFailure = $"{exception.GetType().Name}: {exception.Message}";
         }
+    }
+
+    // A dialog would stop Revit until a person answers it. A failure names every dialog that appeared.
+    private static T AnswerDialogs<T>(Func<T> open)
+    {
+        var dialogs = new List<string>();
+        void Answer(object? sender, DialogBoxShowingEventArgs arguments)
+        {
+            dialogs.Add(arguments.DialogId);
+            // The copy has no links next to it. Ignore them; cancel any other question.
+            if (arguments.DialogId == "TaskDialog_Unresolved_References" && arguments.OverrideResult((int)Autodesk.Revit.UI.TaskDialogResult.CommandLink2)) return;
+            arguments.OverrideResult((int)Autodesk.Revit.UI.TaskDialogResult.Cancel);
+        }
+        UiApplication.DialogBoxShowing += Answer;
+        try { return open(); }
+        catch (Exception exception)
+        {
+            throw new InvalidOperationException($"{exception.Message} Dialogs shown: {(dialogs.Count == 0 ? "none" : string.Join(", ", dialogs))}.", exception);
+        }
+        finally { UiApplication.DialogBoxShowing -= Answer; }
     }
 
     private static Document RequireSessionModel()
@@ -88,7 +101,7 @@ public sealed class RevitTests : RevitApiUiTest
         using var options = new OpenOptions();
         options.DetachFromCentralOption = DetachFromCentralOption.DetachAndPreserveWorksets;
         options.SetOpenWorksetsConfiguration(new WorksetConfiguration(WorksetConfigurationOption.OpenAllWorksets));
-        _document = Application.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(copy), options);
+        _document = AnswerDialogs(() => Application.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(copy), options));
         SkippedReadDiagnostics.Current = new SkippedReadDiagnostics();
     }
 
@@ -713,7 +726,7 @@ public sealed class RevitTests : RevitApiUiTest
             first.SaveAs(firstPath);
             // A file copy keeps every element ID, so only the model differs between the two calls.
             File.Copy(firstPath, secondPath);
-            second = Application.OpenDocumentFile(secondPath);
+            second = AnswerDialogs(() => Application.OpenDocumentFile(secondPath));
             var firstPreview = Delete(first, lines);
             await Assert.That(firstPreview.NeedsConfirmation).IsTrue();
             await Assert.That(firstPreview.ConfirmToken).IsNotNull();
