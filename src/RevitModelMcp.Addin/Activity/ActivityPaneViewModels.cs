@@ -70,12 +70,13 @@ public sealed class ActivityRowView(ActivityEntry entry) : Observable
     public int ChangedCount => Entry.ChangedCount;
     public int CreatedCount => Entry.CreatedCount;
     public int DeletedCount => Entry.DeletedCount;
-    public string ChangedChip => $"~{ChangedCount}";
-    public string CreatedChip => $"+{CreatedCount}";
-    public string DeletedChip => $"\u2212{DeletedCount}";
-    public string ChangedChipToolTip => PaneText.Affected(ChangedCount);
-    public string CreatedChipToolTip => PaneText.Affected(CreatedCount);
-    public string DeletedChipToolTip => PaneText.Affected(DeletedCount);
+    private bool HasOneChip => new[] { ChangedCount, CreatedCount, DeletedCount }.Count(count => count > 0) == 1;
+    public string ChangedChip => PaneText.ChangedChip(ChangedCount, HasOneChip);
+    public string CreatedChip => PaneText.CreatedChip(CreatedCount, HasOneChip);
+    public string DeletedChip => PaneText.DeletedChip(DeletedCount, HasOneChip);
+    public string ChangedChipToolTip => PaneText.ChipToolTip(PaneText.ChangedWords(ChangedCount), ChangedCount);
+    public string CreatedChipToolTip => PaneText.ChipToolTip(PaneText.CreatedWords(CreatedCount), CreatedCount);
+    public string DeletedChipToolTip => PaneText.ChipToolTip(PaneText.DeletedWords(DeletedCount), DeletedCount);
     public bool HasElements => ChangedCount + CreatedCount + DeletedCount > 0;
     public bool CanShowAll => SelectableItems.Any();
 
@@ -180,7 +181,7 @@ public sealed class QueueRowView(ScheduledJob job)
     public ScheduledJob Job { get; } = job;
     public string ClientName => ActivityTitleBuilder.ClientLabel(Job.ClientName);
     public Brush LaneBrush { get; } = ClientLane.For(job.ClientName);
-    public string Command => Job.Command;
+    public string Command => ActivityTitleBuilder.CommandLabel(Job.Command);
     public string PositionText => Job.State switch
     {
         JobState.Running => PaneText.Running,

@@ -222,6 +222,7 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -231,10 +232,12 @@
                             </Grid.ColumnDefinitions>
 
                             <TextBlock x:Name="Title" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
+                                       TextWrapping="Wrap" LineHeight="17" LineStackingStrategy="BlockLineHeight" MaxHeight="34"
                                        TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" VerticalAlignment="Center"/>
 
+                            <!-- Hidden, not collapsed: the title must not wrap again when the pointer enters the row. -->
                             <StackPanel x:Name="Actions" Grid.Column="1" Orientation="Horizontal" Margin="4,0,0,0"
-                                        Visibility="Collapsed">
+                                        Visibility="Hidden">
                                 <Button Style="{StaticResource IconButton}" ToolTip="{x:Static local:PaneText.SelectInRevit}"
                                         AutomationProperties.AutomationId="Activity.SelectInRevit" AutomationProperties.Name="{x:Static local:PaneText.SelectInRevit}"
                                         Click="OnShowClick"
@@ -303,14 +306,14 @@
                                                Visibility="{Binding DeletedCount, Converter={StaticResource CountToVisibility}}"/>
                                 </StackPanel>
 
-                                <Grid>
-                                    <TextBlock x:Name="Document" Text="{Binding DocumentTitle}" TextTrimming="CharacterEllipsis"
-                                               Foreground="{DynamicResource TextMutedBrush}" ToolTip="{Binding DocumentTitle}"/>
-                                    <TextBlock x:Name="Error" Text="{Binding ErrorText}" TextTrimming="CharacterEllipsis"
-                                               Foreground="{DynamicResource FailedBrush}" ToolTip="{Binding ErrorText}"
-                                               Visibility="Collapsed"/>
-                                </Grid>
+                                <TextBlock Text="{Binding DocumentTitle}" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource TextMutedBrush}" ToolTip="{Binding DocumentTitle}"/>
                             </DockPanel>
+
+                            <TextBlock Grid.Row="2" Grid.ColumnSpan="4" Text="{Binding ErrorText}" Margin="0,2,0,0"
+                                       TextWrapping="Wrap" LineHeight="16" LineStackingStrategy="BlockLineHeight" MaxHeight="48"
+                                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource FailedBrush}" ToolTip="{Binding ErrorText}"
+                                       Visibility="{Binding ErrorText, Converter={StaticResource StringToVisibility}}"/>
                         </Grid>
 
                         <StackPanel x:Name="Details" Margin="0,8,0,0" ClipToBounds="True"
@@ -360,10 +363,6 @@
                     <DataTrigger Binding="{Binding IsUndone}" Value="True">
                         <Setter TargetName="Title" Property="TextDecorations" Value="Strikethrough"/>
                         <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding IsFailed}" Value="True">
-                        <Setter TargetName="Document" Property="Visibility" Value="Collapsed"/>
-                        <Setter TargetName="Error" Property="Visibility" Value="Visible"/>
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
@@ -461,7 +460,7 @@
                                             <TextBlock Grid.Column="1" Margin="8,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding PositionText}">
                                                 <Run Text="{Binding ClientName, Mode=OneWay}" Foreground="{Binding LaneBrush, Mode=OneWay}"/>
                                                 <Run Text="·" Foreground="{DynamicResource TextMutedBrush}"/>
-                                                <Run Text="{Binding Command, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11"/>
+                                                <Run Text="{Binding Command, Mode=OneWay}"/>
                                                 <Run Text="·" Foreground="{DynamicResource TextMutedBrush}"/>
                                                 <Run Text="{Binding PositionText, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}"/>
                                             </TextBlock>

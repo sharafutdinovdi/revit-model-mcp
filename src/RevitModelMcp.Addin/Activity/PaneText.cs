@@ -6,7 +6,7 @@ namespace RevitModelMcp.Activity;
 /// <summary>Activity pane and ribbon text in the interface language.</summary>
 public static class PaneText
 {
-    public static string Caption => Loc.T("MCP activity");
+    public static string Caption => Loc.T("Model MCP activity");
     public static string RibbonButton => Loc.T("Activity");
     public static string Now => Loc.T("Now");
     public static string WaitingRevit => Loc.T("Waiting for Revit to be free");
@@ -15,7 +15,7 @@ public static class PaneText
     public static string Review => Loc.T("Review");
     public static string Cancel => Loc.T("Cancel");
     public static string Undo => Loc.T("Undo");
-    public static string DryRunTag => Loc.T("dry run");
+    public static string DryRunTag => Loc.T("preview", "activity tag");
     public static string UndoneTag => Loc.T("undone");
     public static string FailedTag => Loc.T("failed", "activity tag");
     public static string ReadOnly => Loc.T("Read-only: agents cannot change the model");
@@ -35,7 +35,7 @@ public static class PaneText
     public static string IsolateTransaction => Loc.T("Isolate MCP elements");
     public static string OpenDocumentToSelect => Loc.T("Open this document to select elements");
     public static string NothingSelectable => Loc.T("No existing elements to select");
-    public static string ProvisionalToolTip => Loc.T("Created by a dry run and rolled back; not selectable");
+    public static string ProvisionalToolTip => Loc.T("Created in a preview and undone, so you cannot select it");
     public static string DeletedItemToolTip => Loc.T("Deleted; not selectable");
 
     public static string ChangedSection => Spaced(Loc.T("Changed", "elements"));
@@ -47,6 +47,17 @@ public static class PaneText
     public static string Copied(int count) => Loc.N("Copied {0} ID", "Copied {0} IDs", count);
 
     public static string QueuePosition(int position) => Loc.F("#{0} in queue", position);
+
+    /// <summary>The row chips. Words fit for one kind of change; more kinds use short signs, and the tooltip has the words.</summary>
+    public static string ChangedChip(int count, bool useWords) => useWords ? ChangedWords(count) : $"~{count}";
+    public static string CreatedChip(int count, bool useWords) => useWords ? CreatedWords(count) : $"+{count}";
+    public static string DeletedChip(int count, bool useWords) => useWords ? DeletedWords(count) : $"\u2212{count}";
+
+    public static string ChipToolTip(string words, int count) => words + Environment.NewLine + Affected(count);
+
+    public static string ChangedWords(int count) => Loc.N("{0} changed", "{0} changed", count);
+    public static string CreatedWords(int count) => Loc.N("{0} added", "{0} added", count);
+    public static string DeletedWords(int count) => Loc.N("{0} deleted", "{0} deleted", count);
 
     /// <summary>The English text has one form. The plural call lets other languages have more.</summary>
     public static string Affected(int count) => Loc.N(
@@ -61,7 +72,7 @@ public static class PaneText
     {
         "done" => Loc.T("done", "activity state"),
         "failed" => Loc.T("failed", "activity state"),
-        "dry_run" => Loc.T("dry_run", "activity state"),
+        "dry_run" => DryRunTag,
         _ => state
     };
 
