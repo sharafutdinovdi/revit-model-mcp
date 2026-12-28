@@ -9,8 +9,9 @@ description: "Model MCP validation evidence for releases, server packaging, Revi
 I run the release check from a Windows checkout with elevated Windows PowerShell 5.1, `uv`, GitHub CLI, an interactive Windows logon and supported Revit installations.
 The HTTP check creates and removes a URL reservation for its allocated loopback port.
 I use disposable test models with exactly one `.rvt` in each `<model-directory>\<year>` directory; linked files belong in subdirectories.
-I close selected Revit years before installation and leave the workstation read-only lock off.
-The check temporarily changes the shared settings and read-only lock; I reserve the Windows account for this check.
+I close Revit and the AI apps that use Model MCP; the check refuses to start while Revit is running.
+I turn read-only off first; the check also refuses to start while it is on.
+I do not use Model MCP in this Windows account until the check ends.
 
 ```powershell
 .\build\release-smoke.ps1 -Tag v0.9.1 -ModelDirectory .\test-models
@@ -18,10 +19,37 @@ The check temporarily changes the shared settings and read-only lock; I reserve 
 
 For a local checkout build, I replace `-Tag` with `-BuildDirectory .` and optionally select years with `-Years 2024,2026`.
 The default selects all installed supported years.
-Tag mode downloads the SingleUser MSI and checksums, verifies SHA256 and `gh attestation verify`, and installs the MSI in a disposable account without an existing Model MCP MSI.
+Tag mode downloads the SingleUser MSI and checksums, verifies SHA256 and `gh attestation verify`, and installs the MSI in an account without an existing Model MCP MSI.
+For an MSI that is not published yet, I replace `-Tag` with `-Msi <path to the SingleUser .msi>`; the `Package` row records its SHA256, and there is no attestation.
 Local mode uses `install.ps1 -Source Build` and skips download and attestation.
-The check restores affected per-year add-in folders and settings, uninstalls its MSI, unlocks read-only and closes only the Revit processes it started, without saving.
-The check waits up to 60 minutes when two or more Revit processes are running.
+The check closes only the Revit process it started, without saving, and turns automatic updates off for it.
+In the dialog about an unsigned add-in, it selects `Always load` only for the Model MCP file it installed and `Do not load` for any other add-in; `dialogs.txt` of the year lists each dialog.
+
+### Your files during the check
+
+The check does not work with your files.
+It renames them in place by adding `.release-check-saved`, starts with empty folders and renames your files back at the end.
+This covers:
+
+- `%LOCALAPPDATA%\RevitModelMcp` (settings and tools) and `%LOCALAPPDATA%\revit-model-mcp`;
+- the logs in `Documents\RevitModelMcp\Logs`;
+- the Model MCP add-in files of all years from 2022 to 2027 and `%LOCALAPPDATA%\Programs\Model MCP` in Tag and MSI modes, or the add-in files of the selected years in local mode.
+
+The machine policy in `%ProgramData%` is not changed.
+The check uninstalls exactly the MSI product it installed.
+Each step is written to `%LOCALAPPDATA%\RevitModelMcp-release-check\state.json`, and this folder is deleted when everything is back.
+
+If the check is stopped (closed window, sign-out, power loss), your files keep the `.release-check-saved` names until you close Revit and put them back:
+
+```powershell
+.\build\release-smoke.ps1 -Restore
+```
+
+The next release check does the same before it starts and adds a `Recovery` row.
+If Windows has an unfinished installation, your add-ins return only after you start the checked MSI again to finish it or roll it back, and then repeat `-Restore`.
+If a step fails, the row names it; fix the cause and run the command again, and it repeats only the steps that are not done.
+Files that appeared after the check stopped are not deleted: they are renamed with `.release-check-kept-` and listed in the row.
+A Model MCP version that you installed after the check stopped stays, and your earlier add-in files get the `.release-check-kept-` name instead.
 
 ### Fixed result format
 
@@ -30,8 +58,8 @@ The terminal table and `summary.csv` use the columns `Year`, `Check`, `Result`, 
 Each successful year has `Install/start`, `Ping`, `Move`, `Undo`, `Capture`, `Read-only`, `HTTP` and `Cleanup` rows.
 A failed prerequisite adds `Setup`, `Smoke` or `Live checks`; subsequent dependent checks have no fabricated pass rows.
 Any failed row produces exit code 1.
-Evidence is retained in a timestamped directory below `%LOCALAPPDATA%\RevitModelMcp\release-checks`, or `-OutputDirectory`.
-The directory contains the table, CSV, per-year JSON responses and captured PNG.
+Evidence is retained in a timestamped directory below `%LOCALAPPDATA%\RevitModelMcp-release-checks`, or `-OutputDirectory`.
+The directory contains the table, CSV, per-year JSON responses without confirmation tokens and model paths, and captured PNG.
 
 ### Revit 2024 local build: 2026-11-08
 
