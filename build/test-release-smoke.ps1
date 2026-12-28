@@ -1,7 +1,7 @@
 # Stops a release check before each of its changes and tests that the next start puts everything back.
 # Revit, Windows Installer, netsh, the registry and the scheduler are replaced, so nothing on this computer changes.
 [CmdletBinding()]
-param([string]$Script = (Join-Path $PSScriptRoot 'release-smoke.ps1'), [string]$Folder, [int]$StopAt)
+param([string]$Script = (Join-Path $PSScriptRoot 'release-smoke.ps1'), [string]$Folder, [int]$StopAt, [ValidateSet('', 'Unregistered', 'Registered')][string]$StopInstall = '')
 $ErrorActionPreference = 'Stop'
 $child = !!$Folder
 if (!$child) { $Folder = Join-Path ([IO.Path]::GetTempPath()) ('release-smoke-' + [guid]::NewGuid().ToString('N')) }
@@ -53,7 +53,12 @@ function Start-Process {
     param($FilePath, $ArgumentList, [switch]$PassThru, [switch]$Wait)
     Step
     $code = 0
-    if ($ArgumentList -like '/i*') { Install-Files 'checked package'; Add-Content $products $checkedProduct; $world.Installed = $world.Step + 1 }
+    if ($ArgumentList -like '/i*') {
+        Install-Files 'checked package'
+        if ($StopInstall -eq 'Unregistered') { [Environment]::Exit(9) }
+        Add-Content $products $checkedProduct
+        if ($StopInstall -eq 'Registered') { [Environment]::Exit(9) }
+    }
     elseif ($world.UninstallCode) { $code = $world.UninstallCode }
     else {
         if ($ArgumentList -notlike "/x $checkedProduct *") { throw "Wrong product: $ArgumentList" }
@@ -128,7 +133,6 @@ try {
     Assert ($output -match 'Uninstall PASS' -and $output -match 'Restore\s+PASS') "The complete run did not clean up: $output"
     Assert-Same 'A complete run' $before $output
     $steps = $world.Step
-    $installed = $world.Installed
     Write-Output 'PASS: a complete run leaves everything as before.'
 
     $shell = (Microsoft.PowerShell.Management\Get-Process -Id $PID).Path
@@ -163,7 +167,7 @@ try {
     Write-Output 'PASS: a failed step is repeated alone.'
 
     Reset-User
-    & $shell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Script $Script -Folder $Folder -StopAt ($installed - 1) | Out-Null
+    & $shell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Script $Script -Folder $Folder -StopInstall Unregistered | Out-Null
     Assert ($LASTEXITCODE -eq 9) 'The check was not stopped during the installation.'
     $world.Suspended = $true
     $output = Invoke-Smoke restore
@@ -184,7 +188,7 @@ try {
     Write-Output 'PASS: the check does not start while read-only is on.'
 
     Reset-User
-    & $shell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Script $Script -Folder $Folder -StopAt $installed | Out-Null
+    & $shell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Script $Script -Folder $Folder -StopInstall Registered | Out-Null
     Assert ($LASTEXITCODE -eq 9) 'The check was not stopped after the installation.'
     Install-Files 'installed by the user later'
     Set-Content $products $otherProduct
