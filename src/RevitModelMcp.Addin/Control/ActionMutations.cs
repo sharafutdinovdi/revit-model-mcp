@@ -666,7 +666,7 @@ internal static class ActionMutations
             return types.Cast<T>().FirstOrDefault() ?? throw new ArgumentException($"{typeof(T).Name} 'default' was not found.");
         return NameLookup.Single(typeof(T).Name, name, types.Cast<T>().ToList(),
             type => $"{type.FamilyName}: {type.Name} ({RevitValueReader.GetId(type.Id)})",
-            type => $"{type.FamilyName}: {type.Name}", type => type.Name);
+            type => [$"{type.FamilyName}: {type.Name}"], type => [type.Name]);
     }
 
     private static Connector NearestConnector(MEPCurve segment, XYZ point) =>
@@ -1112,9 +1112,8 @@ internal static class ActionMutations
         using var sheets = document.CollectElements().OfClass<ViewSheet>();
         var sheet = NameLookup.Single("Sheet", action.Sheet!, sheets.Cast<ViewSheet>().ToList(),
             candidate => $"{candidate.SheetNumber}: {candidate.Name} ({RevitValueReader.GetId(candidate.Id)})",
-            candidate => candidate.SheetNumber,
-            candidate => RevitValueReader.GetId(candidate.Id).ToString(CultureInfo.InvariantCulture),
-            candidate => candidate.Name);
+            candidate => [candidate.SheetNumber, RevitValueReader.GetId(candidate.Id).ToString(CultureInfo.InvariantCulture)],
+            candidate => [candidate.Name]);
         var outline = sheet.Outline
             ?? throw new InvalidOperationException($"Sheet '{sheet.Name}' has no outline.");
         var gap = Millimeters(20);
