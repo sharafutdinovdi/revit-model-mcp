@@ -54,7 +54,7 @@ public static class PaneText
 
     /// <summary>The client name of a row. Notices of the add-in itself are stored with the client name "System".</summary>
     public static string Client(ActivityEntry entry) =>
-        entry.Command == "system-notice" ? Loc.T("System", "client name") : entry.ClientName;
+        entry.Command == "system-notice" ? Loc.T("System", "client name") : ActivityTitleBuilder.ClientLabel(entry.ClientName);
 
     /// <summary>The state of an entry in the dialog that replaces the pane while no document is open.</summary>
     public static string State(string state) => state switch

@@ -9,6 +9,14 @@ namespace RevitModelMcp.Core.Activity;
 /// </summary>
 public static class ActivityTitleBuilder
 {
+    /// <summary>The name of an AI app for display. The two names set by Model MCP itself are translated.</summary>
+    public static string ClientLabel(string clientName) => clientName switch
+    {
+        "unknown" => Loc.T("unknown", "client name"),
+        "Ribbon" => Loc.T("Ribbon", "client name"),
+        _ => clientName
+    };
+
     /// <summary>
     /// Title of a recorded activity row. Uses the action's own target count when the entry has one, so a
     /// job that touches dependents as a side effect (moving a link along with the dimensions that follow

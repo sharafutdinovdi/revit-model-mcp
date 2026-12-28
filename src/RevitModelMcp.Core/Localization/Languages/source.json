@@ -2544,6 +2544,9 @@
     "Revit rolls back model changes. File, process, network, and explicit save effects are not rolled back.": [
       "CodeReviews.cs"
     ],
+    "Ribbon @client name": [
+      "ActivityTitleBuilder.cs"
+    ],
     "Ribbon preview": [
       "RibbonLayoutWindow.xaml"
     ],
@@ -4379,6 +4382,9 @@
     ],
     "undone": [
       "PaneText.cs"
+    ],
+    "unknown @client name": [
+      "ActivityTitleBuilder.cs"
     ],
     "user or computer name": [
       "ToolShareDialogs.cs"

@@ -152,7 +152,7 @@ public partial class ActivityPaneView : UserControl
         State.IsRunning = live?.State == JobState.Running;
         if (live is not null)
         {
-            State.LiveClient = live.ClientName;
+            State.LiveClient = ActivityTitleBuilder.ClientLabel(live.ClientName);
             State.LiveLane = ClientLane.For(live.ClientName);
             State.LiveTitle = live.State switch
             {

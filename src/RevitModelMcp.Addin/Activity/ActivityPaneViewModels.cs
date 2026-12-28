@@ -178,7 +178,7 @@ public sealed class ActivityElementRefView(ActivityElementRef reference, bool is
 public sealed class QueueRowView(ScheduledJob job)
 {
     public ScheduledJob Job { get; } = job;
-    public string ClientName => Job.ClientName;
+    public string ClientName => ActivityTitleBuilder.ClientLabel(Job.ClientName);
     public Brush LaneBrush { get; } = ClientLane.For(job.ClientName);
     public string Command => Job.Command;
     public string PositionText => Job.State switch

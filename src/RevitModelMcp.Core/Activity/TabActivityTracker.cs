@@ -107,8 +107,8 @@ public sealed class TabActivityTracker(Func<DateTimeOffset> clock)
     private static DateTimeOffset Later(DateTimeOffset first, DateTimeOffset second) => first > second ? first : second;
 
     private static string ToolTip(Job job) => job.Step is >= 0 && job.Total is > 0
-        ? Loc.F("Model MCP: {0} running {1}, step {2} of {3}", job.ClientName, job.Summary, job.Step, job.Total)
-        : Loc.F("Model MCP: {0} running {1}", job.ClientName, job.Summary);
+        ? Loc.F("Model MCP: {0} running {1}, step {2} of {3}", ActivityTitleBuilder.ClientLabel(job.ClientName), job.Summary, job.Step, job.Total)
+        : Loc.F("Model MCP: {0} running {1}", ActivityTitleBuilder.ClientLabel(job.ClientName), job.Summary);
 
     private sealed class Job(string documentId, string clientName, string summary, bool isAction)
     {
