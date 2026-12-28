@@ -2,26 +2,83 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Events;
+using Autodesk.Revit.UI.Events;
 using Nice3point.TUnit.Revit;
+using Nice3point.TUnit.Revit.Executors;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
+using TUnit.Core.Executors;
 
 namespace RevitModelMcp.Addin.Tests;
 
 public sealed class RevitTests : RevitApiUiTest
 {
+    private static readonly string SessionDirectory = Path.Combine(Path.GetTempPath(), "rmm-addin-tests", "session");
+    private static string? _sessionFailure = "The class setup did not run.";
     private static Autodesk.Revit.ApplicationServices.Application Application => UiApplication.Application;
     private Document? _document;
     private string? _directory;
     private Document Model => _document ?? throw new InvalidOperationException("The model is not open.");
     private static Assembly Addin => typeof(RevitModelMcp.Application).Assembly;
+    private static string SourceModel => Environment.GetEnvironmentVariable("RMM_TEST_MODEL")
+        ?? @"C:\Projects\rmm-test\2027\Snowdon Towers Sample Architectural.rvt";
+
+    // Revit cannot close its active document through the API, so tests that activate another document need a saved one to return to.
+    // The copy stays open until Revit closes; the next run replaces it.
+    [Before(Class)]
+    [HookExecutor<RevitUiThreadExecutor>]
+    public static void ActivateSessionModel()
+    {
+        var dialogs = new List<string>();
+        void AnswerDialog(object? sender, DialogBoxShowingEventArgs arguments)
+        {
+            dialogs.Add(arguments.DialogId);
+            // The copy has no links next to it. Ignore them; cancel any other question instead of waiting for a person.
+            if (arguments.DialogId == "TaskDialog_Unresolved_References" && arguments.OverrideResult((int)Autodesk.Revit.UI.TaskDialogResult.CommandLink2)) return;
+            arguments.OverrideResult((int)Autodesk.Revit.UI.TaskDialogResult.Cancel);
+        }
+        try
+        {
+            if (Directory.Exists(SessionDirectory)) Directory.Delete(SessionDirectory, true);
+            Directory.CreateDirectory(SessionDirectory);
+            var copy = Path.Combine(SessionDirectory, "source.rvt");
+            File.Copy(SourceModel, copy);
+            File.SetAttributes(copy, FileAttributes.Normal);
+            var saved = Path.Combine(SessionDirectory, "rmm-session.rvt");
+            using var options = new OpenOptions();
+            // A model without worksets opens later without questions about a copied central model.
+            if (BasicFileInfo.Extract(copy).IsWorkshared)
+                options.DetachFromCentralOption = DetachFromCentralOption.DetachAndDiscardWorksets;
+            var document = Application.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(copy), options);
+            try { document.SaveAs(saved); }
+            finally { document.Close(false); }
+            UiApplication.DialogBoxShowing += AnswerDialog;
+            try { UiApplication.OpenAndActivateDocument(saved); }
+            finally { UiApplication.DialogBoxShowing -= AnswerDialog; }
+            _sessionFailure = null;
+        }
+        catch (Exception exception)
+        {
+            // Only the tests that need an active document fail; they repeat this message.
+            _sessionFailure = $"{exception.GetType().Name}: {exception.Message} Dialogs shown: {(dialogs.Count == 0 ? "none" : string.Join(", ", dialogs))}.";
+        }
+    }
+
+    private static Document RequireSessionModel()
+    {
+        if (_sessionFailure is not null)
+            throw new InvalidOperationException($"Could not open a saved copy of '{SourceModel}' as the active document. {_sessionFailure}");
+        var active = UiApplication.ActiveUIDocument?.Document;
+        if (active is null || !File.Exists(active.PathName))
+            throw new InvalidOperationException($"The active document is '{active?.Title ?? "none"}', but a saved document is needed to return to.");
+        return active;
+    }
 
     [Before(Test)]
     public void OpenModel()
     {
-        var source = Environment.GetEnvironmentVariable("RMM_TEST_MODEL")
-            ?? @"C:\Projects\rmm-test\2027\Snowdon Towers Sample Architectural.rvt";
+        var source = SourceModel;
         if (!File.Exists(source)) Skip.Test($"Set RMM_TEST_MODEL to an existing Revit model: {source}");
         _directory = Path.Combine(Path.GetTempPath(), "rmm-addin-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_directory);
@@ -53,9 +110,7 @@ public sealed class RevitTests : RevitApiUiTest
     [Arguments(true, true)]
     public async Task ShowFarWallFromScheduleCompletesWithinThirtySecondsAsync(bool planAlreadyOpen, bool wallOutsideCrop)
     {
-        var original = UiApplication.ActiveUIDocument?.Document;
-        if (original is null || !File.Exists(original.PathName))
-            Skip.Test("Showing elements requires a saved active document for restoring the UI session.");
+        var original = RequireSessionModel();
         var template = Environment.GetEnvironmentVariable("RMM_TEST_PROJECT_TEMPLATE")
             ?? Application.DefaultProjectTemplate;
         if (!File.Exists(template)) Skip.Test("Set RMM_TEST_PROJECT_TEMPLATE to an existing project template.");
@@ -127,7 +182,7 @@ public sealed class RevitTests : RevitApiUiTest
         {
             if (shownDocument is { IsValidObject: true })
             {
-                UiApplication.OpenAndActivateDocument(original!.PathName);
+                UiApplication.OpenAndActivateDocument(original.PathName);
                 shownDocument.Close(false);
             }
         }
@@ -592,6 +647,107 @@ public sealed class RevitTests : RevitApiUiTest
     }
 
     [Test]
+    public async Task DeletePreviewOfLevelWithWallsMatchesDeletionAsync()
+    {
+        const int wallCount = 3;
+        long level;
+        List<long> walls;
+        using (var seed = new Transaction(Model, "RMM test seed"))
+        {
+            seed.Start();
+            // Far from the building, so no existing element joins the walls or depends on the level.
+            var created = Level.Create(Model, 2000);
+            var wallType = new FilteredElementCollector(Model).OfClass(typeof(WallType)).Cast<WallType>()
+                .First(type => type.Kind == WallKind.Basic);
+            walls = Enumerable.Range(0, wallCount).Select(index => Id(Wall.Create(Model,
+                Line.CreateBound(new XYZ(2000, 2000 + index * 20, 2000), new XYZ(2010, 2000 + index * 20, 2000)),
+                wallType.Id, created.Id, 10, 0, false, false).Id)).ToList();
+            level = Id(created.Id);
+            seed.Commit();
+        }
+        var before = InstanceIds(Model);
+
+        var preview = Delete(Model, [level], dryRun: true);
+
+        await Assert.That(preview.RolledBack).IsTrue();
+        await Assert.That(InstanceIds(Model).SetEquals(before)).IsTrue();
+        var impact = preview.DeleteImpact!;
+        await Assert.That(impact.RequestedCount).IsEqualTo(1);
+        await Assert.That(impact.CascadedCount).IsGreaterThanOrEqualTo(wallCount);
+        // The preview can name elements that the collector does not return, so both sources count.
+        var categories = before.Union(preview.Verification!.Changed!)
+            .ToDictionary(id => id, id => Model.GetElement(CreateId(id))?.Category?.Name ?? string.Empty);
+        var wallCategory = categories[walls[0]];
+
+        var deletion = Delete(Model, [level]);
+
+        var removed = categories.Where(pair => Model.GetElement(CreateId(pair.Key)) is null).ToList();
+        await Assert.That(walls.All(id => removed.Any(pair => pair.Key == id))).IsTrue();
+        await Assert.That(impact.TotalDeletedCount).IsEqualTo(removed.Count);
+        await Assert.That(deletion.Count).IsEqualTo(removed.Count);
+        await Assert.That(impact.Categories.Single(item => item.Category == wallCategory).Count).IsEqualTo(wallCount);
+        foreach (var group in removed.Where(pair => pair.Value.Length > 0).GroupBy(pair => pair.Value))
+            await Assert.That(impact.Categories.Single(item => item.Category == group.Key).Count).IsEqualTo(group.Count());
+    }
+
+    [Test]
+    public async Task DeleteConfirmationFromOneModelIsRefusedInAnotherAsync()
+    {
+        const int lineCount = DeletionPolicy.ConfirmationThreshold + 1;
+        var firstPath = Path.Combine(_directory!, "first.rvt");
+        var secondPath = Path.Combine(_directory!, "second.rvt");
+        List<long> lines;
+        Document? second = null;
+        var first = Application.NewProjectDocument(UnitSystem.Metric);
+        try
+        {
+            using (var seed = new Transaction(first, "RMM test seed"))
+            {
+                seed.Start();
+                using var plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero);
+                var sketch = SketchPlane.Create(first, plane);
+                lines = Enumerable.Range(0, lineCount).Select(index => Id(first.Create.NewModelCurve(
+                    Line.CreateBound(new XYZ(0, index, 0), new XYZ(10, index, 0)), sketch).Id)).ToList();
+                seed.Commit();
+            }
+            first.SaveAs(firstPath);
+            // A file copy keeps every element ID, so only the model differs between the two calls.
+            File.Copy(firstPath, secondPath);
+            second = Application.OpenDocumentFile(secondPath);
+            var firstPreview = Delete(first, lines);
+            await Assert.That(firstPreview.NeedsConfirmation).IsTrue();
+            await Assert.That(firstPreview.ConfirmToken).IsNotNull();
+
+            await Assert.That(() => Delete(second, lines, token: firstPreview.ConfirmToken)).Throws<InvalidOperationException>();
+
+            await Assert.That(lines.All(id => second.GetElement(CreateId(id)) is not null)).IsTrue();
+            await Assert.That(lines.All(id => first.GetElement(CreateId(id)) is not null)).IsTrue();
+            // The same call with a token of the second model works, so the first token was the only reason for the refusal.
+            var secondPreview = Delete(second, lines);
+            await Assert.That(lines.All(id => second.GetElement(CreateId(id)) is not null)).IsTrue();
+            Delete(second, lines, token: secondPreview.ConfirmToken);
+            await Assert.That(lines.All(id => second.GetElement(CreateId(id)) is null)).IsTrue();
+            await Assert.That(lines.All(id => first.GetElement(CreateId(id)) is not null)).IsTrue();
+        }
+        finally
+        {
+            second?.Close(false);
+            first.Close(false);
+        }
+    }
+
+    private static HashSet<long> InstanceIds(Document document) =>
+        new FilteredElementCollector(document).WhereElementIsNotElementType().ToElementIds().Select(Id).ToHashSet();
+
+    private static ActionResultData Delete(Document document, List<long> ids, bool dryRun = false, string? token = null)
+    {
+        var failures = Activator.CreateInstance(Type("Control.ActionCommandExecutor+ActionFailures"), true);
+        return Invoke<ActionResultData>(Type("Control.ActionCommandExecutor"), null, "ExecuteStep",
+            document, null, "delete", new ActionJobContract { ElementIds = [.. ids], DryRun = dryRun, ConfirmToken = token },
+            failures, "RMM tests", false, true);
+    }
+
+    [Test]
     [Arguments("auto")]
     [Arguments("group")]
     public async Task CodeExecution_FullClassUsesHostContextAsync(string mode)
@@ -827,11 +983,60 @@ public sealed class RevitTests : RevitApiUiTest
         }
     }
 
+    [Test]
+    [Arguments("auto")]
+    [Arguments("group")]
+    public async Task CodeExecution_TimeLimitStopsEndlessLoopAndRollsBackAsync(string mode)
+    {
+        const int maxSeconds = 2;
+        var initial = Model.ProjectInformation.Number;
+        // The script ends itself after a minute, so a broken limit fails the test and does not hang Revit.
+        const string loop = """
+            var giveUp = DateTime.UtcNow.AddMinutes(1);
+            while (true) { if (DateTime.UtcNow > giveUp) throw new InvalidOperationException("The time limit did not stop the loop."); }
+            """;
+        var change = mode == "auto"
+            ? """ctx.Document.ProjectInformation.Number = "Unfinished change";"""
+            : """
+              using (var transaction = new Transaction(ctx.Document, "Unfinished change"))
+              {
+                  transaction.Start();
+                  ctx.Document.ProjectInformation.Number = "Unfinished change";
+                  transaction.Commit();
+              }
+              """;
+
+        var stopped = ExecuteCode(new ActionJobContract
+        {
+            TransactionMode = mode,
+            MaxSeconds = maxSeconds,
+            Code = "ctx.Log(\"Script ran\");\n" + change + "\n" + loop
+        });
+
+        await Assert.That(stopped.Log!).Contains("Script ran");
+        await Assert.That(stopped.CodeError).IsNotNull();
+        await Assert.That(stopped.Cancelled).IsTrue();
+        await Assert.That(stopped.RolledBack).IsTrue();
+        await Assert.That(Model.ProjectInformation.Number).IsEqualTo(initial);
+        await Assert.That(Model.IsModifiable).IsFalse();
+
+        var next = ExecuteCode(new ActionJobContract
+        {
+            TransactionMode = "auto",
+            MaxSeconds = maxSeconds,
+            Code = """ctx.Document.ProjectInformation.Number = "Next change"; return ctx.Document.Title;"""
+        });
+        await Assert.That(next.CodeError).IsNull();
+        await Assert.That(next.ReturnValue).IsEqualTo(Model.Title);
+        await Assert.That(Model.ProjectInformation.Number).IsEqualTo("Next change");
+    }
+
+    // Cooperative cancellation is on for every call that comes from a client.
     private ActionResultData ExecuteCode(ActionJobContract action)
     {
         var failures = Activator.CreateInstance(Type("Control.ActionCommandExecutor+ActionFailures"), true);
         return Invoke<ActionResultData>(Type("Control.CodeExecution"), null, "Execute",
-            UiApplication, Model, null, action, failures, "RMM tests", null, false);
+            UiApplication, Model, null, action, failures, "RMM tests", null, false, false, true);
     }
 
     [Test]
@@ -839,10 +1044,7 @@ public sealed class RevitTests : RevitApiUiTest
     [Arguments(true)]
     public async Task NewDocumentActivationFailureAccountsForReplacementDocumentAsync(bool retainActiveDocument)
     {
-        var originalActive = UiApplication.ActiveUIDocument?.Document;
-        // Revit cannot close its active document or restore a session with no active document through the API.
-        if (originalActive is null || !File.Exists(originalActive.PathName))
-            Skip.Test("Activation cleanup requires an existing saved active document for restoring the UI session.");
+        var originalActive = RequireSessionModel();
         var template = Environment.GetEnvironmentVariable("RMM_TEST_PROJECT_TEMPLATE")
             ?? Application.DefaultProjectTemplate;
         if (!File.Exists(template)) Skip.Test("Set RMM_TEST_PROJECT_TEMPLATE to an existing project template.");
@@ -869,7 +1071,7 @@ public sealed class RevitTests : RevitApiUiTest
                     if (!background.Close(false)) throw new InvalidOperationException("Could not prepare replacement activation.");
                     replacement = application.OpenAndActivateDocument(savedPath).Document;
                     identity = $"{replacement.Title} [{replacement.GetHashCode():X}]";
-                    if (!retainActiveDocument) application.OpenAndActivateDocument(originalActive!.PathName);
+                    if (!retainActiveDocument) application.OpenAndActivateDocument(originalActive.PathName);
                     injected = true;
                     throw new InvalidOperationException("Injected activation failure after opening the UI document.");
                 });
@@ -890,7 +1092,7 @@ public sealed class RevitTests : RevitApiUiTest
         {
             if (replacement is { IsValidObject: true })
             {
-                UiApplication.OpenAndActivateDocument(originalActive!.PathName);
+                UiApplication.OpenAndActivateDocument(originalActive.PathName);
                 replacement.Close(false);
             }
         }
