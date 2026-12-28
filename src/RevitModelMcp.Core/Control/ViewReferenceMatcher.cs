@@ -115,7 +115,7 @@ public static class JobTargetMatcher
                 {
                     var (title, _, documentId) = describe(match);
                     return $"{title} ({documentId})";
-                })) + ". Use a session documentId or full path.")
+                })) + ". Use the document ID from revit_documents or the full path.")
         };
     }
 

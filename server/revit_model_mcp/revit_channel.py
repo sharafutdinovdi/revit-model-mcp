@@ -1024,7 +1024,8 @@ def resolve_instance(
         )
     if len(matches) != 1:
         raise RevitChannelError(
-            "The document reference is ambiguous across Revit instances. Use a unique title or file name. "
+            "The document reference is ambiguous across Revit instances. Use the document ID "
+            "from revit_documents, or process_id if this tool has it. "
             "Matching documents: " + "; ".join(_describe_instance(item) for item in matches)
         )
     return matches[0]
