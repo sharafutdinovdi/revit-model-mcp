@@ -23,13 +23,16 @@ internal static class LinksStatusReader
                 item.Nested = type.IsNestedLink;
                 item.Instances = rvtInstances[type.Id].Count();
                 item.Pinned = rvtInstances[type.Id].Any(instance => instance.Pinned);
-                var reference = ExternalFileUtils.GetExternalFileReference(document, type.Id);
-                item.Path = Path(reference);
-                var modelPath = reference.GetAbsolutePath();
-                item.PathType = modelPath.CloudPath ? "Cloud" : modelPath.ServerPath ? "Server"
-                    : reference.PathType.ToString() is "Absolute" or "Relative" ? reference.PathType.ToString() : "Unknown";
+                item.Error = PathError($"path of RVT link type {item.TypeId}", () =>
+                {
+                    var reference = ExternalFileUtils.GetExternalFileReference(document, type.Id);
+                    item.Path = Path(reference);
+                    var modelPath = reference.GetAbsolutePath();
+                    item.PathType = modelPath.CloudPath ? "Cloud" : modelPath.ServerPath ? "Server"
+                        : reference.PathType.ToString() is "Absolute" or "Relative" ? reference.PathType.ToString() : "Unknown";
+                });
             }
-            catch (Exception exception) { item.Status = "Other"; item.Error = exception.Message; PluginLog.Skipped($"RVT link type {item.TypeId}", exception); }
+            catch (Exception exception) { item.Error = exception.Message; PluginLog.Skipped($"RVT link type {item.TypeId}", exception); }
             result.Summary.Rvt++;
             if (item.Status == "Loaded") result.Summary.RvtLoaded++;
             if (result.RvtLinks.Count < listLimit) result.RvtLinks.Add(item);
@@ -48,11 +51,11 @@ internal static class LinksStatusReader
                 {
                     var reference = ExternalFileUtils.GetExternalFileReference(document, type.Id);
                     item.Status = Status(reference.GetLinkedFileStatus().ToString());
-                    item.Path = Path(reference);
+                    item.Error = PathError($"path of CAD link type {item.TypeId}", () => item.Path = Path(reference));
                 }
                 else item.Status = "Loaded";
             }
-            catch (Exception exception) { item.Status = "Other"; item.Error = exception.Message; PluginLog.Skipped($"CAD link type {item.TypeId}", exception); }
+            catch (Exception exception) { item.Error = exception.Message; PluginLog.Skipped($"CAD link type {item.TypeId}", exception); }
             result.Summary.Cad++;
             if (result.CadLinks.Count < listLimit) result.CadLinks.Add(item);
         }
@@ -64,10 +67,10 @@ internal static class LinksStatusReader
             {
                 item.Name = type.Name;
                 item.Instances = images[type.Id].Count();
-                item.Path = type.Path;
                 item.Status = type.Status.ToString();
+                item.Error = PathError($"path of image type {item.TypeId}", () => item.Path = type.Path);
             }
-            catch (Exception exception) { item.Status = "Other"; item.Error = exception.Message; PluginLog.Skipped($"image type {item.TypeId}", exception); }
+            catch (Exception exception) { item.Error = exception.Message; PluginLog.Skipped($"image type {item.TypeId}", exception); }
             result.Summary.Images++;
             if (result.Images.Count < listLimit) result.Images.Add(item);
         }
@@ -81,6 +84,21 @@ internal static class LinksStatusReader
     {
         using var collector = new FilteredElementCollector(document).OfClass(typeof(T));
         return collector.Cast<T>().OrderBy(element => RevitValueReader.GetId(element.Id)).ToList();
+    }
+
+    /// <summary>Links from external servers can have a status but no readable path; the status stays.</summary>
+    private static string? PathError(string what, Action read)
+    {
+        try
+        {
+            read();
+            return null;
+        }
+        catch (Exception exception)
+        {
+            PluginLog.Skipped(what, exception);
+            return $"The path is not available: {exception.Message}";
+        }
     }
 
     private static string Path(ExternalFileReference reference) =>
