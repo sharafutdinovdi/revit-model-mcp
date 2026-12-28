@@ -196,11 +196,7 @@ def render_ribbon_icons(browser: Browser) -> None:
 
 
 def tooltip_svg(name: str, scheme: str) -> str:
-    """Build a static feature card using the ribbon masters and their palette.
-
-    The interface has many languages, so bars stand for text. Only product names
-    and language names are readable.
-    """
+    """Build a static feature card using the ribbon masters and their palette."""
     dark = scheme == "dark"
     background, surface, border = (
         ("#202020", "#2B2B2B", "#505050") if dark else ("#F5F5F5", "#FFFFFF", "#D8D8D8")
@@ -209,9 +205,6 @@ def tooltip_svg(name: str, scheme: str) -> str:
 
     def label(x: int, y: int, text: str, size: int = 14, colour: str = neutral) -> str:
         return f'<text x="{x}" y="{y}" fill="{colour}" font-family="Arial, sans-serif" font-size="{size}">{text}</text>'
-
-    def bar(x: int, y: int, width: int, colour: str = neutral, height: int = 8) -> str:
-        return f'<rect x="{x}" y="{y - height}" width="{width}" height="{height}" rx="{height // 2}" fill="{colour}" opacity="0.45"/>'
 
     def card(x: int, y: int, width: int, height: int) -> str:
         return f'<rect x="{x}" y="{y}" width="{width}" height="{height}" rx="8" fill="{surface}" stroke="{border}"/>'
@@ -226,15 +219,23 @@ def tooltip_svg(name: str, scheme: str) -> str:
 
     titles = {
         "logo": "Model MCP",
+        "about": "About",
+        "update": "Check for updates",
+        "settings": "Local settings",
         "language": "English · Українська · 日本語",
+        "mytools": "My tools",
+        "connect": "Connect AI app",
+        "activity": "MCP activity",
+        "readonly": "Read-only",
+        "help": "Documentation",
+        "issue": "Report an issue",
+        "support": "Support development",
     }
     parts = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="340" height="200" viewBox="0 0 340 200">',
         f'<rect width="340" height="200" fill="{background}"/>',
         glyph("locked" if name == "readonly" else name, 16, 14),
-        label(60, 36, titles[name], 18)
-        if name in titles
-        else bar(60, 36, 140, height=12),
+        label(60, 36, titles[name], 18),
     ]
     if name == "connect":
         parts.append(
@@ -247,13 +248,19 @@ def tooltip_svg(name: str, scheme: str) -> str:
             (card(210, 85, 112, 74), glyph("logo", 249, 91), label(247, 145, "Revit"))
         )
     elif name == "activity":
-        for index, (title, state) in enumerate(((74, 36), (128, 54), (84, 46))):
+        for index, (title, state) in enumerate(
+            (
+                ("Read model", "Done"),
+                ("Update parameters", "Running"),
+                ("Export view", "Queued"),
+            )
+        ):
             y = 63 + index * 40
             parts.extend(
                 (
                     card(16, y, 308, 34),
-                    bar(28, y + 21, title),
-                    bar(312 - state, y + 21, state, accent),
+                    label(28, y + 22, title),
+                    label(249, y + 22, state, 12, accent),
                 )
             )
     elif name == "readonly":
@@ -261,21 +268,25 @@ def tooltip_svg(name: str, scheme: str) -> str:
             (
                 card(16, 64, 308, 116),
                 glyph("locked", 30, 91, 58),
-                bar(104, 97, 148, height=10),
-                bar(104, 126, 190),
-                bar(104, 155, 164, accent),
+                label(104, 93, "One workstation lock", 16),
+                label(104, 122, "All running Revit versions"),
+                label(104, 151, "Chat unlock: confirm first", 14, accent),
             )
         )
     elif name == "logo":
         for index, (icon_name, title) in enumerate(
-            (("about", 48), ("update", 124), ("settings", 62))
+            (
+                ("about", "About"),
+                ("update", "Check for updates"),
+                ("settings", "Settings"),
+            )
         ):
             y = 61 + index * 41
             parts.extend(
                 (
                     card(16, y, 308, 35),
                     glyph(icon_name, 25, y + 5, 24),
-                    bar(62, y + 22, title),
+                    label(62, y + 23, title),
                 )
             )
     elif name == "about":
@@ -284,8 +295,8 @@ def tooltip_svg(name: str, scheme: str) -> str:
                 card(16, 64, 308, 116),
                 glyph("logo", 34, 89, 64),
                 label(119, 93, "Model MCP", 18),
-                bar(119, 122, 140),
-                bar(119, 150, 104, accent),
+                label(119, 122, "Version / Revit year"),
+                label(119, 150, "Update channel", 14, accent),
             )
         )
     elif name == "update":
@@ -293,9 +304,9 @@ def tooltip_svg(name: str, scheme: str) -> str:
             (
                 card(16, 64, 308, 116),
                 glyph("update", 34, 90, 60),
-                bar(115, 99, 104),
-                bar(115, 128, 150),
-                bar(115, 157, 118, accent),
+                label(115, 99, "Check release"),
+                label(115, 128, "Follow update policy"),
+                label(115, 157, "Result in Activity", 14, accent),
             )
         )
     elif name == "mytools":
@@ -303,9 +314,9 @@ def tooltip_svg(name: str, scheme: str) -> str:
             (
                 card(16, 64, 308, 116),
                 glyph("mytools", 32, 91, 58),
-                bar(109, 98, 156),
-                bar(109, 126, 132, accent),
-                bar(109, 154, 168),
+                label(109, 96, "Review saved C# tools"),
+                label(109, 126, "Show code or delete", 14, accent),
+                label(109, 154, "Run through the AI app"),
             )
         )
     elif name == "settings":
@@ -313,9 +324,9 @@ def tooltip_svg(name: str, scheme: str) -> str:
             (
                 card(16, 64, 308, 116),
                 glyph("settings", 32, 91, 58),
-                bar(109, 98, 110),
-                bar(109, 126, 90, accent),
-                bar(109, 154, 124),
+                label(109, 96, "Settings folder"),
+                label(109, 126, "settings.json", 14, accent),
+                label(109, 154, "Local policy files"),
             )
         )
     elif name == "language":
@@ -334,18 +345,18 @@ def tooltip_svg(name: str, scheme: str) -> str:
             (
                 card(16, 64, 308, 116),
                 glyph("help", 32, 91, 58),
-                bar(109, 98, 92),
-                bar(109, 126, 148, accent),
-                bar(109, 154, 122),
+                label(109, 96, "Setup guide"),
+                label(109, 126, "Tools and workflows", 14, accent),
+                label(109, 154, "Revit model help"),
             )
         )
     elif name == "issue":
         parts.extend(
             (
                 card(16, 64, 308, 116),
-                label(32, 92, "GitHub", 16, accent),
-                bar(32, 123, 130),
-                bar(32, 151, 210),
+                label(32, 92, "GitHub issues", 16, accent),
+                label(32, 123, "What happened?"),
+                label(32, 151, "Version + steps to reproduce"),
             )
         )
     elif name == "support":
@@ -354,8 +365,8 @@ def tooltip_svg(name: str, scheme: str) -> str:
                 card(16, 64, 308, 116),
                 glyph("support", 32, 88, 64),
                 label(119, 106, "Ko-fi", 25, accent),
-                bar(119, 136, 118),
-                bar(119, 158, 150),
+                label(119, 136, "Keep Model MCP"),
+                label(119, 158, "free and open source"),
             )
         )
     parts.append("</svg>")

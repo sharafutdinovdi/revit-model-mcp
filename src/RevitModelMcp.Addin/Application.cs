@@ -478,8 +478,10 @@ public sealed class Application : ExternalApplication
         var suffix = dark ? "-dark" : string.Empty;
         button.Image = icon == "Logo" ? BimIconKit.RenderLogoBitmap(16) : BimIconKit.RenderRibbonBitmap(glyph, accent, 16, dark);
         button.LargeImage = icon == "Logo" ? BimIconKit.RenderLogoBitmap(32) : BimIconKit.RenderRibbonBitmap(glyph, accent, 32, dark);
-        button.ToolTipImage = new System.Windows.Media.Imaging.BitmapImage(
-            new Uri($"pack://application:,,,/RevitModelMcp;component/Resources/Icons/{icon}Tooltip{suffix}.png"));
+        // The pictures contain English words, except the one with the languages themselves.
+        if (Loc.Language == "en" || icon == "Language")
+            button.ToolTipImage = new System.Windows.Media.Imaging.BitmapImage(
+                new Uri($"pack://application:,,,/RevitModelMcp;component/Resources/Icons/{icon}Tooltip{suffix}.png"));
     }
 
     /// <summary>Re-reads document titles, for example after a detached open appended "_detached" with no later event.</summary>

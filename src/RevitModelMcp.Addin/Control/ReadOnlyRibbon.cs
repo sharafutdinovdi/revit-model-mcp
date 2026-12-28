@@ -75,7 +75,9 @@ internal sealed class ReadOnlyRibbon : ICommand, IDisposable
                                     "While locked, Model MCP can read models but cannot change them. " +
                                     "Turning off read-only from chat requires your explicit confirmation. " +
                                     "Workstation policy cannot be overridden from the ribbon or chat."),
-            ExpandedImage = new BitmapImage(new Uri($"pack://application:,,,/RevitModelMcp;component/Resources/Icons/ReadOnlyTooltip{suffix}.png"))
+            // The picture contains English words.
+            ExpandedImage = Loc.Language == "en"
+                ? new BitmapImage(new Uri($"pack://application:,,,/RevitModelMcp;component/Resources/Icons/ReadOnlyTooltip{suffix}.png")) : null
         };
         var icon = state.IsLocked ? "Locked" : "Unlocked";
         _button.Image = new BitmapImage(new Uri($"pack://application:,,,/RevitModelMcp;component/Resources/Icons/{icon}16{suffix}.png"));
