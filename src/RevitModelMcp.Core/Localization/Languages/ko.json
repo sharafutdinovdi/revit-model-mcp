@@ -253,7 +253,8 @@
     "Connect {0}": "{0} 연결",
     "Connected": "연결됨",
     "Connected for this user. Restart Claude Code.": "이 사용자에 대해 연결되었습니다. Claude Code를 다시 시작하십시오.",
-    "Connected to another version of Model MCP.": "다른 버전의 Model MCP에 연결되어 있습니다.",
+    "Connected to a remote server.": "원격 서버에 연결되어 있습니다.",
+    "Connected to a remote server. This check covers only this computer.": "원격 서버에 연결되어 있습니다. 이 확인은 이 컴퓨터에만 적용됩니다.",
     "Connected. Restart the ChatGPT app or the Codex terminal to finish.": "연결되었습니다. ChatGPT 앱 또는 Codex 터미널을 다시 시작하여 완료하십시오.",
     "Connected. Restart the app.": "연결되었습니다. 앱을 다시 시작하십시오.",
     "Connected. Restart the app. Backup: {0}": "연결되었습니다. 앱을 다시 시작하십시오. 백업: {0}",
@@ -399,6 +400,7 @@
     "Exported 1 tool to {0}.": "도구 1개를 {0}(으)로 내보냈습니다.",
     "Exported NWC": "NWC 내보내기 완료",
     "Exported an NWC file from {0}.": "{0}에서 NWC 파일을 내보냈습니다.",
+    "Exported files in these folders will be deleted too (PDF, DWG, IFC, images, reports):": "다음 폴더의 내보낸 파일도 삭제됩니다(PDF, DWG, IFC, 이미지, 보고서):",
     "Exported saved tool {0}.": "저장된 도구 {0}을(를) 내보냈습니다.",
     "Exported {0} {1} to {2}.": "{0} {1}을(를) {2}(으)로 내보냈습니다.",
     "Exporting NWC": "NWC 내보내는 중",
@@ -925,6 +927,7 @@
     "Small ribbon buttons": "작은 리본 버튼",
     "Some document changes have an unknown outcome and could not be confirmed rolled back. Changes may remain; inspect documentReceipts.": "일부 문서 변경의 결과를 알 수 없으며 롤백되었는지 확인하지 못했습니다. 변경 사항이 남아 있을 수 있으므로 documentReceipts를 확인하십시오.",
     "Some local presentation data could not be removed.": "일부 로컬 표시 데이터를 제거하지 못했습니다.",
+    "Some settings of this entry are different. To check them, open the ⋯ menu of the app and choose Open settings file.": "이 항목의 일부 설정이 다릅니다. 확인하려면 앱의 ⋯ 메뉴를 열고 '설정 파일 열기'를 선택하십시오.",
     "Source @link to the source code": "소스 코드",
     "Source approval was not granted. Choose the file again to continue.": "소스가 승인되지 않았습니다. 계속하려면 파일을 다시 선택하십시오.",
     "Source code": "소스 코드",
@@ -1015,7 +1018,7 @@
     "The downloaded pack size does not match the catalog.": "다운로드한 팩의 크기가 카탈로그와 일치하지 않습니다.",
     "The edit did not produce a valid configuration, so nothing was written.": "편집 결과가 유효한 구성이 아니어서 아무것도 기록하지 않았습니다.",
     "The entry has more than a command and arguments. To replace it, run \"claude {0}\" in a terminal, then the command from Advanced > Copy the Claude Code command.": "이 항목에는 명령과 인수 이외의 내용이 있습니다. 항목을 바꾸려면 터미널에서 \"claude {0}\"을(를) 실행한 다음, '고급 > Claude Code 명령 복사'로 복사한 명령을 실행하십시오.",
-    "The entry has stale or different settings; review it before you choose Update connection.": "항목의 설정이 오래되었거나 다릅니다. '연결 업데이트'를 선택하기 전에 검토하십시오.",
+    "The entry uses other Model MCP settings. Check it before you choose Update connection.": "이 항목은 다른 Model MCP 설정을 사용합니다. '연결 업데이트'를 선택하기 전에 확인하십시오.",
     "The env settings of the revit-model-mcp entry use a layout the add-in does not edit.": "revit-model-mcp 항목의 env 설정이 애드인에서 편집하지 않는 형식으로 되어 있습니다.",
     "The execution pipeline did not return a result.": "실행 파이프라인이 결과를 반환하지 않았습니다.",
     "The execution policy changed after approval. Request a fresh review.": "승인 후 실행 정책이 변경되었습니다. 새로 검토를 요청하십시오.",
@@ -1104,6 +1107,7 @@
     "The server starts and offers its tools.": "서버가 시작되어 도구를 제공합니다.",
     "The server version does not match this add-in; reinstall the matching release.": "서버 버전이 이 애드인과 일치하지 않습니다. 일치하는 릴리스를 다시 설치하십시오.",
     "The settings are in a network folder. Not checked.": "설정이 네트워크 폴더에 있어 확인하지 않았습니다.",
+    "The settings of {0} cannot be read. The button tries to connect it too.": "{0}의 설정을 읽을 수 없습니다. 이 버튼으로 함께 연결을 시도합니다.",
     "The spreadsheet cannot be read. Check its access permissions.": "스프레드시트를 읽을 수 없습니다. 액세스 권한을 확인하십시오.",
     "The spreadsheet contains too many cells. Choose a smaller file.": "스프레드시트의 셀이 너무 많습니다. 더 작은 파일을 선택하십시오.",
     "The spreadsheet could not be opened.": "스프레드시트를 열지 못했습니다.",
@@ -1163,6 +1167,7 @@
     "This tool changes the active model.": "이 도구는 활성 모델을 변경합니다.",
     "This tool changes the model. Preview runs it and rolls the changes back.": "이 도구는 모델을 변경합니다. 미리보기는 도구를 실행한 다음 변경 사항을 롤백합니다.",
     "This tool manages its own model changes": "이 도구가 모델 변경을 자체적으로 관리함",
+    "This tool or its pack changed. Check it in the list, then choose Delete again.": "도구 또는 해당 팩이 변경되었습니다. 목록에서 확인한 다음 '삭제'를 다시 선택하십시오.",
     "This update is temporarily blocked after a failed installation or checksum check.": "설치 또는 체크섬 확인에 실패하여 이 업데이트가 일시적으로 차단되었습니다.",
     "This workbook has no worksheet.": "이 통합 문서에 워크시트가 없습니다.",
     "Time remaining: {0}": "남은 시간: {0}",
@@ -1269,6 +1274,7 @@
     "Use all": "모두 사용",
     "Use current selection": "현재 선택 요소 사용",
     "Use default": "기본값 사용",
+    "Uses other Model MCP settings.": "다른 Model MCP 설정을 사용합니다.",
     "Using the private default directory.": "전용 기본 디렉터리를 사용합니다.",
     "Version": "버전",
     "Version {0}": "버전 {0}",
@@ -1435,7 +1441,7 @@
     "{0} disconnected.": "{0}의 연결이 해제되었습니다.",
     "{0} has its own settings for Model MCP. They were not changed.": "{0}에 별도의 Model MCP 설정이 있습니다. 이 설정은 변경되지 않았습니다.",
     "{0} is a symbolic link or reparse point.": "{0}은(는) 심볼릭 링크 또는 재분석 지점입니다.",
-    "{0} is connected to another version of Model MCP.": "{0}이(가) 다른 버전의 Model MCP에 연결되어 있습니다.",
+    "{0} is connected to a remote server.": "{0}이(가) 원격 서버에 연결되어 있습니다.",
     "{0} is full ({1} / {1}).": "{0} 그룹이 가득 찼습니다({1} / {1}).",
     "{0} is full, so {1} is in {2}.": "{0} 그룹이 가득 차서 {1} 도구를 {2} 그룹에 배치했습니다.",
     "{0} is full.": "{0} 그룹이 가득 찼습니다.",
@@ -1446,6 +1452,7 @@
     "{0} is not installed.": "{0}이(가) 설치되어 있지 않습니다.",
     "{0} selected": "{0}개 선택됨",
     "{0} selected, room for {1}.": "{0}개 선택됨, {1}개까지 추가 가능.",
+    "{0} uses other Model MCP settings.": "{0}이(가) 다른 Model MCP 설정을 사용합니다.",
     "{0} was not found in the network folder.": "네트워크 폴더에서 {0}을(를) 찾을 수 없습니다.",
     "{0}.title must be 1 to 80 characters of text.": "{0}.title은 1~80자의 텍스트여야 합니다.",
     "{0}.title must not contain line breaks or control characters.": "{0}.title에는 줄 바꿈이나 제어 문자를 사용할 수 없습니다.",
@@ -1748,6 +1755,9 @@
     "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.": [
       "사용 중인 항목 {0}개는 제거되지 않았습니다. Revit을 닫은 다음 \"revit-model-mcp clear-data --yes\"를 실행하여 완료하십시오."
     ],
+    "{0} of your tools on the ribbon (up to {1})": [
+      "리본의 내 도구 {0}개(최대 {1}개)"
+    ],
     "{0} references in {1} tools may contain private data.": [
       "도구 {1}개에 있는 참조 {0}개에 개인 데이터가 포함되어 있을 수 있습니다."
     ],
@@ -1765,9 +1775,6 @@
     ],
     "{0} tools from {1} files": [
       "파일 {1}개의 도구 {0}개"
-    ],
-    "{0} tools on the ribbon (up to {1})": [
-      "리본의 도구 {0}개(최대 {1}개)"
     ],
     "{0} tools were not scanned. Read their text yourself.": [
       "도구 {0}개는 검사하지 않았습니다. 텍스트를 직접 읽어 보십시오."

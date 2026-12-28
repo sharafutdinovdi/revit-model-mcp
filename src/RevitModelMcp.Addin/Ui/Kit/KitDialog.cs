@@ -10,13 +10,14 @@ namespace RevitModelMcp.Ui.Kit;
 
 internal static class KitDialog
 {
-    internal static bool Show(string heading, string text, string action, Window? owner = null, bool danger = false, IntPtr ownerHandle = default)
-        => Display(heading, text, action, owner, danger, ownerHandle, false);
+    /// <param name="warning">A text that stands out above the rest, or null.</param>
+    internal static bool Show(string heading, string text, string action, Window? owner = null, bool danger = false, IntPtr ownerHandle = default, string? warning = null)
+        => Display(heading, text, action, owner, danger, ownerHandle, false, warning);
 
     internal static void Inform(string heading, string text, Window? owner = null, IntPtr ownerHandle = default)
         => Display(heading, text, "", owner, false, ownerHandle, true);
 
-    private static bool Display(string heading, string text, string action, Window? owner, bool danger, IntPtr ownerHandle, bool inform)
+    private static bool Display(string heading, string text, string action, Window? owner, bool danger, IntPtr ownerHandle, bool inform, string? warning = null)
     {
         var dialog = new Window
         {
@@ -49,6 +50,12 @@ internal static class KitDialog
         DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
         var content = new StackPanel();
         content.Children.Add(KitTheme.Heading(heading));
+        if (warning is not null)
+        {
+            var notice = new TextBlock { Text = warning, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) };
+            notice.SetResourceReference(TextBlock.ForegroundProperty, "Error");
+            content.Children.Add(notice);
+        }
         content.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) });
         root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         dialog.Content = root;

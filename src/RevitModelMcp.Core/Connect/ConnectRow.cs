@@ -35,7 +35,7 @@ public sealed record ConnectRowLine(string Text, ConnectRowTone Tone);
 /// <param name="CanDisconnect">Whether at least one part has the entry.</param>
 /// <param name="AskQuestion">Whether to suggest the first question.</param>
 /// <param name="Detail">The technical text behind an error, or null.</param>
-/// <param name="ConnectsMissing">Whether an update also connects a part that has no entry yet.</param>
+/// <param name="ConnectsMissing">Whether an update can also connect a part that has no entry yet.</param>
 public sealed record ConnectRow(
     ConnectRowAction Action,
     IReadOnlyList<McpClientTarget> Targets,
@@ -56,7 +56,8 @@ public sealed record ConnectRow(
         if (snapshot.IsNetwork && snapshot.Statuses.Count == 0)
             return new ConnectRow(ConnectRowAction.Check, [], [new(Loc.T("The settings are in a network folder. Not checked."), ConnectRowTone.Neutral)]);
         var open = snapshot.Statuses.Where(status => status.State != McpClientState.Configured).ToList();
-        var targets = open.Select(status => status.Target).ToList();
+        // A server on another computer was set up on purpose, so no button replaces it.
+        var targets = open.Where(status => status.State != McpClientState.RemoteServer).Select(status => status.Target).ToList();
         var canDisconnect = snapshot.Statuses.Any(HasEntry);
         switch (snapshot.State)
         {
@@ -65,15 +66,21 @@ public sealed record ConnectRow(
             case McpClientState.ConfiguredDifferentCommand:
                 return new ConnectRow(ConnectRowAction.Update, targets,
                     snapshot.Statuses.All(status => status.State == McpClientState.ConfiguredDifferentCommand)
-                        ? [new(Loc.T("Connected to another version of Model MCP."), ConnectRowTone.Warning)]
+                        ? [new(Loc.T("Uses other Model MCP settings."), ConnectRowTone.Warning)]
                         : OpenLines(app, open, true, true),
                     ConnectChange.Update, CanDisconnect: true, Detail: UnreadableDetail(open),
-                    ConnectsMissing: open.Any(status => status.State == McpClientState.NotConfigured));
+                    ConnectsMissing: open.Any(status => status.State == McpClientState.NotConfigured || ConnectsUnread(status)));
             case McpClientState.Unreadable:
                 // A share may only be offline, so a network folder is checked again before anything is written.
                 return new ConnectRow(snapshot.IsNetwork ? ConnectRowAction.Check : ConnectRowAction.TryAgain, targets,
-                    [new(Reason(app, open[0].Target, ConnectFailure.SettingsUnreadable), ConnectRowTone.Error)],
+                    OpenLines(app, open, true).Distinct().ToList(),
                     CanDisconnect: canDisconnect, Detail: UnreadableDetail(open));
+            case McpClientState.RemoteServer:
+                return new ConnectRow(ConnectRowAction.None, [],
+                    snapshot.Statuses.All(status => status.State == McpClientState.RemoteServer)
+                        ? [new(Loc.T("Connected to a remote server."), ConnectRowTone.Neutral)]
+                        : OpenLines(app, open, true),
+                    CanDisconnect: true);
             case McpClientState.Configured:
                 return new ConnectRow(ConnectRowAction.None, [], [new(Loc.T("Connected"), ConnectRowTone.Success)], CanDisconnect: true);
             default:
@@ -104,7 +111,8 @@ public sealed record ConnectRow(
         if (failed.Count == 0)
         {
             var current = For(snapshot);
-            if (!results.Any(result => result.Changed) || snapshot.Statuses.Any(status => status.State != expected))
+            if (!results.Any(result => result.Changed) ||
+                snapshot.Statuses.Any(status => status.State != expected && !(connect && status.State == McpClientState.RemoteServer)))
                 return current with { Lines = [.. current.Lines, .. notes] };
             return connect
                 ? new ConnectRow(ConnectRowAction.None, [], [new(app.ConnectedText, ConnectRowTone.Success), .. notes],
@@ -140,12 +148,19 @@ public sealed record ConnectRow(
     private static IReadOnlyList<ConnectRowLine> OpenLines(ConnectApp app, IReadOnlyList<McpClientStatus> open, bool nameMissing, bool updates = false) =>
         open.Where(status => nameMissing || status.State != McpClientState.NotConfigured).Select(status => status.State switch
         {
-            McpClientState.ConfiguredDifferentCommand => new ConnectRowLine(Loc.F("{0} is connected to another version of Model MCP.", app.PartName(status.Target)), ConnectRowTone.Warning),
+            McpClientState.ConfiguredDifferentCommand => new ConnectRowLine(Loc.F("{0} uses other Model MCP settings.", app.PartName(status.Target)), ConnectRowTone.Warning),
+            McpClientState.RemoteServer => new ConnectRowLine(Loc.F("{0} is connected to a remote server.", app.PartName(status.Target)), ConnectRowTone.Neutral),
+            McpClientState.Unreadable when ConnectsUnread(status) =>
+                new ConnectRowLine(Loc.F("The settings of {0} cannot be read. The button tries to connect it too.", app.PartName(status.Target)), ConnectRowTone.Error),
             McpClientState.Unreadable => new ConnectRowLine(Reason(app, status.Target, ConnectFailure.SettingsUnreadable), ConnectRowTone.Error),
             _ => new ConnectRowLine(updates
                 ? Loc.F("{0} is not connected yet. The button connects it too.", app.PartName(status.Target))
                 : Loc.F("{0} is not connected yet.", app.PartName(status.Target)), ConnectRowTone.Neutral)
         }).ToList();
+
+    // The claude command adds the entry itself, so it works without the settings file being read first.
+    private static bool ConnectsUnread(McpClientStatus status) =>
+        status.State == McpClientState.Unreadable && status.Target.Id == McpClientLocator.ClaudeCodeId;
 
     private static string? UnreadableDetail(IReadOnlyList<McpClientStatus> open)
     {
@@ -158,7 +173,7 @@ public sealed record ConnectRow(
 
     private static string Found(McpClientStatus? status) => status?.State switch
     {
-        McpClientState.Configured => Loc.T("After the change the entry is still there."),
+        McpClientState.Configured or McpClientState.RemoteServer => Loc.T("After the change the entry is still there."),
         McpClientState.ConfiguredDifferentCommand => Loc.T("After the change the entry starts another command."),
         McpClientState.NotConfigured => Loc.T("After the change there is no entry."),
         McpClientState.Unreadable => Loc.F("After the change the settings cannot be read. {0}", Loc.Message(status.Detail)),
@@ -166,7 +181,7 @@ public sealed record ConnectRow(
     };
 
     private static bool HasEntry(McpClientStatus status) =>
-        status.State is McpClientState.Configured or McpClientState.ConfiguredDifferentCommand;
+        status.State is McpClientState.Configured or McpClientState.ConfiguredDifferentCommand or McpClientState.RemoteServer;
 
     private static string Reason(ConnectApp app, McpClientTarget part, ConnectFailure failure)
     {

@@ -112,7 +112,7 @@ public sealed class AppConnectorTests
         var snapshot = connector.Inspect(CodeOnly(temp));
         var row = ConnectRow.For(snapshot);
         await Assert.That(row.Action).IsEqualTo(ConnectRowAction.Update);
-        await Assert.That(row.Lines.Single().Text).IsEqualTo("Connected to another version of Model MCP.");
+        await Assert.That(row.Lines.Single().Text).IsEqualTo("Uses other Model MCP settings.");
         await Assert.That(row.ConnectsMissing).IsFalse();
         var results = connector.Apply(row.Change, row.Targets);
         await Assert.That(cli.Commands).IsEquivalentTo(["mcp remove revit-model-mcp --scope user", Server.ClaudeCodeArguments]);
@@ -122,10 +122,7 @@ public sealed class AppConnectorTests
 
     [Test]
     [Arguments("env", "{\"API_TOKEN\":\"secret\"}")]
-    [Arguments("env", "{\"REVIT_MCP_HOST\":\"other-host\"}")]
     [Arguments("headers", "{\"Authorization\":\"secret\"}")]
-    [Arguments("url", "\"https://example.com/mcp\"")]
-    [Arguments("type", "\"http\"")]
     [Arguments("timeout", "5")]
     public async Task ClaudeCodeEntryWithOwnSettingsIsNeverTouched(string key, string value)
     {
@@ -194,7 +191,7 @@ public sealed class AppConnectorTests
         await Assert.That(row.Change).IsEqualTo(ConnectChange.Update);
         await Assert.That(row.Targets.Select(part => part.Id)).IsEquivalentTo(["claude-desktop", "claude-code"]);
         await Assert.That(row.Lines.Select(line => line.Text)).IsEquivalentTo(
-            ["Claude app is connected to another version of Model MCP.", "Claude Code in the terminal is not connected yet. The button connects it too."]);
+            ["Claude app uses other Model MCP settings.", "Claude Code in the terminal is not connected yet. The button connects it too."]);
         await Assert.That(row.ConnectsMissing).IsTrue();
 
         // The entry can become a custom one after the window has read it.
@@ -202,7 +199,7 @@ public sealed class AppConnectorTests
         await Assert.That(File.ReadAllText(desktop)).IsEqualTo(OldEntry());
         row = ConnectRow.After(connector.Inspect(snapshot.App), ConnectChange.Connect, results);
         await Assert.That(row.Action).IsEqualTo(ConnectRowAction.Update);
-        await Assert.That(row.Lines.Single().Text).IsEqualTo("Claude app is connected to another version of Model MCP.");
+        await Assert.That(row.Lines.Single().Text).IsEqualTo("Claude app uses other Model MCP settings.");
         await Assert.That(row.ConnectsMissing).IsFalse();
 
         results = connector.Apply(row.Change, row.Targets);
@@ -271,6 +268,47 @@ public sealed class AppConnectorTests
         await Assert.That(row.Lines.Single().Text).IsEqualTo("Could not disconnect. Claude Code did not accept the change.");
         await Assert.That(row.Action).IsEqualTo(ConnectRowAction.TryAgain);
         await Assert.That(row.Change).IsEqualTo(ConnectChange.Disconnect);
+    }
+
+    [Test]
+    [Arguments("env", "{\"REVIT_MCP_HOST\":\"ssh:other-host\"}")]
+    [Arguments("url", "\"https://example.com/mcp\"")]
+    [Arguments("type", "\"http\"")]
+    public async Task RemoteClaudeCodeEntryHasNoButtonAndStays(string key, string value)
+    {
+        using var temp = new TempDirectory();
+        var cli = Setup(temp, OldEntry(key, value));
+        File.WriteAllText(temp.Combine("Claude", "claude_desktop_config.json"), OldEntry());
+        var connector = Connector(cli);
+        var row = ConnectRow.For(connector.Inspect(CodeOnly(temp)));
+        await Assert.That(row.Action).IsEqualTo(ConnectRowAction.None);
+        await Assert.That(row.CanDisconnect).IsTrue();
+        await Assert.That(row.Lines.Single().Text).IsEqualTo("Connected to a remote server.");
+
+        // An update of the other part leaves it alone, and the row still says so.
+        var app = App(temp, true);
+        row = ConnectRow.For(connector.Inspect(app));
+        await Assert.That(row.Targets.Select(part => part.Id)).IsEquivalentTo(["claude-desktop"]);
+        await Assert.That(row.ConnectsMissing).IsFalse();
+        await Assert.That(row.Lines.Select(line => line.Text)).Contains("Claude Code in the terminal is connected to a remote server.");
+        var results = connector.Apply(ConnectChange.Update, app.Parts);
+        await Assert.That(cli.Commands).IsEmpty();
+        await Assert.That(File.ReadAllText(temp.Combine(".claude.json"))).IsEqualTo(OldEntry(key, value));
+        await Assert.That(ConnectRow.After(connector.Inspect(app), ConnectChange.Update, results).Lines[0].Text)
+            .IsEqualTo("Connected. Restart Claude to finish.");
+    }
+
+    [Test]
+    public async Task UpdateSaysThatItAlsoConnectsAPartWithSettingsItCannotRead()
+    {
+        using var temp = new TempDirectory();
+        var cli = Setup(temp, "{ broken");
+        File.WriteAllText(temp.Combine("Claude", "claude_desktop_config.json"), OldEntry());
+        var row = ConnectRow.For(Connector(cli).Inspect(App(temp, true)));
+        await Assert.That(row.Action).IsEqualTo(ConnectRowAction.Update);
+        await Assert.That(row.ConnectsMissing).IsTrue();
+        await Assert.That(row.Lines.Select(line => line.Text)).IsEquivalentTo(["Claude app uses other Model MCP settings.",
+            "The settings of Claude Code in the terminal cannot be read. The button tries to connect it too."]);
     }
 
     [Test]

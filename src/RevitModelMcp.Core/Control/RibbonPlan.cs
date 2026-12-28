@@ -46,7 +46,7 @@ internal sealed class RibbonPlan
     internal IReadOnlyList<string> ListOnly { get; }
     internal int Count => _shown.Count;
     internal string CounterText => Counter(Count);
-    internal static string Counter(int count) => Loc.N("{0} tool on the ribbon (up to {1})", "{0} tools on the ribbon (up to {1})", count, Capacity);
+    internal static string Counter(int count) => Loc.N("{0} of your tools on the ribbon (up to {1})", "{0} of your tools on the ribbon (up to {1})", count, Capacity);
     internal IEnumerable<RibbonPlace> Places => new[] { Favorites }.Concat(Groups);
 
     internal string? OverflowNotice => ListOnly.Count == 0 ? null : Loc.N(

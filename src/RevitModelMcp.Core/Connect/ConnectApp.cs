@@ -69,14 +69,14 @@ public sealed record ConnectApp(string Id, string Name, string Description, stri
 
     /// <summary>
     ///     One state for all parts: another command comes first, because it is only replaced when the user asks for an update,
-    ///     then a missing entry, then a file that cannot be read.
+    ///     then a missing entry, then a file that cannot be read, then a server on another computer.
     ///     <see cref="McpClientState.Configured" /> needs every installed part to have the entry.
     /// </summary>
     public static McpClientState Combine(IEnumerable<McpClientState> states)
     {
         var installed = states.Where(state => state != McpClientState.NotInstalled).ToList();
         if (installed.Count == 0) return McpClientState.NotInstalled;
-        foreach (var state in new[] { McpClientState.ConfiguredDifferentCommand, McpClientState.NotConfigured, McpClientState.Unreadable })
+        foreach (var state in new[] { McpClientState.ConfiguredDifferentCommand, McpClientState.NotConfigured, McpClientState.Unreadable, McpClientState.RemoteServer })
             if (installed.Contains(state)) return state;
         return McpClientState.Configured;
     }

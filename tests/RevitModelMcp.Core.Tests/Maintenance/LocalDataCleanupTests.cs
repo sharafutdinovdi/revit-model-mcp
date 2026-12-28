@@ -1,3 +1,4 @@
+using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Maintenance;
 
 namespace RevitModelMcp.Core.Tests.Maintenance;
@@ -88,6 +89,26 @@ public sealed class LocalDataCleanupTests
             var before = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Count();
             var result = LocalDataCleanup.Clear(root);
             await Assert.That(result.BlockedMessage).IsEqualTo(LocalDataCleanup.LockMessage);
+            await Assert.That(result.DeletedFiles).IsEqualTo(0);
+            await Assert.That(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Count()).IsEqualTo(before);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Test]
+    public async Task Clear_RefusesWhileThePolicyOfTheComputerIsReadOnly()
+    {
+        var root = NewRoot();
+        try
+        {
+            Populate(root);
+            var policy = false;
+            // The policy leaves no file in the data folders and can start after the window was opened.
+            using var readOnlyLock = new ReadOnlyLock(Path.Combine(root, "RevitModelMcp", "read-only"), () => policy);
+            policy = true;
+            var before = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Count();
+            var result = LocalDataCleanup.Clear(root, readOnlyLock);
+            await Assert.That(result.BlockedMessage).IsEqualTo("Read-only is enforced by workstation policy; ask your administrator.");
             await Assert.That(result.DeletedFiles).IsEqualTo(0);
             await Assert.That(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Count()).IsEqualTo(before);
         }

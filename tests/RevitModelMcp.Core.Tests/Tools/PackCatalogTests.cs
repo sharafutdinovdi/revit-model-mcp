@@ -117,10 +117,13 @@ public sealed class PackCatalogTests
     [Test]
     public async Task CapabilitiesAreSummarisedInPlainLanguage()
     {
-        await Assert.That(PackCatalog.Effects(["read", "csharp-code"])).IsEquivalentTo(["Read-only"]);
+        await Assert.That(PackCatalog.Effects(["read"])).IsEquivalentTo(["Read-only"]);
+        await Assert.That(PackCatalog.Effects(["read", "csharp-code"])).IsEmpty();
+        await Assert.That(PackCatalog.Effects(["csharp-code"])).IsEmpty();
+        await Assert.That(PackCatalog.Effects(["file-io"])).IsEquivalentTo(["Reads or writes files"]);
         await Assert.That(PackCatalog.Effects(["read", "action"])).IsEquivalentTo(["Edits model"]);
         await Assert.That(PackCatalog.Effects(["read", "action", "file-io"])).IsEquivalentTo(["Edits model", "Reads or writes files"]);
-        await Assert.That(PackCatalog.Effects(["read", "file-io"])).IsEquivalentTo(["Read-only", "Reads or writes files"]);
+        await Assert.That(PackCatalog.Effects(["read", "file-io"])).IsEquivalentTo(["Reads or writes files"]);
     }
 
     [Test]

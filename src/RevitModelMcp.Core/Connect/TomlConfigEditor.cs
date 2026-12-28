@@ -13,7 +13,8 @@ public static class TomlConfigEditor
 
     /// <summary>
     ///     Reads whether the entry exists. With a <paramref name="spec" />, an entry that starts another command than the
-    ///     spec is reported as <see cref="McpClientState.ConfiguredDifferentCommand" />.
+    ///     spec is reported as <see cref="McpClientState.ConfiguredDifferentCommand" />, and one that goes to another
+    ///     computer as <see cref="McpClientState.RemoteServer" />.
     /// </summary>
     public static McpClientStatus Inspect(McpClientTarget target, string text, McpServerSpec? spec = null)
     {
@@ -22,8 +23,16 @@ public static class TomlConfigEditor
         if (scan.Error is not null) return new McpClientStatus(target, McpClientState.Unreadable, scan.Error);
         if (scan.Sections.Count == 0) return new McpClientStatus(target, McpClientState.NotConfigured);
         return new McpClientStatus(target,
-            spec is null || StartsSpec(scan, spec) ? McpClientState.Configured : McpClientState.ConfiguredDifferentCommand);
+            spec is null ? McpClientState.Configured
+            : IsRemote(scan) ? McpClientState.RemoteServer
+            : StartsSpec(scan, spec) ? McpClientState.Configured : McpClientState.ConfiguredDifferentCommand);
     }
+
+    private static bool IsRemote(ScanResult scan) => Entries(scan).Any(entry =>
+        entry.Path is ["url"] ||
+        (entry.Path is ["env", "REVIT_MCP_HOST"] && McpServerSpec.IsRemoteHost(ReadString(entry.Value.TrimStart()))) ||
+        (entry.Path is ["env"] && InlineEnv(entry.Value)?.Any(pair =>
+            pair.Key == "REVIT_MCP_HOST" && McpServerSpec.IsRemoteHost(ReadString(pair.Value))) == true));
 
     internal static McpClientStatus CheckSettings(McpClientTarget target, string text, McpServerSpec spec)
     {
@@ -212,7 +221,8 @@ public static class TomlConfigEditor
         foreach (var (path, value) in Entries(Require(text)))
         {
             if (path[0] != "env") continue;
-            if (path.Count == 1) KeepInlineEnv(value, kept);
+            if (path.Count == 1)
+                foreach (var pair in InlineEnv(value) ?? throw EnvLayoutError()) KeepEnv(pair.Key, pair.Value, kept);
             else if (path.Count == 2) KeepEnv(path[1], value, kept);
             else throw EnvLayoutError();
         }
@@ -247,20 +257,22 @@ public static class TomlConfigEditor
         return entries;
     }
 
-    private static void KeepInlineEnv(string table, List<string> kept)
+    // The variables of an inline env table with their values as written, or null for a layout the add-in does not edit.
+    private static List<(string Key, string Value)>? InlineEnv(string table)
     {
+        var pairs = new List<(string Key, string Value)>();
         var position = 0;
         SkipSpaceAndComments(table, ref position);
-        if (position >= table.Length || table[position++] != '{') throw EnvLayoutError();
+        if (position >= table.Length || table[position++] != '{') return null;
         while (true)
         {
             SkipSpaceAndComments(table, ref position);
-            if (position < table.Length && table[position] == '}') return;
-            if (!TryParseKeyPath(table, ref position, out var key, '=') || key.Count != 1) throw EnvLayoutError();
+            if (position < table.Length && table[position] == '}') return pairs;
+            if (!TryParseKeyPath(table, ref position, out var key, '=') || key.Count != 1) return null;
             SkipSpaceAndComments(table, ref position);
             var start = position;
-            if (!TryReadString(table, ref position, out _)) throw EnvLayoutError();
-            KeepEnv(key[0], table.Substring(start, position - start), kept);
+            if (!TryReadString(table, ref position, out _)) return null;
+            pairs.Add((key[0], table.Substring(start, position - start)));
             SkipSpaceAndComments(table, ref position);
             if (position < table.Length && table[position] == ',') position++;
         }

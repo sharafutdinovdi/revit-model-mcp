@@ -379,6 +379,10 @@
       "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.",
       "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish."
     ],
+    "{0} of your tools on the ribbon (up to {1})": [
+      "{0} of your tools on the ribbon (up to {1})",
+      "{0} of your tools on the ribbon (up to {1})"
+    ],
     "{0} references in {1} tools may contain private data.": [
       "{0} references in {1} tools may contain private data.",
       "{0} references in {1} tools may contain private data."
@@ -402,10 +406,6 @@
     "{0} tools from {1} files": [
       "{0} tool from {1} files",
       "{0} tools from {1} files"
-    ],
-    "{0} tools on the ribbon (up to {1})": [
-      "{0} tool on the ribbon (up to {1})",
-      "{0} tools on the ribbon (up to {1})"
     ],
     "{0} tools were not scanned. Read their text yourself.": [
       "{0} tools were not scanned. Read their text yourself.",

@@ -253,7 +253,8 @@
     "Connect {0}": "Conectar {0}",
     "Connected": "Conectada",
     "Connected for this user. Restart Claude Code.": "Conectada para este usuario. Reinicie Claude Code.",
-    "Connected to another version of Model MCP.": "Conectada a otra versión de Model MCP.",
+    "Connected to a remote server.": "Conectada a un servidor remoto.",
+    "Connected to a remote server. This check covers only this computer.": "Conectada a un servidor remoto. Esta comprobación solo abarca este equipo.",
     "Connected. Restart the ChatGPT app or the Codex terminal to finish.": "Conectada. Reinicie la aplicación ChatGPT o el terminal de Codex para terminar.",
     "Connected. Restart the app.": "Conectada. Reinicie la aplicación.",
     "Connected. Restart the app. Backup: {0}": "Conectada. Reinicie la aplicación. Copia de seguridad: {0}",
@@ -399,6 +400,7 @@
     "Exported 1 tool to {0}.": "Se ha exportado 1 herramienta a {0}.",
     "Exported NWC": "NWC exportado",
     "Exported an NWC file from {0}.": "Se ha exportado un archivo NWC desde {0}.",
+    "Exported files in these folders will be deleted too (PDF, DWG, IFC, images, reports):": "También se suprimirán los archivos exportados de estas carpetas (PDF, DWG, IFC, imágenes, informes):",
     "Exported saved tool {0}.": "Se ha exportado la herramienta guardada {0}.",
     "Exported {0} {1} to {2}.": "Se ha exportado {0} {1} a {2}.",
     "Exporting NWC": "Exportando NWC",
@@ -925,6 +927,7 @@
     "Small ribbon buttons": "Botones pequeños en la cinta",
     "Some document changes have an unknown outcome and could not be confirmed rolled back. Changes may remain; inspect documentReceipts.": "Algunos cambios de documento tienen un resultado desconocido y no se ha podido confirmar su reversión. Es posible que queden cambios; revise documentReceipts.",
     "Some local presentation data could not be removed.": "No se han podido eliminar algunos datos de presentación locales.",
+    "Some settings of this entry are different. To check them, open the ⋯ menu of the app and choose Open settings file.": "Algunos ajustes de esta entrada son diferentes. Para comprobarlos, abra el menú ⋯ de la aplicación y elija “Abrir archivo de configuración”.",
     "Source @link to the source code": "Código fuente",
     "Source approval was not granted. Choose the file again to continue.": "No se ha aprobado el archivo de origen. Vuelva a elegirlo para continuar.",
     "Source code": "Código fuente",
@@ -1015,7 +1018,7 @@
     "The downloaded pack size does not match the catalog.": "El tamaño del paquete descargado no coincide con el del catálogo.",
     "The edit did not produce a valid configuration, so nothing was written.": "La edición no ha generado una configuración válida, por lo que no se ha escrito nada.",
     "The entry has more than a command and arguments. To replace it, run \"claude {0}\" in a terminal, then the command from Advanced > Copy the Claude Code command.": "La entrada contiene algo más que un comando y sus argumentos. Para sustituirla, ejecute \"claude {0}\" en un terminal y, a continuación, el comando de “Avanzado > Copiar el comando de Claude Code”.",
-    "The entry has stale or different settings; review it before you choose Update connection.": "La configuración de la entrada es antigua o diferente; revísela antes de elegir “Actualizar conexión”.",
+    "The entry uses other Model MCP settings. Check it before you choose Update connection.": "La entrada usa otra configuración de Model MCP. Compruébela antes de elegir “Actualizar conexión”.",
     "The env settings of the revit-model-mcp entry use a layout the add-in does not edit.": "Los ajustes env de la entrada revit-model-mcp tienen un formato que el complemento no edita.",
     "The execution pipeline did not return a result.": "El proceso de ejecución no ha devuelto ningún resultado.",
     "The execution policy changed after approval. Request a fresh review.": "La directiva de ejecución ha cambiado después de la aprobación. Solicite una nueva revisión.",
@@ -1104,6 +1107,7 @@
     "The server starts and offers its tools.": "El servidor se inicia y ofrece sus herramientas.",
     "The server version does not match this add-in; reinstall the matching release.": "La versión del servidor no coincide con la de este complemento; reinstale la versión correspondiente.",
     "The settings are in a network folder. Not checked.": "La configuración está en una carpeta de red. No se ha comprobado.",
+    "The settings of {0} cannot be read. The button tries to connect it too.": "{0}: no se puede leer la configuración. El botón también intentará conectarlo.",
     "The spreadsheet cannot be read. Check its access permissions.": "No se puede leer la hoja de cálculo. Compruebe sus permisos de acceso.",
     "The spreadsheet contains too many cells. Choose a smaller file.": "La hoja de cálculo contiene demasiadas celdas. Elija un archivo más pequeño.",
     "The spreadsheet could not be opened.": "No se ha podido abrir la hoja de cálculo.",
@@ -1163,6 +1167,7 @@
     "This tool changes the active model.": "Esta herramienta modifica el modelo activo.",
     "This tool changes the model. Preview runs it and rolls the changes back.": "Esta herramienta modifica el modelo. La vista previa la ejecuta y revierte los cambios.",
     "This tool manages its own model changes": "La herramienta gestiona sus cambios en el modelo",
+    "This tool or its pack changed. Check it in the list, then choose Delete again.": "La herramienta o su paquete ha cambiado. Compruébela en la lista y vuelva a elegir “Suprimir”.",
     "This update is temporarily blocked after a failed installation or checksum check.": "Esta actualización está bloqueada temporalmente tras un error de instalación o de suma de comprobación.",
     "This workbook has no worksheet.": "Este libro no tiene ninguna hoja.",
     "Time remaining: {0}": "Tiempo restante: {0}",
@@ -1269,6 +1274,7 @@
     "Use all": "Usar todos",
     "Use current selection": "Usar selección actual",
     "Use default": "Usar valor por defecto",
+    "Uses other Model MCP settings.": "Usa otra configuración de Model MCP.",
     "Using the private default directory.": "Se utiliza el directorio privado predeterminado.",
     "Version": "Versión",
     "Version {0}": "Versión {0}",
@@ -1435,7 +1441,7 @@
     "{0} disconnected.": "{0}: desconexión realizada.",
     "{0} has its own settings for Model MCP. They were not changed.": "{0}: tiene su propia configuración para Model MCP. No se ha modificado.",
     "{0} is a symbolic link or reparse point.": "{0} es un vínculo simbólico o un punto de reanálisis.",
-    "{0} is connected to another version of Model MCP.": "{0}: conectada a otra versión de Model MCP.",
+    "{0} is connected to a remote server.": "{0}: conectada a un servidor remoto.",
     "{0} is full ({1} / {1}).": "No queda espacio en {0} ({1} / {1}).",
     "{0} is full, so {1} is in {2}.": "No queda espacio en {0}, por lo que {1} está en {2}.",
     "{0} is full.": "No queda espacio en {0}.",
@@ -1446,6 +1452,7 @@
     "{0} is not installed.": "La aplicación {0} no está instalada.",
     "{0} selected": "Seleccionadas: {0}",
     "{0} selected, room for {1}.": "Seleccionadas: {0}; espacio disponible: {1}.",
+    "{0} uses other Model MCP settings.": "{0}: usa otra configuración de Model MCP.",
     "{0} was not found in the network folder.": "{0}: no se ha encontrado en la carpeta de red.",
     "{0}.title must be 1 to 80 characters of text.": "{0}.title debe tener entre 1 y 80 caracteres de texto.",
     "{0}.title must not contain line breaks or control characters.": "{0}.title no puede contener saltos de línea ni caracteres de control.",
@@ -1842,6 +1849,10 @@
       "{0} elemento está en uso y no se ha eliminado. Cierre Revit y ejecute \"revit-model-mcp clear-data --yes\" para terminar.",
       "{0} elementos están en uso y no se han eliminado. Cierre Revit y ejecute \"revit-model-mcp clear-data --yes\" para terminar."
     ],
+    "{0} of your tools on the ribbon (up to {1})": [
+      "{0} herramienta propia en la cinta (hasta {1})",
+      "{0} herramientas propias en la cinta (hasta {1})"
+    ],
     "{0} references in {1} tools may contain private data.": [
       "Referencias que pueden contener datos privados: {0} (herramientas: {1}).",
       "Referencias que pueden contener datos privados: {0} (herramientas: {1})."
@@ -1865,10 +1876,6 @@
     "{0} tools from {1} files": [
       "{0} herramienta de {1} archivos",
       "{0} herramientas de {1} archivos"
-    ],
-    "{0} tools on the ribbon (up to {1})": [
-      "{0} herramienta en la cinta (hasta {1})",
-      "{0} herramientas en la cinta (hasta {1})"
     ],
     "{0} tools were not scanned. Read their text yourself.": [
       "{0} herramienta no se ha analizado. Lea usted su texto.",

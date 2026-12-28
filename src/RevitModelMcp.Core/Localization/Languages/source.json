@@ -783,8 +783,11 @@
     "Connected for this user. Restart Claude Code.": [
       "InstallerConnect.cs"
     ],
-    "Connected to another version of Model MCP.": [
+    "Connected to a remote server.": [
       "ConnectRow.cs"
+    ],
+    "Connected to a remote server. This check covers only this computer.": [
+      "ConnectionCheck.cs"
     ],
     "Connected. Restart the ChatGPT app or the Codex terminal to finish.": [
       "ConnectApp.cs"
@@ -1239,6 +1242,9 @@
     ],
     "Exported an NWC file from {0}.": [
       "ActionSummaryBuilder.cs"
+    ],
+    "Exported files in these folders will be deleted too (PDF, DWG, IFC, images, reports):": [
+      "AboutWindow.xaml.cs"
     ],
     "Exported saved tool {0}.": [
       "ToolShareDialogs.cs"
@@ -2868,6 +2874,9 @@
     "Some local presentation data could not be removed.": [
       "ToolPresentation.cs"
     ],
+    "Some settings of this entry are different. To check them, open the ⋯ menu of the app and choose Open settings file.": [
+      "ConnectionCheck.cs"
+    ],
     "Source @link to the source code": [
       "CatalogueWindow.Catalog.cs"
     ],
@@ -3144,7 +3153,7 @@
     "The entry has more than a command and arguments. To replace it, run \"claude {0}\" in a terminal, then the command from Advanced > Copy the Claude Code command.": [
       "AppConnector.cs"
     ],
-    "The entry has stale or different settings; review it before you choose Update connection.": [
+    "The entry uses other Model MCP settings. Check it before you choose Update connection.": [
       "ConnectionCheck.cs"
     ],
     "The env settings of the revit-model-mcp entry use a layout the add-in does not edit.": [
@@ -3184,7 +3193,6 @@
       "CatalogueWindow.xaml.cs"
     ],
     "The installed tool or owning pack changed during review.": [
-      "CatalogueWindow.xaml.cs",
       "ToolShareDialogs.cs"
     ],
     "The job could not be recorded; retry later.": [
@@ -3413,6 +3421,9 @@
     "The settings are in a network folder. Not checked.": [
       "ConnectRow.cs"
     ],
+    "The settings of {0} cannot be read. The button tries to connect it too.": [
+      "ConnectRow.cs"
+    ],
     "The spreadsheet cannot be read. Check its access permissions.": [
       "PackRunWindow.xaml.cs"
     ],
@@ -3589,6 +3600,9 @@
     ],
     "This tool manages its own model changes": [
       "ToolEditDialog.cs"
+    ],
+    "This tool or its pack changed. Check it in the list, then choose Delete again.": [
+      "CatalogueWindow.xaml.cs"
     ],
     "This update is temporarily blocked after a failed installation or checksum check.": [
       "UpdateService.cs"
@@ -3915,6 +3929,9 @@
     ],
     "Use default": [
       "ToolEditDialog.cs"
+    ],
+    "Uses other Model MCP settings.": [
+      "ConnectRow.cs"
     ],
     "Using the private default directory.": [
       "ChannelDirectory.cs"
@@ -4426,7 +4443,7 @@
     "{0} is a symbolic link or reparse point.": [
       "AgentSkillInstaller.cs"
     ],
-    "{0} is connected to another version of Model MCP.": [
+    "{0} is connected to a remote server.": [
       "ConnectRow.cs"
     ],
     "{0} is full ({1} / {1}).": [
@@ -4459,6 +4476,9 @@
     ],
     "{0} selected, room for {1}.": [
       "RibbonToolPicker.xaml.cs"
+    ],
+    "{0} uses other Model MCP settings.": [
+      "ConnectRow.cs"
     ],
     "{0} was not found in the network folder.": [
       "ConnectRow.cs"
@@ -4799,6 +4819,9 @@
     "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.": [
       "AboutWindow.xaml.cs"
     ],
+    "{0} of your tools on the ribbon (up to {1})": [
+      "RibbonPlan.cs"
+    ],
     "{0} references in {1} tools may contain private data.": [
       "ToolShareDialogs.cs"
     ],
@@ -4817,9 +4840,6 @@
     ],
     "{0} tools from {1} files": [
       "ToolShareDialogs.cs"
-    ],
-    "{0} tools on the ribbon (up to {1})": [
-      "RibbonPlan.cs"
     ],
     "{0} tools were not scanned. Read their text yourself.": [
       "ToolShareDialogs.cs"

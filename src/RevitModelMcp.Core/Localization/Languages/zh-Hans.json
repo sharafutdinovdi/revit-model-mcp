@@ -253,7 +253,8 @@
     "Connect {0}": "连接 {0}",
     "Connected": "已连接",
     "Connected for this user. Restart Claude Code.": "已为此用户连接。请重新启动 Claude Code。",
-    "Connected to another version of Model MCP.": "已连接到其他版本的 Model MCP。",
+    "Connected to a remote server.": "已连接到远程服务器。",
+    "Connected to a remote server. This check covers only this computer.": "已连接到远程服务器。此检查仅涵盖这台计算机。",
     "Connected. Restart the ChatGPT app or the Codex terminal to finish.": "已连接。请重新启动 ChatGPT 应用或 Codex 终端以完成操作。",
     "Connected. Restart the app.": "已连接。请重新启动该应用。",
     "Connected. Restart the app. Backup: {0}": "已连接。请重新启动该应用。备份：{0}",
@@ -399,6 +400,7 @@
     "Exported 1 tool to {0}.": "已将 1 个工具导出到 {0}。",
     "Exported NWC": "已导出 NWC",
     "Exported an NWC file from {0}.": "已从 {0} 导出 NWC 文件。",
+    "Exported files in these folders will be deleted too (PDF, DWG, IFC, images, reports):": "这些文件夹中导出的文件也将被删除（PDF、DWG、IFC、图像、报告）：",
     "Exported saved tool {0}.": "已导出保存的工具 {0}。",
     "Exported {0} {1} to {2}.": "已将 {0} {1} 导出到 {2}。",
     "Exporting NWC": "正在导出 NWC",
@@ -925,6 +927,7 @@
     "Small ribbon buttons": "小型功能区按钮",
     "Some document changes have an unknown outcome and could not be confirmed rolled back. Changes may remain; inspect documentReceipts.": "部分文档更改的结果未知，无法确认是否已回滚。更改可能仍然存在；请检查 documentReceipts。",
     "Some local presentation data could not be removed.": "无法删除部分本地显示数据。",
+    "Some settings of this entry are different. To check them, open the ⋯ menu of the app and choose Open settings file.": "此条目的某些设置不同。要检查这些设置，请打开该应用的 ⋯ 菜单并选择“打开设置文件”。",
     "Source @link to the source code": "源代码",
     "Source approval was not granted. Choose the file again to continue.": "未获得源文件的批准。请重新选择文件以继续。",
     "Source code": "源代码",
@@ -1015,7 +1018,7 @@
     "The downloaded pack size does not match the catalog.": "下载的工具包大小与目录不匹配。",
     "The edit did not produce a valid configuration, so nothing was written.": "编辑未生成有效的配置，因此未写入任何内容。",
     "The entry has more than a command and arguments. To replace it, run \"claude {0}\" in a terminal, then the command from Advanced > Copy the Claude Code command.": "该条目除命令和参数外还包含其他内容。要替换它，请在终端中运行“claude {0}”，然后运行通过“高级”>“复制 Claude Code 命令”获得的命令。",
-    "The entry has stale or different settings; review it before you choose Update connection.": "该条目的设置已过时或不同；请先检查，然后再选择“更新连接”。",
+    "The entry uses other Model MCP settings. Check it before you choose Update connection.": "该条目使用其他 Model MCP 设置。请先检查，然后再选择“更新连接”。",
     "The env settings of the revit-model-mcp entry use a layout the add-in does not edit.": "revit-model-mcp 条目的 env 设置使用了附加模块不支持编辑的布局。",
     "The execution pipeline did not return a result.": "执行流程未返回结果。",
     "The execution policy changed after approval. Request a fresh review.": "执行策略在批准后已更改。请重新请求审阅。",
@@ -1104,6 +1107,7 @@
     "The server starts and offers its tools.": "服务器可以启动并提供工具。",
     "The server version does not match this add-in; reinstall the matching release.": "服务器版本与此附加模块不匹配；请重新安装匹配的版本。",
     "The settings are in a network folder. Not checked.": "设置位于网络文件夹中。未检查。",
+    "The settings of {0} cannot be read. The button tries to connect it too.": "无法读取 {0} 的设置。此按钮也会尝试连接它。",
     "The spreadsheet cannot be read. Check its access permissions.": "无法读取电子表格。请检查其访问权限。",
     "The spreadsheet contains too many cells. Choose a smaller file.": "电子表格包含的单元格过多。请选择较小的文件。",
     "The spreadsheet could not be opened.": "无法打开电子表格。",
@@ -1163,6 +1167,7 @@
     "This tool changes the active model.": "此工具会修改活动模型。",
     "This tool changes the model. Preview runs it and rolls the changes back.": "此工具会修改模型。预览将运行该工具，然后回滚更改。",
     "This tool manages its own model changes": "此工具自行管理模型更改",
+    "This tool or its pack changed. Check it in the list, then choose Delete again.": "此工具或其工具包已更改。请在列表中检查，然后再次选择“删除”。",
     "This update is temporarily blocked after a failed installation or checksum check.": "由于安装或校验和检查失败，此更新已被暂时阻止。",
     "This workbook has no worksheet.": "此工作簿没有工作表。",
     "Time remaining: {0}": "剩余时间：{0}",
@@ -1269,6 +1274,7 @@
     "Use all": "全部使用",
     "Use current selection": "使用当前选择集",
     "Use default": "使用默认值",
+    "Uses other Model MCP settings.": "使用其他 Model MCP 设置。",
     "Using the private default directory.": "正在使用专用默认目录。",
     "Version": "版本",
     "Version {0}": "版本 {0}",
@@ -1435,7 +1441,7 @@
     "{0} disconnected.": "{0} 已断开连接。",
     "{0} has its own settings for Model MCP. They were not changed.": "{0} 有自己的 Model MCP 设置。这些设置未更改。",
     "{0} is a symbolic link or reparse point.": "{0} 是符号链接或重分析点。",
-    "{0} is connected to another version of Model MCP.": "{0} 已连接到其他版本的 Model MCP。",
+    "{0} is connected to a remote server.": "{0} 已连接到远程服务器。",
     "{0} is full ({1} / {1}).": "“{0}”已满（{1} / {1}）。",
     "{0} is full, so {1} is in {2}.": "“{0}”已满，因此“{1}”位于“{2}”中。",
     "{0} is full.": "“{0}”已满。",
@@ -1446,6 +1452,7 @@
     "{0} is not installed.": "未安装 {0}。",
     "{0} selected": "已选择 {0} 个",
     "{0} selected, room for {1}.": "已选择 {0} 个，可容纳 {1} 个。",
+    "{0} uses other Model MCP settings.": "{0} 使用其他 Model MCP 设置。",
     "{0} was not found in the network folder.": "在网络文件夹中找不到 {0}。",
     "{0}.title must be 1 to 80 characters of text.": "{0}.title 必须为 1 到 80 个字符的文本。",
     "{0}.title must not contain line breaks or control characters.": "{0}.title 不能包含换行符或控制字符。",
@@ -1748,6 +1755,9 @@
     "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.": [
       "{0} 个项目正在使用，未能删除。请关闭 Revit，然后运行“revit-model-mcp clear-data --yes”完成删除。"
     ],
+    "{0} of your tools on the ribbon (up to {1})": [
+      "功能区上有 {0} 个您的工具（最多 {1} 个）"
+    ],
     "{0} references in {1} tools may contain private data.": [
       "{1} 个工具中有 {0} 处引用可能包含私人数据。"
     ],
@@ -1765,9 +1775,6 @@
     ],
     "{0} tools from {1} files": [
       "{1} 个文件中的 {0} 个工具"
-    ],
-    "{0} tools on the ribbon (up to {1})": [
-      "功能区上有 {0} 个工具（最多 {1} 个）"
     ],
     "{0} tools were not scanned. Read their text yourself.": [
       "{0} 个工具未扫描。请自行阅读其文本。"

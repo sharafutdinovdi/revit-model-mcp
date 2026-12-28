@@ -27,6 +27,10 @@ public sealed record McpServerSpec(string Command, IReadOnlyList<string> Args)
     /// <summary>Whether the add-in sets this variable. Others belong to the user and survive an update.</summary>
     internal static bool OwnsEnv(string key) => Env.Any(pair => string.Equals(pair.Key, key, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Whether a <c>REVIT_MCP_HOST</c> value sends the work to another computer.</summary>
+    internal static bool IsRemoteHost(string? host) =>
+        !string.IsNullOrWhiteSpace(host) && !string.Equals(host!.Trim(), "local", StringComparison.OrdinalIgnoreCase);
+
     // Documented server options that work with the local transport.
     private static readonly HashSet<string> UserOptions = new(StringComparer.OrdinalIgnoreCase)
     {

@@ -78,8 +78,14 @@ public sealed class ConnectionCheckTests
                 : JsonConfigEditor.Add(target, string.Empty, spec)!;
             await Assert.That(ConnectionCheck.Client(target, text, spec).Level).IsEqualTo(ConnectionCheckLevel.Ok);
             await Assert.That(ConnectionCheck.Client(target, text.Replace("local", "remote"), spec).Level).IsEqualTo(ConnectionCheckLevel.Warning);
-            await Assert.That(ConnectionCheck.Client(target, text.Replace("REDACT_PATHS", "OTHER_SETTING"), spec).Level).IsEqualTo(ConnectionCheckLevel.Warning);
-            await Assert.That(ConnectionCheck.Client(target, text, McpServerSpec.Uvx).Level).IsEqualTo(ConnectionCheckLevel.Warning);
+            // The row of the app shows no update button for the same command, so the advice must not name it.
+            var settings = ConnectionCheck.Client(target, text.Replace("REDACT_PATHS", "OTHER_SETTING"), spec);
+            await Assert.That(settings.Level).IsEqualTo(ConnectionCheckLevel.Warning);
+            await Assert.That(settings.Advice).Contains("Open settings file");
+            await Assert.That(settings.Advice.Contains("Update connection")).IsFalse();
+            var command = ConnectionCheck.Client(target, text, McpServerSpec.Uvx);
+            await Assert.That(command.Level).IsEqualTo(ConnectionCheckLevel.Warning);
+            await Assert.That(command.Advice).Contains("Update connection");
         }
     }
 

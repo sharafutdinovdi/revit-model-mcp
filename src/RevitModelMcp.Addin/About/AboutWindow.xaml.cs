@@ -24,7 +24,7 @@ public partial class AboutWindow : Window
         var version = FileVersionInfo.GetVersionInfo(typeof(AboutWindow).Assembly.Location).ProductVersion ?? "0.0.0";
         VersionText.Text = Loc.F("Version: {0}", Core.Help.VersionText.Format(version));
         RevitText.Text = $"Revit: {revitYear}";
-        ChannelText.Text = UpdatesText();
+        Loaded += async (_, _) => await ShowUpdatesAsync();
         Loaded += async (_, _) => await ShowManifestWarningAsync();
         DocumentationLink.NavigateUri = new Uri(HelpLinks.Documentation);
         SourceLink.NavigateUri = new Uri(HelpLinks.Source);
@@ -32,11 +32,12 @@ public partial class AboutWindow : Window
         SupportLink.NavigateUri = new Uri(HelpLinks.Support);
     }
 
-    private static string UpdatesText() => PolicyProvider.Channel switch
+    private async Task ShowUpdatesAsync() => ChannelText.Text = PolicyProvider.Channel switch
     {
         UpdateChannel.Store => Loc.T("Updates: from the Autodesk App Store"),
         UpdateChannel.Managed => Loc.T("Updates: installed by your organization"),
-        _ => ChecksForUpdates() ? Loc.T("Updates: automatic check") : Loc.T("Updates: automatic check is off")
+        // The settings files can be on a slow network share.
+        _ => await Task.Run(ChecksForUpdates) ? Loc.T("Updates: automatic check") : Loc.T("Updates: automatic check is off")
     };
 
     private static bool ChecksForUpdates()
@@ -78,19 +79,28 @@ public partial class AboutWindow : Window
     private void OnDeleteLocalData(object sender, RoutedEventArgs args)
     {
         var caption = Loc.T("Delete Model MCP data");
+        var readOnlyLock = ActionCommandExecutor.ReadOnlyLock;
+        readOnlyLock.Refresh();
+        if (readOnlyLock.IsLocked)
+        {
+            AppDialog.Show(caption, Loc.Message(PolicyProvider.ReadOnlyMessage), owner: this);
+            return;
+        }
         var inspection = LocalDataCleanup.Inspect();
         if (inspection.ExistingDirectories.Count == 0)
         {
             AppDialog.Show(caption, Loc.T("No local Model MCP data folders are present."), owner: this);
             return;
         }
+        var warning = Loc.T("Exported files in these folders will be deleted too (PDF, DWG, IFC, images, reports):") +
+            string.Concat(inspection.ExistingDirectories.Select(path => Environment.NewLine + path));
         var question =
             Loc.T("This deletes your saved tools, packs, settings, access key and history from this computer.") + " " +
             Loc.N("{0} file will be deleted. You cannot undo this.", "{0} files will be deleted. You cannot undo this.", inspection.FileCount) +
             Environment.NewLine + Environment.NewLine +
             Loc.T("While Revit is open, Model MCP creates a few small files again.");
-        if (!KitDialog.Show(Loc.T("Delete Model MCP data?"), question, Loc.T("Delete data"), this, danger: true)) return;
-        var result = LocalDataCleanup.Clear();
+        if (!KitDialog.Show(Loc.T("Delete Model MCP data?"), question, Loc.T("Delete data"), this, danger: true, warning: warning)) return;
+        var result = LocalDataCleanup.Clear(readOnlyLock: readOnlyLock);
         if (result.BlockedMessage is not null)
         {
             AppDialog.Show(caption, Loc.Message(result.BlockedMessage), owner: this);

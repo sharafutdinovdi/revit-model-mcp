@@ -74,13 +74,18 @@ public static class ConnectionCheck
             (_, null) => JsonConfigEditor.Inspect(target, text),
             _ => JsonConfigEditor.CheckSettings(target, text, spec)
         };
+        // The row of an app compares only the command, so its button is offered only for another command.
+        var sameCommand = spec is not null && (target.Format == McpConfigFormat.Toml
+            ? TomlConfigEditor.Inspect(target, text, spec) : JsonConfigEditor.Inspect(target, text, spec)).State == McpClientState.Configured;
         return status.State switch
         {
             McpClientState.Configured when spec is null => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("Reinstall the missing bundled server before comparing this entry.")),
             McpClientState.Configured => new(target.DisplayName, ConnectionCheckLevel.Ok, Loc.T("The configuration parses and its server, local host and redaction settings match.")),
             McpClientState.NotConfigured => new(target.DisplayName, ConnectionCheckLevel.NotConnected, Loc.T("Choose Connect if you want to use this app.")),
             McpClientState.Unreadable => new(target.DisplayName, ConnectionCheckLevel.Problem, Loc.T("The configuration cannot be parsed safely; fix it manually before connecting.")),
-            _ => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("The entry has stale or different settings; review it before you choose Update connection."))
+            McpClientState.RemoteServer => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("Connected to a remote server. This check covers only this computer.")),
+            _ when sameCommand => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("Some settings of this entry are different. To check them, open the ⋯ menu of the app and choose Open settings file.")),
+            _ => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("The entry uses other Model MCP settings. Check it before you choose Update connection."))
         };
     }
 

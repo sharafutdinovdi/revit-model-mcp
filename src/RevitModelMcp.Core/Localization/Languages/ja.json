@@ -253,7 +253,8 @@
     "Connect {0}": "{0} を接続",
     "Connected": "接続済み",
     "Connected for this user. Restart Claude Code.": "このユーザ用に接続しました。Claude Code を再起動してください。",
-    "Connected to another version of Model MCP.": "別のバージョンの Model MCP に接続されています。",
+    "Connected to a remote server.": "リモート サーバに接続されています。",
+    "Connected to a remote server. This check covers only this computer.": "リモート サーバに接続されています。この確認の対象はこのコンピュータのみです。",
     "Connected. Restart the ChatGPT app or the Codex terminal to finish.": "接続しました。完了するには、ChatGPT アプリまたは Codex のターミナルを再起動してください。",
     "Connected. Restart the app.": "接続しました。アプリを再起動してください。",
     "Connected. Restart the app. Backup: {0}": "接続しました。アプリを再起動してください。バックアップ: {0}",
@@ -399,6 +400,7 @@
     "Exported 1 tool to {0}.": "1 個のツールを {0} に書き出しました。",
     "Exported NWC": "NWC を書き出しました",
     "Exported an NWC file from {0}.": "{0}から NWC ファイルを書き出しました。",
+    "Exported files in these folders will be deleted too (PDF, DWG, IFC, images, reports):": "次のフォルダにある書き出し済みファイルも削除されます (PDF、DWG、IFC、画像、レポート):",
     "Exported saved tool {0}.": "保存済みツール {0} を書き出しました。",
     "Exported {0} {1} to {2}.": "{0} {1} を {2} に書き出しました。",
     "Exporting NWC": "NWC を書き出し中",
@@ -925,6 +927,7 @@
     "Small ribbon buttons": "小さいリボン ボタン",
     "Some document changes have an unknown outcome and could not be confirmed rolled back. Changes may remain; inspect documentReceipts.": "一部のドキュメントの変更について結果が不明で、ロールバックされたかどうかを確認できませんでした。変更が残っている可能性があります。documentReceipts を確認してください。",
     "Some local presentation data could not be removed.": "ローカルの表示設定データの一部を削除できませんでした。",
+    "Some settings of this entry are different. To check them, open the ⋯ menu of the app and choose Open settings file.": "このエントリの一部の設定が異なっています。確認するには、アプリの ⋯ メニューを開き、[設定ファイルを開く] を選択してください。",
     "Source @link to the source code": "ソース コード",
     "Source approval was not granted. Choose the file again to continue.": "ソースが承認されませんでした。続行するには、ファイルを選択し直してください。",
     "Source code": "ソース コード",
@@ -1015,7 +1018,7 @@
     "The downloaded pack size does not match the catalog.": "ダウンロードしたパックのサイズが、カタログと一致しません。",
     "The edit did not produce a valid configuration, so nothing was written.": "編集結果が有効な構成にならなかったため、何も書き込まれませんでした。",
     "The entry has more than a command and arguments. To replace it, run \"claude {0}\" in a terminal, then the command from Advanced > Copy the Claude Code command.": "このエントリには、コマンドと引数以外の設定が含まれています。置き換えるには、ターミナルで \"claude {0}\" を実行し、続けて [詳細設定] > [Claude Code のコマンドをコピー] でコピーしたコマンドを実行してください。",
-    "The entry has stale or different settings; review it before you choose Update connection.": "エントリの設定が古いか、異なっています。[接続を更新] を選択する前に確認してください。",
+    "The entry uses other Model MCP settings. Check it before you choose Update connection.": "このエントリは別の Model MCP 設定を使用しています。[接続を更新] を選択する前に確認してください。",
     "The env settings of the revit-model-mcp entry use a layout the add-in does not edit.": "revit-model-mcp エントリの env 設定は、アドインで編集できない形式です。",
     "The execution pipeline did not return a result.": "実行処理から結果が返されませんでした。",
     "The execution policy changed after approval. Request a fresh review.": "承認後に実行ポリシーが変更されました。もう一度確認を要求してください。",
@@ -1104,6 +1107,7 @@
     "The server starts and offers its tools.": "サーバが起動し、ツールを提供しています。",
     "The server version does not match this add-in; reinstall the matching release.": "サーバのバージョンがこのアドインと一致しません。一致するリリースを再インストールしてください。",
     "The settings are in a network folder. Not checked.": "設定がネットワーク フォルダにあります。チェックしていません。",
+    "The settings of {0} cannot be read. The button tries to connect it too.": "{0} の設定を読み取れません。このボタンで一緒に接続を試みます。",
     "The spreadsheet cannot be read. Check its access permissions.": "スプレッドシートを読み取れません。アクセス許可を確認してください。",
     "The spreadsheet contains too many cells. Choose a smaller file.": "スプレッドシートのセルが多すぎます。より小さいファイルを選択してください。",
     "The spreadsheet could not be opened.": "スプレッドシートを開けませんでした。",
@@ -1163,6 +1167,7 @@
     "This tool changes the active model.": "このツールは、アクティブなモデルを変更します。",
     "This tool changes the model. Preview runs it and rolls the changes back.": "このツールはモデルを変更します。プレビューでは、ツールを実行した後に変更をロールバックします。",
     "This tool manages its own model changes": "このツールはモデルの変更を独自に管理する",
+    "This tool or its pack changed. Check it in the list, then choose Delete again.": "ツールまたはそのパックが変更されました。リストで確認してから、もう一度 [削除] を選択してください。",
     "This update is temporarily blocked after a failed installation or checksum check.": "インストールまたはチェックサムの確認に失敗したため、この更新は一時的にブロックされています。",
     "This workbook has no worksheet.": "このブックにはワークシートがありません。",
     "Time remaining: {0}": "残り時間: {0}",
@@ -1269,6 +1274,7 @@
     "Use all": "すべて使用",
     "Use current selection": "現在の選択を使用",
     "Use default": "既定値を使用",
+    "Uses other Model MCP settings.": "別の Model MCP 設定を使用しています。",
     "Using the private default directory.": "専用の既定ディレクトリを使用しています。",
     "Version": "バージョン",
     "Version {0}": "バージョン {0}",
@@ -1435,7 +1441,7 @@
     "{0} disconnected.": "{0} の接続を解除しました。",
     "{0} has its own settings for Model MCP. They were not changed.": "{0} には Model MCP の独自の設定があります。設定は変更されませんでした。",
     "{0} is a symbolic link or reparse point.": "{0} はシンボリック リンクまたはリパース ポイントです。",
-    "{0} is connected to another version of Model MCP.": "{0} は別のバージョンの Model MCP に接続されています。",
+    "{0} is connected to a remote server.": "{0} はリモート サーバに接続されています。",
     "{0} is full ({1} / {1}).": "「{0}」に空きがありません ({1} / {1})。",
     "{0} is full, so {1} is in {2}.": "「{0}」に空きがないため、「{1}」は「{2}」に配置されています。",
     "{0} is full.": "「{0}」に空きがありません。",
@@ -1446,6 +1452,7 @@
     "{0} is not installed.": "{0} はインストールされていません。",
     "{0} selected": "{0} 個を選択",
     "{0} selected, room for {1}.": "{0} 個を選択、空き {1} 個。",
+    "{0} uses other Model MCP settings.": "{0} は別の Model MCP 設定を使用しています。",
     "{0} was not found in the network folder.": "ネットワーク フォルダに {0} が見つかりませんでした。",
     "{0}.title must be 1 to 80 characters of text.": "{0}.title は 1 から 80 文字のテキストにする必要があります。",
     "{0}.title must not contain line breaks or control characters.": "{0}.title に改行や制御文字を含めることはできません。",
@@ -1748,6 +1755,9 @@
     "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.": [
       "{0} 個の項目は使用中のため、削除されませんでした。Revit を終了してから \"revit-model-mcp clear-data --yes\" を実行して、削除を完了してください。"
     ],
+    "{0} of your tools on the ribbon (up to {1})": [
+      "リボン上の自分のツール: {0} 個 (最大 {1} 個)"
+    ],
     "{0} references in {1} tools may contain private data.": [
       "{1} 個のツールの {0} か所に、個人情報や機密情報が含まれている可能性があります。"
     ],
@@ -1765,9 +1775,6 @@
     ],
     "{0} tools from {1} files": [
       "{1} 個のファイルの {0} 個のツール"
-    ],
-    "{0} tools on the ribbon (up to {1})": [
-      "リボン上のツール: {0} 個 (最大 {1} 個)"
     ],
     "{0} tools were not scanned. Read their text yourself.": [
       "{0} 個のツールはスキャンされていません。テキストを自分で確認してください。"

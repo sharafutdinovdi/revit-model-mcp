@@ -28,6 +28,9 @@ public enum McpClientState
     /// <summary>The entry exists but starts the server with another command or arguments than this add-in resolved.</summary>
     ConfiguredDifferentCommand,
 
+    /// <summary>The entry goes to a server on another computer. The add-in only removes it, and only when the user asks.</summary>
+    RemoteServer,
+
     /// <summary>The configuration cannot be read or parsed, so the add-in leaves it alone.</summary>
     Unreadable
 }
