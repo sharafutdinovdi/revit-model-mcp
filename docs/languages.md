@@ -7,6 +7,8 @@ description: "Interface languages of Model MCP for Revit, how the language is ch
 Model MCP uses the language of Revit for its ribbon tab, windows, dialogs, activity pane and Undo entries.
 You do not need to set anything.
 
+![My tools window in twelve languages](assets/v4/languages.png)
+
 | Language | Code | Chosen automatically |
 | --- | --- | --- |
 | English | `en` | English Revit (US and UK), and every Revit language that is not listed here |
