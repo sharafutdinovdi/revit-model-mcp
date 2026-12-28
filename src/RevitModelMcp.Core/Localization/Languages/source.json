@@ -2650,6 +2650,9 @@
     "Run and manage your saved tools.": [
       "Application.cs"
     ],
+    "Run keeps the changes, and Undo in Revit takes them back in one step. Preview does not keep them. This covers only models that were open before the run.": [
+      "ConsentSession.cs"
+    ],
     "Run tool": [
       "PackRunData.cs",
       "RibbonToolRunner.cs"
