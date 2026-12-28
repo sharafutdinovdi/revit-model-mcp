@@ -5,7 +5,7 @@ namespace RevitModelMcp.Connect;
 /// <summary>Connect AI app ribbon and window text. Row states live in the Core <c>ConnectRow</c>.</summary>
 internal static class ConnectText
 {
-    public static string RibbonButton => Loc.T("Connect AI app");
+    public static string RibbonButton => Loc.T("Connect\nAI app");
     public static string RibbonToolTip =>
         Loc.T("Connect Claude, Codex, Visual Studio Code, Cursor or OpenCode on this computer to the model open in Revit.");
     public static string Title => Loc.T("Connect AI app");

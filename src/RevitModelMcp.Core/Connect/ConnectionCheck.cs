@@ -25,7 +25,7 @@ public static class ConnectionCheck
 {
     public static ConnectionCheckResult LocalChannel(bool listening) => listening
         ? new(Loc.T("This Revit"), ConnectionCheckLevel.Ok, Loc.T("The add-in is loaded and its local channel is available."))
-        : new(Loc.T("This Revit"), ConnectionCheckLevel.Problem, Loc.T("The add-in is loaded but its local channel is unavailable; use Repair channel permissions or restart Revit."));
+        : new(Loc.T("This Revit"), ConnectionCheckLevel.Problem, Loc.T("The add-in is loaded but its local channel is unavailable; use Repair connection permissions or restart Revit."));
 
     public static ConnectionCheckResult Server(McpServerSpec? spec, bool exists) => spec is null
         ? new(Loc.T("Server"), ConnectionCheckLevel.Problem, Loc.T("The bundled server is missing; reinstall Model MCP."))
