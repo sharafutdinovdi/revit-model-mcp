@@ -511,6 +511,10 @@ def test_document_action_response_paths_are_redacted_when_enabled():
         (r"C:\\Clients, Inc\\A.rvt", "A.rvt"),
         (r"\\?\C:\Clients, Inc\A.rvt", "A.rvt"),
         (r"Cannot open C:\Smith, Jones\Private\Tower.rvt", "Cannot open Tower.rvt"),
+        (
+            "Synchronize 'Tower' with central C:\\Central, A\\Tower.rvt\nComment 'Levels 1/2 done', relinquish all",
+            "Synchronize 'Tower' with central Tower.rvt\nComment 'Levels 1/2 done', relinquish all",
+        ),
         (r"Cannot open C:\Smith; Jones\O'Brien\Tower.rvt.", "Cannot open Tower.rvt."),
         (r"Cannot open 'C:\O'Brien, Inc\Tower.rvt', skipped", "Cannot open 'Tower.rvt', skipped"),
         (r'Cannot open "C:\Smith, Jones\Tower.rvt", skipped', 'Cannot open "Tower.rvt", skipped'),
