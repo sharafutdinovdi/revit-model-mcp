@@ -23,7 +23,7 @@ Tag mode downloads the SingleUser MSI and checksums, verifies SHA256 and `gh att
 For an MSI that is not published yet, I replace `-Tag` with `-Msi <path to the SingleUser .msi>`; the `Package` row records its SHA256, and there is no attestation.
 Local mode uses `install.ps1 -Source Build` and skips download and attestation.
 The check closes only the Revit process it started, without saving, and turns automatic updates off for it.
-In the dialog about an unsigned add-in, it selects `Always load` only for the Model MCP file it installed and `Do not load` for any other add-in; `dialogs.txt` of the year lists each dialog.
+In the dialog about an unsigned add-in, it selects `Always load` only for the Model MCP file it installed and `Do not load` for any other add-in; `dialogs.txt` of the year lists each dialog with file names only.
 
 ### Your files during the check
 
@@ -46,6 +46,7 @@ If the check is stopped (closed window, sign-out, power loss), your files keep t
 ```
 
 The next release check does the same before it starts and adds a `Recovery` row.
+If the installer of the checked MSI is still running, `-Restore` returns your settings and tools but not your add-ins; wait until it ends and run it again.
 If Windows has an unfinished installation, your add-ins return only after you start the checked MSI again to finish it or roll it back, and then repeat `-Restore`.
 If a step fails, the row names it; fix the cause and run the command again, and it repeats only the steps that are not done.
 Files that appeared after the check stopped are not deleted: they are renamed with `.release-check-kept-` and listed in the row.

@@ -90,6 +90,8 @@ function Save-Workstation([int[]]$AddinYears, [bool]$Package) {
         RunDirectory = $runDirectory
         Installing = $false
         ProductCode = ''
+        PackagePath = ''
+        InstallerStarted = $false
         OtherProducts = @(Get-InstalledPackage | ForEach-Object { $_.PSChildName })
         NewFolders = @($parents | Where-Object { !(Test-Path -LiteralPath $_) })
         Urls = @()
@@ -122,28 +124,50 @@ function Remove-UrlReservation([string]$Url) {
     $state.Urls = @($state.Urls | Where-Object { $_ -ne $Url })
     Save-State
 }
+function Test-WindowsInstaller {
+    [Threading.Mutex]$mutex = $null
+    try {
+        if (![Threading.Mutex]::TryOpenExisting('Global\_MSIExecute', [ref]$mutex)) { return $false }
+        if ($mutex.WaitOne(0)) { $mutex.ReleaseMutex(); return $false }
+    }
+    catch [UnauthorizedAccessException] { }
+    finally { if ($mutex) { $mutex.Dispose() } }
+    return $true
+}
 # Windows finishes an installation even when the process that started it is gone.
 function Wait-WindowsInstaller {
     $deadline = (Get-Date).AddMinutes(10)
-    while ($true) {
-        [Threading.Mutex]$mutex = $null
-        try {
-            if (![Threading.Mutex]::TryOpenExisting('Global\_MSIExecute', [ref]$mutex)) { return }
-            if ($mutex.WaitOne(0)) { $mutex.ReleaseMutex(); return }
-        }
-        catch [UnauthorizedAccessException] { }
-        finally { if ($mutex) { $mutex.Dispose() } }
+    while (Test-WindowsInstaller) {
         if ((Get-Date) -ge $deadline) { throw 'Another installation is still running. Wait for it to finish.' }
         Start-Sleep -Seconds 5
     }
 }
+# The mark stays in the journal when the check stops while the installer runs.
+function Invoke-Installer([string]$Arguments) {
+    $state.InstallerStarted = $true
+    Save-State
+    $exitCode = (Start-Process msiexec.exe -ArgumentList $Arguments -PassThru -Wait).ExitCode
+    $state.InstallerStarted = $false
+    Save-State
+    return $exitCode
+}
+# A new msiexec process does not hold the mutex yet, so it is found by its command line.
+function Assert-InstallerEnded {
+    if (!$state.InstallerStarted) { return }
+    $processes = @(Get-CimInstance Win32_Process -Filter "Name = 'msiexec.exe'" | Where-Object {
+            # Without administrator rights the command line of an elevated installer is empty. The Windows Installer service runs in session 0.
+            if ($_.CommandLine) { $_.CommandLine.Contains($state.PackagePath) -or $_.CommandLine.Contains($state.ProductCode) } else { $_.SessionId -ne 0 }
+        })
+    if ($processes.Count -or (Test-WindowsInstaller)) { throw 'The installer of the checked MSI is still running. Wait until it ends.' }
+}
 # Uninstalls exactly the product of this check. Returns the exit code, or nothing when it is not installed.
 function Uninstall-CheckedPackage {
     if (!$state.ProductCode) { return }
+    Assert-InstallerEnded
     Wait-WindowsInstaller
     $exitCode = $null
     if (@(Get-InstalledPackage | Where-Object PSChildName -eq $state.ProductCode).Count) {
-        $exitCode = (Start-Process msiexec.exe -ArgumentList "/x $($state.ProductCode) /qn /norestart" -PassThru -Wait).ExitCode
+        $exitCode = Invoke-Installer "/x $($state.ProductCode) /qn /norestart"
         if ($exitCode -notin 0, 3010 -or @(Get-InstalledPackage | Where-Object PSChildName -eq $state.ProductCode).Count) {
             throw "Could not uninstall the checked package $($state.ProductCode): exit $exitCode."
         }
@@ -161,7 +185,9 @@ function Restore-Item($Item, [bool]$Stopped, [bool]$OtherInstalled) {
     if (!$Item.Done) {
         $hasSaved = Test-Path -LiteralPath $saved
         # The original was never renamed or is back already, or the path was free and the check did not use it.
-        $untouched = !$hasSaved -and ($Item.Existed -or ($Item.Installed -and !$state.Installing) -or ($Item.Moved -and (Test-Path -LiteralPath $Item.Moved)))
+        $untouched = !$hasSaved -and ($Item.Existed -or ($Item.Installed -and !$state.Installing))
+        # The path was free, and an earlier restore stopped after it moved the files of the check. Only the lock below can be left to do.
+        $resumed = !$hasSaved -and $Item.Moved -and (Test-Path -LiteralPath $Item.Moved)
         if ($Item.Installed -and $OtherInstalled) {
             if ($hasSaved) {
                 $kept = "$($Item.Path).release-check-kept-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
@@ -170,7 +196,7 @@ function Restore-Item($Item, [bool]$Stopped, [bool]$OtherInstalled) {
             }
         }
         elseif (!$untouched) {
-            if (Test-Path -LiteralPath $Item.Path) {
+            if (!$resumed -and (Test-Path -LiteralPath $Item.Path)) {
                 if ($Item.Moved -and (Test-Path -LiteralPath $Item.Moved)) {
                     if ($Item.Keep) { $Item.Moved } else { Remove-Item -LiteralPath $Item.Moved -Recurse -Force }
                 }
@@ -277,7 +303,8 @@ while (!$process.HasExited) {
             $answer = 'Closed'
             [void][RmmSmokeDialogs]::PostMessage($window, 0x466, [IntPtr]2, [IntPtr]::Zero)
         }
-        $line = "${answer}: $title $text"
+        # Only file names go to the report: a dialog can show the folders of a model, a link or a server.
+        $line = "${answer}: $title $text" -replace '\s+', ' ' -replace '(?:[A-Za-z]:[\\/]|\\\\|[A-Za-z]+://|(?:\.{3}|…)[\\/])(?:[^<>"|?*:]*[\\/])?', ''
         if (!$reported.ContainsKey($line)) { $reported[$line] = $true; Add-Content -LiteralPath $DialogLog -Value $line -Encoding UTF8 }
     }
     Start-Sleep -Seconds 2
@@ -470,10 +497,11 @@ try {
         # The package installs the add-in for all years, also without Revit.
         Save-Workstation (2022..2027) $true
         $state.ProductCode = $productCode
+        $state.PackagePath = $package.FullName
         $state.Installing = $true
         Save-State
-        $install = Start-Process msiexec.exe -ArgumentList "/i `"$($package.FullName)`" /qn /norestart ALLUSERS=2 MSIINSTALLPERUSER=1 /l*v `"$(Join-Path $runDirectory 'install.log')`"" -PassThru -Wait
-        if ($install.ExitCode -notin 0, 3010) { throw "MSI install failed: $($install.ExitCode)" }
+        $installExit = Invoke-Installer "/i `"$($package.FullName)`" /qn /norestart ALLUSERS=2 MSIINSTALLPERUSER=1 /l*v `"$(Join-Path $runDirectory 'install.log')`""
+        if ($installExit -notin 0, 3010) { throw "MSI install failed: $installExit" }
         Set-Installed
     }
     else {
@@ -599,7 +627,9 @@ finally {
             if ($state.ProductCode) {
                 $exitCode = Uninstall-CheckedPackage
                 $remaining = @($state.Items | Where-Object Installed | ForEach-Object { $_.Path; Join-Path $_.Path 'RevitModelMcp.dll' } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
-                Result 0 'Uninstall' ($exitCode -in 0, 3010 -and !$remaining.Count) "Exit $(if ($null -eq $exitCode) { 'none: the package is not installed' } else { $exitCode })$(if ($remaining.Count) { "; still installed: $($remaining -join ', ')" })"
+                # After a failed installation there is nothing to uninstall.
+                $neverInstalled = $null -eq $exitCode -and !@($state.Items | Where-Object Fingerprint).Count
+                Result 0 'Uninstall' (($neverInstalled -or $exitCode -in 0, 3010) -and !$remaining.Count) "Exit $(if ($null -eq $exitCode) { 'none: the package is not installed' } else { $exitCode })$(if ($remaining.Count) { "; still installed: $($remaining -join ', ')" })"
             }
         }
         catch { Result 0 'Uninstall' $false $_.Exception.Message }
