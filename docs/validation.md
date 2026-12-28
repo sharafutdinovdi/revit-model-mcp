@@ -37,6 +37,7 @@ This covers:
 
 The machine policy in `%ProgramData%` is not changed.
 The check uninstalls exactly the MSI product it installed.
+Only one check can run at a time.
 Each step is written to `%LOCALAPPDATA%\RevitModelMcp-release-check\state.json`, and this folder is deleted when everything is back.
 
 If the check is stopped (closed window, sign-out, power loss), your files keep the `.release-check-saved` names until you close Revit and put them back:
@@ -46,8 +47,8 @@ If the check is stopped (closed window, sign-out, power loss), your files keep t
 ```
 
 The next release check does the same before it starts and adds a `Recovery` row.
-If the installer of the checked MSI is still running, `-Restore` returns your settings and tools but not your add-ins; wait until it ends and run it again.
-If Windows has an unfinished installation, your add-ins return only after you start the checked MSI again to finish it or roll it back, and then repeat `-Restore`.
+If the installer of the checked MSI is still running, `-Restore` returns only your logs and connector data, because the installer can still change the settings and add-ins; wait until it ends and run it again.
+If Windows has an unfinished installation, your settings, tools and add-ins return only after you start the checked MSI again to finish it or roll it back, and then repeat `-Restore`.
 If a step fails, the row names it; fix the cause and run the command again, and it repeats only the steps that are not done.
 Files that appeared after the check stopped are not deleted: they are renamed with `.release-check-kept-` and listed in the row.
 A Model MCP version that you installed after the check stopped stays, and your earlier add-in files get the `.release-check-kept-` name instead.
@@ -59,7 +60,7 @@ The terminal table and `summary.csv` use the columns `Year`, `Check`, `Result`, 
 Each successful year has `Install/start`, `Ping`, `Move`, `Undo`, `Capture`, `Read-only`, `HTTP` and `Cleanup` rows.
 A failed prerequisite adds `Setup`, `Smoke` or `Live checks`; subsequent dependent checks have no fabricated pass rows.
 Any failed row produces exit code 1.
-Evidence is retained in a timestamped directory below `%LOCALAPPDATA%\RevitModelMcp-release-checks`, or `-OutputDirectory`.
+Evidence is retained in a timestamped directory below `%LOCALAPPDATA%\RevitModelMcp-release-checks`, or `-OutputDirectory` outside the folders above.
 The directory contains the table, CSV, per-year JSON responses without confirmation tokens and model paths, and captured PNG.
 
 ### Revit 2024 local build: 2026-11-08

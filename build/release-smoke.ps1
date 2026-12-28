@@ -15,24 +15,37 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $results = New-Object 'Collections.Generic.List[object]'
+$dataDirectory = Join-Path $env:LOCALAPPDATA 'RevitModelMcp'
+$connectorDirectory = Join-Path $env:LOCALAPPDATA 'revit-model-mcp'
+$programDirectory = Join-Path $env:LOCALAPPDATA 'Programs\Model MCP'
+$stateDirectory = Join-Path $env:LOCALAPPDATA 'RevitModelMcp-release-check'
+$addinRoot = Join-Path $env:APPDATA 'Autodesk\Revit\Addins'
+$documents = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders').Personal
+if (!$documents) { throw 'The Documents folder of this user is unknown.' }
+$logDirectory = Join-Path $documents 'RevitModelMcp\Logs'
+# The check moves or deletes these folders, and a report inside them would be lost.
+$OutputDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+foreach ($folder in @($dataDirectory, $connectorDirectory, $logDirectory, $programDirectory, $stateDirectory) + @(2022..2027 | ForEach-Object { Join-Path $addinRoot "$_\RevitModelMcp" })) {
+    $separator = [IO.Path]::DirectorySeparatorChar
+    if ("$OutputDirectory$separator".StartsWith([IO.Path]::GetFullPath($folder) + $separator, [StringComparison]::OrdinalIgnoreCase)) { throw "Choose an -OutputDirectory outside $folder." }
+}
 $runDirectory = Join-Path $OutputDirectory ((Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $runDirectory | Out-Null
 function Result([int]$Year, [string]$Check, [bool]$Passed, [string]$Detail) {
     $results.Add([pscustomobject]@{ Year = $Year; Check = $Check; Result = $(if ($Passed) { 'PASS' } else { 'FAIL' }); Detail = $Detail })
 }
 $root = Split-Path $PSScriptRoot -Parent
-$addinRoot = Join-Path $env:APPDATA 'Autodesk\Revit\Addins'
-$dataDirectory = Join-Path $env:LOCALAPPDATA 'RevitModelMcp'
 $settings = Join-Path $dataDirectory 'settings.json'
 $lock = Join-Path $dataDirectory 'read-only'
 
 # The user's files are renamed next to where they were, and the check works with new ones. A rename is one step, so a stopped
 # check leaves each original whole, under one of two names. The journal lists the files and every other change to undo.
-$stateDirectory = Join-Path $env:LOCALAPPDATA 'RevitModelMcp-release-check'
 $stateFile = Join-Path $stateDirectory 'state.json'
 $ownLockFile = Join-Path $stateDirectory 'read-only'
 $savedSuffix = '.release-check-saved'
+$installerProgress = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Installer\InProgress'
 $state = $null
+$running = $null
 function Save-State {
     $bytes = [Text.Encoding]::UTF8.GetPreamble() + [Text.Encoding]::UTF8.GetBytes(($state | ConvertTo-Json -Depth 5))
     $stream = [IO.File]::Create("$stateFile.new")
@@ -73,20 +86,15 @@ function Get-ProductCode([string]$Path) {
     return $code
 }
 function Save-Workstation([int[]]$AddinYears, [bool]$Package) {
-    $documents = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders').Personal
-    if (!$documents) { throw 'The Documents folder of this user is unknown.' }
     # The add-in deletes its oldest log files, so the logs are saved too.
-    $data = $dataDirectory, (Join-Path $env:LOCALAPPDATA 'revit-model-mcp'), (Join-Path $documents 'RevitModelMcp\Logs')
-    $programs = Join-Path $env:LOCALAPPDATA 'Programs'
+    $data = $dataDirectory, $connectorDirectory, $logDirectory
     $installed = @(foreach ($year in $AddinYears) { Join-Path $addinRoot "$year\RevitModelMcp.addin"; Join-Path $addinRoot "$year\RevitModelMcp" })
-    if ($Package) { $installed += Join-Path $programs 'Model MCP' }
+    if ($Package) { $installed += $programDirectory }
     foreach ($path in @($data) + $installed) {
         if (Test-Path -LiteralPath "$path$savedSuffix") { throw "$path$savedSuffix is left from an earlier check without a journal. Compare it with $path, keep the right one and start again." }
     }
-    $parents = @(foreach ($year in $AddinYears) { Join-Path $addinRoot $year }) + $programs + (Join-Path $documents 'RevitModelMcp')
+    $parents = @(foreach ($year in $AddinYears) { Join-Path $addinRoot $year }) + (Split-Path $programDirectory) + (Split-Path $logDirectory)
     $script:state = [pscustomobject]@{
-        ScriptId = $PID
-        ScriptStarted = [string](Get-Process -Id $PID).StartTime.ToFileTimeUtc()
         RunDirectory = $runDirectory
         Installing = $false
         ProductCode = ''
@@ -159,6 +167,7 @@ function Assert-InstallerEnded {
             if ($_.CommandLine) { $_.CommandLine.Contains($state.PackagePath) -or $_.CommandLine.Contains($state.ProductCode) } else { $_.SessionId -ne 0 }
         })
     if ($processes.Count -or (Test-WindowsInstaller)) { throw 'The installer of the checked MSI is still running. Wait until it ends.' }
+    $state.InstallerStarted = $false
 }
 # Uninstalls exactly the product of this check. Returns the exit code, or nothing when it is not installed.
 function Uninstall-CheckedPackage {
@@ -173,7 +182,7 @@ function Uninstall-CheckedPackage {
         }
     }
     # After a power loss Windows can hold an unfinished installation that is not in the list of programs yet.
-    if (Test-Path -LiteralPath 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Installer\InProgress') {
+    if (Test-Path -LiteralPath $installerProgress) {
         throw 'Windows has an unfinished installation. Start the checked MSI again to finish it or roll it back.'
     }
     $state.ProductCode = ''
@@ -229,15 +238,21 @@ function Restore-Item($Item, [bool]$Stopped, [bool]$OtherInstalled) {
 function Restore-Workstation([bool]$Stopped) {
     if (@(Get-Process Revit -ErrorAction SilentlyContinue).Count) { throw 'Revit is running. Close it, then put your files back with -Restore.' }
     $failures = @()
-    foreach ($taskName in $state.TaskNames) { Unregister-ScheduledTask $taskName -Confirm:$false -ErrorAction SilentlyContinue }
+    foreach ($taskName in $state.TaskNames) {
+        try { Unregister-ScheduledTask $taskName -Confirm:$false -ErrorAction Stop }
+        catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { $failures += "Could not delete the scheduled task ${taskName}: $($_.Exception.Message)" } }
+    }
     foreach ($url in $state.Urls) { try { Remove-UrlReservation $url } catch { $failures += $_.Exception.Message } }
     # Windows Installer deletes by path, so the user's add-ins return only after the checked package is gone.
     $removed = $true
     try { [void](Uninstall-CheckedPackage) } catch { $removed = $false; $failures += $_.Exception.Message }
+    $installerActive = !$removed -and ($state.InstallerStarted -or (Test-Path -LiteralPath $installerProgress))
     $otherInstalled = $Stopped -and @(Get-InstalledPackage | Where-Object { $_.PSChildName -notin $state.OtherProducts -and $_.PSChildName -ne $state.ProductCode }).Count -gt 0
     $kept = @()
     foreach ($item in $state.Items) {
         if ($item.Installed -and !$removed) { continue }
+        # The installer writes the update settings, so it must not reach the settings of the user.
+        if ($item.Path -eq $dataDirectory -and $installerActive) { continue }
         try { $kept += @(Restore-Item $item $Stopped $otherInstalled) } catch { $failures += $_.Exception.Message }
     }
     if ($failures.Count) { throw "$($failures -join ' ') Your other files are back. Fix this and run the script with -Restore." }
@@ -447,13 +462,11 @@ asyncio.run(main())
 
 '@
 try {
+    # Windows closes and deletes this file also when the check is stopped.
+    try { $running = New-Object IO.FileStream("$stateDirectory.lock", [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None, 1, [IO.FileOptions]::DeleteOnClose) }
+    catch { throw "Another release check is running. $($_.Exception.GetBaseException().Message)" }
     if (Test-Path -LiteralPath $stateFile) {
         $state = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
-        $owner = Get-Process -Id $state.ScriptId -ErrorAction SilentlyContinue
-        if ($owner -and $owner.Id -ne $PID -and [string]$owner.StartTime.ToFileTimeUtc() -eq $state.ScriptStarted) {
-            $state = $null
-            throw "Another release check is running (process $($owner.Id))."
-        }
         $stoppedRun = $state.RunDirectory
         try { Result 0 'Recovery' $true "$(Restore-Workstation $true). Stopped check: $stoppedRun" }
         catch { $state = $null; throw }
@@ -467,7 +480,6 @@ try {
     if (@(Get-Process Revit -ErrorAction SilentlyContinue).Count) { throw 'Close Revit before the release check. It uses the same settings and tools.' }
     # The check moves the lock away, so a stopped check would leave the models open to changes.
     if (Test-Path -LiteralPath $lock) { throw 'Read-only is on. Turn it off before the release check.' }
-    if ([IO.Path]::GetFullPath($runDirectory).StartsWith([IO.Path]::GetFullPath($dataDirectory) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw "Choose an -OutputDirectory outside $dataDirectory." }
     if (!$Years) { $Years = @(2022..2027 | Where-Object { Test-Path "C:\Program Files\Autodesk\Revit $_\Revit.exe" }) }
     $Years = @($Years | Sort-Object -Unique)
     if (!$Years.Count) { throw 'No supported Revit installation found.' }
@@ -636,6 +648,7 @@ finally {
         try { Result 0 'Restore' $true (Restore-Workstation $false) }
         catch { Result 0 'Restore' $false $_.Exception.Message }
     }
+    if ($running) { $running.Dispose() }
     $results | Export-Csv (Join-Path $runDirectory 'summary.csv') -NoTypeInformation -Encoding UTF8
     $results | Format-Table Year, Check, Result, Detail -AutoSize | Out-String -Width 240 | Tee-Object (Join-Path $runDirectory 'summary.txt') | Write-Host
 }
