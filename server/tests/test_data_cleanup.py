@@ -8,6 +8,12 @@ from revit_model_mcp import data_cleanup
 from revit_model_mcp.data_cleanup import clear_local_data, inspect_local_data
 
 
+@pytest.fixture(autouse=True)
+def empty_policy(monkeypatch):
+    """The policy of the workstation must not change these tests."""
+    monkeypatch.setattr("revit_model_mcp.policy.load_policy", dict)
+
+
 def _populate(root):
     for name in data_cleanup.DIRECTORY_NAMES:
         nested = root / name / "Packs" / "deep"
