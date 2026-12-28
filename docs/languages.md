@@ -36,7 +36,8 @@ The **Connect AI apps** window of the installer runs outside Revit, so it uses t
 ## What stays in English
 
 - Answers to AI apps, logs and the activity log file. The AI app translates its own answer to you.
-- Tool ids such as `revit_ping`, setting names and policy keys.
+- The error text of a failed request in the activity pane. It is the same text that the AI app receives.
+- Tool ids such as `revit_ping`, command names such as `set-parameter`, setting names and policy keys.
 - Names and descriptions of your own tools and of installed packs. They appear as their author wrote them.
 - The MSI installer pages and this documentation.
 - The small pictures in ribbon tooltips. They contain English words, so they appear only in the English interface.
