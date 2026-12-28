@@ -10,9 +10,6 @@ namespace RevitModelMcp.Control;
 
 public partial class ToolCodeWindow : Window
 {
-    private readonly string _source;
-    private sealed record SourceLine(int Number, string Text);
-
     internal ToolCodeWindow(ToolDefinition tool, string label)
     {
         InitializeComponent();
@@ -26,14 +23,12 @@ public partial class ToolCodeWindow : Window
         if (tool.TestedRevitYears.Length != 0) details += " · " + Loc.F("tested in Revit {0}", string.Join(", ", tool.TestedRevitYears));
         if (saved.Length != 0) details += " · " + Loc.F("saved {0}", saved);
         Metadata.Inlines.Add(new Run(details));
-        _source = tool.Code;
-        Source.ItemsSource = _source.Split('\n').Select((line, index) => new SourceLine(index + 1, line.TrimEnd('\r'))).ToArray();
+        Source.SetCSharpSource(tool.Code);
     }
-
 
     private void CopyClick(object sender, RoutedEventArgs args)
     {
-        try { Clipboard.SetText(_source); Error.Text = ""; }
+        try { Clipboard.SetText(Source.Text); Error.Text = ""; }
         catch (Exception exception) { Error.Text = Loc.Message(exception.Message); }
     }
 }

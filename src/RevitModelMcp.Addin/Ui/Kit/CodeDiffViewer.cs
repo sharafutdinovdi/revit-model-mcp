@@ -57,12 +57,13 @@ public sealed class CodeDiffViewer : UserControl
         _editor.SizeChanged += (_, _) => ApplyPageWidth();
         Loaded += (_, _) => MeasurePageWidth();
 
-        _wrap = new CheckBox { Content = Loc.T("Word wrap"), VerticalAlignment = VerticalAlignment.Center };
+        // Wrapping is on from the start, so a long line cannot hide code outside the window.
+        _wrap = new CheckBox { Content = Loc.T("Word wrap"), IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
         _wrap.SetResourceReference(StyleProperty, "CompactSwitch");
         _wrap.Checked += (_, _) => ApplyPageWidth();
         _wrap.Unchecked += (_, _) => ApplyPageWidth();
 
-        var copy = new Button { Content = Loc.T("Copy"), Margin = new Thickness(6, 0, 0, 0) };
+        var copy = new Button { Content = Loc.T("Copy code"), Margin = new Thickness(6, 0, 0, 0) };
         copy.SetResourceReference(StyleProperty, "TextLinkButton");
         var copyError = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         copyError.SetResourceReference(TextBlock.ForegroundProperty, "Error");
@@ -273,7 +274,8 @@ public sealed class CodeDiffViewer : UserControl
         var wrap = _wrap.IsChecked == true;
         _editor.HorizontalScrollBarVisibility = wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         var viewportWidth = _editor.ActualWidth - _editor.Padding.Left - _editor.Padding.Right - 12;
-        var pageWidth = Math.Min(1000000, Math.Max(viewportWidth, Math.Ceiling(_unwrappedWidth) + 2));
+        // The document shapes every colored run separately and can round each one up, so its lines are wider than the measured text.
+        var pageWidth = Math.Min(1000000, Math.Max(viewportWidth, Math.Ceiling(_unwrappedWidth * 1.1) + 48));
         _editor.Document.PageWidth = wrap ? double.NaN : pageWidth;
     }
 }
