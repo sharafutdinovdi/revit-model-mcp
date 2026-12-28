@@ -161,6 +161,15 @@ def test_read_only_lock_blocks_cleanup(tmp_path, monkeypatch, capsys):
     assert len(_all_files(tmp_path)) == before
 
 
+def test_read_only_policy_blocks_cleanup(tmp_path, monkeypatch):
+    _populate(tmp_path)
+    before = len(_all_files(tmp_path))
+    monkeypatch.setattr("revit_model_mcp.policy.load_policy", lambda: {"ReadOnly": True})
+    result = clear_local_data(tmp_path)
+    assert result.blocked
+    assert len(_all_files(tmp_path)) == before
+
+
 def test_without_lock_everything_including_guard_is_removed(tmp_path):
     _populate(tmp_path)
     (tmp_path / "RevitModelMcp" / "read-only.guard").write_text("guard")
