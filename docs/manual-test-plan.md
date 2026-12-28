@@ -262,22 +262,26 @@ The release check waits while two or more Revit processes exist and never closes
 .\build\run-addin-tests.ps1 -Year 2027
 .\build\run-addin-tests.ps1 -Year 2022 -Model 'C:\Projects\rmm-test\2022\rac_basic_sample_project.rvt'
 .\build\release-smoke.ps1 -Tag v0.9.1 -ModelDirectory .\test-models
+.\build\release-smoke.ps1 -Msi .\output\RevitModelMcp-4.0.0-SingleUser.msi -ModelDirectory .\test-models
 .\build\release-smoke.ps1 -BuildDirectory . -Years 2024 -ModelDirectory .\test-models
 ```
 
 The regression executable opens private model copies and exercises catalog limits, aggregation, query filters and paging, skipped reads, details, warnings, health counts, parameter fill, family audit summary/full, API lookup, view listing, and readers after another document closes.
 Action tests set a parameter, move, copy, and delete a seeded wall; each checks the exact summary, named group contract, distinct action transaction name, and model result before rolling back the enclosing transaction group.
+The deletion tests compare the preview of a level with walls with the real deletion, and use a confirmation from one model in another.
+The script time limit test stops an endless loop after two seconds, checks that its changes are rolled back, and runs the next script.
 The API fixture checks document lifetime recovery; interactive active-document switching remains a manual check.
 The original sample model is never saved.
-TRX reports appear under `C:\Projects\rmm-test\out\tests`; the runner rejects fewer than 15 passes or any failure.
+TRX reports appear under `C:\Projects\rmm-test\out\tests`; the runner rejects missing tests, failures and skips that are not on its list.
 Record the counters for each year and retain the TRX files with workstation evidence.
 
 I use the [repeatable release check](validation.md#repeatable-release-check) as the release gate.
 I supply one disposable test model per selected year and reserve the Windows account during the check.
-The check installs the verified release MSI or local build, starts each selected year, pings over the named pipe, moves a seeded wall and verifies undo restores its details, captures a PNG, verifies read-only refusal and token unlock, and requests HTTP health on an allocated loopback port.
+The check installs the verified release MSI or local build, starts each selected year, pings over the named pipe, moves a seeded wall and verifies undo restores its details, captures a PNG, verifies read-only refusal of an edit, a script and a saved tool, verifies token unlock, and requests HTTP health on an allocated loopback port.
 The fixed terminal and CSV columns are `Year`, `Check`, `Result`, `Detail`; `Result` is `PASS` or `FAIL`, and `Year=0` identifies shared checks.
 Each successful year reports `Install/start`, `Ping`, `Move`, `Undo`, `Capture`, `Read-only`, `HTTP`, `Cleanup`.
 Failures produce exit code 1; I retain `summary.txt`, `summary.csv`, per-year response logs and PNG evidence.
+The next run undoes the changes of a check that was stopped before cleanup and adds a `Recovery` row.
 I inspect every cleanup row before accepting the release.
-Tag mode requires a disposable account without an existing Model MCP MSI; local mode backs up and restores selected add-in folders.
+Tag and MSI modes require a disposable account without an existing Model MCP MSI; local mode backs up and restores selected add-in folders.
 See [release ritual](../CONTRIBUTING.md#release-ritual) for the release gate and packaging command.
