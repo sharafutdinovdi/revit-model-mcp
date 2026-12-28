@@ -1358,6 +1358,7 @@
     "dry_run @activity state": "prova",
     "email address": "indirizzo e-mail",
     "entry {0}": "voce {0}",
+    "execute-code @activity title": "codice",
     "failed @activity state": "non riuscito",
     "failed @activity tag": "non riuscito",
     "failed @channel state": "in errore",

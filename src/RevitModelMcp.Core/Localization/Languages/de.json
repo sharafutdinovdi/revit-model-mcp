@@ -1358,6 +1358,7 @@
     "dry_run @activity state": "Probelauf",
     "email address": "E-Mail-Adresse",
     "entry {0}": "Eintrag {0}",
+    "execute-code @activity title": "Code",
     "failed @activity state": "fehlgeschlagen",
     "failed @activity tag": "fehlgeschlagen",
     "failed @channel state": "fehlgeschlagen",

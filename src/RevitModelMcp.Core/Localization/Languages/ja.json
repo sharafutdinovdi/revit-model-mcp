@@ -1358,6 +1358,7 @@
     "dry_run @activity state": "テスト実行",
     "email address": "メール アドレス",
     "entry {0}": "エントリ {0}",
+    "execute-code @activity title": "コード",
     "failed @activity state": "失敗",
     "failed @activity tag": "失敗",
     "failed @channel state": "失敗",

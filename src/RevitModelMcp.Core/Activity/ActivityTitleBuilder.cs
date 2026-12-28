@@ -111,5 +111,6 @@ public static class ActivityTitleBuilder
     /// The titles that take any command or tool name have a context, so <see cref="Loc.Message"/> does not take
     /// another English message that starts with the same word for one of them.
     /// </summary>
-    private static string Named(string title, string name) => string.Format(CultureInfo.CurrentCulture, title, name);
+    private static string Named(string title, string name) => string.Format(CultureInfo.CurrentCulture, title,
+        name == "execute-code" ? Loc.T("execute-code", "activity title") : name);
 }

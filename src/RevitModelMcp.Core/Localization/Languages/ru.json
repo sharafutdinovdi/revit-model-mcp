@@ -1358,6 +1358,7 @@
     "dry_run @activity state": "пробный запуск",
     "email address": "адрес электронной почты",
     "entry {0}": "запись {0}",
+    "execute-code @activity title": "код",
     "failed @activity state": "сбой",
     "failed @activity tag": "сбой",
     "failed @channel state": "сбой",

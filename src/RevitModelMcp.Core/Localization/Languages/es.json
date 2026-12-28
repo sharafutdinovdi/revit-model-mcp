@@ -1358,6 +1358,7 @@
     "dry_run @activity state": "simulación",
     "email address": "dirección de correo electrónico",
     "entry {0}": "entrada {0}",
+    "execute-code @activity title": "código",
     "failed @activity state": "con error",
     "failed @activity tag": "error",
     "failed @channel state": "con error",

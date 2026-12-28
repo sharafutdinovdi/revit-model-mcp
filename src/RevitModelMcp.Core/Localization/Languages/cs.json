@@ -1358,6 +1358,7 @@
     "dry_run @activity state": "zkušební spuštění",
     "email address": "e-mailová adresa",
     "entry {0}": "položka {0}",
+    "execute-code @activity title": "kód",
     "failed @activity state": "selhalo",
     "failed @activity tag": "selhalo",
     "failed @channel state": "selhalo",

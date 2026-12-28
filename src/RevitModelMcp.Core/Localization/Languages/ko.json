@@ -1358,6 +1358,7 @@
     "dry_run @activity state": "시험 실행",
     "email address": "이메일 주소",
     "entry {0}": "항목 {0}",
+    "execute-code @activity title": "코드",
     "failed @activity state": "실패",
     "failed @activity tag": "실패",
     "failed @channel state": "실패",

@@ -1358,6 +1358,7 @@
     "dry_run @activity state": "试运行",
     "email address": "电子邮件地址",
     "entry {0}": "条目 {0}",
+    "execute-code @activity title": "代码",
     "failed @activity state": "失败",
     "failed @activity tag": "失败",
     "failed @channel state": "失败",
