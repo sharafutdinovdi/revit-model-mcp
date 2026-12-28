@@ -4,10 +4,12 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
-using System.Windows.Media;
+using System.Windows.Input;
 using RevitModelMcp.Core.Localization;
-using FormattedText = System.Windows.Media.FormattedText;
+using Binding = System.Windows.Data.Binding;
+using Grid = System.Windows.Controls.Grid;
 using TextElement = System.Windows.Documents.TextElement;
 using WpfVisibility = System.Windows.Visibility;
 
@@ -17,6 +19,7 @@ public enum DiffKind { Context, Added, Removed }
 
 public sealed record DiffLine(DiffKind Kind, string Text);
 
+/// <summary>Shows C# source or a comparison. Only the visible lines have controls, so a large file opens fast.</summary>
 public sealed class CodeDiffViewer : UserControl
 {
     private static readonly Regex Syntax = new(
@@ -29,66 +32,63 @@ public sealed class CodeDiffViewer : UserControl
         """",
         RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant);
 
-    private readonly RichTextBox _editor;
-    private readonly CheckBox _wrap;
+    private static readonly DependencyProperty WrappingProperty = DependencyProperty.Register(
+        nameof(Wrapping), typeof(TextWrapping), typeof(CodeDiffViewer), new PropertyMetadata(TextWrapping.Wrap));
+
+    private readonly ListBox _lines;
+    private readonly Button _copy;
+    private readonly TextBlock _copyError;
     private readonly StackPanel _copyActions;
-    private string[] _displayLines = [];
-    private double _unwrappedWidth;
 
     public CodeDiffViewer()
     {
         Focusable = false;
-        _editor = new RichTextBox
+        _lines = new ListBox
         {
-            IsReadOnly = true,
-            IsUndoEnabled = false,
             FontSize = 12,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Padding = new Thickness(10, 8, 10, 8),
-            BorderThickness = new Thickness(1)
+            Padding = new Thickness(4, 8, 4, 8),
+            BorderThickness = new Thickness(1),
+            SelectionMode = SelectionMode.Extended,
+            ItemContainerStyle = LineStyle(),
+            ItemTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(CodeRow)) }
         };
-        AutomationProperties.SetName(_editor, Loc.T("C# source"));
-        _editor.SetResourceReference(FontFamilyProperty, "MonoFont");
-        _editor.SetResourceReference(BackgroundProperty, "Elevated");
-        _editor.SetResourceReference(ForegroundProperty, "TextBody");
-        _editor.SetResourceReference(BorderBrushProperty, "Border");
-        _editor.SetResourceReference(FocusVisualStyleProperty, "KitFocus");
-        _editor.SizeChanged += (_, _) => ApplyPageWidth();
-        Loaded += (_, _) => MeasurePageWidth();
+        VirtualizingPanel.SetIsVirtualizing(_lines, true);
+        VirtualizingPanel.SetVirtualizationMode(_lines, VirtualizationMode.Recycling);
+        // Pixel scrolling reaches every part of a line that wraps to more than one screen.
+        VirtualizingPanel.SetScrollUnit(_lines, ScrollUnit.Pixel);
+        AutomationProperties.SetName(_lines, Loc.T("C# source"));
+        _lines.SetResourceReference(FontFamilyProperty, "MonoFont");
+        _lines.SetResourceReference(BackgroundProperty, "Elevated");
+        _lines.SetResourceReference(ForegroundProperty, "TextBody");
+        _lines.SetResourceReference(BorderBrushProperty, "Border");
+        _lines.SetResourceReference(FocusVisualStyleProperty, "KitFocus");
+        _lines.CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy, (_, _) =>
+        {
+            if (_lines.SelectedItems.Count != 0) Copy(string.Join(Environment.NewLine, _lines.SelectedItems.Cast<CodeLine>().OrderBy(line => line.Index).Select(line => line.CopyText)));
+        }));
 
         // Wrapping is on from the start, so a long line cannot hide code outside the window.
-        _wrap = new CheckBox { Content = Loc.T("Word wrap"), IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
-        _wrap.SetResourceReference(StyleProperty, "CompactSwitch");
-        _wrap.Checked += (_, _) => ApplyPageWidth();
-        _wrap.Unchecked += (_, _) => ApplyPageWidth();
+        var wrap = new CheckBox { Content = Loc.T("Word wrap"), IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
+        wrap.SetResourceReference(StyleProperty, "CompactSwitch");
+        wrap.Checked += (_, _) => SetWrap(true);
+        wrap.Unchecked += (_, _) => SetWrap(false);
+        SetWrap(true);
 
-        var copy = new Button { Content = Loc.T("Copy code"), Margin = new Thickness(6, 0, 0, 0) };
-        copy.SetResourceReference(StyleProperty, "TextLinkButton");
-        var copyError = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
-        copyError.SetResourceReference(TextBlock.ForegroundProperty, "Error");
-        copy.Click += (_, _) =>
-        {
-            try
-            {
-                Clipboard.SetText(Text);
-                copyError.Text = "";
-            }
-            catch (ExternalException)
-            {
-                copyError.Text = Loc.T("The clipboard is busy. Try again.");
-            }
-        };
-        _copyActions = new StackPanel { Orientation = Orientation.Horizontal, Children = { copyError, copy } };
+        _copy = new Button { Margin = new Thickness(6, 0, 0, 0) };
+        _copy.SetResourceReference(StyleProperty, "TextLinkButton");
+        _copy.Click += (_, _) => Copy(Text);
+        _copyError = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        _copyError.SetResourceReference(TextBlock.ForegroundProperty, "Error");
+        _copyActions = new StackPanel { Orientation = Orientation.Horizontal, Children = { _copyError, _copy } };
         var toolbar = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 0, 0, 6),
-            Children = { _wrap, _copyActions }
+            Children = { wrap, _copyActions }
         };
         DockPanel.SetDock(toolbar, Dock.Top);
-        Content = new DockPanel { Children = { toolbar, _editor } };
+        Content = new DockPanel { Children = { toolbar, _lines } };
     }
 
     public bool ShowCopyButton
@@ -99,46 +99,39 @@ public sealed class CodeDiffViewer : UserControl
 
     public string Text { get; private set; } = "";
 
+    private TextWrapping Wrapping
+    {
+        get => (TextWrapping)GetValue(WrappingProperty);
+        set => SetValue(WrappingProperty, value);
+    }
+
     public void SetCSharpSource(string source)
     {
-        Text = source;
         var normalized = source.Replace("\r\n", "\n").Replace('\r', '\n');
-        _displayLines = normalized.Split('\n');
-        var document = CreateDocument();
-        var matches = Syntax.Matches(normalized);
-        var matchIndex = 0;
+        var texts = normalized.Split('\n');
+        var lines = new CodeLine[texts.Length];
+        var digits = Math.Max(3, texts.Length.ToString(CultureInfo.InvariantCulture).Length);
+        var token = Syntax.Match(normalized);
         var lineStart = 0;
-        var digits = Math.Max(3, _displayLines.Length.ToString(CultureInfo.InvariantCulture).Length);
-        for (var index = 0; index < _displayLines.Length; index++)
+        for (var index = 0; index < texts.Length; index++)
         {
-            var line = _displayLines[index];
-            var paragraph = CreateParagraph();
-            var prefix = (index + 1).ToString(CultureInfo.InvariantCulture).PadLeft(digits) + "  ";
-            AppendRun(paragraph, prefix, 0, prefix.Length, "Muted");
-            _displayLines[index] = prefix + line;
-            var lineEnd = lineStart + line.Length;
-            var position = lineStart;
-            while (matchIndex < matches.Count && matches[matchIndex].Index < lineEnd)
+            var text = texts[index];
+            var lineEnd = lineStart + text.Length;
+            var spans = new List<CodeSpan>();
+            // A comment or a string can cover several lines, so a token stays current until a line passes its end.
+            while (token.Success && token.Index < lineEnd)
             {
-                var token = matches[matchIndex];
-                var tokenStart = Math.Max(position, token.Index);
                 var tokenEnd = token.Index + token.Length;
-                if (tokenEnd <= lineStart)
-                {
-                    matchIndex++;
-                    continue;
-                }
-                AppendRun(paragraph, normalized, position, tokenStart);
-                AppendRun(paragraph, normalized, tokenStart, Math.Min(tokenEnd, lineEnd), SyntaxBrush(token));
-                position = Math.Min(tokenEnd, lineEnd);
+                var start = Math.Max(lineStart, token.Index);
+                if (tokenEnd > start) spans.Add(new CodeSpan(start - lineStart, Math.Min(tokenEnd, lineEnd) - lineStart, SyntaxBrush(token)));
                 if (tokenEnd > lineEnd) break;
-                matchIndex++;
+                token = token.NextMatch();
             }
-            AppendRun(paragraph, normalized, position, lineEnd);
-            document.Blocks.Add(paragraph);
+            var number = (index + 1).ToString(CultureInfo.InvariantCulture).PadLeft(digits) + "  ";
+            lines[index] = new CodeLine(index, number, text, text, DiffKind.Context, spans);
             lineStart = lineEnd + 1;
         }
-        ShowDocument(document);
+        Show(lines, source, Loc.T("Copy code"));
     }
 
     internal void ShowChanges(string before, string after)
@@ -186,9 +179,7 @@ public sealed class CodeDiffViewer : UserControl
 
     public void SetUnifiedDiff(IReadOnlyList<DiffLine> lines)
     {
-        var document = CreateDocument();
-        var displayLines = new string[lines.Count];
-        var copyLines = new string[lines.Count];
+        var rows = new CodeLine[lines.Count];
         var digits = Math.Max(3, lines.Count.ToString(CultureInfo.InvariantCulture).Length);
         var oldNumber = 0;
         var newNumber = 0;
@@ -199,37 +190,56 @@ public sealed class CodeDiffViewer : UserControl
             var oldLabel = line.Kind == DiffKind.Added ? "" : (++oldNumber).ToString(CultureInfo.InvariantCulture);
             var newLabel = line.Kind == DiffKind.Removed ? "" : (++newNumber).ToString(CultureInfo.InvariantCulture);
             var prefix = $"{oldLabel.PadLeft(digits)} {newLabel.PadLeft(digits)} {marker}  ";
-            copyLines[index] = marker + line.Text;
-            displayLines[index] = prefix + line.Text;
-            var paragraph = CreateParagraph();
-            if (line.Kind != DiffKind.Context)
-                paragraph.SetResourceReference(TextElement.BackgroundProperty, line.Kind == DiffKind.Added ? "DiffAddedBg" : "DiffRemovedBg");
-
-            AppendRun(paragraph, prefix, 0, prefix.Length, "Muted");
-            var position = 0;
-            foreach (Match token in Syntax.Matches(line.Text))
-            {
-                AppendRun(paragraph, line.Text, position, token.Index);
-                position = token.Index + token.Length;
-                AppendRun(paragraph, line.Text, token.Index, position, SyntaxBrush(token));
-            }
-            AppendRun(paragraph, line.Text, position, line.Text.Length);
-            document.Blocks.Add(paragraph);
+            rows[index] = new CodeLine(index, prefix, line.Text, marker + line.Text, line.Kind, null);
         }
-        _displayLines = displayLines;
-        Text = string.Join(Environment.NewLine, copyLines);
-        ShowDocument(document);
+        Show(rows, string.Join(Environment.NewLine, rows.Select(row => row.CopyText)), Loc.T("Copy changes"));
     }
 
-    private static FlowDocument CreateDocument()
+    private void Show(CodeLine[] lines, string text, string copyLabel)
     {
-        var document = new FlowDocument { PagePadding = new Thickness(0), LineHeight = 18 };
-        document.SetResourceReference(TextElement.ForegroundProperty, "TextBody");
-        document.SetResourceReference(TextElement.FontFamilyProperty, "MonoFont");
-        return document;
+        Text = text;
+        _copy.Content = copyLabel;
+        _copyError.Text = "";
+        _lines.ItemsSource = lines;
+        if (lines.Length != 0) _lines.ScrollIntoView(lines[0]);
     }
 
-    private static Paragraph CreateParagraph() => new() { Margin = new Thickness(0) };
+    private void SetWrap(bool wrap)
+    {
+        Wrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        ScrollViewer.SetHorizontalScrollBarVisibility(_lines, wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto);
+    }
+
+    private void Copy(string text)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+            _copyError.Text = "";
+        }
+        catch (ExternalException)
+        {
+            _copyError.Text = Loc.T("The clipboard is busy. Try again.");
+        }
+    }
+
+    /// <summary>A line without the usual list padding and hover. A bar on the left marks a selected line.</summary>
+    private static Style LineStyle()
+    {
+        var border = new FrameworkElementFactory(typeof(Border), "Bar");
+        border.SetValue(Border.BorderThicknessProperty, new Thickness(2, 0, 0, 0));
+        border.SetValue(Border.BorderBrushProperty, System.Windows.Media.Brushes.Transparent);
+        border.SetValue(Border.BackgroundProperty, System.Windows.Media.Brushes.Transparent);
+        border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+        var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = border };
+        var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
+        selected.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Accent"), "Bar"));
+        template.Triggers.Add(selected);
+        var style = new Style(typeof(ListBoxItem));
+        style.Setters.Add(new Setter(TemplateProperty, template));
+        style.Setters.Add(new Setter(FocusVisualStyleProperty, null));
+        return style;
+    }
 
     private static string SyntaxBrush(Match token)
     {
@@ -239,43 +249,79 @@ public sealed class CodeDiffViewer : UserControl
         return token.Groups["keyword"].Success ? "CodeKeyword" : "CodeType";
     }
 
-    private static void AppendRun(Paragraph paragraph, string text, int start, int end, string? brush = null)
-    {
-        if (end <= start) return;
+    private readonly record struct CodeSpan(int Start, int End, string Brush);
 
-        var run = new Run(text.Substring(start, end - start));
-        if (brush is not null) run.SetResourceReference(TextElement.ForegroundProperty, brush);
-        paragraph.Inlines.Add(run);
+    /// <summary>A class, not a record: the list tells equal lines apart by reference.</summary>
+    private sealed class CodeLine(int index, string prefix, string text, string copyText, DiffKind kind, List<CodeSpan>? spans)
+    {
+        internal int Index => index;
+        internal string Prefix => prefix;
+        internal string Text => text;
+        internal string CopyText => copyText;
+        internal DiffKind Kind => kind;
+
+        /// <summary>A comparison mixes two sources, so each of its lines is colored on its own, when it is first shown.</summary>
+        internal List<CodeSpan> Spans => spans ??=
+            [.. Syntax.Matches(text).Cast<Match>().Select(token => new CodeSpan(token.Index, token.Index + token.Length, SyntaxBrush(token)))];
+
+        /// <summary>The name of the line for a screen reader.</summary>
+        public override string ToString() => copyText;
     }
 
-    private void ShowDocument(FlowDocument document)
+    private sealed class CodeRow : Grid
     {
-        _editor.Document = document;
-        _editor.ScrollToHome();
-        if (IsLoaded) MeasurePageWidth();
-    }
+        // Thousands of colored parts in one line are slow to lay out, so such a line stays plain.
+        private const int MaximumColoredLength = 4000;
+        private readonly TextBlock _prefix = Block();
+        private readonly TextBlock _text = Block();
 
-    private void MeasurePageWidth()
-    {
-        var typeface = new Typeface(_editor.FontFamily, _editor.FontStyle, _editor.FontWeight, _editor.FontStretch);
-        var pixelsPerDip = VisualTreeHelper.GetDpi(_editor).PixelsPerDip;
-        _unwrappedWidth = 0;
-        foreach (var line in _displayLines)
+        public CodeRow()
         {
-            var formatted = new FormattedText(line.Replace("\t", "        "), CultureInfo.CurrentUICulture,
-                FlowDirection.LeftToRight, typeface, _editor.FontSize, Brushes.Black, pixelsPerDip);
-            _unwrappedWidth = Math.Max(_unwrappedWidth, formatted.WidthIncludingTrailingWhitespace);
+            ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            ColumnDefinitions.Add(new ColumnDefinition());
+            _prefix.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            _text.SetBinding(TextBlock.TextWrappingProperty, new Binding
+            {
+                Path = new PropertyPath(WrappingProperty),
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(CodeDiffViewer), 1)
+            });
+            SetColumn(_text, 1);
+            Children.Add(_prefix);
+            Children.Add(_text);
+            DataContextChanged += (_, _) => Fill();
         }
-        ApplyPageWidth();
-    }
 
-    private void ApplyPageWidth()
-    {
-        var wrap = _wrap.IsChecked == true;
-        _editor.HorizontalScrollBarVisibility = wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
-        var viewportWidth = _editor.ActualWidth - _editor.Padding.Left - _editor.Padding.Right - 12;
-        // The document shapes every colored run separately and can round each one up, so its lines are wider than the measured text.
-        var pageWidth = Math.Min(1000000, Math.Max(viewportWidth, Math.Ceiling(_unwrappedWidth * 1.1) + 48));
-        _editor.Document.PageWidth = wrap ? double.NaN : pageWidth;
+        private static TextBlock Block() => new() { LineHeight = 18, LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
+
+        private void Fill()
+        {
+            // Rows are reused while scrolling, so every value is set again.
+            _text.Inlines.Clear();
+            if (DataContext is not CodeLine line) return;
+            _prefix.Text = line.Prefix;
+            if (line.Kind == DiffKind.Context) ClearValue(BackgroundProperty);
+            else SetResourceReference(BackgroundProperty, line.Kind == DiffKind.Added ? "DiffAddedBg" : "DiffRemovedBg");
+            if (line.Text.Length > MaximumColoredLength)
+            {
+                _text.Inlines.Add(new Run(line.Text));
+                return;
+            }
+            var position = 0;
+            foreach (var span in line.Spans)
+            {
+                Append(line.Text, position, span.Start, null);
+                Append(line.Text, span.Start, span.End, span.Brush);
+                position = span.End;
+            }
+            Append(line.Text, position, line.Text.Length, null);
+        }
+
+        private void Append(string text, int start, int end, string? brush)
+        {
+            if (end <= start) return;
+            var run = new Run(text.Substring(start, end - start));
+            if (brush is not null) run.SetResourceReference(TextElement.ForegroundProperty, brush);
+            _text.Inlines.Add(run);
+        }
     }
 }
