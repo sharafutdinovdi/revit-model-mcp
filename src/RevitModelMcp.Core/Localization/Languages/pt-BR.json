@@ -855,6 +855,7 @@
     "Run a saved tool from this group.": "Executar uma ferramenta salva deste grupo.",
     "Run again": "Executar novamente",
     "Run and manage your saved tools.": "Execute e gerencie suas ferramentas salvas.",
+    "Run keeps the changes, and Undo in Revit takes them back in one step. Preview does not keep them. This covers only models that were open before the run.": "\"Executar\" mantém as alterações, e Desfazer no Revit as reverte em uma etapa. \"Visualizar\" não as mantém. Isso vale apenas para modelos que estavam abertos antes da execução.",
     "Run tool": "Executar ferramenta",
     "Run {0}": "Executar {0}",
     "Run {0} as a dry run": "Executar {0} como simulação",

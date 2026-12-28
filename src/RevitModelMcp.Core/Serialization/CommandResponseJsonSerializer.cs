@@ -133,29 +133,34 @@ public static class CommandResponseJsonSerializer
         return changed;
     }
 
-    /// <summary>The start of an absolute path inside other text.</summary>
-    private const string PathStart = @"(?<![A-Za-z])[A-Za-z]:[\\/]|(?<=[\s""'(\[,;=])\\\\[^\\/\s]|RSN://";
+    /// <summary>The start of another absolute path or a URL.</summary>
+    private const string NextStart =
+        @"(?<![A-Za-z])[A-Za-z]:[\\/]|(?<=[\s""'(\[,;=])\\\\[^\\/\s]|RSN://|(?<![A-Za-z])[A-Za-z][A-Za-z0-9+.-]{1,20}://";
 
-    /// <summary>The start of another absolute path. The drive in an extended path such as \\?\C:\ is not one.</summary>
-    private const string NextPath = @"(?!\A)(?<!\A\\\\[?.]\\)(?=" + PathStart + ")";
+    /// <summary>A file name with a common extension before a semicolon or a closing quote. The text after it is a message, not a folder.</summary>
+    private const string FileEnd =
+        @"(?i:(?<=\.(?:cs|md))|(?<=\.(?:rvt|rfa|rte|rft|nwc|nwd|nwf|ifc|dwg|dxf|dgn|dwf|sat|skp|rcp|rcs|pdf|csv|xls|doc|txt|log|xml|png|jpg|bmp|zip|bak|tmp|dll|exe|msi))" +
+        @"|(?<=\.(?:json|xlsx|xlsm|docx|dwfx|html|jpeg|tiff))|(?<=\.addin))(?:;|'(?!\w))";
+
+    private const string PathEnd = "(?:" + NextStart + "|" + FileEnd + ")";
+
+    /// <summary>In a path with backslashes, 1/2 is a count in the message.</summary>
+    private const string Fraction = "(?<=[0-9])/(?=[0-9])";
 
     /// <summary>
-    /// A path inside a sentence. A folder can contain a comma, a semicolon or an apostrophe, so the path goes on while a separator follows.
-    /// Text up to the next separator is taken as a folder, because hiding too much is safer than showing a folder name.
+    /// A path inside other text. A folder can contain a comma, a semicolon or an apostrophe, so the path goes on while a separator follows.
+    /// Unclear text is taken as a folder, because hiding too much is safer than showing a folder name.
+    /// A run of separators can start a path only at its beginning, which keeps the time linear.
     /// </summary>
-    private const string PathInText =
-        @"(?:(?:\\\\[?.]\\)?(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|RSN://)[\\/]*" +
-        @"(?:(?:(?:(?!" + PathEnd + @")[^""\r\n<>|\\/])+(?:(?!" + PathEnd + @")[\\/])+)+" +
-        @"(?:(?!" + PathEnd + @")[^""'\r\n,;<>|\\/])*" +
-        @"|(?:(?!" + PathEnd + @")[^""'\r\n,;<>|\\/])+)";
+    private static readonly Regex PathInText = new(
+        @"(?:(?:\\\\[?.]\\)?(?<![A-Za-z])[A-Za-z]:\\|(?<!\\)(?<![\\/]{2})\\\\)" + PathBody(Fraction) +
+        "|(?:(?<![A-Za-z])[A-Za-z]:/|RSN://)" + PathBody("(?!)"));
 
-    private const string PathEnd = "(?:" + PathStart + @"|(?<![A-Za-z])[A-Za-z][A-Za-z0-9+.-]{1,20}://)";
+    private static string PathBody(string plainSlash) =>
+        $@"(?>[\\/]*)(?:(?:(?:(?!{PathEnd})(?:[^"":\r\n<>|\\/]|{plainSlash}))+(?:(?!{PathEnd}|{plainSlash})[\\/])+)+" +
+        $@"(?:(?!{PathEnd})[^""':\r\n,;<>|\\/])*|(?:(?!{PathEnd})[^""':\r\n,;<>|\\/])+)";
 
-    private static string RedactText(string text) =>
-        // Folders of a path that starts the value can contain characters that end a path inside a sentence.
-        Regex.IsMatch(text, @"\A(?:[A-Za-z]:[\\/]|\\\\|RSN://)[^""\r\n<>|]+\z")
-            ? string.Concat(Regex.Split(text, NextPath).Select(FileName))
-            : Regex.Replace(text, PathInText, path => FileName(path.Value));
+    private static string RedactText(string text) => PathInText.Replace(text, path => FileName(path.Value));
 
     private static string FileName(string path) => path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
 

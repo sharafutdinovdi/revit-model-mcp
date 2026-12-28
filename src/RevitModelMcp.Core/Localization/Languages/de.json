@@ -855,6 +855,7 @@
     "Run a saved tool from this group.": "Ein gespeichertes Werkzeug aus dieser Gruppe ausführen.",
     "Run again": "Erneut ausführen",
     "Run and manage your saved tools.": "Gespeicherte Werkzeuge ausführen und verwalten.",
+    "Run keeps the changes, and Undo in Revit takes them back in one step. Preview does not keep them. This covers only models that were open before the run.": "„Ausführen“ behält die Änderungen bei, und „Rückgängig“ in Revit nimmt sie in einem Schritt zurück. „Vorschau“ behält sie nicht. Das gilt nur für Modelle, die vor der Ausführung geöffnet waren.",
     "Run tool": "Werkzeug ausführen",
     "Run {0}": "{0} ausführen",
     "Run {0} as a dry run": "{0} als Probelauf ausführen",
