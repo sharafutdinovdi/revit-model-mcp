@@ -10,6 +10,7 @@ using Nice3point.Revit.Toolkit.Options;
 using RevitModelMcp.Capture;
 using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Models;
+using RevitModelMcp.Core.Naming;
 
 namespace RevitModelMcp.Control;
 
@@ -661,9 +662,11 @@ internal static class ActionMutations
     private static T FindMepType<T>(Document document, string? name) where T : ElementType
     {
         using var types = document.CollectElements().OfClass<T>();
-        var match = types.Cast<T>().FirstOrDefault(type => name is null ||
-            string.Equals(type.Name, name, StringComparison.OrdinalIgnoreCase));
-        return match ?? throw new ArgumentException($"{typeof(T).Name} '{name ?? "default"}' was not found.");
+        if (name is null)
+            return types.Cast<T>().FirstOrDefault() ?? throw new ArgumentException($"{typeof(T).Name} 'default' was not found.");
+        return NameLookup.Single(typeof(T).Name, name, types.Cast<T>().ToList(),
+            type => $"{type.FamilyName}: {type.Name} ({RevitValueReader.GetId(type.Id)})",
+            type => $"{type.FamilyName}: {type.Name}", type => type.Name);
     }
 
     private static Connector NearestConnector(MEPCurve segment, XYZ point) =>
@@ -1107,15 +1110,11 @@ internal static class ActionMutations
     internal static ActionResultData PlaceViewsOnSheet(Document document, ActionJobContract action)
     {
         using var sheets = document.CollectElements().OfClass<ViewSheet>();
-        var sheet = long.TryParse(action.Sheet, NumberStyles.None, CultureInfo.InvariantCulture, out var sheetId) && sheetId > 0
-            ? ActionCommandExecutor.CreateId(sheetId).ToElement<ViewSheet>(document)
-            : null;
-        var candidates = sheets.Cast<ViewSheet>().ToList();
-        sheet ??= candidates.FirstOrDefault(candidate =>
-            string.Equals(candidate.SheetNumber, action.Sheet, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(candidate.Name, action.Sheet, StringComparison.OrdinalIgnoreCase));
-        if (sheet is null)
-            throw new ArgumentException($"Sheet '{action.Sheet}' was not found. Candidates: {string.Join(", ", candidates.Select(candidate => $"{candidate.SheetNumber}: {candidate.Name} ({RevitValueReader.GetId(candidate.Id)})"))}.");
+        var sheet = NameLookup.Single("Sheet", action.Sheet!, sheets.Cast<ViewSheet>().ToList(),
+            candidate => $"{candidate.SheetNumber}: {candidate.Name} ({RevitValueReader.GetId(candidate.Id)})",
+            candidate => candidate.SheetNumber,
+            candidate => RevitValueReader.GetId(candidate.Id).ToString(CultureInfo.InvariantCulture),
+            candidate => candidate.Name);
         var outline = sheet.Outline
             ?? throw new InvalidOperationException($"Sheet '{sheet.Name}' has no outline.");
         var gap = Millimeters(20);
