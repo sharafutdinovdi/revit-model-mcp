@@ -3,9 +3,14 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Release')][string]$Tag,
     [Parameter(Mandatory, ParameterSetName = 'Msi')][string]$Msi,
     [Parameter(Mandatory, ParameterSetName = 'Build')][string]$BuildDirectory,
+    # Only puts back the files of a check that was stopped before its cleanup.
+    [Parameter(Mandatory, ParameterSetName = 'Restore')][switch]$Restore,
     [ValidateRange(2022, 2027)][int[]]$Years,
-    [Parameter(Mandatory)][string]$ModelDirectory,
-    [string]$OutputDirectory = (Join-Path $env:LOCALAPPDATA 'RevitModelMcp\release-checks'),
+    [Parameter(Mandatory, ParameterSetName = 'Release')]
+    [Parameter(Mandatory, ParameterSetName = 'Msi')]
+    [Parameter(Mandatory, ParameterSetName = 'Build')]
+    [string]$ModelDirectory,
+    [string]$OutputDirectory = (Join-Path $env:LOCALAPPDATA 'RevitModelMcp-release-checks'),
     [ValidateRange(30, 900)][int]$TimeoutSeconds = 300
 )
 $ErrorActionPreference = 'Stop'
@@ -15,126 +20,259 @@ New-Item -ItemType Directory -Force $runDirectory | Out-Null
 function Result([int]$Year, [string]$Check, [bool]$Passed, [string]$Detail) {
     $results.Add([pscustomobject]@{ Year = $Year; Check = $Check; Result = $(if ($Passed) { 'PASS' } else { 'FAIL' }); Detail = $Detail })
 }
-function Wait-Capacity {
-    $deadline = (Get-Date).AddMinutes(60)
-    while (@(Get-Process Revit -ErrorAction SilentlyContinue).Count -ge 2) {
-        if ((Get-Date) -ge $deadline) { throw 'Two or more Revit processes remained running for 60 minutes.' }
-        Start-Sleep -Seconds 120
-    }
-}
 $root = Split-Path $PSScriptRoot -Parent
 $addinRoot = Join-Path $env:APPDATA 'Autodesk\Revit\Addins'
-$settings = Join-Path $env:LOCALAPPDATA 'RevitModelMcp\settings.json'
-$lock = Join-Path $env:LOCALAPPDATA 'RevitModelMcp\read-only'
-# Everything this run changes on the workstation, with the backups. It is saved before each change, so the next run can undo a stopped one.
-$pendingDirectory = Join-Path $env:LOCALAPPDATA 'RevitModelMcp\release-check-pending'
-$pendingFile = Join-Path $pendingDirectory 'state.json'
+$dataDirectory = Join-Path $env:LOCALAPPDATA 'RevitModelMcp'
+$settings = Join-Path $dataDirectory 'settings.json'
+$lock = Join-Path $dataDirectory 'read-only'
+
+# The user's files are renamed next to where they were, and the check works with new ones. A rename is one step, so a stopped
+# check leaves each original whole, under one of two names. The journal lists the files and every other change to undo.
+$stateDirectory = Join-Path $env:LOCALAPPDATA 'RevitModelMcp-release-check'
+$stateFile = Join-Path $stateDirectory 'state.json'
+$ownLockFile = Join-Path $stateDirectory 'read-only'
+$savedSuffix = '.release-check-saved'
 $state = $null
 function Save-State {
-    $state | ConvertTo-Json | Set-Content "$pendingFile.new" -Encoding UTF8
-    Move-Item "$pendingFile.new" $pendingFile -Force
+    $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$stateFile.new" -Encoding UTF8
+    # Replaces the journal in one step; Move-Item -Force would delete the old one first.
+    if (Test-Path -LiteralPath $stateFile) { [IO.File]::Replace("$stateFile.new", $stateFile, [NullString]::Value) }
+    else { [IO.File]::Move("$stateFile.new", $stateFile) }
 }
-function Backup-Addin([int]$Year) {
-    $target = Join-Path $addinRoot $Year
-    $backup = Join-Path $pendingDirectory "backup\$Year"
-    New-Item -ItemType Directory -Force $backup | Out-Null
-    foreach ($name in 'RevitModelMcp.addin', 'RevitModelMcp') {
-        if (Test-Path (Join-Path $target $name)) { Copy-Item (Join-Path $target $name) $backup -Recurse }
+function Rename-Path([string]$From, [string]$To) {
+    try {
+        if (Test-Path -LiteralPath $From -PathType Container) { [IO.Directory]::Move($From, $To) } else { [IO.File]::Move($From, $To) }
     }
-    $state.BackedUp += $Year
-    Save-State
+    catch { throw "Could not rename $From. Close Revit and the AI apps that use Model MCP. $($_.Exception.GetBaseException().Message)" }
 }
-function Restore-Files($State) {
-    if ($State.SettingsChanged) {
-        if (Test-Path $lock) { Remove-Item $lock -Force }
-        if ($State.HadSettings) { Copy-Item (Join-Path $pendingDirectory 'settings.json') $settings -Force }
-        elseif (Test-Path $settings) { Remove-Item $settings -Force }
-    }
-    foreach ($year in $State.BackedUp) {
-        $target = Join-Path $addinRoot $year
-        foreach ($name in 'RevitModelMcp.addin', 'RevitModelMcp') {
-            $destination = Join-Path $target $name
-            if (Test-Path $destination) { Remove-Item $destination -Recurse -Force }
-            $saved = Join-Path $pendingDirectory "backup\$year\$name"
-            if (Test-Path $saved) {
-                New-Item -ItemType Directory -Force $target | Out-Null
-                Copy-Item $saved $target -Recurse
-            }
-        }
-    }
-}
-function Remove-UrlReservation([string]$Url) {
-    if ((& netsh http show urlacl "url=$Url") -match [regex]::Escape($Url)) {
-        & netsh http delete urlacl "url=$Url" | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "HTTP URL reservation cleanup failed: $Url" }
-    }
+# Tells the untouched files of this check from files the user changed later.
+# A path without files gives an empty text.
+function Get-Fingerprint([string]$Path) {
+    if (!(Test-Path -LiteralPath $Path)) { return '' }
+    $lines = @(Get-Item -LiteralPath $Path -Force) + @(Get-ChildItem -LiteralPath $Path -Recurse -Force) | Where-Object { !$_.PSIsContainer } |
+        ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" } | Sort-Object -Unique
+    if (!$lines) { return '' }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($lines -join "`n"))) } finally { $sha.Dispose() }
 }
 function Get-InstalledPackage {
     Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'Model MCP'
 }
-function Restore-StoppedRun {
-    if (!(Test-Path $pendingFile)) {
-        # Without a state file nothing was changed yet.
-        if (Test-Path $pendingDirectory) { Remove-Item $pendingDirectory -Recurse -Force }
-        return
+function Get-ProductCode([string]$Path) {
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($Path, 0))
+    $view = $database.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $database, @("SELECT Value FROM Property WHERE Property = 'ProductCode'"))
+    [void]$view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+    $record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+    $code = [string]$record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, @(1))
+    [void]$view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
+    if ($code -notmatch '^\{[0-9A-F-]{36}\}$') { throw "Could not read the product code of $Path." }
+    return $code
+}
+function Save-Workstation([int[]]$AddinYears, [bool]$Package) {
+    $documents = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders').Personal
+    if (!$documents) { throw 'The Documents folder of this user is unknown.' }
+    # The add-in deletes its oldest log files, so the logs are saved too.
+    $data = $dataDirectory, (Join-Path $env:LOCALAPPDATA 'revit-model-mcp'), (Join-Path $documents 'RevitModelMcp\Logs')
+    $programs = Join-Path $env:LOCALAPPDATA 'Programs'
+    $installed = @(foreach ($year in $AddinYears) { Join-Path $addinRoot "$year\RevitModelMcp.addin"; Join-Path $addinRoot "$year\RevitModelMcp" })
+    if ($Package) { $installed += Join-Path $programs 'Model MCP' }
+    foreach ($path in @($data) + $installed) {
+        if (Test-Path -LiteralPath "$path$savedSuffix") { throw "$path$savedSuffix is left from an earlier check without a journal. Compare it with $path, keep the right one and start again." }
     }
-    $previous = Get-Content $pendingFile -Raw | ConvertFrom-Json
-    $owner = Get-Process -Id $previous.ScriptId -ErrorAction SilentlyContinue
-    if ($owner -and $owner.Id -ne $PID -and [string]$owner.StartTime.ToFileTimeUtc() -eq $previous.ScriptStarted) { throw "Another release check is running (process $($owner.Id))." }
-    foreach ($pidFile in $previous.PidFiles) {
-        if (!(Test-Path $pidFile)) { continue }
-        $revit = Get-Process -Id ([int](Get-Content $pidFile -Raw)) -ErrorAction SilentlyContinue
-        if ($revit -and $revit.ProcessName -eq 'Revit') { throw "Revit from a stopped release check is still running (process $($revit.Id)). Close it without saving and start the check again." }
+    $parents = @(foreach ($year in $AddinYears) { Join-Path $addinRoot $year }) + $programs + (Join-Path $documents 'RevitModelMcp')
+    $script:state = [pscustomobject]@{
+        ScriptId = $PID
+        ScriptStarted = [string](Get-Process -Id $PID).StartTime.ToFileTimeUtc()
+        RunDirectory = $runDirectory
+        Installing = $false
+        ProductCode = ''
+        OtherProducts = @(Get-InstalledPackage | ForEach-Object { $_.PSChildName })
+        NewFolders = @($parents | Where-Object { !(Test-Path -LiteralPath $_) })
+        Urls = @()
+        TaskNames = @()
+        Items = @(foreach ($path in @($data) + $installed) {
+                [pscustomobject]@{ Path = $path; Existed = (Test-Path -LiteralPath $path); Installed = ($path -in $installed); Fingerprint = ''; Moved = ''; Keep = $false; Done = $false }
+            })
     }
-    foreach ($taskName in $previous.TaskNames) {
-        Unregister-ScheduledTask $taskName -Confirm:$false -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $stateDirectory | Out-Null
+    if (Test-Path -LiteralPath $ownLockFile) { Remove-Item -LiteralPath $ownLockFile -Force }
+    Save-State
+    Write-Host "If this check is stopped, put your files back with: $PSCommandPath -Restore"
+    foreach ($item in $state.Items) { if ($item.Existed) { Rename-Path $item.Path "$($item.Path)$savedSuffix" } }
+    New-Item -ItemType Directory $dataDirectory | Out-Null
+}
+function Set-Installed {
+    foreach ($item in $state.Items) { if ($item.Installed) { $item.Fingerprint = Get-Fingerprint $item.Path } }
+    Save-State
+}
+function Get-UrlReservation([string]$Url) {
+    @(& netsh http show urlacl "url=$Url") -join "`n" | Where-Object { $_.Contains($Url) }
+}
+function Remove-UrlReservation([string]$Url) {
+    $reservation = Get-UrlReservation $Url
+    # A reservation of another account is not from this check.
+    if ($reservation -and $reservation.Contains([Security.Principal.WindowsIdentity]::GetCurrent().Name)) {
+        & netsh http delete urlacl "url=$Url" | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "HTTP URL reservation cleanup failed: $Url. Run this script from elevated PowerShell." }
     }
-    foreach ($url in $previous.Urls) { Remove-UrlReservation $url }
-    if ($previous.Installing) {
-        # The stopped run started only after it found no Model MCP package, so an installed one is its own.
-        foreach ($product in @(Get-InstalledPackage)) {
-            $remove = Start-Process msiexec.exe -ArgumentList "/x $($product.PSChildName) /qn /norestart" -PassThru -Wait
-            if ($remove.ExitCode -notin 0, 3010) { throw "Could not uninstall Model MCP from a stopped release check: exit $($remove.ExitCode)." }
+    $state.Urls = @($state.Urls | Where-Object { $_ -ne $Url })
+    Save-State
+}
+# Windows finishes an installation even when the process that started it is gone.
+function Wait-WindowsInstaller {
+    $deadline = (Get-Date).AddMinutes(10)
+    while ($true) {
+        [Threading.Mutex]$mutex = $null
+        try {
+            if (![Threading.Mutex]::TryOpenExisting('Global\_MSIExecute', [ref]$mutex)) { return }
+            if ($mutex.WaitOne(0)) { $mutex.ReleaseMutex(); return }
+        }
+        catch [UnauthorizedAccessException] { }
+        finally { if ($mutex) { $mutex.Dispose() } }
+        if ((Get-Date) -ge $deadline) { throw 'Another installation is still running. Wait for it to finish.' }
+        Start-Sleep -Seconds 5
+    }
+}
+# Uninstalls exactly the product of this check. Returns the exit code, or nothing when it is not installed.
+function Uninstall-CheckedPackage {
+    if (!$state.ProductCode) { return }
+    Wait-WindowsInstaller
+    $exitCode = $null
+    if (@(Get-InstalledPackage | Where-Object PSChildName -eq $state.ProductCode).Count) {
+        $exitCode = (Start-Process msiexec.exe -ArgumentList "/x $($state.ProductCode) /qn /norestart" -PassThru -Wait).ExitCode
+        if ($exitCode -notin 0, 3010 -or @(Get-InstalledPackage | Where-Object PSChildName -eq $state.ProductCode).Count) {
+            throw "Could not uninstall the checked package $($state.ProductCode): exit $exitCode."
         }
     }
-    Restore-Files $previous
-    Remove-Item $pendingDirectory -Recurse -Force
-    Result 0 'Recovery' $true "Undid the changes of a stopped release check: $($previous.RunDirectory)"
+    $state.ProductCode = ''
+    Save-State
+    return $exitCode
+}
+function Restore-Item($Item, [bool]$Stopped, [bool]$OtherInstalled) {
+    $saved = "$($Item.Path)$savedSuffix"
+    if (!$Item.Done) {
+        $hasSaved = Test-Path -LiteralPath $saved
+        # The original was never renamed or is back already, or the path was free and the check did not use it.
+        $untouched = !$hasSaved -and ($Item.Existed -or ($Item.Installed -and !$state.Installing) -or ($Item.Moved -and (Test-Path -LiteralPath $Item.Moved)))
+        if ($Item.Installed -and $OtherInstalled) {
+            if ($hasSaved) {
+                $kept = "$($Item.Path).release-check-kept-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+                Rename-Path $saved $kept
+                $kept
+            }
+        }
+        elseif (!$untouched) {
+            if (Test-Path -LiteralPath $Item.Path) {
+                if ($Item.Moved -and (Test-Path -LiteralPath $Item.Moved)) {
+                    if ($Item.Keep) { $Item.Moved } else { Remove-Item -LiteralPath $Item.Moved -Recurse -Force }
+                }
+                # After a stopped check these files can be the user's own work, so only the check's unchanged installation is deleted.
+                $Item.Keep = $Stopped -and (Get-Fingerprint $Item.Path) -and !($Item.Fingerprint -and (Get-Fingerprint $Item.Path) -eq $Item.Fingerprint)
+                $Item.Moved = "$($Item.Path).release-check-$(if ($Item.Keep) { 'kept' } else { 'old' })-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+                Save-State
+                Rename-Path $Item.Path $Item.Moved
+            }
+            # Read-only that the user turned on after the check stopped stays on.
+            $newLock = if ($Item.Moved) { Join-Path $Item.Moved 'read-only' }
+            if (!$Item.Installed -and $newLock -and (Test-Path -LiteralPath $newLock)) {
+                $own = if (Test-Path -LiteralPath $ownLockFile) { Get-Content -LiteralPath $ownLockFile -Raw }
+                $target = if ($hasSaved) { $saved } else { $Item.Path }
+                if ((Get-Content -LiteralPath $newLock -Raw) -ne $own -and !(Test-Path -LiteralPath (Join-Path $target 'read-only'))) {
+                    New-Item -ItemType Directory -Force $target | Out-Null
+                    Copy-Item -LiteralPath $newLock -Destination $target
+                }
+            }
+            if ($hasSaved) { Rename-Path $saved $Item.Path }
+        }
+        $Item.Done = $true
+        Save-State
+    }
+    if ($Item.Moved -and (Test-Path -LiteralPath $Item.Moved)) {
+        if ($Item.Keep) { $Item.Moved } else { Remove-Item -LiteralPath $Item.Moved -Recurse -Force }
+    }
+}
+# Every finished step is written to the journal and is not repeated. A failed step keeps the journal for the next start.
+function Restore-Workstation([bool]$Stopped) {
+    if (@(Get-Process Revit -ErrorAction SilentlyContinue).Count) { throw 'Revit is running. Close it, then put your files back with -Restore.' }
+    $failures = @()
+    foreach ($taskName in $state.TaskNames) { Unregister-ScheduledTask $taskName -Confirm:$false -ErrorAction SilentlyContinue }
+    foreach ($url in $state.Urls) { try { Remove-UrlReservation $url } catch { $failures += $_.Exception.Message } }
+    # Windows Installer deletes by path, so the user's add-ins return only after the checked package is gone.
+    $removed = $true
+    try { [void](Uninstall-CheckedPackage) } catch { $removed = $false; $failures += $_.Exception.Message }
+    $otherInstalled = $Stopped -and @(Get-InstalledPackage | Where-Object { $_.PSChildName -notin $state.OtherProducts -and $_.PSChildName -ne $state.ProductCode }).Count -gt 0
+    $kept = @()
+    foreach ($item in $state.Items) {
+        if ($item.Installed -and !$removed) { continue }
+        try { $kept += @(Restore-Item $item $Stopped $otherInstalled) } catch { $failures += $_.Exception.Message }
+    }
+    if ($failures.Count) { throw "$($failures -join ' ') Your other files are back. Fix this and run the script with -Restore." }
+    foreach ($folder in $state.NewFolders) {
+        if ((Test-Path -LiteralPath $folder) -and !@(Get-ChildItem -LiteralPath $folder -Force).Count) { Remove-Item -LiteralPath $folder -Force }
+    }
+    Remove-Item -LiteralPath $stateFile -Force
+    Remove-Item -LiteralPath $stateDirectory -Recurse -Force
+    $script:state = $null
+    if ($kept.Count) { "Files changed after the check stopped are kept: $($kept -join ', ')" } else { 'Add-ins, programs, settings, tools and read-only are as before' }
 }
 $launchSource = @'
-param([string]$Model, [string]$PidFile, [string]$Executable)
+param([string]$Model, [string]$PidFile, [string]$Executable, [string]$AddinDll, [string]$DialogLog)
 $ErrorActionPreference = 'Stop'
+# The machine policy or the user's settings can turn automatic updates on.
+$env:REVIT_MCP_NO_UPDATE_CHECK = '1'
 $process = Start-Process $Executable -ArgumentList "`"$Model`"" -PassThru
 [IO.File]::WriteAllText($PidFile, [string]$process.Id)
-    Add-Type @"
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type @"
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class RmmSmokeDialogs {
     public delegate bool Callback(IntPtr window, IntPtr state);
     [DllImport("user32.dll")] public static extern bool EnumWindows(Callback callback, IntPtr state);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr window, StringBuilder text, int size);
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr word, IntPtr value);
-    public static void Dismiss(int owned) {
+    public static List<IntPtr> List(int owned) {
+        var found = new List<IntPtr>();
         EnumWindows((window, state) => {
             uint process; GetWindowThreadProcessId(window, out process);
-            if (process != owned) return true;
+            if (process != owned || !IsWindowVisible(window)) return true;
             var kind = new StringBuilder(256); GetClassName(window, kind, kind.Capacity);
-            var title = new StringBuilder(512); GetWindowText(window, title, title.Capacity);
-            if (kind.ToString() != "#32770") return true;
-            if (title.ToString().Contains("Безопасность") || title.ToString().Contains("Security"))
-                PostMessage(window, 0x466, (IntPtr)1001, IntPtr.Zero);
-            if (title.ToString().Contains("Необработанные ссылки") || title.ToString().Contains("Unresolved References"))
-                PostMessage(window, 0x466, (IntPtr)2, IntPtr.Zero);
+            if (kind.ToString() == "#32770") found.Add(window);
             return true;
         }, IntPtr.Zero);
+        return found;
     }
 }
 "@
+$reported = @{}
 while (!$process.HasExited) {
-    [RmmSmokeDialogs]::Dismiss($process.Id)
+    foreach ($window in [RmmSmokeDialogs]::List($process.Id)) {
+        try {
+            $dialog = [Windows.Automation.AutomationElement]::FromHandle($window)
+            $title = $dialog.Current.Name
+            $text = (@(foreach ($element in $dialog.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) { $element.Current.Name }) | Select-Object -Unique) -join ' '
+        }
+        catch { continue }
+        $dlls = @([regex]::Matches($text, '[A-Za-z]:\\[^<>"|?*\r\n]+?\.dll', 'IgnoreCase') | ForEach-Object { $_.Value })
+        $answer = 'reported, not answered'
+        # Buttons of the unsigned add-in dialog: 1001 Always load, 1002 Load once, 1003 Do not load.
+        if ($title -match 'Безопасность|Security' -and $dlls.Count) {
+            $own = !@($dlls | Where-Object { $_ -ne $AddinDll }).Count
+            $answer = if ($own) { 'Always load' } else { 'Do not load' }
+            [void][RmmSmokeDialogs]::PostMessage($window, 0x466, [IntPtr]$(if ($own) { 1001 } else { 1003 }), [IntPtr]::Zero)
+        }
+        elseif ($title -match 'Необработанные ссылки|Unresolved References') {
+            $answer = 'Closed'
+            [void][RmmSmokeDialogs]::PostMessage($window, 0x466, [IntPtr]2, [IntPtr]::Zero)
+        }
+        $line = "${answer}: $title $text"
+        if (!$reported.ContainsKey($line)) { $reported[$line] = $true; Add-Content -LiteralPath $DialogLog -Value $line -Encoding UTF8 }
+    }
     Start-Sleep -Seconds 2
     $process.Refresh()
 }
@@ -142,16 +280,31 @@ while (!$process.HasExited) {
 $driverSource = @'
 import asyncio
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+from revit_model_mcp.actions import redact_model_paths
 from revit_model_mcp.http_host import HttpHost
 from revit_model_mcp.pipe_host import LocalPipeHost, PipeJobHost
 from revit_model_mcp.revit_channel import Job, PolicyRefusedError, RevitChannel, ReadOnlyRefusedError
 
+if not __debug__:
+    raise SystemExit("Python runs without assert statements, so the checks would always pass. Unset PYTHONOPTIMIZE.")
+
 pid, folder, port, token = int(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+data_lock, own_lock = Path(sys.argv[5]), Path(sys.argv[6])
+os.environ["REVIT_MCP_REDACT_PATHS"] = "1"
 rows = []
+
+def shown(result):
+    def hide(value):
+        if isinstance(value, dict):
+            return {key: "hidden" if "token" in key.lower() and nested else hide(nested) for key, nested in value.items()}
+        return [hide(item) for item in value] if isinstance(value, list) else value
+    return json.dumps(redact_model_paths(hide(result)), ensure_ascii=True)
+
 def record(check, passed, detail):
     rows.append(dict(Check=check, Result="PASS" if passed else "FAIL", Detail=detail))
 
@@ -183,12 +336,12 @@ async def main():
     locked = False
     async def send(command, **payload):
         result = await channel.execute(Job(command, dict(command=command, targetProcessId=pid, **payload)), timeout_seconds=90)
-        print(json.dumps(result, ensure_ascii=True), flush=True)
-        assert result.get("success") is True, result
+        print(shown(result), flush=True)
+        assert result.get("success") is True, shown(result)
         return result.get("data")
     async def unlock():
         preview = await send("set-read-only", enabled=False)
-        assert preview.get("confirmToken"), preview
+        assert preview.get("confirmToken"), "Turning read-only off returned no confirmation token"
         result = await send("set-read-only", enabled=False, confirmToken=preview["confirmToken"])
         return result
     try:
@@ -200,7 +353,7 @@ async def main():
         element = fixture["id"]
         before = await send("element-details", id=element)
         moved = await send("move", elementIds=[element], dxMm=25, dyMm=0, dzMm=0)
-        assert moved["count"] == 1, moved
+        assert moved["count"] == 1, "Move did not change exactly one element"
         after = await send("element-details", id=element)
         assert before != after, "Move did not change element details"
         record("Move", True, "25 mm; one element changed")
@@ -217,13 +370,15 @@ async def main():
         assert views["views"], "No floor plan view for capture"
         job = Job.export_view(str(views["views"][0]["id"]), pixel_size=800, output_path=str(image)).for_process(pid)
         result = await channel.execute(job, timeout_seconds=90)
-        print(json.dumps(result, ensure_ascii=True), flush=True)
-        assert result.get("success") is True, result
+        print(shown(result), flush=True)
+        assert result.get("success") is True, shown(result)
         assert image.is_file() and image.stat().st_size > 0, "No view image"
         assert image.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", "Invalid PNG signature"
         record("Capture", True, "Nonempty PNG with valid signature")
         await send("set-read-only", enabled=True)
         locked = True
+        # A later cleanup can tell this lock from one that the user sets.
+        own_lock.write_bytes(data_lock.read_bytes())
         for command, payload in (
             ("move", dict(elementIds=[element], dxMm=25, dyMm=0, dzMm=0)),
             ("execute-code", dict(code="ctx.Document.Delete(new ElementId(%d)); return null;" % element, transaction="auto")),
@@ -232,7 +387,7 @@ async def main():
             try:
                 result = await channel.execute(Job(command, dict(command=command, targetProcessId=pid, **payload)), timeout_seconds=30)
                 refused = result.get("errorCode") == "read_only"
-                detail = json.dumps(result, ensure_ascii=True)
+                detail = shown(result)
             except ReadOnlyRefusedError as error:
                 # A policy refusal says nothing about the read-only lock.
                 refused = not isinstance(error, PolicyRefusedError)
@@ -258,28 +413,28 @@ asyncio.run(main())
 
 '@
 try {
+    if (Test-Path -LiteralPath $stateFile) {
+        $state = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
+        $owner = Get-Process -Id $state.ScriptId -ErrorAction SilentlyContinue
+        if ($owner -and $owner.Id -ne $PID -and [string]$owner.StartTime.ToFileTimeUtc() -eq $state.ScriptStarted) {
+            $state = $null
+            throw "Another release check is running (process $($owner.Id))."
+        }
+        $stoppedRun = $state.RunDirectory
+        try { Result 0 'Recovery' $true "$(Restore-Workstation $true). Stopped check: $stoppedRun" }
+        catch { $state = $null; throw }
+    }
+    else {
+        # Without a journal nothing of the user was renamed.
+        if (Test-Path -LiteralPath $stateDirectory) { Remove-Item -LiteralPath $stateDirectory -Recurse -Force }
+        if ($Restore) { Result 0 'Recovery' $true 'Nothing to put back' }
+    }
+    if ($Restore) { return }
+    if (@(Get-Process Revit -ErrorAction SilentlyContinue).Count) { throw 'Close Revit before the release check. It uses the same settings and tools.' }
+    if ([IO.Path]::GetFullPath($runDirectory).StartsWith([IO.Path]::GetFullPath($dataDirectory) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw "Choose an -OutputDirectory outside $dataDirectory." }
     if (!$Years) { $Years = @(2022..2027 | Where-Object { Test-Path "C:\Program Files\Autodesk\Revit $_\Revit.exe" }) }
     $Years = @($Years | Sort-Object -Unique)
     if (!$Years.Count) { throw 'No supported Revit installation found.' }
-    Restore-StoppedRun
-    # Settings and the lock are shared by all years of this Windows user.
-    if (Test-Path $lock) { throw 'Read-only is already enabled. Unlock explicitly before the release check.' }
-    New-Item -ItemType Directory -Force $pendingDirectory | Out-Null
-    $hadSettings = Test-Path $settings
-    if ($hadSettings) { Copy-Item $settings (Join-Path $pendingDirectory 'settings.json') }
-    $state = @{
-        ScriptId = $PID
-        ScriptStarted = [string](Get-Process -Id $PID).StartTime.ToFileTimeUtc()
-        RunDirectory = $runDirectory
-        HadSettings = $hadSettings
-        SettingsChanged = $false
-        BackedUp = @()
-        Installing = $false
-        Urls = @()
-        TaskNames = @()
-        PidFiles = @()
-    }
-    Save-State
     if ($Tag) {
         $assets = Join-Path $runDirectory 'assets'
         New-Item -ItemType Directory $assets | Out-Null
@@ -301,23 +456,22 @@ try {
         Result 0 'Package' $true "$($package.Name); SHA256 $((Get-FileHash $package.FullName -Algorithm SHA256).Hash); no published checksum or attestation"
     }
     if ($package) {
-        if (@(Get-Process Revit -ErrorAction SilentlyContinue).Count) { throw 'Close Revit before installing an MSI.' }
-        if (@(Get-InstalledPackage).Count) { throw 'MSI smoke requires a disposable Windows account without an existing Model MCP MSI.' }
-        foreach ($installedYear in @(2022..2027 | Where-Object { Test-Path "C:\Program Files\Autodesk\Revit $_\Revit.exe" })) { Backup-Addin $installedYear }
+        if (@(Get-InstalledPackage).Count) { throw 'The MSI check needs a Windows account without an installed Model MCP MSI.' }
+        $productCode = Get-ProductCode $package.FullName
+        # The package installs the add-in for all years, also without Revit.
+        Save-Workstation (2022..2027) $true
+        $state.ProductCode = $productCode
         $state.Installing = $true
         Save-State
         $install = Start-Process msiexec.exe -ArgumentList "/i `"$($package.FullName)`" /qn /norestart ALLUSERS=2 MSIINSTALLPERUSER=1 /l*v `"$(Join-Path $runDirectory 'install.log')`"" -PassThru -Wait
         if ($install.ExitCode -notin 0, 3010) { throw "MSI install failed: $($install.ExitCode)" }
+        Set-Installed
     }
     else {
         $BuildDirectory = (Resolve-Path $BuildDirectory).Path
-        Wait-Capacity
-        foreach ($running in @(Get-CimInstance Win32_Process | Where-Object Name -eq 'Revit.exe')) {
-            foreach ($year in $Years) {
-                if ($running.ExecutablePath -like "*\Revit $year\Revit.exe") { throw "Revit $year is already running. Its installation will not be changed." }
-            }
-        }
-        foreach ($year in $Years) { Backup-Addin $year }
+        Save-Workstation $Years $false
+        $state.Installing = $true
+        Save-State
         $previousReuse = $env:MSBUILDDISABLENODEREUSE
         $previousCompilation = $env:UseSharedCompilation
         try {
@@ -325,6 +479,7 @@ try {
             $env:UseSharedCompilation = 'false'
             & (Join-Path $BuildDirectory 'install.ps1') -Source Build -Year @($Years | ForEach-Object { [string]$_ }) -Force
             if ($LASTEXITCODE -ne 0) { throw 'Build installation failed.' }
+            Set-Installed
         }
         finally {
             $env:MSBUILDDISABLENODEREUSE = $previousReuse
@@ -343,12 +498,16 @@ try {
             $models = @(Get-ChildItem (Join-Path $ModelDirectory $year) -Filter '*.rvt' -File)
             if ($models.Count -ne 1) { throw "Supply exactly one disposable .rvt in the $year model directory (links belong in subdirectories)." }
             $model = $models[0].FullName
-            $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
-            $listener.Start()
-            $port = $listener.LocalEndpoint.Port
-            $listener.Stop()
-            $url = "http://127.0.0.1:$port/"
-            & netsh http show urlacl "url=$url" | Out-File (Join-Path $yearDirectory 'urlacl-before.txt')
+            foreach ($attempt in 1..20) {
+                $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
+                $listener.Start()
+                $port = $listener.LocalEndpoint.Port
+                $listener.Stop()
+                $url = "http://127.0.0.1:$port/"
+                if (!(Get-UrlReservation $url)) { break }
+                $url = $null
+            }
+            if (!$url) { throw 'No free loopback port without an HTTP reservation was found.' }
             $state.Urls += $url
             Save-State
             Write-Host "HTTP reservation rollback: netsh http delete urlacl url=$url"
@@ -356,19 +515,15 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'HTTP URL reservation failed. Run the release check from elevated PowerShell.' }
             $reservedUrl = $url
             $httpToken = [guid]::NewGuid().ToString('N')
-            $state.SettingsChanged = $true
-            Save-State
             @{ httpEnabled = $true; httpBind = '127.0.0.1'; httpPort = $port; token = $httpToken; showActivityPaneOnAction = $false } | ConvertTo-Json | Set-Content $settings -Encoding UTF8
             $launcher = Join-Path $yearDirectory 'launch.ps1'
             $launchSource | Set-Content $launcher -Encoding UTF8
             $pidFile = Join-Path $yearDirectory 'revit.pid'
-            $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$launcher`" -Model `"$model`" -PidFile `"$pidFile`" -Executable `"$executable`""
+            $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$launcher`" -Model `"$model`" -PidFile `"$pidFile`" -Executable `"$executable`" -AddinDll `"$(Join-Path $addinRoot "$year\RevitModelMcp\RevitModelMcp.dll")`" -DialogLog `"$(Join-Path $yearDirectory 'dialogs.txt')`""
             $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive
             $state.TaskNames += $taskName
-            $state.PidFiles += $pidFile
             Save-State
             Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal | Out-Null
-            Wait-Capacity
             Start-ScheduledTask $taskName
             $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
             while (!(Test-Path $pidFile) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
@@ -383,7 +538,7 @@ try {
                 }
                 Start-Sleep 2
             }
-            if (!$ready) { throw 'Timed out waiting for the test model heartbeat.' }
+            if (!$ready) { throw 'Timed out waiting for the test model heartbeat. Look for an open dialog in dialogs.txt.' }
             Result $year 'Install/start' $true "Fresh test model heartbeat; add-in $($heartbeat.addinVersion)"
             $driver = Join-Path $yearDirectory 'checks.py'
             $driverSource | Set-Content $driver -Encoding UTF8
@@ -394,7 +549,7 @@ try {
                 $env:PYTHONPATH = $server
                 # Windows PowerShell treats native stderr as ErrorRecord objects, even on exit 0.
                 $ErrorActionPreference = 'Continue'
-                & uv run --project $server python $driver $ownedId $yearDirectory $port $httpToken 2>&1 | Tee-Object (Join-Path $yearDirectory 'checks.log') | Out-Host
+                & uv run --project $server python $driver $ownedId $yearDirectory $port $httpToken $lock $ownLockFile 2>&1 | Tee-Object (Join-Path $yearDirectory 'checks.log') | Out-Host
                 $driverExit = $LASTEXITCODE
             }
             finally {
@@ -411,7 +566,7 @@ try {
         finally {
             if (!$ownedId -and (Test-Path (Join-Path $yearDirectory 'revit.pid'))) { $ownedId = [int](Get-Content (Join-Path $yearDirectory 'revit.pid') -Raw) }
             try {
-                if ($state.SettingsChanged -and (Test-Path $lock)) { Remove-Item $lock -Force }
+                if (Test-Path $lock) { Remove-Item $lock -Force }
                 if ($ownedId) {
                     $process = Get-Process -Id $ownedId -ErrorAction SilentlyContinue
                     if ($process -and $process.ProcessName -eq 'Revit') {
@@ -430,22 +585,17 @@ try {
 }
 catch { Result 0 'Setup' $false $_.Exception.Message }
 finally {
-    if ($state.Installing) {
-        try {
-            $remove = Start-Process msiexec.exe -ArgumentList "/x `"$($package.FullName)`" /qn /norestart" -PassThru -Wait
-            $remaining = @($state.BackedUp | ForEach-Object { Join-Path $addinRoot "$_\RevitModelMcp.addin"; Join-Path $addinRoot "$_\RevitModelMcp\RevitModelMcp.dll" } | Where-Object { Test-Path $_ })
-            Result 0 'Uninstall' ($remove.ExitCode -in 0, 3010 -and !$remaining.Count) "Exit $($remove.ExitCode)$(if ($remaining.Count) { "; still installed: $($remaining -join ', ')" })"
-        }
-        catch { Result 0 'Uninstall' $false $_.Exception.Message }
-    }
     if ($state) {
         try {
-            Restore-Files $state
-            Result 0 'Restore' $true 'Settings and selected add-in folders restored'
+            if ($state.ProductCode) {
+                $exitCode = Uninstall-CheckedPackage
+                $remaining = @($state.Items | Where-Object Installed | ForEach-Object { $_.Path; Join-Path $_.Path 'RevitModelMcp.dll' } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+                Result 0 'Uninstall' ($exitCode -in 0, 3010 -and !$remaining.Count) "Exit $(if ($null -eq $exitCode) { 'none: the package is not installed' } else { $exitCode })$(if ($remaining.Count) { "; still installed: $($remaining -join ', ')" })"
+            }
         }
+        catch { Result 0 'Uninstall' $false $_.Exception.Message }
+        try { Result 0 'Restore' $true (Restore-Workstation $false) }
         catch { Result 0 'Restore' $false $_.Exception.Message }
-        # After a failed cleanup the saved state stays, and the next run tries again.
-        if (!@($results | Where-Object { $_.Check -in 'Cleanup', 'Uninstall', 'Restore' -and $_.Result -eq 'FAIL' }).Count) { Remove-Item $pendingDirectory -Recurse -Force }
     }
     $results | Export-Csv (Join-Path $runDirectory 'summary.csv') -NoTypeInformation -Encoding UTF8
     $results | Format-Table Year, Check, Result, Detail -AutoSize | Out-String -Width 240 | Tee-Object (Join-Path $runDirectory 'summary.txt') | Write-Host

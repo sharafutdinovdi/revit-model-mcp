@@ -180,6 +180,10 @@ jobs:
         run: dotnet restore tests/RevitModelMcp.Core.Tests/RevitModelMcp.Core.Tests.csproj --locked-mode
       - name: Test core
         run: dotnet test --project tests/RevitModelMcp.Core.Tests/RevitModelMcp.Core.Tests.csproj --no-restore --minimum-expected-tests 3000 --coverage --coverage-output-format cobertura --coverage-output "${{ github.workspace }}/core-coverage.cobertura.xml"
+      - name: Test release check save and restore
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./build/test-release-smoke.ps1
       - name: Upload Core coverage
         if: runner.os == 'Linux' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         continue-on-error: true
