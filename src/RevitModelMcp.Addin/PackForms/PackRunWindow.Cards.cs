@@ -139,6 +139,7 @@ internal sealed partial class PackRunWindow
         var name = CatalogueChrome.Name(this, output ? _outputRoot is null ? Loc.T("Default folder") : Path.GetFileName(_outputRoot) :
             field.RejectedName ?? (fullPath is null ? Loc.T("Drop a spreadsheet here") : Path.GetFileName(fullPath)), tooltip: fullPath);
         name.FontWeight = FontWeights.SemiBold;
+        if (fullPath is null && field.RejectedName is null) (name.TextWrapping, name.TextTrimming) = (TextWrapping.Wrap, TextTrimming.None);
         var path = new Border { Child = name, Focusable = fullPath is not null, ToolTip = fullPath, Padding = new Thickness(6), Margin = new Thickness(0, 4, 0, 0) };
         path.SetResourceReference(Border.BackgroundProperty, "Elevated");
         panel.Children.Add(path);
