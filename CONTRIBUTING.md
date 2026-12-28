@@ -211,16 +211,17 @@ The tests check the returned undo name and commit events; native undo menu inspe
 The runner refuses to start while any `Revit.exe` exists.
 It requires every test case of the project in the report and no failures.
 A skipped test fails the run unless its name, year and reason are in `$allowedSkips` in the script.
-When you add a test case, raise `$expectedTests` there.
+When you add a test case, add its name to `$expectedTests` there.
 TRX files default to `C:\Projects\rmm-test\out\tests\addin-<year>.trx`; `-OutputDirectory` overrides the directory.
 A missing model skips the tests when the executable runs directly; the script treats that condition as an error.
 PR validation records the workstation years, TRX counters, and any failures.
 See [manual test plan](docs/manual-test-plan.md#workstation-regression-and-release-smoke) and [validation evidence](docs/validation.md).
 
-The runner's isolated self-test requires PowerShell on Windows and does not launch Revit:
+The isolated self-tests of the runner and the release check require PowerShell and do not start Revit or change your files:
 
 ```powershell
 .\build\test-run-addin-tests.ps1
+.\build\test-release-smoke.ps1
 ```
 
 ## Release ritual
@@ -239,8 +240,9 @@ Tag and MSI modes require an account without an existing Model MCP MSI.
 The default covers every installed supported Revit year; `-Years` narrows the selection.
 I use the [documented model layout and fixed result format](docs/validation.md#repeatable-release-check).
 The check exercises ping, move and undo, image capture, read-only refusal of an edit, a script and a saved tool, token unlock, and HTTP health on a free loopback port.
-Cleanup restores affected add-in folders and settings, removes its HTTP reservation, unlocks read-only and closes only the Revit processes it starts.
-If a check is stopped before cleanup, the next run first undoes its changes from `%LOCALAPPDATA%\RevitModelMcp\release-check-pending`.
+Close Revit first: the check refuses to start while it is running.
+Cleanup puts back the add-ins, programs, settings, tools and logs of the account, removes its HTTP reservation, unlocks read-only and closes only the Revit processes it starts.
+If a check is stopped before cleanup, run it with `-Restore` to [put your files back](docs/validation.md#your-files-during-the-check); the next run also does this first.
 Any failed check or cleanup row returns exit code 1.
 Attach the table and TRX counters to release validation before publication.
 

@@ -256,7 +256,7 @@ For the run, produce a short results table: environment, release tag, per-sectio
 
 The workstation must have a licensed Revit installation, .NET from `global.json`, uv, and an interactive user session.
 The regression runner refuses to start while another Revit process exists.
-The release check waits while two or more Revit processes exist and never closes a process it did not start.
+The release check also refuses to start while Revit is running and never closes a process it did not start.
 
 ```powershell
 .\build\run-addin-tests.ps1 -Year 2027
@@ -272,7 +272,7 @@ The deletion tests compare the preview of a level with walls with the real delet
 The script time limit test stops an endless loop after two seconds, checks that its changes are rolled back, and runs the next script.
 The API fixture checks document lifetime recovery; interactive active-document switching remains a manual check.
 The original sample model is never saved.
-TRX reports appear under `C:\Projects\rmm-test\out\tests`; the runner rejects missing tests, failures and skips that are not on its list.
+TRX reports appear under `C:\Projects\rmm-test\out\tests`; the runner rejects failures, skips that are not on its list, and any expected test that did not run exactly once.
 Record the counters for each year and retain the TRX files with workstation evidence.
 
 I use the [repeatable release check](validation.md#repeatable-release-check) as the release gate.
@@ -281,7 +281,7 @@ The check installs the verified release MSI or local build, starts each selected
 The fixed terminal and CSV columns are `Year`, `Check`, `Result`, `Detail`; `Result` is `PASS` or `FAIL`, and `Year=0` identifies shared checks.
 Each successful year reports `Install/start`, `Ping`, `Move`, `Undo`, `Capture`, `Read-only`, `HTTP`, `Cleanup`.
 Failures produce exit code 1; I retain `summary.txt`, `summary.csv`, per-year response logs and PNG evidence.
-The next run undoes the changes of a check that was stopped before cleanup and adds a `Recovery` row.
+After a check that was stopped before cleanup, `release-smoke.ps1 -Restore` or the next run [puts your files back](validation.md#your-files-during-the-check) and adds a `Recovery` row.
 I inspect every cleanup row before accepting the release.
-Tag and MSI modes require a disposable account without an existing Model MCP MSI; local mode backs up and restores selected add-in folders.
+Tag and MSI modes require an account without an existing Model MCP MSI.
 See [release ritual](../CONTRIBUTING.md#release-ritual) for the release gate and packaging command.
