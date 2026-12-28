@@ -8,6 +8,8 @@ Model MCP installs per user on Windows 10 or 11 with Revit 2022-2027.
 Use the SingleUser MSI from the latest stable release.
 For the manual path and the Windows and Revit trust prompts, see [Install in five minutes](install.md#install-in-five-minutes).
 Close Revit before installation.
+Before an upgrade, also close every AI app that uses Model MCP: the apps keep its server files open.
+If the installer reports locked files, ask the user to close these programs, then run the installer again.
 
 ## For agents
 
