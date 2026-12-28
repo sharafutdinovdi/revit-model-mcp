@@ -292,6 +292,14 @@ public sealed class CommandResponseJsonSerializerTests
     [Arguments(@"C:\O'Brien; Sons, Inc\A.rvt", "A.rvt")]
     [Arguments(@"C:\\Clients, Inc\\A.rvt", "A.rvt")]
     [Arguments(@"\\?\C:\Clients, Inc\A.rvt", "A.rvt")]
+    [Arguments(@"Cannot open C:\Smith, Jones\Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"Cannot open C:\Smith; Jones\O'Brien\Tower.rvt.", "Cannot open Tower.rvt.")]
+    [Arguments(@"Cannot open 'C:\O'Brien, Inc\Tower.rvt', skipped", "Cannot open 'Tower.rvt', skipped")]
+    [Arguments(@"Cannot open ""C:\Smith, Jones\Tower.rvt"", skipped", @"Cannot open ""Tower.rvt"", skipped")]
+    [Arguments(@"Cannot open C:\\Smith, Jones\\Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"Cannot open \\?\C:\Smith, Jones\Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"Copied C:\Smith, Jones\A.rvt, \\srv\Smith, Jones\B.rvt and RSN://srv/Smith, Jones/C.rvt", "Copied A.rvt, B.rvt and C.rvt")]
+    [Arguments(@"Copied C:\Smith, Jones\A.rvt, see https://host/a/b", "Copied A.rvt, see https://host/a/b")]
     public async Task RedactPaths_PreservesUrlsAndRedactsWindowsPaths(string value, string expected)
     {
         var response = CommandResponse<string>.Ok("test", value, 1);
