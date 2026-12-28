@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using RevitModelMcp.Catalogue;
+using RevitModelMcp.Control;
 using RevitModelMcp.Core.Localization;
 using Binding = System.Windows.Data.Binding;
 using Button = System.Windows.Controls.Button;
@@ -27,23 +28,33 @@ internal sealed partial class PackRunWindow
         var finished = _receipt is not null;
         var canInteract = _entryRefusal is null && !_selecting;
         var stopping = _cancellation?.IsCancellationRequested == true;
-        var locked = (_entryRefusal ?? _error)?.IndexOf("read-only", StringComparison.OrdinalIgnoreCase) >= 0;
-        var status = locked ? Loc.T("Read-only lock") : _entryRefusal is not null ? Loc.T("Refused") :
-            _tool.Mode == "action" ? Loc.T("Edits model") :
-            _fields.Any(field => field.Block.Direction == "out") ? Loc.T("Writes files") : Loc.T("Read only");
-        StatusLabel.Text = status;
-        StatusBadge.Visibility = finished ? Visibility.Collapsed : Visibility.Visible;
-        var warning = locked || _tool.Mode == "action";
+        // A tool error can name a read-only parameter, so an error counts as the lock only while the lock is on.
+        var locked = (_entryRefusal ?? (ActionCommandExecutor.ReadOnlyLock.IsLocked ? _error : null))?.IndexOf("read-only", StringComparison.OrdinalIgnoreCase) >= 0;
+        var lockedOnly = locked && !finished;
+        var writesFiles = _fields.Any(field => field.Block.Direction == "out");
+        var warning = _tool.Mode == "action" && _entryRefusal is null;
+        StatusLabel.Text = _entryRefusal is not null ? Loc.T("Refused") : warning ? Loc.T("Edits model") : Loc.T("Read-only");
+        FilesLabel.Text = Loc.T("Writes files");
+        var showStatus = !finished && !locked;
+        StatusBadge.Visibility = showStatus && (_entryRefusal is not null || warning || !writesFiles) ? Visibility.Visible : Visibility.Collapsed;
+        FilesBadge.Visibility = showStatus && _entryRefusal is null && writesFiles ? Visibility.Visible : Visibility.Collapsed;
+        if (lockedOnly)
+        {
+            MinWidth = 480;
+            MinHeight = 0;
+            Width = 560;
+            SizeToContent = SizeToContent.Height;
+        }
         StatusLabel.SetResourceReference(ForegroundProperty, warning ? "Warning" : _entryRefusal is not null ? "Error" : "Link");
         StatusBadge.SetResourceReference(Border.BackgroundProperty, warning ? "WarningBg" : _entryRefusal is not null ? "ErrorBg" : "SelectedTint");
         InputRail.Visibility = !finished && !locked && _fields.Length != 0 ? Visibility.Visible : Visibility.Collapsed;
-        var inputOnly = !_needsPreview && !finished && !busy && string.IsNullOrEmpty(_error);
+        var inputOnly = !_needsPreview && !finished && !busy && _entryRefusal is null && string.IsNullOrEmpty(_error);
         Body.Visibility = inputOnly ? Visibility.Collapsed : Visibility.Visible;
         if (!_needsPreview) InputRail.BorderThickness = new Thickness(0, 0, 0, inputOnly ? 0 : 1);
         if (InputRail.Visibility == Visibility.Visible) RenderInputs(canInteract && !busy);
         Announce(StatusLabel);
-        Primary.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-        Primary.Content = finished ? Loc.T("Done") : _needsPreview && _preview is null ? Loc.T("Preview changes") : _preview?.Action ?? _presentation.Label;
+        Primary.Visibility = busy || lockedOnly ? Visibility.Collapsed : Visibility.Visible;
+        Primary.Content = finished ? Loc.T("Close") : _needsPreview && _preview is null ? Loc.T("Preview changes") : _preview?.Action ?? _presentation.Label;
         Primary.IsEnabled = finished || canInteract && !locked && CanRun && (_tool.Mode != "action" || _preview?.Applied != 0);
         Secondary.Content = busy ? stopping ? Loc.T("Stopping…") : Loc.T("Stop") :
             finished ? Loc.T("Run again") : locked ? Loc.T("Close") : Loc.T("Cancel");
@@ -57,18 +68,18 @@ internal sealed partial class PackRunWindow
         if (error is not null)
         {
             var message = Text(locked
-                ? Loc.T("Read-only is on. Saved tools cannot run, even for preview. No model changes were made.") : Loc.Message(error));
-            message.SetResourceReference(ForegroundProperty, "Error");
+                ? Loc.T("Read-only is on, so this tool cannot run or preview. Turn off Read-only on the Model MCP tab and open the tool again. If your company locked it, ask your administrator.")
+                : Loc.Message(error));
+            message.SetResourceReference(ForegroundProperty, locked ? "Text" : "Error");
             AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Assertive);
-            var card = Alert(message, "AlertError");
+            var card = Alert(message, locked ? "AlertWarning" : "AlertError");
             Add(card);
             Announce(message);
         }
 
         if (busy) RenderProgress(stopping);
         else if (finished) RenderReceipt(_receipt!);
-        else if (locked) Add(Card(Text(Loc.T("If permitted, turn off Read-only on the Model MCP ribbon, then reopen this tool."))));
-        else if (_needsPreview) RenderPreview(canInteract);
+        else if (_needsPreview && !locked) RenderPreview(canInteract);
     }
 
     private void RenderInputs(bool enabled)
@@ -91,7 +102,7 @@ internal sealed partial class PackRunWindow
         if (_preview is null)
         {
             if (!_fields.Any(field => field.Error is not null))
-                panel.Children.Add(Text(CanRun ? Loc.T("Preview to review changes before running.") : Loc.T("Choose a file to preview changes."), "Caption"));
+                panel.Children.Add(Text(CanRun ? Loc.T("Preview to review changes before running.") : Loc.T("Choose a file on the left to preview the changes.")));
             Add(panel);
             return;
         }
@@ -136,15 +147,16 @@ internal sealed partial class PackRunWindow
         var output = field.Block.Direction == "out";
         var panel = NamedField(field);
         var fullPath = output ? _outputRoot ?? PackRunArguments.RunRoot : field.InputPath;
+        var empty = fullPath is null && field.RejectedName is null;
         var name = CatalogueChrome.Name(this, output ? _outputRoot is null ? Loc.T("Default folder") : Path.GetFileName(_outputRoot) :
-            field.RejectedName ?? (fullPath is null ? Loc.T("Drop a spreadsheet here") : Path.GetFileName(fullPath)), tooltip: fullPath);
-        name.FontWeight = FontWeights.SemiBold;
-        if (fullPath is null && field.RejectedName is null) (name.TextWrapping, name.TextTrimming) = (TextWrapping.Wrap, TextTrimming.None);
-        var path = new Border { Child = name, Focusable = fullPath is not null, ToolTip = fullPath, Padding = new Thickness(6), Margin = new Thickness(0, 4, 0, 0) };
+            field.RejectedName ?? (fullPath is null ? Loc.T("Drop an Excel or CSV file here") : Path.GetFileName(fullPath)), tooltip: fullPath);
+        if (empty) (name.TextWrapping, name.TextTrimming) = (TextWrapping.Wrap, TextTrimming.None);
+        else name.FontWeight = FontWeights.SemiBold;
+        var path = new Border { Focusable = fullPath is not null, ToolTip = fullPath, Padding = new Thickness(6), Margin = new Thickness(0, 4, 0, 0) };
         path.SetResourceReference(Border.BackgroundProperty, "Elevated");
         panel.Children.Add(path);
         AutomationProperties.SetName(path, $"{field.Block.Label}: {name.Text}");
-        var button = MakeButton(output ? Loc.T("Folder…") : fullPath is null ? Loc.T("Choose file…") : Loc.T("Change…"), "TextLinkButton");
+        var button = MakeButton(output ? Loc.T("Folder…") : fullPath is null ? Loc.T("Choose file…") : Loc.T("Change…"), empty ? "SecondaryButton" : "TextLinkButton");
         button.HorizontalAlignment = HorizontalAlignment.Left;
         AutomationProperties.SetName(button, output ? Loc.F("Change {0} folder", field.Block.Label) : Loc.F("Choose {0}", field.Block.Label));
         button.IsEnabled = enabled;
@@ -153,7 +165,16 @@ internal sealed partial class PackRunWindow
             if (output) ChooseOutput(field);
             else await ChooseFileAsync(field);
         };
-        panel.Children.Add(button);
+        if (empty)
+        {
+            name.Margin = new Thickness(0, 6, 0, 0);
+            path.Child = new StackPanel { Children = { button, name } };
+        }
+        else
+        {
+            path.Child = name;
+            panel.Children.Add(button);
+        }
         if (output) return panel;
 
         path.AllowDrop = enabled;
@@ -196,15 +217,15 @@ internal sealed partial class PackRunWindow
     private StackPanel ElementsField(PackField field, bool enabled)
     {
         var panel = NamedField(field);
-        panel.Children.Add(Text(field.Summary, "Caption"));
+        panel.Children.Add(Text(field.Summary));
         var actions = new WrapPanel();
-        var pick = MakeButton(Loc.T("Pick…"), "TextLinkButton");
+        var pick = MakeButton(Loc.T("Pick in Revit…"), "TextLinkButton");
         pick.Margin = new Thickness(0, 4, 12, 0);
         pick.IsEnabled = enabled;
         AutomationProperties.SetName(pick, Loc.F("Pick {0}", field.Block.Label));
         pick.Click += async (_, _) => await SelectElementsAsync(field, true);
         actions.Children.Add(pick);
-        var current = MakeButton(Loc.T("Use current selection"), "TextLinkButton");
+        var current = MakeButton(Loc.T("Use selected elements"), "TextLinkButton");
         current.Margin = new Thickness(0, 4, 12, 0);
         current.IsEnabled = enabled;
         current.Click += async (_, _) => await SelectElementsAsync(field, false);
@@ -507,7 +528,7 @@ internal sealed partial class PackRunWindow
     {
         var button = new Button
         {
-            Content = new TextBlock { Text = content, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center },
+            Content = new TextBlock { Text = content, TextWrapping = TextWrapping.Wrap, TextAlignment = style == "TextLinkButton" ? TextAlignment.Left : TextAlignment.Center },
             VerticalAlignment = VerticalAlignment.Center
         };
         button.SetResourceReference(StyleProperty, style);
