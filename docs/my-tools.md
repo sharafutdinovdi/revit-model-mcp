@@ -524,7 +524,7 @@ All saved tool commands inherit `ExecuteCode`, channel defaults, and restriction
 An administrator's policy cannot be lifted through chat or ribbon.
 Response path redaction preserves tool source, parameters, and description in save and get previews.
 Model paths elsewhere in responses remain redacted.
-Tool run audit lines record name, revision, source (`ribbon` or `mcp`) and argument names without argument values.
+The add-in log has one line for each tool run: name, first 12 characters of the revision, input names without values, and where it was started (the ribbon or the AI app).
 Validation rejects Unicode Format characters in source, names, descriptions, and parameter names.
 Saved source itself remains local user data and must not contain credentials.
 

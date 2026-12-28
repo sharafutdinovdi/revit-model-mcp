@@ -126,7 +126,7 @@ With the `LogDir`, `LogRetentionDays` and `RedactPaths` policy values an adminis
 ## Logging and redaction
 
 - The activity pane and activity log record each request and action with the command and client name. They do not record all arguments.
-- The add-in log records jobs received, errors and lifecycle events. The HTTP token is never logged.
+- The add-in log records each request and its result: command, client name, model name, time and the reason of a failure. It also records refused requests, changes of read-only mode and start and stop of Revit. It has no script text and no HTTP token. See [Read the log](../privacy.md#read-the-log).
 - Revit's undo list carries one entry named `MCP (<client>): <summary>` for each committed transactional model edit; non-model effects have separate limits.
 - Path redaction (`REVIT_MCP_REDACT_PATHS=1`) shortens paths in Python responses. For add-in logs and audit files, the variable must be set in the Revit process environment, or by the `RedactPaths` policy. Model names and parameter values stay visible.
 - There is no Windows Event Log or SIEM sink and no tamper protection for the files. Forward the log folders with your own agent if you need that.

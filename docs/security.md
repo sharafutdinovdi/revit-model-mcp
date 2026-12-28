@@ -28,7 +28,7 @@ Channel jobs, responses, heartbeats and diagnostic logs also write files outside
 `REVIT_MCP_REDACT_PATHS=1` or `--redact-paths` removes directories from response `documentPath`, `path` and `centralPath` fields, including nested results and instance listings.
 It also reduces Windows drive and UNC paths in `confirmationText`, `summary`, `error`, `message`, `warning` and `warnings` strings at any depth to file names, including tool errors.
 Model names, parameter values, remaining message text and exported image `localPath` values remain visible.
-Redaction applies to outgoing Python responses, not channel files or add-in logs.
+In the MCP client settings, redaction applies to answers and to the server log, not to channel files. The add-in log has its own switch: see [Read the log](privacy.md#read-the-log).
 
 `REVIT_MCP_OUTPUT_ROOT` set to an absolute directory confines every file the server writes for a client, such as downloaded images, batch snapshots, issue registers and reports.
 The limit applies to local, HTTP and SSH transports, and a destination that resolves outside the root through a symlink is refused.
