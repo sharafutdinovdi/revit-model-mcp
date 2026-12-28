@@ -299,6 +299,10 @@ public sealed class CommandResponseJsonSerializerTests
     [Arguments(@"Cannot open C:\\Smith, Jones\\Tower.rvt", "Cannot open Tower.rvt")]
     [Arguments(@"Cannot open \\?\C:\Smith, Jones\Tower.rvt", "Cannot open Tower.rvt")]
     [Arguments(@"Copied C:\Smith, Jones\A.rvt, \\srv\Smith, Jones\B.rvt and RSN://srv/Smith, Jones/C.rvt", "Copied A.rvt, B.rvt and C.rvt")]
+    [Arguments(@"Cannot open C:\'24 Projects\Private\Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"Cannot open C:\, old\; new\Tower.rvt", "Cannot open Tower.rvt")]
+    [Arguments(@"Drive C:\ is full", "Drive  is full")]
+    [Arguments(@"Drive 'C:\' is full", @"Drive 'C:\' is full")]
     [Arguments(@"Copied C:\Smith, Jones\A.rvt, see https://host/a/b", "Copied A.rvt, see https://host/a/b")]
     public async Task RedactPaths_PreservesUrlsAndRedactsWindowsPaths(string value, string expected)
     {

@@ -144,9 +144,10 @@ public static class CommandResponseJsonSerializer
     /// Text up to the next separator is taken as a folder, because hiding too much is safer than showing a folder name.
     /// </summary>
     private const string PathInText =
-        @"(?:(?:\\\\[?.]\\)?(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|RSN://)(?=[^""'\r\n,;<>|])[\\/]*" +
-        @"(?:(?:(?!" + PathEnd + @")[^""\r\n<>|\\/])+(?:(?!" + PathEnd + @")[\\/])+)*" +
-        @"(?:(?!" + PathEnd + @")[^""'\r\n,;<>|\\/])*";
+        @"(?:(?:\\\\[?.]\\)?(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|RSN://)[\\/]*" +
+        @"(?:(?:(?:(?!" + PathEnd + @")[^""\r\n<>|\\/])+(?:(?!" + PathEnd + @")[\\/])+)+" +
+        @"(?:(?!" + PathEnd + @")[^""'\r\n,;<>|\\/])*" +
+        @"|(?:(?!" + PathEnd + @")[^""'\r\n,;<>|\\/])+)";
 
     private const string PathEnd = "(?:" + PathStart + @"|(?<![A-Za-z])[A-Za-z][A-Za-z0-9+.-]{1,20}://)";
 
