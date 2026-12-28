@@ -841,6 +841,7 @@
     "Run a saved tool from this group.": "Esegue uno strumento salvato di questo gruppo.",
     "Run again": "Esegui di nuovo",
     "Run and manage approved saved C# tools.": "Esegue e gestisce gli strumenti C# salvati e approvati.",
+    "Run keeps the changes, and Undo in Revit takes them back in one step. Preview does not keep them. This covers only models that were open before the run.": "\"Esegui\" mantiene le modifiche e il comando Annulla di Revit le annulla in un solo passaggio. \"Anteprima\" non le mantiene. Vale solo per i modelli aperti prima dell'esecuzione.",
     "Run tool": "Esegui strumento",
     "Run {0}": "Esegui {0}",
     "Run {0} as a dry run": "Esegui {0} come prova",
