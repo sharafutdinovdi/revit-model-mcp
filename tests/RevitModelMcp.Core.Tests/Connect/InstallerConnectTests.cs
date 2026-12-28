@@ -1,4 +1,5 @@
 using RevitModelMcp.Core.Connect;
+using TUnit.Core.Enums;
 
 namespace RevitModelMcp.Core.Tests.Connect;
 
@@ -136,9 +137,9 @@ public sealed class InstallerConnectTests
     }
 
     [Test]
+    [ExcludeOn(OS.Windows)]
     public async Task ClaudeCodeOnlyInANetworkFolderIsNotDetected()
     {
-        if (OperatingSystem.IsWindows()) return;
         using var temp = new TempDirectory();
         File.WriteAllText(temp.Combine("claude.exe"), "");
         // Unix resolves a doubled leading separator to the local folder, so only the path check can reject it.
