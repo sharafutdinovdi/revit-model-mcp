@@ -225,7 +225,7 @@ def tooltip_svg(name: str, scheme: str) -> str:
         "language": "English · Українська · 日本語",
         "mytools": "My tools",
         "connect": "Connect AI app",
-        "activity": "MCP activity",
+        "activity": "Activity",
         "readonly": "Read-only",
         "help": "Documentation",
         "issue": "Report an issue",
@@ -296,7 +296,7 @@ def tooltip_svg(name: str, scheme: str) -> str:
                 glyph("logo", 34, 89, 64),
                 label(119, 93, "Model MCP", 18),
                 label(119, 122, "Version / Revit year"),
-                label(119, 150, "Update channel", 14, accent),
+                label(119, 150, "Updates", 14, accent),
             )
         )
     elif name == "update":
