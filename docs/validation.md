@@ -10,6 +10,7 @@ I run the release check from a Windows checkout with elevated Windows PowerShell
 The HTTP check creates and removes a URL reservation for its allocated loopback port.
 I use disposable test models with exactly one `.rvt` in each `<model-directory>\<year>` directory; linked files belong in subdirectories.
 I close Revit and the AI apps that use Model MCP; the check refuses to start while Revit is running.
+I turn read-only off first; the check also refuses to start while it is on.
 I do not use Model MCP in this Windows account until the check ends.
 
 ```powershell
@@ -30,7 +31,7 @@ The check does not work with your files.
 It renames them in place by adding `.release-check-saved`, starts with empty folders and renames your files back at the end.
 This covers:
 
-- `%LOCALAPPDATA%\RevitModelMcp` (settings, tools, read-only lock) and `%LOCALAPPDATA%\revit-model-mcp`;
+- `%LOCALAPPDATA%\RevitModelMcp` (settings and tools) and `%LOCALAPPDATA%\revit-model-mcp`;
 - the logs in `Documents\RevitModelMcp\Logs`;
 - the Model MCP add-in files of all years from 2022 to 2027 and `%LOCALAPPDATA%\Programs\Model MCP` in Tag and MSI modes, or the add-in files of the selected years in local mode.
 
@@ -45,6 +46,7 @@ If the check is stopped (closed window, sign-out, power loss), your files keep t
 ```
 
 The next release check does the same before it starts and adds a `Recovery` row.
+If Windows has an unfinished installation, your add-ins return only after you start the checked MSI again to finish it or roll it back, and then repeat `-Restore`.
 If a step fails, the row names it; fix the cause and run the command again, and it repeats only the steps that are not done.
 Files that appeared after the check stopped are not deleted: they are renamed with `.release-check-kept-` and listed in the row.
 A Model MCP version that you installed after the check stopped stays, and your earlier add-in files get the `.release-check-kept-` name instead.

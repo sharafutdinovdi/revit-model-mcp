@@ -34,7 +34,10 @@ $ownLockFile = Join-Path $stateDirectory 'read-only'
 $savedSuffix = '.release-check-saved'
 $state = $null
 function Save-State {
-    $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$stateFile.new" -Encoding UTF8
+    $bytes = [Text.Encoding]::UTF8.GetPreamble() + [Text.Encoding]::UTF8.GetBytes(($state | ConvertTo-Json -Depth 5))
+    $stream = [IO.File]::Create("$stateFile.new")
+    # The journal must be on the disk before the rename, or a power loss can leave it empty.
+    try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
     # Replaces the journal in one step; Move-Item -Force would delete the old one first.
     if (Test-Path -LiteralPath $stateFile) { [IO.File]::Replace("$stateFile.new", $stateFile, [NullString]::Value) }
     else { [IO.File]::Move("$stateFile.new", $stateFile) }
@@ -144,6 +147,10 @@ function Uninstall-CheckedPackage {
         if ($exitCode -notin 0, 3010 -or @(Get-InstalledPackage | Where-Object PSChildName -eq $state.ProductCode).Count) {
             throw "Could not uninstall the checked package $($state.ProductCode): exit $exitCode."
         }
+    }
+    # After a power loss Windows can hold an unfinished installation that is not in the list of programs yet.
+    if (Test-Path -LiteralPath 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Installer\InProgress') {
+        throw 'Windows has an unfinished installation. Start the checked MSI again to finish it or roll it back.'
     }
     $state.ProductCode = ''
     Save-State
@@ -431,6 +438,8 @@ try {
     }
     if ($Restore) { return }
     if (@(Get-Process Revit -ErrorAction SilentlyContinue).Count) { throw 'Close Revit before the release check. It uses the same settings and tools.' }
+    # The check moves the lock away, so a stopped check would leave the models open to changes.
+    if (Test-Path -LiteralPath $lock) { throw 'Read-only is on. Turn it off before the release check.' }
     if ([IO.Path]::GetFullPath($runDirectory).StartsWith([IO.Path]::GetFullPath($dataDirectory) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw "Choose an -OutputDirectory outside $dataDirectory." }
     if (!$Years) { $Years = @(2022..2027 | Where-Object { Test-Path "C:\Program Files\Autodesk\Revit $_\Revit.exe" }) }
     $Years = @($Years | Sort-Object -Unique)

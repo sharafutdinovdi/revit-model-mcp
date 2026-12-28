@@ -5,7 +5,7 @@ param([string]$Script = (Join-Path $PSScriptRoot 'release-smoke.ps1'), [string]$
 $ErrorActionPreference = 'Stop'
 $child = !!$Folder
 if (!$child) { $Folder = Join-Path ([IO.Path]::GetTempPath()) ('release-smoke-' + [guid]::NewGuid().ToString('N')) }
-$world = @{ Step = 0; UninstallCode = 0 }
+$world = @{ Step = 0; UninstallCode = 0; Suspended = $false }
 $previous = $env:LOCALAPPDATA, $env:APPDATA
 $env:LOCALAPPDATA = Join-Path $Folder 'user/local'
 $env:APPDATA = Join-Path $Folder 'user/roaming'
@@ -26,6 +26,7 @@ function New-Item { Step; Microsoft.PowerShell.Management\New-Item @args }
 function Test-Path {
     if ("$args" -like '*Revit.exe*') { return $startsRevit }
     # These checks come right before a rename and before the journal is replaced.
+    if ("$args" -like '*InProgress') { return $world.Suspended }
     if ($args -contains 'Container' -or "$args" -like '*state.json') { Step }
     Microsoft.PowerShell.Management\Test-Path @args
 }
@@ -78,8 +79,8 @@ function New-ScheduledTaskPrincipal { 'principal' }
 function Register-ScheduledTask { Step }
 function Unregister-ScheduledTask { Step }
 function Stop-ScheduledTask { }
-# Revit "starts", uses the data of the check, and fails.
-function Start-ScheduledTask { Set-Content (Join-Path $data 'read-only') 'chat'; [void][IO.Directory]::CreateDirectory((Join-Path $data 'tools-v2')); throw 'Revit is not started in this test.' }
+# Revit "starts", uses the data of the check, turns read-only on and records it as the driver does, and fails.
+function Start-ScheduledTask { foreach ($name in 'RevitModelMcp', 'RevitModelMcp-release-check') { Set-Content (Join-Path $env:LOCALAPPDATA "$name/read-only") 'chat' }; [void][IO.Directory]::CreateDirectory((Join-Path $data 'tools-v2')); throw 'Revit is not started in this test.' }
 
 function Invoke-Smoke {
     if ($args.Count) { & $Script -Restore -OutputDirectory (Join-Path $Folder 'reports') 6>&1 | Out-String }
@@ -88,7 +89,7 @@ function Invoke-Smoke {
 function Reset-User {
     if ([IO.Directory]::Exists($Folder)) { [IO.Directory]::Delete($Folder, $true) }
     foreach ($directory in "$data/tools", "$addins/2024/RevitModelMcp", "$addins/2026/RevitModelMcp", (Split-Path $program), "$Folder/user/documents/RevitModelMcp/Logs", "$Folder/models/2026") { [void][IO.Directory]::CreateDirectory($directory) }
-    foreach ($file in "$data/settings.json", "$data/read-only", "$data/tools/mine.json", "$addins/2024/RevitModelMcp.addin", "$addins/2024/RevitModelMcp/mine.dll",
+    foreach ($file in "$data/settings.json", "$data/tools/mine.json", "$addins/2024/RevitModelMcp.addin", "$addins/2024/RevitModelMcp/mine.dll",
         "$addins/2026/RevitModelMcp.addin", "$addins/2026/RevitModelMcp/RevitModelMcp.dll", "$addins/2026/Other.addin", $program, "$Folder/user/documents/RevitModelMcp/Logs/old.log",
         "$Folder/models/2026/model.rvt", $package) { Set-Content $file "user $file" }
     Set-Content $products ''
@@ -162,7 +163,27 @@ try {
     Write-Output 'PASS: a failed step is repeated alone.'
 
     Reset-User
-    [IO.File]::Delete("$data/read-only")
+    & $shell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Script $Script -Folder $Folder -StopAt ($installed - 1) | Out-Null
+    Assert ($LASTEXITCODE -eq 9) 'The check was not stopped during the installation.'
+    $world.Suspended = $true
+    $output = Invoke-Smoke restore
+    Assert ($output -match 'unfinished installation') "An unfinished installation was accepted: $output"
+    Assert ((Get-Content "$data/settings.json") -like 'user *') 'An unfinished installation kept the settings away from the user.'
+    Assert ((Get-Content "$addins/2026/RevitModelMcp.addin") -eq 'checked package') 'The add-in of the user returned during an unfinished installation.'
+    $world.Suspended = $false
+    $output = Invoke-Smoke restore
+    Assert ($output -match 'Recovery PASS' -and (Get-Content "$addins/2026/RevitModelMcp.addin") -like 'user *') "The add-in of the user is not back: $output"
+    Write-Output 'PASS: add-ins return only after an unfinished installation is gone.'
+
+    Reset-User
+    Set-Content "$data/read-only" 'ribbon'
+    $locked = Get-Snapshot
+    $output = Invoke-Smoke
+    Assert ($output -match 'Read-only is on') "The check started while read-only was on: $output"
+    Assert-Same 'A start with read-only on' $locked $output
+    Write-Output 'PASS: the check does not start while read-only is on.'
+
+    Reset-User
     & $shell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Script $Script -Folder $Folder -StopAt $installed | Out-Null
     Assert ($LASTEXITCODE -eq 9) 'The check was not stopped after the installation.'
     Install-Files 'installed by the user later'
