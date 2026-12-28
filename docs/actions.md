@@ -885,7 +885,7 @@ Each row sits on a status rail: a title with the element count, time, client nam
 document, and change counts such as "1 changed", "2 added" or "1 deleted". A row with several kinds of change shows
 `~N`, `+N` and `−N` with the words in a tooltip. Tags mark a "preview", "undone" and "failed" row; failed rows show
 the error message on its own lines. Titles name the action in words, for example "Failed: set a parameter".
-A run that was cancelled or failed for some models reads "Not completed" and shows its summary.
+A run that was cancelled or failed for some models, families or placements reads "Not completed" and shows its summary.
 Hovering a row reveals "Select in Revit" (select and zoom
 to every element that still exists) and, on the newest eligible row, "Undo". A chevron appears on every row
 that has elements. Expanding it lists the elements under "Changed", "Created" and "Deleted" headers with

@@ -49,7 +49,7 @@ internal static class ActivityRecorder
             DryRun = dryRun,
             UndoEntryName = data?.UndoName,
             ActionCount = data?.Count,
-            Incomplete = data is { Cancelled: true } or { Failed: int and > 0 },
+            Incomplete = data is { Cancelled: true } or { Failed: int and > 0 } or { Failed: System.Collections.ICollection { Count: > 0 } },
             State = ResolveState(response.Success || response.Partial, dryRun)
         };
         Record(entry, document, data?.UndoName, data?.RolledBack == true, changes,
@@ -84,6 +84,7 @@ internal static class ActivityRecorder
             DryRun = dryRun,
             UndoEntryName = data?.UndoName,
             ActionCount = data?.Families.Count(family => family.Status != "skipped"),
+            Incomplete = data?.FailedFamily is not null,
             State = ResolveState(response.Success || response.Partial, dryRun)
         };
         Record(entry, document, data?.UndoName, data?.RolledBack == true, changes,

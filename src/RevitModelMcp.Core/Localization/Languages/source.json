@@ -444,6 +444,7 @@
     ],
     "Changes may remain in the model. Check the model before you save it.": [
       "PackRunWindow.Cards.cs",
+      "PackRunWindow.xaml.cs",
       "RibbonToolRunner.cs"
     ],
     "Changes the model": [
