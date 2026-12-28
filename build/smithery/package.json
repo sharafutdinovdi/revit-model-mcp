@@ -1,0 +1,9 @@
+{
+  "name": "smithery-cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pinned Smithery CLI used to publish the MCP bundle.",
+  "dependencies": {
+    "smithery": "1.2.0"
+  }
+}

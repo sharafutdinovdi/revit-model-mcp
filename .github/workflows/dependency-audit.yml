@@ -9,6 +9,7 @@ on:
       - 'tests/**/packages*.lock.json'
       - 'build/**/packages*.lock.json'
       - 'build/mcpb/package-lock.json'
+      - 'build/smithery/package-lock.json'
       - '.github/workflows/dependency-audit.yml'
   push:
     branches: [main]
@@ -99,4 +100,7 @@ jobs:
           node-version: '22'
       - name: Audit locked npm packages for known vulnerabilities
         working-directory: build/mcpb
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Audit the locked Smithery package for known vulnerabilities
+        working-directory: build/smithery
         run: npm audit --omit=dev --audit-level=moderate
