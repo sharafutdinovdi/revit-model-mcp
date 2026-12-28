@@ -944,7 +944,7 @@
     "Stored icon is too large.": "Das gespeicherte Symbol ist zu groß.",
     "Suggest a better translation": "Bessere Übersetzung vorschlagen",
     "Summary": "Zusammenfassung",
-    "Support": "Unterstützung",
+    "Support": "Unterstützen",
     "Support @pack contact": "Supportkontakt",
     "Support developer": "Entwickler unterstützen",
     "Switching from true to false silently overwrites differing values across group instances, and some parameter types do not support it.": "Beim Umschalten von true auf false werden abweichende Werte in den Gruppenexemplaren ohne Warnung überschrieben. Einige Parametertypen unterstützen das Umschalten nicht.",

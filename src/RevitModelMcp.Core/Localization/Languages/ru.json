@@ -944,7 +944,7 @@
     "Stored icon is too large.": "Сохранённый значок слишком большой.",
     "Suggest a better translation": "Предложить перевод лучше",
     "Summary": "Сводка",
-    "Support": "Поддержка",
+    "Support": "Поддержать",
     "Support @pack contact": "Поддержка",
     "Support developer": "Поддержать разработчика",
     "Switching from true to false silently overwrites differing values across group instances, and some parameter types do not support it.": "Переключение с true на false без предупреждения перезаписывает значения, которые различаются в экземплярах группы. Некоторые типы параметров его не поддерживают.",
