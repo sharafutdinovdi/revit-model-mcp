@@ -45,6 +45,26 @@ async def test_truncated_execution_returns_full_artifact_and_partial_receipt(com
         target.parent.rmdir()
 
 
+async def test_full_artifact_replaces_broken_unicode():
+    response = {
+        "success": True,
+        "data": {
+            "resultCompleteness": {"truncated": True, "reasons": ["inlineSize"]},
+            "resultArtifact": base64.b64encode(rb'{"name":"cut \ud800"}').decode(),
+        },
+    }
+    with patch.object(server.channel, "execute", AsyncMock(return_value=response)):
+        result = await server._execute(Job("execute-code", {}), 120, None)
+    artifact = result["data"]["resultArtifact"]
+    assert artifact["complete"] is True
+    target = Path(artifact["path"])
+    try:
+        assert json.loads(target.read_text(encoding="utf-8")) == {"name": "cut \ufffd"}
+    finally:
+        target.unlink()
+        target.parent.rmdir()
+
+
 @pytest.mark.parametrize("failure", ["write", "missing", "invalid"])
 async def test_artifact_failure_never_returns_complete_result(failure):
     response = {

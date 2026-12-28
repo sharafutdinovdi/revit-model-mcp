@@ -35,6 +35,7 @@ from revit_model_mcp.revit_channel import (
     SshUnavailableError,
     TransportUnavailableError,
     current_client_id,
+    load_answer,
     matching_instances,
     resolve_document_selector,
     select_instance,
@@ -302,7 +303,7 @@ class SshPowerShellHost:
         package = json.loads(output)
         if package.get("notFound") is True:
             raise BatchRunNotFoundError("Batch run was not found.")
-        state = json.loads(base64.b64decode(package["state"], validate=True))
+        state = load_answer(base64.b64decode(package["state"], validate=True))
         if not isinstance(state, dict):
             raise ResponseParseError("Batch run state is invalid.")
         if package.get("supervisorAlive") is False and state.get("status") in (0, 1):
@@ -392,9 +393,7 @@ class SshPowerShellHost:
         )
         try:
             output = await self._run(script)
-            package = json.loads(
-                base64.b64decode(output.strip(), validate=True).decode("utf-8-sig")
-            )
+            package = load_answer(base64.b64decode(output.strip(), validate=True))
         except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError, TypeError) as error:
             raise ResponseParseError(
                 f"Revit instance list could not be parsed as JSON: {error}"
@@ -533,7 +532,7 @@ class SshPowerShellHost:
             "$job = [Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xfeff) | ConvertFrom-Json; "
             "$owner = $job.client.id; " + caller_check + "[Convert]::ToBase64String($bytes)"
         )
-        return json.loads(base64.b64decode(output, validate=True).decode("utf-8-sig"))
+        return load_answer(base64.b64decode(output, validate=True))
 
     async def cancel_job(self, job_id: str) -> dict[str, Any]:
         response = await self.fetch_job(job_id)
@@ -1058,7 +1057,7 @@ def _parse_instance_package(
     stale_before = now - timedelta(seconds=INSTANCE_STALE_SECONDS)
     for item in files:
         try:
-            status = json.loads(item["content"])
+            status = load_answer(item["content"])
             updated = datetime.fromisoformat(status["updatedUtc"].replace("Z", "+00:00"))
             if updated.tzinfo is None or updated < stale_before:
                 continue

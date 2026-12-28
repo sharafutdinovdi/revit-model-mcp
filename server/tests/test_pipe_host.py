@@ -363,6 +363,24 @@ def test_required_document_error_on_local_pipe(tmp_path, monkeypatch, command):
     asyncio.run(scenario())
 
 
+def test_pipe_answer_with_broken_unicode_stays_complete(tmp_path: Path) -> None:
+    write_heartbeat(tmp_path, [PIPE_PROTOCOL, "file/2"])
+
+    class BrokenTextRevit(FakeRevit):
+        @staticmethod
+        def result(job):
+            return {**FakeRevit.result(job), "data": {"cut": "\ud800", "pair": "\U0001f600"}}
+
+    async def scenario() -> None:
+        async with BrokenTextRevit() as revit:
+            host = LocalPipeHost(AsyncMock(), revit.connect, tmp_path)
+            result = await RevitChannel(host).execute(Job.ping())
+            await host.aclose()
+        assert result["data"] == {"cut": "\ufffd", "pair": "\U0001f600"}
+
+    asyncio.run(scenario())
+
+
 def test_reconnects_after_the_pipe_closes(tmp_path: Path) -> None:
     write_heartbeat(tmp_path, [PIPE_PROTOCOL, "file/2"])
 

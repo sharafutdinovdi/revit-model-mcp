@@ -270,6 +270,27 @@ server.main()
     asyncio.run(asyncio.wait_for(check(), 45))
 
 
+def test_broken_unicode_in_an_answer_keeps_the_connection():
+    async def check():
+        source = r"""
+from revit_model_mcp import server
+from revit_model_mcp.revit_channel import RevitChannel, parse_response
+ANSWER = r'{"command":"ping","success":true,"data":"cut \ud800 name","after":"\ud83d\ude00"}'
+async def execute(self, job, *args, **kwargs):
+    return parse_response(ANSWER, job.command)
+RevitChannel.execute = execute
+server.main()
+"""
+        replies = await _one_shot(
+            ["-c", source], "tools/call", {"name": "revit_ping", "arguments": {}}
+        )
+        result = next(reply for reply in replies if reply["id"] == 2)["result"]
+        assert result["structuredContent"]["data"] == "cut \ufffd name"
+        assert result["structuredContent"]["after"] == "\U0001f600"
+
+    asyncio.run(asyncio.wait_for(check(), 15))
+
+
 def test_one_shot_stdio_bounds_unfinished_handlers_after_eof():
     from revit_model_mcp.stdio import EOF_DRAIN_SECONDS
 

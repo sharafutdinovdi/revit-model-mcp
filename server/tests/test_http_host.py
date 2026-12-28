@@ -255,6 +255,16 @@ def test_job_round_trip(endpoint):
     assert state["payload"]["targetProcessId"] == 42
 
 
+def test_http_answers_have_no_broken_unicode(endpoint):
+    host, state = endpoint
+    state["document_name"] = "Tower \ud800"
+    state["documents"] = [{"title": "Tower \ud800"}]
+    assert asyncio.run(host.list_revit_instances())[0]["documentTitle"] == "Tower \ufffd"
+    job = Job("documents", {"command": "documents"})
+    result = asyncio.run(RevitChannel(host).execute(job))
+    assert result["data"] == [{"title": "Tower \ufffd"}]
+
+
 @pytest.mark.parametrize(
     "status, message", [(401, "bearer token"), (429, "queue is full"), (403, "read-only mode")]
 )

@@ -45,6 +45,30 @@ _client_id: contextvars.ContextVar[str] = contextvars.ContextVar(
 )
 
 
+_LONE_SURROGATE_HINT = re.compile(r"\\u[dD][89a-fA-F]")
+# Every escape is consumed as a whole, so an escaped backslash before "ud800" stays text.
+_ESCAPES = re.compile(
+    r"\\(?:u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}"
+    r"|(?P<lone>u[dD][89a-fA-F][0-9a-fA-F]{2})|.)",
+    re.DOTALL,
+)
+
+
+def load_answer(content: str | bytes) -> Any:
+    """Decode JSON written by the add-in. Half of a UTF-16 pair becomes U+FFFD.
+
+    Revit text can contain such a half, and the MCP connection cannot send it as UTF-8.
+    """
+    if isinstance(content, bytes):
+        content = content.decode("utf-8-sig")
+    if _LONE_SURROGATE_HINT.search(content):
+        content = _ESCAPES.sub(
+            lambda escape: "\\ufffd" if escape["lone"] else escape[0],
+            content,
+        )
+    return json.loads(content)
+
+
 def current_client_id() -> str:
     return _client_id.get()
 
@@ -1477,7 +1501,7 @@ class RevitChannel:
                         raise
                     break
                 try:
-                    envelope = json.loads(content)
+                    envelope = load_answer(content)
                 except json.JSONDecodeError:
                     envelope = None
                 if isinstance(envelope, dict) and envelope.get("correlationId") not in (
@@ -1695,7 +1719,7 @@ def _is_intermediate_response(response: dict[str, Any]) -> bool:
 
 def parse_response(content: str, expected_command: str) -> dict[str, Any]:
     try:
-        response = json.loads(content)
+        response = load_answer(content)
     except (json.JSONDecodeError, TypeError) as error:
         raise ResponseParseError(f"Response could not be parsed as JSON: {error}") from error
 

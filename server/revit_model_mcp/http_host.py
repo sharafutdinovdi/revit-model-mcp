@@ -35,6 +35,7 @@ from revit_model_mcp.revit_channel import (
     _progress_reporter,
     current_client_id,
     is_active_document_selector,
+    load_answer,
     matches_document,
     resolve_document_selector,
     select_instance,
@@ -205,7 +206,7 @@ class HttpHost:
         envelope = self._json(body)
         result = envelope.get("result")
         if isinstance(result, str):
-            result = json.loads(result)
+            result = load_answer(result)
         if isinstance(result, dict):
             return result
         return {
@@ -337,7 +338,7 @@ class HttpHost:
     @staticmethod
     def _json(body: bytes) -> dict[str, Any]:
         try:
-            value = json.loads(body)
+            value = load_answer(body)
         except (ValueError, UnicodeError) as error:
             raise ResponseParseError("The Revit endpoint returned invalid JSON.") from error
         if not isinstance(value, dict):

@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError,
 
 from revit_model_mcp.atomic_write import write_new_file
 from revit_model_mcp.policy import POLICY_BLOCKED
-from revit_model_mcp.revit_channel import JobPickupTimeoutError, ResponseTimeoutError
+from revit_model_mcp.revit_channel import JobPickupTimeoutError, ResponseTimeoutError, load_answer
 
 MAX_CASES = 50
 MAX_STORED_BYTES = 65536
@@ -183,7 +183,7 @@ def decode_stored(response: dict[str, Any]) -> dict[str, Any]:
     tool = data.get("tool") if isinstance(data, dict) else None
     if isinstance(tool, dict) and isinstance(text := tool.get("tests"), str):
         try:
-            cases = json.loads(text)
+            cases = load_answer(text)
         except ValueError:
             cases = text  # Path redaction on the workstation can break the JSON text.
         tool["tests"] = _redact(cases)
@@ -473,7 +473,7 @@ class ToolTestRunner:
                     f"The original test cases of {name} are not available, because path redaction "
                     "on the Revit workstation changed them. Nothing ran. Pass cases instead."
                 )
-            cases = json.loads(stored)
+            cases = load_answer(stored)
         parsed = parse_cases(cases)
         if tool.get("form") and any(not case.compile_only for case in parsed):
             raise ToolError(
