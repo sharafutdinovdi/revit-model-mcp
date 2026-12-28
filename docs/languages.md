@@ -39,6 +39,7 @@ The **Connect AI apps** window of the installer runs outside Revit, so it uses t
 - Tool ids such as `revit_ping`, setting names and policy keys.
 - Names and descriptions of your own tools and of installed packs. They appear as their author wrote them.
 - The MSI installer pages and this documentation.
+- The small pictures in ribbon tooltips. They contain English words, so they appear only in the English interface.
 
 ## Correct a translation
 
