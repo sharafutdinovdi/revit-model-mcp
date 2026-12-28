@@ -167,7 +167,8 @@ internal static class RibbonToolRunner
             Mouse.OverrideCursor = cursor;
             PluginLog.RequestFinished(new RequestRun(job.JobId, job.Command, job.ClientName, modelTitle, stopwatch.ElapsedMilliseconds, 0),
                 (response is null ? new RequestResult(false, false, "The tool did not return a result.") : RequestResult.From(response, containsCode: true))
-                with { Preview = preview });
+                with
+                { Preview = preview });
             end?.Invoke();
         }
         if (response is null) throw new InvalidOperationException(Loc.Source("The execution pipeline did not return a result."));
