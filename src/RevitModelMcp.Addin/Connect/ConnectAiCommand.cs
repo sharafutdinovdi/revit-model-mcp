@@ -23,7 +23,7 @@ public sealed class ConnectAiCommand : IExternalCommand
         catch (Exception exception)
         {
             PluginLog.Error("Connect AI app dialog failed.", exception);
-            message = "The Connect AI app dialog could not open. See the add-in log.";
+            message = ConnectText.CannotOpen;
             return Result.Failed;
         }
     }

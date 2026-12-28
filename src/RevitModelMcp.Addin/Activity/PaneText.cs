@@ -1,54 +1,90 @@
-using System.Globalization;
 using RevitModelMcp.Core.Activity;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Activity;
 
-/// <summary>Activity pane and ribbon text; English in every Revit UI language.</summary>
+/// <summary>Activity pane and ribbon text in the interface language.</summary>
 public static class PaneText
 {
-    public const string Caption = "MCP activity";
-    public const string RibbonButton = "Activity";
-    public const string RibbonToolTip =
-        "Show or hide the MCP activity pane: what agents do in the model, what they changed, the queue and undo.";
-    public const string Now = "Now";
-    public const string WaitingRevit = "Waiting for Revit to be free";
-    public const string Running = "running";
-    public const string Cancel = "Cancel";
-    public const string Undo = "Undo";
-    public const string DryRunTag = "dry run";
-    public const string UndoneTag = "undone";
-    public const string FailedTag = "failed";
-    public const string ReadOnly = "Read-only: agents cannot change the model";
-    public const string ReadOnlyNotice = "Read-only mode is on.";
-    public const string NoActiveDocument = "No active Revit document.";
-    public const string EmptyTitle = "Everything agents do in the model shows up here.";
-    public const string EmptyHint = "For example, ask: \"compare grids with the architectural link\".";
-    public const string Element = "Element";
-    public const string DeletedElement = "Deleted element";
-    public const string SelectInRevit = "Select in Revit";
-    public const string ZoomTo = "Zoom to";
-    public const string CopyIds = "Copy IDs";
-    public const string Isolate = "Isolate";
-    public const string OpenDocumentToSelect = "Open this document to select elements";
-    public const string NothingSelectable = "No existing elements to select";
-    public const string ProvisionalToolTip = "Created by a dry run and rolled back; not selectable";
-    public const string DeletedItemToolTip = "Deleted; not selectable";
+    public static string Caption => Loc.T("MCP activity");
+    public static string RibbonButton => Loc.T("Activity");
+    public static string Now => Loc.T("Now");
+    public static string WaitingRevit => Loc.T("Waiting for Revit to be free");
+    public static string WaitingApproval => Loc.T("Waiting for approval");
+    public static string Running => Loc.T("running", "queue");
+    public static string Review => Loc.T("Review");
+    public static string Cancel => Loc.T("Cancel");
+    public static string Undo => Loc.T("Undo");
+    public static string DryRunTag => Loc.T("dry run");
+    public static string UndoneTag => Loc.T("undone");
+    public static string FailedTag => Loc.T("failed", "activity tag");
+    public static string ReadOnly => Loc.T("Read-only: agents cannot change the model");
+    public static string ReadOnlyNotice => Loc.T("Read-only mode is on.");
+    public static string NoActiveDocument => Loc.T("No active Revit document.");
+    public static string EmptyTitle => Loc.T("Everything agents do in the model shows up here.");
+    public static string EmptyHint => Loc.T("For example, ask: \"compare grids with the architectural link\".");
+    public static string PaneUnavailable => Loc.T("The activity pane opens once a model or view is open.");
+    public static string Element => Loc.T("Element");
+    public static string DeletedElement => Loc.T("Deleted element");
+    public static string ShowElements => Loc.T("Show changed elements");
+    public static string ReleaseNotes => Loc.T("Release notes");
+    public static string SelectInRevit => Loc.T("Select in Revit");
+    public static string ZoomTo => Loc.T("Zoom to");
+    public static string CopyIds => Loc.T("Copy IDs");
+    public static string Isolate => Loc.T("Isolate");
+    public static string IsolateTransaction => Loc.T("Isolate MCP elements");
+    public static string OpenDocumentToSelect => Loc.T("Open this document to select elements");
+    public static string NothingSelectable => Loc.T("No existing elements to select");
+    public static string ProvisionalToolTip => Loc.T("Created by a dry run and rolled back; not selectable");
+    public static string DeletedItemToolTip => Loc.T("Deleted; not selectable");
 
-    public static string ChangedSection => Spaced("Changed");
-    public static string CreatedSection => Spaced("Created");
-    public static string DeletedSection => Spaced("Deleted");
+    public static string ChangedSection => Spaced(Loc.T("Changed", "elements"));
+    public static string CreatedSection => Spaced(Loc.T("Created", "elements"));
+    public static string DeletedSection => Spaced(Loc.T("Deleted", "elements"));
 
-    public static string ShowAll(int count) => $"Show all {count}";
+    public static string ShowAll(int count) => Loc.F("Show all {0}", count);
 
-    public static string Copied(int count) => count == 1 ? "Copied 1 ID" : $"Copied {count} IDs";
+    public static string Copied(int count) => Loc.N("Copied {0} ID", "Copied {0} IDs", count);
 
-    public static string QueuePosition(int position) => $"#{position} in queue";
+    public static string QueuePosition(int position) => Loc.F("#{0} in queue", position);
+
+    /// <summary>The English text has one form. The plural call lets other languages have more.</summary>
+    public static string Affected(int count) => Loc.N(
+        "{0} elements affected, including dependents", "{0} elements affected, including dependents", count);
+
+    /// <summary>The client name of a row. Notices of the add-in itself are stored with the client name "System".</summary>
+    public static string Client(ActivityEntry entry) =>
+        entry.Command == "system-notice" ? Loc.T("System", "client name") : ActivityTitleBuilder.ClientLabel(entry.ClientName);
+
+    /// <summary>The state of an entry in the dialog that replaces the pane while no document is open.</summary>
+    public static string State(string state) => state switch
+    {
+        "done" => Loc.T("done", "activity state"),
+        "failed" => Loc.T("failed", "activity state"),
+        "dry_run" => Loc.T("dry_run", "activity state"),
+        _ => state
+    };
+
+    /// <summary>Revit gives category names in its own language. Only the kinds that the add-in stores are translated.</summary>
+    public static string? Category(string? category) => category switch
+    {
+        "View" => Loc.T("View", "element kind"),
+        "level" => Loc.T("level", "element kind"),
+        "grid" => Loc.T("grid", "element kind"),
+        "image" => Loc.T("image", "element kind"),
+        "point_cloud" => Loc.T("point_cloud", "element kind"),
+        _ => category
+    };
 
     public static string Day(DateTimeOffset time) => Spaced(ActivityDayLabel.For(time, DateTimeOffset.Now));
 
-    /// <summary>Upper-cases a section label and separates its letters with hair spaces; WPF has no letter spacing.</summary>
-    private static string Spaced(string text) =>
-        string.Join("\u200A", text.ToUpper(CultureInfo.InvariantCulture).Select(character => character.ToString()));
+    /// <summary>
+    /// Upper-cases a section label and separates its letters with hair spaces; WPF has no letter spacing.
+    /// Chinese, Japanese and Korean text has no letter case and is not spaced.
+    /// </summary>
+    private static string Spaced(string text) => Loc.Language is "zh-Hans" or "ja" or "ko"
+        ? text
+        : string.Join("\u200A", text.ToUpper(ActivityDayLabel.Culture).Select(character => character.ToString()));
 }
 
 /// <summary>Stable per-client lane colour, used only for the row stripe and the client name.</summary>

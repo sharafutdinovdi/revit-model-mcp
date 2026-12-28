@@ -1,5 +1,6 @@
 using System.Runtime.Serialization.Json;
 using System.Text;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Policy;
 
@@ -16,7 +17,7 @@ public sealed class MachinePolicy
     public static readonly MachinePolicy Empty = new();
 
     /// <summary>The refusal for every request the fail-closed state blocks. It names the problem without leaking the file contents.</summary>
-    public const string UnreadableRefusal = RefusalPrefix + " the policy file could not be read.";
+    public static string UnreadableRefusal => Loc.Source("Blocked by organization policy: the policy file could not be read.");
 
     private static readonly string[] KnownNames =
     [
@@ -212,9 +213,9 @@ public sealed class MachinePolicy
         var name = NormalizeToolName(command!);
         if (ExemptCommands.Contains(name, StringComparer.Ordinal)) return null;
         if (ToolDeny is not null && ToolDeny.Any(entry => NormalizeToolName(entry) == name))
-            return $"{RefusalPrefix} the tool '{name}' is denied.";
+            return Loc.Source("Blocked by organization policy: the tool '{0}' is denied.", name);
         if (ToolAllow is { Count: > 0 } && ToolAllow.All(entry => NormalizeToolName(entry) != name))
-            return $"{RefusalPrefix} the tool '{name}' is not in the allowed list.";
+            return Loc.Source("Blocked by organization policy: the tool '{0}' is not in the allowed list.", name);
         if (CodeExecutionOff && CodeCommands.Contains(name, StringComparer.Ordinal))
             return CodeStepRefusal();
         return null;
@@ -222,11 +223,11 @@ public sealed class MachinePolicy
 
     /// <summary>The refusal for process-models requests that carry code steps while code execution is off.</summary>
     public string? CodeStepRefusal() =>
-        Unreadable ? UnreadableRefusal : CodeExecutionOff ? $"{RefusalPrefix} running C# code is disabled." : null;
+        Unreadable ? UnreadableRefusal : CodeExecutionOff ? Loc.Source("Blocked by organization policy: running C# code is disabled.") : null;
 
     /// <summary>The refusal text for a read-only policy, or null when the policy does not enforce read-only.</summary>
     public string? ReadOnlyRefusal() =>
-        Unreadable ? UnreadableRefusal : IsReadOnly ? $"{RefusalPrefix} the workstation is read-only." : null;
+        Unreadable ? UnreadableRefusal : IsReadOnly ? Loc.Source("Blocked by organization policy: the workstation is read-only.") : null;
 
     /// <summary>The HTTP listener switch after the policy has the last word: a policy value beats the settings file and the REVIT_MCP_HTTP_ENABLED variable.</summary>
     public bool EffectiveHttpEnabled(bool requested) => HttpEnabled ?? requested;

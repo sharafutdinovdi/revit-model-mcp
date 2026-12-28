@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Core.Control;
@@ -40,28 +41,28 @@ internal sealed record ToolDefinition
         RejectFormat(Code);
         ToolStore.ValidateName(Name);
         if (string.IsNullOrWhiteSpace(Description) || Description.Length > 4000)
-            throw new ArgumentException("description must contain 1 to 4000 characters.");
-        if (Mode is not ("read" or "action")) throw new ArgumentException("mode must be read or action.");
+            throw new ArgumentException(Loc.Source("description must contain 1 to 4000 characters."));
+        if (Mode is not ("read" or "action")) throw new ArgumentException(Loc.Source("mode must be read or action."));
         if (string.IsNullOrWhiteSpace(Code) || Encoding.UTF8.GetByteCount(Code) > ToolStore.MaxSourceBytes)
-            throw new ArgumentException("source must contain 1 to 256 KB of UTF-8 text.");
+            throw new ArgumentException(Loc.Source("source must contain 1 to 256 KB of UTF-8 text."));
         if (TestedRevitYears is null || TestedRevitYears.Any(year => year is < 2022 or > 2027))
-            throw new ArgumentException("tested Revit years must be between 2022 and 2027.");
+            throw new ArgumentException(Loc.Source("tested Revit years must be between 2022 and 2027."));
         ToolArguments.ValidateSchema(Parameters, rejectTitleLineSeparators);
         ToolTestCases.Validate(Tests);
         Pack?.Validate();
         if (PackTransaction is null) ToolFormBlock.Validate(Form);
         else
         {
-            if (PackTransaction is not ("auto" or "group")) throw new ArgumentException("Invalid tool transaction.");
+            if (PackTransaction is not ("auto" or "group")) throw new ArgumentException(Loc.Source("Invalid tool transaction."));
             ToolFormBlock.ValidateV2(Form, Mode, ToolArguments.ScalarNames(Parameters));
         }
     }
 
     internal static void RejectFormat(string? text)
     {
-        if (text is null) throw new ArgumentException("Tool definition text is required.");
+        if (text is null) throw new ArgumentException(Loc.Source("Tool definition text is required."));
         if (Enumerable.Range(0, text.Length).Any(index => CharUnicodeInfo.GetUnicodeCategory(text, index) == UnicodeCategory.Format))
-            throw new ArgumentException("Unicode Format characters are not allowed in tool definitions.");
+            throw new ArgumentException(Loc.Source("Unicode Format characters are not allowed in tool definitions."));
     }
 
     public string ApprovalBinding() => CodeSource.CodeHash((this with { Created = "", Author = "" }).ApprovalPayload());
@@ -70,7 +71,7 @@ internal sealed record ToolDefinition
     internal void RequireBinding(string? expected)
     {
         if (expected is not null && expected != ApprovalBinding())
-            throw new InvalidOperationException("The saved tool changed after it was read. Nothing ran. Read it again.");
+            throw new InvalidOperationException(Loc.Source("The saved tool changed after it was read. Nothing ran. Read it again."));
     }
 
     internal string ExecutionApprovalBinding(string transactionMode) =>
@@ -126,7 +127,7 @@ public static class ToolArguments
 
     private static XElement Parse(string json, string field)
     {
-        if (Encoding.UTF8.GetByteCount(json) > 65536) throw new ArgumentException("parameters or args exceed 64 KB.");
+        if (Encoding.UTF8.GetByteCount(json) > 65536) throw new ArgumentException(Loc.Source("parameters or args exceed 64 KB."));
         try
         {
             using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(json),
@@ -135,7 +136,7 @@ public static class ToolArguments
         }
         catch (Exception exception) when (exception is XmlException or SerializationException && ExceedsMaxDepth(json))
         {
-            throw new ArgumentException($"{field}: The value is nested deeper than {MaxJsonDepth} levels.");
+            throw new ArgumentException(Loc.Source("{0}: The value is nested deeper than {1} levels.", field, MaxJsonDepth));
         }
     }
 
@@ -167,9 +168,9 @@ public static class ToolArguments
     private static string Key(XElement element) => (string?)element.Attribute("item") ?? element.Name.LocalName;
     private static Dictionary<string, XElement> Members(XElement element)
     {
-        if (Kind(element) != "object") throw new ArgumentException("Expected a JSON object.");
+        if (Kind(element) != "object") throw new ArgumentException(Loc.Source("Expected a JSON object."));
         try { return element.Elements().ToDictionary(Key, StringComparer.Ordinal); }
-        catch (ArgumentException) { throw new ArgumentException("Duplicate JSON properties are not allowed."); }
+        catch (ArgumentException) { throw new ArgumentException(Loc.Source("Duplicate JSON properties are not allowed.")); }
     }
 
     public static string? Title(string schemaJson) =>
@@ -184,8 +185,8 @@ public static class ToolArguments
         if (!rules.TryGetValue("title", out var title)) return;
         if (Kind(title) == "string" && title.Value.Any(character => char.IsControl(character) ||
                 rejectLineSeparators && char.GetUnicodeCategory(character) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator))
-            throw new ArgumentException($"{path}.title must not contain line breaks or control characters.");
-        var message = $"{path}.title must be 1 to 80 characters of text.";
+            throw new ArgumentException(Loc.Source("{0}.title must not contain line breaks or control characters.", path));
+        var message = Loc.Source("{0}.title must be 1 to 80 characters of text.", path);
         if (Kind(title) != "string" || title.Value.Trim().Length is < 1 or > 80)
             throw new ArgumentException(message);
         try { ToolDefinition.RejectFormat(title.Value); }
@@ -201,7 +202,8 @@ public static class ToolArguments
                 UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator ? '?' : character));
         var keywords = unsupported.Take(5).Select(keyword =>
             CodeResultLimiter.ToJson(SingleLine(keyword.Length > 40 ? keyword[..40] : keyword)));
-        throw new ArgumentException($"{SingleLine(path)}: unsupported schema keyword {string.Join(", ", keywords)}{(unsupported.Length > 5 ? ", ..." : "")}. Supported: {string.Join(", ", supported)}.");
+        throw new ArgumentException(Loc.Source("{0}: unsupported schema keyword {1}. Supported: {2}.", SingleLine(path),
+            string.Join(", ", keywords) + (unsupported.Length > 5 ? ", ..." : ""), string.Join(", ", supported)));
     }
 
     public static void ValidateSchema(string json, bool rejectTitleLineSeparators = false)
@@ -210,10 +212,10 @@ public static class ToolArguments
         ValidateKeywords(schema, "parameters", ["type", "title", "properties", "required", "additionalProperties"]);
         ValidateTitle(schema, "parameters", rejectTitleLineSeparators);
         if (!schema.TryGetValue("type", out var type) || Kind(type) != "string" || type.Value != "object")
-            throw new ArgumentException("parameters.type must be object.");
+            throw new ArgumentException(Loc.Source("parameters.type must be object."));
         if (schema.TryGetValue("additionalProperties", out var additional) &&
             (Kind(additional) != "boolean" || additional.Value != "false"))
-            throw new ArgumentException("additionalProperties must be false.");
+            throw new ArgumentException(Loc.Source("additionalProperties must be false."));
         var properties = schema.TryGetValue("properties", out var propertyNode) ? Members(propertyNode) : [];
         foreach (var property in properties)
         {
@@ -223,30 +225,30 @@ public static class ToolArguments
             ValidateTitle(rules, $"parameters.{property.Key}", rejectTitleLineSeparators);
             if (!rules.TryGetValue("type", out var primitive) || Kind(primitive) != "string" ||
                 primitive.Value is not ("string" or "number" or "integer" or "boolean"))
-                throw new ArgumentException($"parameters.{property.Key}: type must be string, number, integer or boolean.");
+                throw new ArgumentException(Loc.Source("parameters.{0}: type must be string, number, integer or boolean.", property.Key));
             if (rules.TryGetValue("description", out var description) && Kind(description) != "string")
-                throw new ArgumentException($"parameters.{property.Key}.description must be text.");
+                throw new ArgumentException(Loc.Source("parameters.{0}.description must be text.", property.Key));
             foreach (var bound in new[] { "minimum", "maximum", "maxLength" })
                 if (rules.TryGetValue(bound, out var value))
                 {
                     if (Kind(value) != "number" || !double.TryParse(value.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ||
                         double.IsNaN(number) || double.IsInfinity(number) ||
                         (bound == "maxLength" ? primitive.Value != "string" || number < 0 || number != Math.Truncate(number) : primitive.Value is not ("number" or "integer")))
-                        throw new ArgumentException($"parameters.{property.Key}.{bound} is invalid for its type.");
+                        throw new ArgumentException(Loc.Source("parameters.{0}.{1} is invalid for its type.", property.Key, bound));
                 }
             if (rules.TryGetValue("minimum", out var minimum) && rules.TryGetValue("maximum", out var maximum) && CompareNumeric(minimum, maximum) > 0)
-                throw new ArgumentException($"parameters.{property.Key}: minimum exceeds maximum.");
+                throw new ArgumentException(Loc.Source("parameters.{0}: minimum exceeds maximum.", property.Key));
             if (rules.TryGetValue("enum", out var enumeration))
             {
                 if (Kind(enumeration) != "array" || !enumeration.HasElements)
-                    throw new ArgumentException($"parameters.{property.Key}.enum must be a nonempty array.");
+                    throw new ArgumentException(Loc.Source("parameters.{0}.enum must be a nonempty array.", property.Key));
                 foreach (var value in enumeration.Elements()) ValidateValue(property.Key, value, rules, false);
             }
         }
         if (schema.TryGetValue("required", out var required) &&
             (Kind(required) != "array" || required.Elements().Any(item => Kind(item) != "string" || !properties.ContainsKey(item.Value)) ||
              required.Elements().Select(item => item.Value).Distinct().Count() != required.Elements().Count()))
-            throw new ArgumentException("required must contain distinct declared parameter names.");
+            throw new ArgumentException(Loc.Source("required must contain distinct declared parameter names."));
     }
 
     private static double Numeric(XElement value) => double.Parse(value.Value, CultureInfo.InvariantCulture);
@@ -270,21 +272,30 @@ public static class ToolArguments
             if (type == "integer")
             {
                 if (!decimal.TryParse(value.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var integer) || integer < long.MinValue || integer > long.MaxValue || integer != decimal.Truncate(integer))
-                    throw new ArgumentException($"args.{name}: integer must fit Int64.");
+                    throw new ArgumentException(Loc.Source("{0}: integer must fit Int64.", "args." + name));
                 typed = (long)integer;
             }
             else typed = number;
-            if (rules.TryGetValue("minimum", out var minimum) && CompareNumeric(value, minimum) < 0) throw new ArgumentException($"args.{name}: below minimum.");
-            if (rules.TryGetValue("maximum", out var maximum) && CompareNumeric(value, maximum) > 0) throw new ArgumentException($"args.{name}: above maximum.");
+            if (rules.TryGetValue("minimum", out var minimum) && CompareNumeric(value, minimum) < 0) throw new ArgumentException(Loc.Source("{0}: below minimum.", "args." + name));
+            if (rules.TryGetValue("maximum", out var maximum) && CompareNumeric(value, maximum) > 0) throw new ArgumentException(Loc.Source("{0}: above maximum.", "args." + name));
         }
-        else throw new ArgumentException($"args.{name}: expected {type}.");
+        else throw new ArgumentException(ExpectedType(name, type));
         if (typed is string text && rules.TryGetValue("maxLength", out var length) && text.Where((character, index) => !char.IsLowSurrogate(character) || index == 0 || !char.IsHighSurrogate(text[index - 1])).Count() > Numeric(length))
-            throw new ArgumentException($"args.{name}: exceeds maxLength.");
+            throw new ArgumentException(Loc.Source("{0}: exceeds maxLength.", "args." + name));
         if (checkEnum && rules.TryGetValue("enum", out var enumeration) && !enumeration.Elements().Any(item =>
                 Kind(item) == Kind(value) && (Kind(value) == "number" ? CompareNumeric(item, value) == 0 : item.Value == value.Value)))
-            throw new ArgumentException($"args.{name}: value is not in enum.");
+            throw new ArgumentException(Loc.Source("{0}: value is not in enum.", "args." + name));
         return typed;
     }
+
+    /// <summary>The refusal for a value of the wrong type. The forms show it without the "args." prefix, so the prefix is a part of the name.</summary>
+    internal static string ExpectedType(string name, string type) => type switch
+    {
+        "string" => Loc.Source("{0}: expected string.", "args." + name),
+        "number" => Loc.Source("{0}: expected number.", "args." + name),
+        "integer" => Loc.Source("{0}: expected integer.", "args." + name),
+        _ => Loc.Source("{0}: expected boolean.", "args." + name)
+    };
 
     public static IReadOnlyDictionary<string, object> Validate(string schemaJson, string argsJson) =>
         Validate(schemaJson, argsJson, useFieldLabels: false);
@@ -305,12 +316,12 @@ public static class ToolArguments
                         var rules = Members(properties[item.Value]);
                         if (rules.TryGetValue("title", out var title)) label = title.Value.Trim();
                     }
-                    throw new ArgumentException($"args.{label}: required parameter is missing.");
+                    throw new ArgumentException(Loc.Source("{0}: required parameter is missing.", "args." + label));
                 }
         var result = new Dictionary<string, object>(StringComparer.Ordinal);
         foreach (var argument in args)
         {
-            if (!properties.TryGetValue(argument.Key, out var rules)) throw new ArgumentException($"args.{argument.Key}: unknown parameter.");
+            if (!properties.TryGetValue(argument.Key, out var rules)) throw new ArgumentException(Loc.Source("{0}: unknown parameter.", "args." + argument.Key));
             var parameterRules = Members(rules);
             var label = useFieldLabels && parameterRules.TryGetValue("title", out var title) ? title.Value.Trim() : argument.Key;
             result[argument.Key] = ValidateValue(label, argument.Value, parameterRules, true);
@@ -405,10 +416,10 @@ internal sealed class ToolStore
     public static void ValidateName(string name)
     {
         if (name is null || !Regex.IsMatch(name, @"\A[a-z][a-z0-9_]{2,47}\z"))
-            throw new ArgumentException("name must match ^[a-z][a-z0-9_]{2,47}$.");
+            throw new ArgumentException(Loc.Source("name must match ^[a-z][a-z0-9_]{2,47}$."));
         if (name is "con" or "prn" or "aux" or "nul" ||
             Regex.IsMatch(name, @"\A(?:com|lpt)[1-9]\z"))
-            throw new ArgumentException("Tool name must not be a reserved Windows device name.");
+            throw new ArgumentException(Loc.Source("Tool name must not be a reserved Windows device name."));
     }
 
     public IReadOnlyList<ToolDefinition> List() => List(out _);
@@ -432,7 +443,7 @@ internal sealed class ToolStore
             try { tools.Add(Get(name)); }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
             {
-                invalid.Add(new InvalidTool { Name = name, Reason = "revision not approved" });
+                invalid.Add(new InvalidTool { Name = name, Reason = Loc.Source("revision not approved") });
             }
         }
         return tools;
@@ -442,7 +453,7 @@ internal sealed class ToolStore
     {
         ValidateName(name);
         using var storeLock = AcquireStoreLock();
-        if (!Directory.Exists(Path.Combine(_directory, name))) throw new InvalidOperationException("Tool not found.");
+        if (!Directory.Exists(Path.Combine(_directory, name))) throw new InvalidOperationException(Loc.Source("Tool not found."));
         try { return Get(name).ApprovalBinding(); }
         catch (InvalidOperationException) { return "not approved"; }
     }
@@ -454,7 +465,7 @@ internal sealed class ToolStore
         try { return ReadApproved(name); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SerializationException or XmlException or ArgumentException or InvalidOperationException)
         {
-            throw new InvalidOperationException("revision not approved");
+            throw new InvalidOperationException(Loc.Source("revision not approved"));
         }
     }
 
@@ -464,29 +475,29 @@ internal sealed class ToolStore
         RefuseLink(folder);
         var activePath = Path.Combine(folder, "active");
         RefuseLink(activePath);
-        if (new FileInfo(activePath).Length > 128) throw new InvalidOperationException("revision not approved");
+        if (new FileInfo(activePath).Length > 128) throw new InvalidOperationException(Loc.Source("revision not approved"));
         var revision = File.ReadAllText(activePath).Trim();
-        if (!Regex.IsMatch(revision, @"\A[a-f0-9]{64}\z")) throw new InvalidOperationException("revision not approved");
+        if (!Regex.IsMatch(revision, @"\A[a-f0-9]{64}\z")) throw new InvalidOperationException(Loc.Source("revision not approved"));
         return ReadRevision(name, revision, out _, out _);
     }
 
     private ToolDefinition ReadRevision(string name, string revision, out string payload, out string approval)
     {
-        if (!Regex.IsMatch(revision, @"\A[a-f0-9]{64}\z")) throw new InvalidOperationException("revision not approved");
+        if (!Regex.IsMatch(revision, @"\A[a-f0-9]{64}\z")) throw new InvalidOperationException(Loc.Source("revision not approved"));
         var folder = Path.Combine(_directory, name);
         var path = Path.Combine(folder, revision + ".json");
         RefuseLink(path);
-        if (new FileInfo(path).Length > MaxSourceBytes * 8) throw new InvalidOperationException("revision not approved");
+        if (new FileInfo(path).Length > MaxSourceBytes * 8) throw new InvalidOperationException(Loc.Source("revision not approved"));
         payload = File.ReadAllText(path);
         var definition = ToolJson.Deserialize<ToolDefinition>(payload);
         if (definition is null || definition.Code is null || definition.Name != name || definition.Revision != revision || ToolDefinition.Hash(definition.Code) != revision)
-            throw new InvalidOperationException("revision not approved");
+            throw new InvalidOperationException(Loc.Source("revision not approved"));
         var approvalPath = Path.Combine(folder, revision + ".approved");
         RefuseLink(approvalPath);
-        if (new FileInfo(approvalPath).Length != 44) throw new InvalidOperationException("revision not approved");
+        if (new FileInfo(approvalPath).Length != 44) throw new InvalidOperationException(Loc.Source("revision not approved"));
         approval = File.ReadAllText(approvalPath);
         // The original JSON text binds legacy approvals independently of runtime escaping policies.
-        if (approval != ApprovalSignature(payload)) throw new InvalidOperationException("revision not approved");
+        if (approval != ApprovalSignature(payload)) throw new InvalidOperationException(Loc.Source("revision not approved"));
         definition.Validate(rejectTitleLineSeparators: false);
         return definition;
     }
@@ -494,11 +505,11 @@ internal sealed class ToolStore
     public void Save(ToolDefinition definition, Action? boundaryCheck = null)
     {
         definition.Validate();
-        if (definition.Revision != ToolDefinition.Hash(definition.Code)) throw new InvalidOperationException("revision not approved");
+        if (definition.Revision != ToolDefinition.Hash(definition.Code)) throw new InvalidOperationException(Loc.Source("revision not approved"));
         using var storeLock = AcquireStoreLock();
         var folder = Path.Combine(_directory, definition.Name);
         if (!File.Exists(Path.Combine(folder, "active")) && ActiveCount() >= MaxTools)
-            throw new InvalidOperationException("The saved tool limit is 200.");
+            throw new InvalidOperationException(Loc.Source("The saved tool limit is 200."));
         RefuseLink(folder);
         boundaryCheck?.Invoke();
         Directory.CreateDirectory(folder);
@@ -543,9 +554,9 @@ internal sealed class ToolStore
     {
         var keyPath = Path.Combine(_directory, ".approval-key");
         RefuseLink(keyPath);
-        if (new FileInfo(keyPath).Length != 32) throw new InvalidOperationException("revision not approved");
+        if (new FileInfo(keyPath).Length != 32) throw new InvalidOperationException(Loc.Source("revision not approved"));
         var key = File.ReadAllBytes(keyPath);
-        if (key.Length != 32) throw new InvalidOperationException("revision not approved");
+        if (key.Length != 32) throw new InvalidOperationException(Loc.Source("revision not approved"));
         using var signature = new HMACSHA256(key);
         return Convert.ToBase64String(signature.ComputeHash(Encoding.UTF8.GetBytes(payload)));
     }
@@ -556,14 +567,14 @@ internal sealed class ToolStore
         using var storeLock = AcquireStoreLock();
         RefuseLink(Path.Combine(_directory, name));
         if (expectedApprovalBinding is not null && DeletionBinding(name) != expectedApprovalBinding)
-            throw new InvalidOperationException("The tool changed. Review it again before deleting.");
+            throw new InvalidOperationException(Loc.Source("The tool changed. Review it again before deleting."));
         Directory.Delete(Path.Combine(_directory, name), true);
     }
 
     [ThreadStatic] private static Dictionary<string, StoreLease>? _leases;
 
     internal IDisposable AcquireStoreLock() =>
-        AcquireStoreLock(LockWaitMilliseconds) ?? throw new InvalidOperationException("My tools store is busy");
+        AcquireStoreLock(LockWaitMilliseconds) ?? throw new InvalidOperationException(Loc.Source("My tools store is busy"));
 
     /// <summary>Returns null at once when another process holds the store.</summary>
     internal IDisposable? TryAcquireStoreLock() => AcquireStoreLock(0);
@@ -616,7 +627,7 @@ internal sealed class ToolStore
         try
         {
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidOperationException("The tool store cannot use linked files or directories.");
+                throw new InvalidOperationException(Loc.Source("The tool store cannot use linked files or directories."));
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException) { }
     }
@@ -636,7 +647,7 @@ internal sealed class ToolStore
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 // The original message contains the path.
-                throw new InvalidOperationException($"My tools store cannot be opened. Check its folder permissions. ({exception.GetType().Name})");
+                throw new InvalidOperationException(Loc.Source("My tools store cannot be opened. Check its folder permissions. ({0})", exception.GetType().Name));
             }
         }
     }
@@ -652,12 +663,12 @@ internal sealed class ToolStore
         if (File.Exists(marker))
         {
             if (PackJournal.ReadSigned(this, ".migration") != "tools-v2")
-                throw new InvalidOperationException("Tool store migration cannot be verified.");
+                throw new InvalidOperationException(Loc.Source("Tool store migration cannot be verified."));
             return true;
         }
 
         if (Directory.EnumerateFileSystemEntries(_directory).Any(path => Path.GetFileName(path) != ".lock"))
-            throw new InvalidOperationException("Tool store migration cannot be verified.");
+            throw new InvalidOperationException(Loc.Source("Tool store migration cannot be verified."));
         var legacy = _legacy!;
         RefuseLink(Path.GetDirectoryName(_directory)!);
         RefuseLink(legacy._directory);
@@ -670,11 +681,11 @@ internal sealed class ToolStore
         {
             RefuseLink(key);
             if (new FileInfo(key).Length != 32)
-                throw new InvalidOperationException("Legacy tool store integrity cannot be verified.");
+                throw new InvalidOperationException(Loc.Source("Legacy tool store integrity cannot be verified."));
             CopyDurably(key, Path.Combine(_directory, ".approval-key"));
         }
         else if (legacy.ToolDirectories().Any(path => File.Exists(Path.Combine(path, "active"))))
-            throw new InvalidOperationException("Legacy tool store integrity cannot be verified.");
+            throw new InvalidOperationException(Loc.Source("Legacy tool store integrity cannot be verified."));
         else EnsureKey();
 
         foreach (var folder in legacy.ToolDirectories())
@@ -703,7 +714,7 @@ internal sealed class ToolStore
                 AtomicWrite(Path.Combine(destination, revision + ".approved"), approval);
             }
             if (!File.Exists(Path.Combine(destination, active.Revision + ".approved")))
-                throw new InvalidOperationException("The legacy active revision changed during migration.");
+                throw new InvalidOperationException(Loc.Source("The legacy active revision changed during migration."));
             AtomicWrite(Path.Combine(destination, "active"), active.Revision);
             CopyLegacyPresentation(name);
         }
@@ -811,9 +822,21 @@ internal sealed class ToolSession
         return $"Run {tool.Name}, mode {tool.Mode}, revision {tool.Revision[..12]}, saved {tool.Created}, {replaced}. Validated args: {validated}. C# has the user's file, network and Revit API rights.";
     }
 
-    public static string SaveText(ToolDefinition tool, ToolDefinition? previous) =>
-        $"Save {tool.Name}, mode {tool.Mode}, revision {tool.Revision[..12]}" +
-        (previous is null ? "." : $", replaces {previous.Revision[..12]}, mode {previous.Mode} -> {tool.Mode}.") +
-        ToolTestCases.ReviewText(tool, previous) +
-        " Review the full source and parameters. Saved C# has the user's file, network and Revit API rights.";
+    public static string SaveText(ToolDefinition tool, ToolDefinition? previous) => string.Join(" ", SaveSentences(tool, previous));
+
+    /// <summary>The save review as separate sentences, so a window can translate each of them.</summary>
+    internal static IReadOnlyList<string> SaveSentences(ToolDefinition tool, ToolDefinition? previous)
+    {
+        var sentences = new List<string>
+        {
+            previous is null
+                ? Loc.Source("Save {0}, mode {1}, revision {2}.", tool.Name, tool.Mode, tool.Revision[..12])
+                : Loc.Source("Save {0}, mode {1}, revision {2}, replaces {3}, mode {4} -> {1}.",
+                    tool.Name, tool.Mode, tool.Revision[..12], previous.Revision[..12], previous.Mode)
+        };
+        var tests = ToolTestCases.ReviewText(tool, previous).Trim();
+        if (tests.Length != 0) sentences.Add(tests);
+        sentences.Add(Loc.Source("Review the full source and parameters. Saved C# has the user's file, network and Revit API rights."));
+        return sentences;
+    }
 }

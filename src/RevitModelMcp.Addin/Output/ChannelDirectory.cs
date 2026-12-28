@@ -3,7 +3,9 @@ using System.Globalization;
 using System.IO;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using RevitModelMcp.Activity;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Output;
 
@@ -28,7 +30,7 @@ internal static class ChannelDirectory
 
     internal static string StartedUtc { get; } = DateTime.UtcNow.ToString("O");
 
-    internal static (bool Enabled, string? Warning) InitializeChannel()
+    internal static (bool Enabled, NoticeText? Warning) InitializeChannel()
     {
         AclRepairAvailable = false;
         SecurityIdentifier currentUser;
@@ -39,7 +41,8 @@ internal static class ChannelDirectory
         }
         catch (Exception exception)
         {
-            return (false, $"File channel disabled: Current Windows identity is unavailable ({exception.GetType().Name}).");
+            return (false, new NoticeText(
+                Loc.Source("File channel disabled: Current Windows identity is unavailable ({0}).", exception.GetType().Name)));
         }
         try
         {
@@ -54,7 +57,8 @@ internal static class ChannelDirectory
         {
             var reason = exception is ChannelAclRefusedException
                 ? exception.Message
-                : $"Directory ACL could not be read or set ({exception.GetType().Name}).";
+                : Loc.Source("Directory ACL could not be read or set ({0}).", exception.GetType().Name);
+            var disabled = new NoticeText(Loc.Source("File channel disabled:"), reason);
             if (OverrideRootDirectory is not null)
             {
                 _rootDirectory = DefaultRootDirectory;
@@ -70,13 +74,13 @@ internal static class ChannelDirectory
                 catch (Exception fallbackException)
                 {
                     AclRepairAvailable = IsAclFailure(exception) || IsAclFailure(fallbackException);
-                    return (false, $"File channel disabled: {reason} Private default directory failed ({fallbackException.GetType().Name}).");
+                    return (false, disabled.With(Loc.Source("Private default directory failed ({0}).", fallbackException.GetType().Name)));
                 }
                 PruneStaleInstanceDirectories(Path.Combine(RootDirectory, "instances"));
-                return (true, $"File channel override refused: {reason} Using the private default directory.");
+                return (true, new NoticeText(Loc.Source("File channel override refused:"), reason, Loc.Source("Using the private default directory.")));
             }
             AclRepairAvailable = IsAclFailure(exception);
-            return (false, $"File channel disabled: {reason} Check the channel directory ownership and write permissions.");
+            return (false, disabled.With(Loc.Source("Check the channel directory ownership and write permissions.")));
         }
     }
 

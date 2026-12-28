@@ -1,0 +1,435 @@
+{
+  "language": "en",
+  "name": "English",
+  "strings": {},
+  "plurals": {
+    "Applied a view template to {0} views in {1}.": [
+      "Applied a view template to {0} view in {1}.",
+      "Applied a view template to {0} views in {1}."
+    ],
+    "Changed the type of {0} elements in {1}.": [
+      "Changed the type of {0} element in {1}.",
+      "Changed the type of {0} elements in {1}."
+    ],
+    "Changed {0} visibility settings on view '{1}' in {2}.": [
+      "Changed {0} visibility setting on view '{1}' in {2}.",
+      "Changed {0} visibility settings on view '{1}' in {2}."
+    ],
+    "Closed {0} views in '{1}'.": [
+      "Closed {0} view in '{1}'.",
+      "Closed {0} views in '{1}'."
+    ],
+    "Copied {0} IDs": [
+      "Copied {0} ID",
+      "Copied {0} IDs"
+    ],
+    "Copied {0} elements in {1}.": [
+      "Copied {0} element in {1}.",
+      "Copied {0} elements in {1}."
+    ],
+    "Created schedule '{1}' with {0} fields in {2}.": [
+      "Created schedule '{1}' with {0} field in {2}.",
+      "Created schedule '{1}' with {0} fields in {2}."
+    ],
+    "Created {0} segments of cable tray in {1}.": [
+      "Created {0} segment of cable tray in {1}.",
+      "Created {0} segments of cable tray in {1}."
+    ],
+    "Created {0} segments of conduit in {1}.": [
+      "Created {0} segment of conduit in {1}.",
+      "Created {0} segments of conduit in {1}."
+    ],
+    "Created {0} segments of duct in {1}.": [
+      "Created {0} segment of duct in {1}.",
+      "Created {0} segments of duct in {1}."
+    ],
+    "Created {0} segments of pipe in {1}.": [
+      "Created {0} segment of pipe in {1}.",
+      "Created {0} segments of pipe in {1}."
+    ],
+    "Created {0} segments of {1} in {2}.": [
+      "Created {0} segment of {1} in {2}.",
+      "Created {0} segments of {1} in {2}."
+    ],
+    "Created {0} tags in view '{1}' in {2}.": [
+      "Created {0} tag in view '{1}' in {2}.",
+      "Created {0} tags in view '{1}' in {2}."
+    ],
+    "Created {0} walls from CAD in {1}.": [
+      "Created {0} wall from CAD in {1}.",
+      "Created {0} walls from CAD in {1}."
+    ],
+    "Deleted {0} elements": [
+      "Deleted {0} element",
+      "Deleted {0} elements"
+    ],
+    "Deleted {0} elements in {1}.": [
+      "Deleted {0} element in {1}.",
+      "Deleted {0} elements in {1}."
+    ],
+    "Deleting {0} elements": [
+      "Deleting {0} element",
+      "Deleting {0} elements"
+    ],
+    "Edited {0} families": [
+      "Edited {0} family",
+      "Edited {0} families"
+    ],
+    "Edited {0} families in {1}.": [
+      "Edited {0} family in {1}.",
+      "Edited {0} families in {1}."
+    ],
+    "Editing {0} families": [
+      "Editing {0} family",
+      "Editing {0} families"
+    ],
+    "Export {0} tools…": [
+      "Export tool…",
+      "Export {0} tools…"
+    ],
+    "Exported {0} saved tools.": [
+      "Exported {0} saved tools.",
+      "Exported {0} saved tools."
+    ],
+    "Exported {0} tools to {1}.": [
+      "Exported {0} tools to {1}.",
+      "Exported {0} tools to {1}."
+    ],
+    "Highlighted {0} elements in {1}.": [
+      "Highlighted {0} element in {1}.",
+      "Highlighted {0} elements in {1}."
+    ],
+    "Import {0} tools": [
+      "Import tool",
+      "Import {0} tools"
+    ],
+    "Imported {0} saved tools.": [
+      "Imported {0} saved tools.",
+      "Imported {0} saved tools."
+    ],
+    "Imported {0} tools. The first run of each tool asks for review.": [
+      "Imported {0} tools. The first run of each tool asks for review.",
+      "Imported {0} tools. The first run of each tool asks for review."
+    ],
+    "Isolated {0} elements": [
+      "Isolated {0} element",
+      "Isolated {0} elements"
+    ],
+    "Isolated {0} elements in {1}.": [
+      "Isolated {0} element in {1}.",
+      "Isolated {0} elements in {1}."
+    ],
+    "Isolating {0} elements": [
+      "Isolating {0} element",
+      "Isolating {0} elements"
+    ],
+    "Loaded {0} families in {1}.": [
+      "Loaded {0} family in {1}.",
+      "Loaded {0} families in {1}."
+    ],
+    "Mirrored {0} elements in {1}.": [
+      "Mirrored {0} element in {1}.",
+      "Mirrored {0} elements in {1}."
+    ],
+    "Moved {0} elements": [
+      "Moved {0} element",
+      "Moved {0} elements"
+    ],
+    "Moved {0} elements in {1}.": [
+      "Moved {0} element in {1}.",
+      "Moved {0} elements in {1}."
+    ],
+    "Moving {0} elements": [
+      "Moving {0} element",
+      "Moving {0} elements"
+    ],
+    "Needs confirmation to run code on {0} models.": [
+      "Needs confirmation to run code on {0} models.",
+      "Needs confirmation to run code on {0} models."
+    ],
+    "Needs confirmation to save {0} models in place and run code.": [
+      "Needs confirmation to save {0} models in place and run code.",
+      "Needs confirmation to save {0} models in place and run code."
+    ],
+    "Needs confirmation to save {0} models in place.": [
+      "Needs confirmation to save {0} models in place.",
+      "Needs confirmation to save {0} models in place."
+    ],
+    "Place {0} families": [
+      "Place {0} families",
+      "Place {0} families"
+    ],
+    "Placed {0} families in {1}.": [
+      "Placed {0} family in {1}.",
+      "Placed {0} families in {1}."
+    ],
+    "Placed {0} views on sheet '{1}' in {2}.": [
+      "Placed {0} view on sheet '{1}' in {2}.",
+      "Placed {0} views on sheet '{1}' in {2}."
+    ],
+    "Ran a batch of {0} steps in {1}.": [
+      "Ran a batch of {0} step in {1}.",
+      "Ran a batch of {0} steps in {1}."
+    ],
+    "Removed {0} files and {1} folders.": [
+      "Removed {0} files and {1} folders.",
+      "Removed {0} files and {1} folders."
+    ],
+    "Removed {0} links": [
+      "Removed {0} link",
+      "Removed {0} links"
+    ],
+    "Removed {0} links in {1}.": [
+      "Removed {0} link in {1}.",
+      "Removed {0} links in {1}."
+    ],
+    "Removing {0} links": [
+      "Removing {0} link",
+      "Removing {0} links"
+    ],
+    "Reset {0} elements in {1}.": [
+      "Reset {0} element in {1}.",
+      "Reset {0} elements in {1}."
+    ],
+    "Revit also removed {0} elements at commit (for example empty groups or dimensions).": [
+      "Revit also removed {0} element at commit (for example empty groups or dimensions).",
+      "Revit also removed {0} elements at commit (for example empty groups or dimensions)."
+    ],
+    "Rotated {0} elements in {1}.": [
+      "Rotated {0} element in {1}.",
+      "Rotated {0} elements in {1}."
+    ],
+    "Selected {0} elements": [
+      "Selected {0} element",
+      "Selected {0} elements"
+    ],
+    "Selected {0} elements in {1}.": [
+      "Selected {0} element in {1}.",
+      "Selected {0} elements in {1}."
+    ],
+    "Selecting {0} elements": [
+      "Selecting {0} element",
+      "Selecting {0} elements"
+    ],
+    "Showed {0} elements": [
+      "Showed {0} element",
+      "Showed {0} elements"
+    ],
+    "Showed {0} elements in {1}.": [
+      "Showed {0} element in {1}.",
+      "Showed {0} elements in {1}."
+    ],
+    "Showing {0} elements": [
+      "Showing {0} element",
+      "Showing {0} elements"
+    ],
+    "The tool returned {1:N0} of {0:N0} skip reasons.": [
+      "The tool returned {1:N0} of {0:N0} skip reasons.",
+      "The tool returned {1:N0} of {0:N0} skip reasons."
+    ],
+    "Time limit: {0} seconds": [
+      "Time limit: {0} seconds",
+      "Time limit: {0} seconds"
+    ],
+    "Updated parameter '{1}' on {0} elements in {2}.": [
+      "Updated parameter '{1}' on {0} element in {2}.",
+      "Updated parameter '{1}' on {0} elements in {2}."
+    ],
+    "What should happen to its {0} tools?": [
+      "What should happen to its {0} tool?",
+      "What should happen to its {0} tools?"
+    ],
+    "Would apply a view template to {0} views in {1}.": [
+      "Would apply a view template to {0} view in {1}.",
+      "Would apply a view template to {0} views in {1}."
+    ],
+    "Would change the type of {0} elements in {1}.": [
+      "Would change the type of {0} element in {1}.",
+      "Would change the type of {0} elements in {1}."
+    ],
+    "Would change {0} visibility settings on view '{1}' in {2}.": [
+      "Would change {0} visibility setting on view '{1}' in {2}.",
+      "Would change {0} visibility settings on view '{1}' in {2}."
+    ],
+    "Would copy {0} elements in {1}.": [
+      "Would copy {0} element in {1}.",
+      "Would copy {0} elements in {1}."
+    ],
+    "Would create schedule '{1}' with {0} fields in {2}.": [
+      "Would create schedule '{1}' with {0} field in {2}.",
+      "Would create schedule '{1}' with {0} fields in {2}."
+    ],
+    "Would create {0} segments of cable tray in {1}.": [
+      "Would create {0} segment of cable tray in {1}.",
+      "Would create {0} segments of cable tray in {1}."
+    ],
+    "Would create {0} segments of conduit in {1}.": [
+      "Would create {0} segment of conduit in {1}.",
+      "Would create {0} segments of conduit in {1}."
+    ],
+    "Would create {0} segments of duct in {1}.": [
+      "Would create {0} segment of duct in {1}.",
+      "Would create {0} segments of duct in {1}."
+    ],
+    "Would create {0} segments of pipe in {1}.": [
+      "Would create {0} segment of pipe in {1}.",
+      "Would create {0} segments of pipe in {1}."
+    ],
+    "Would create {0} segments of {1} in {2}.": [
+      "Would create {0} segment of {1} in {2}.",
+      "Would create {0} segments of {1} in {2}."
+    ],
+    "Would create {0} tags in view '{1}' in {2}.": [
+      "Would create {0} tag in view '{1}' in {2}.",
+      "Would create {0} tags in view '{1}' in {2}."
+    ],
+    "Would create {0} walls from CAD in {1}.": [
+      "Would create {0} wall from CAD in {1}.",
+      "Would create {0} walls from CAD in {1}."
+    ],
+    "Would delete {0} elements in {1}.": [
+      "Would delete {0} element in {1}.",
+      "Would delete {0} elements in {1}."
+    ],
+    "Would edit {0} families in {1}.": [
+      "Would edit {0} family in {1}.",
+      "Would edit {0} families in {1}."
+    ],
+    "Would highlight {0} elements in {1}.": [
+      "Would highlight {0} element in {1}.",
+      "Would highlight {0} elements in {1}."
+    ],
+    "Would load {0} families in {1}.": [
+      "Would load {0} family in {1}.",
+      "Would load {0} families in {1}."
+    ],
+    "Would mirror {0} elements in {1}.": [
+      "Would mirror {0} element in {1}.",
+      "Would mirror {0} elements in {1}."
+    ],
+    "Would move {0} elements in {1}.": [
+      "Would move {0} element in {1}.",
+      "Would move {0} elements in {1}."
+    ],
+    "Would place {0} families in {1}.": [
+      "Would place {0} family in {1}.",
+      "Would place {0} families in {1}."
+    ],
+    "Would place {0} views on sheet '{1}' in {2}.": [
+      "Would place {0} view on sheet '{1}' in {2}.",
+      "Would place {0} views on sheet '{1}' in {2}."
+    ],
+    "Would remove {0} links in {1}.": [
+      "Would remove {0} link in {1}.",
+      "Would remove {0} links in {1}."
+    ],
+    "Would reset {0} elements in {1}.": [
+      "Would reset {0} element in {1}.",
+      "Would reset {0} elements in {1}."
+    ],
+    "Would rotate {0} elements in {1}.": [
+      "Would rotate {0} element in {1}.",
+      "Would rotate {0} elements in {1}."
+    ],
+    "Would run a batch of {0} steps in {1}.": [
+      "Would run a batch of {0} step in {1}.",
+      "Would run a batch of {0} steps in {1}."
+    ],
+    "Would update parameter '{1}' on {0} elements in {2}.": [
+      "Would update parameter '{1}' on {0} element in {2}.",
+      "Would update parameter '{1}' on {0} elements in {2}."
+    ],
+    "{0:N0} checked": [
+      "{0:N0} checked",
+      "{0:N0} checked"
+    ],
+    "{0:N0} details or files omitted from this receipt.": [
+      "{0:N0} details or files omitted from this receipt.",
+      "{0:N0} details or files omitted from this receipt."
+    ],
+    "{0:N0} rows processed": [
+      "{0:N0} rows processed",
+      "{0:N0} rows processed"
+    ],
+    "{0:N0} rows updated": [
+      "{0:N0} rows updated",
+      "{0:N0} rows updated"
+    ],
+    "{0:N0} selected": [
+      "{0:N0} selected",
+      "{0:N0} selected"
+    ],
+    "{0:N0} skipped": [
+      "{0:N0} skipped",
+      "{0:N0} skipped"
+    ],
+    "{0} elements affected, including dependents": [
+      "{0} elements affected, including dependents",
+      "{0} elements affected, including dependents"
+    ],
+    "{0} files will be removed. This cannot be undone.": [
+      "{0} files will be removed. This cannot be undone.",
+      "{0} files will be removed. This cannot be undone."
+    ],
+    "{0} imported tools are in the list only because the ribbon has no free place.": [
+      "{0} imported tool is in the list only because the ribbon has no free place.",
+      "{0} imported tools are in the list only because the ribbon has no free place."
+    ],
+    "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.": [
+      "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.",
+      "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish."
+    ],
+    "{0} references in {1} tools may contain private data.": [
+      "{0} references in {1} tools may contain private data.",
+      "{0} references in {1} tools may contain private data."
+    ],
+    "{0} selected tools replace installed tools.": [
+      "{0} selected tool replaces an installed tool.",
+      "{0} selected tools replace installed tools."
+    ],
+    "{0} tools": [
+      "{0} tool",
+      "{0} tools"
+    ],
+    "{0} tools are switched on but have no place on the ribbon. The ribbon has no free place. Take a tool off the ribbon or use Arrange ribbon to make room.": [
+      "{0} tool is switched on but has no place on the ribbon. The ribbon has no free place. Take a tool off the ribbon or use Arrange ribbon to make room.",
+      "{0} tools are switched on but have no place on the ribbon. The ribbon has no free place. Take a tool off the ribbon or use Arrange ribbon to make room."
+    ],
+    "{0} tools from {1}": [
+      "{0} tool from {1}",
+      "{0} tools from {1}"
+    ],
+    "{0} tools from {1} files": [
+      "{0} tool from {1} files",
+      "{0} tools from {1} files"
+    ],
+    "{0} tools were not scanned. Read their text yourself.": [
+      "{0} tools were not scanned. Read their text yourself.",
+      "{0} tools were not scanned. Read their text yourself."
+    ],
+    "{1} has no room for {0} tools.": [
+      "{1} has no room for {0} tool.",
+      "{1} has no room for {0} tools."
+    ],
+    "{1} has room for {0} more tools.": [
+      "{1} has room for {0} more tool.",
+      "{1} has room for {0} more tools."
+    ],
+    "{1} items": [
+      "{1} items",
+      "{1} items"
+    ],
+    "{1} of {0} tools on": [
+      "{1} of {0} tools on",
+      "{1} of {0} tools on"
+    ],
+    "{1} rows": [
+      "{1} row",
+      "{1} rows"
+    ],
+    "{1}, {2}, {3} of {0} tools": [
+      "{1}, {2}, {3} of {0} tools",
+      "{1}, {2}, {3} of {0} tools"
+    ]
+  }
+}

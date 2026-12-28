@@ -9,6 +9,7 @@ using System.Windows.Media;
 using RevitModelMcp.Consent;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Tools;
 using Grid = System.Windows.Controls.Grid;
 using MenuItem = System.Windows.Controls.MenuItem;
@@ -22,9 +23,21 @@ public partial class CatalogueWindow
     private const double WideWidth = 760;
     private readonly Dictionary<string, string?> _shownErrors = new(StringComparer.Ordinal);
     private bool _wide = true;
+    private double _groupWidth;
+    private double _switchWidth;
+    private double _runWidth;
 
     private void InitializeCatalogue()
     {
+        _groupWidth = Math.Max(144, WidthOf(Heading(Loc.T("Group on ribbon"))) + 12);
+        _switchWidth = Math.Max(76, WidthOf(Heading(Loc.T("On ribbon"))) + 8);
+        _runWidth = Math.Max(72, WidthOf(new Button
+        {
+            Content = Loc.T("Run"),
+            Style = (Style)FindResource(typeof(Button)),
+            FontFamily = FontFamily,
+            FontSize = FontSize
+        }) + 8);
         PageGlyph.Content = CatalogueChrome.Logo(32);
         CatalogueFooter.Content = CatalogueChrome.Footer(this);
         BuildHeadings();
@@ -37,8 +50,14 @@ public partial class CatalogueWindow
         };
     }
 
+    private static double WidthOf(UIElement element)
+    {
+        element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return Math.Ceiling(element.DesiredSize.Width);
+    }
+
     private static bool Matches(ToolRow row, string query) =>
-        Contains(row.Name, query) || Contains(row.Label, query) || Contains(row.Description, query) ||
+        Contains(row.Name, query) || Contains(row.Label, query) || Contains(row.Description, query) || Contains(row.Reason ?? "", query) ||
         row.Pack is { } pack && (Contains(pack.Name, query) || Contains(pack.Publisher, query));
 
     private static bool Contains(string text, string query) => text.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -83,12 +102,12 @@ public partial class CatalogueWindow
 
     private FrameworkElement BuildOwnHeader(int count)
     {
-        var heading = CatalogueChrome.Text(this, "Made by you", "SectionHeading");
+        var heading = CatalogueChrome.Text(this, Loc.T("Made by you"), "SectionHeading");
         heading.VerticalAlignment = VerticalAlignment.Center;
         var caption = CatalogueChrome.Text(this, CatalogueChrome.ToolCount(count), "Caption");
         caption.VerticalAlignment = VerticalAlignment.Center;
         caption.Margin = new Thickness(8, 0, 0, 0);
-        var overflow = MenuButton("MyTools.OwnMenu", "Actions for your tools", OpenOwnMenu);
+        var overflow = MenuButton("MyTools.OwnMenu", Loc.T("Actions for your tools"), OpenOwnMenu);
         DockPanel.SetDock(overflow, Dock.Right);
         var header = new DockPanel { Children = { overflow, new StackPanel { Orientation = Orientation.Horizontal, Children = { heading, caption } } } };
         return Line(header, new Thickness(0, 8, 0, 4));
@@ -96,7 +115,7 @@ public partial class CatalogueWindow
 
     private FrameworkElement BuildOwnEmpty()
     {
-        var hint = CatalogueChrome.Text(this, "No tools yet. Ask your AI app to save a tool, or use the ⋯ menu to import one.", "Caption");
+        var hint = CatalogueChrome.Text(this, Loc.T("No tools yet. Ask your AI app to save a tool, or use the ⋯ menu to import one."), "Caption");
         hint.Margin = new Thickness(8, 8, 0, 12);
         return hint;
     }
@@ -113,7 +132,7 @@ public partial class CatalogueWindow
         details.Content = PackReviewWindow.PackHeading(this, manifest);
         details.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         details.ToolTip = $"{manifest.Name} {manifest.Version}\n{manifest.Publisher}";
-        var overflow = MenuButton($"Pack.{manifest.Id}.Menu", "Actions for " + manifest.Name, target => OpenPackMenu(manifest, rows, target));
+        var overflow = MenuButton($"Pack.{manifest.Id}.Menu", Loc.F("Actions for {0}", manifest.Name), target => OpenPackMenu(manifest, rows, target));
         var header = new DockPanel();
         DockPanel.SetDock(overflow, Dock.Right);
         header.Children.Add(overflow);
@@ -156,8 +175,8 @@ public partial class CatalogueWindow
     private void OpenOwnMenu(FrameworkElement target)
     {
         var menu = CreateMenu(target);
-        AddItem(menu, "Import tools…", "MyTools.ImportTools", ImportTools, _importToolsRefusal);
-        AddItem(menu, "Export as pack…", "MyTools.Export", ExportPack, _exportRefusal, _rows.Any(row => row.Tool is not null) || _packs.Count != 0);
+        AddItem(menu, Loc.T("Import tools…"), "MyTools.ImportTools", ImportTools, _importToolsRefusal);
+        AddItem(menu, Loc.T("Export as pack…"), "MyTools.Export", ExportPack, _exportRefusal, _rows.Any(row => row.Tool is not null) || _packs.Count != 0);
         menu.IsOpen = true;
     }
 
@@ -167,18 +186,18 @@ public partial class CatalogueWindow
         if (rows.Length != 0)
         {
             var compact = rows.Any(row => row.Presentation.CompactRibbon);
-            AddItem(menu, "Small ribbon buttons", "Pack.Menu.SmallButtons", () => SetPackButtonSize(manifest, rows, compact: true), _editRefusal).IsChecked = compact;
-            AddItem(menu, "Large ribbon buttons", "Pack.Menu.LargeButtons", () => SetPackButtonSize(manifest, rows, compact: false), _editRefusal).IsChecked = !compact;
+            AddItem(menu, Loc.T("Small ribbon buttons"), "Pack.Menu.SmallButtons", () => SetPackButtonSize(manifest, rows, compact: true), _editRefusal).IsChecked = compact;
+            AddItem(menu, Loc.T("Large ribbon buttons"), "Pack.Menu.LargeButtons", () => SetPackButtonSize(manifest, rows, compact: false), _editRefusal).IsChecked = !compact;
             menu.Items.Add(new Separator());
         }
-        AddItem(menu, "Export installed version…", "Pack.Menu.Export",
-            () => SetNotice(ToolShareDialogs.ExportInstalledPack(_application, this, manifest.Id)), _exportRefusal);
-        AddItem(menu, "Remove…", "Pack.Menu.Remove", () =>
+        AddItem(menu, Loc.T("Export installed version…"), "Pack.Menu.Export",
+            () => SetNotice(Loc.Message(ToolShareDialogs.ExportInstalledPack(_application, this, manifest.Id))), _exportRefusal);
+        AddItem(menu, Loc.T("Remove…"), "Pack.Menu.Remove", () =>
         {
             var result = PackCatalogueActions.Remove(_application, this, manifest);
             if (result is null) return;
             Refresh();
-            SetNotice(result);
+            SetNotice(Loc.Message(result));
         }, _deleteRefusal).SetResourceReference(MenuItem.ForegroundProperty, "Error");
         menu.IsOpen = true;
     }
@@ -188,7 +207,7 @@ public partial class CatalogueWindow
     {
         var grid = new Grid();
         foreach (var width in new[] { new GridLength(36), new GridLength(1, GridUnitType.Star), _wide ? new GridLength(1.3, GridUnitType.Star) : new GridLength(0),
-                     new GridLength(144), new GridLength(76), new GridLength(72), new GridLength(32) })
+                     new GridLength(_groupWidth), new GridLength(_switchWidth), new GridLength(_runWidth), new GridLength(32) })
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         return grid;
     }
@@ -199,16 +218,20 @@ public partial class CatalogueWindow
         grid.Children.Add(element);
     }
 
+    private TextBlock Heading(string text)
+    {
+        var heading = CatalogueChrome.Text(this, text, "Caption");
+        heading.TextWrapping = TextWrapping.NoWrap;
+        heading.FontFamily = FontFamily;
+        return heading;
+    }
+
     private void BuildHeadings()
     {
         ColumnHeadings.Children.Clear();
         var headings = Columns();
-        foreach (var (text, column) in new[] { ("Tool", 1), ("Group on ribbon", 3), ("On ribbon", 4) })
-        {
-            var heading = CatalogueChrome.Text(this, text, "Caption");
-            heading.TextWrapping = TextWrapping.NoWrap;
-            Place(headings, heading, column);
-        }
+        foreach (var (text, column) in new[] { (Loc.T("Tool"), 1), (Loc.T("Group on ribbon"), 3), (Loc.T("On ribbon"), 4) })
+            Place(headings, Heading(text), column);
         ColumnHeadings.Children.Add(headings);
     }
 
@@ -248,9 +271,9 @@ public partial class CatalogueWindow
 
         var error = BuildError(row);
         _shownErrors[row.Name] = error;
-        var refusal = row.Tool is null ? row.Reason : _runRefusal ?? (error is null ? null : $"{BuildRefusal}. {error}");
-        var run = Button("Run", () => LaunchTool(row.Name), $"Tool.{row.Name}.Run");
-        AutomationProperties.SetName(run, "Run " + row.Label);
+        var refusal = row.Tool is null ? row.ShownReason : _runRefusal ?? (error is null ? null : Loc.F("Does not build on this Revit version. {0}", error));
+        var run = Button(Loc.T("Run"), () => LaunchTool(row.Name), $"Tool.{row.Name}.Run");
+        AutomationProperties.SetName(run, Loc.F("Run {0}", row.Label));
         run.MinHeight = 28;
         run.VerticalAlignment = VerticalAlignment.Center;
         run.HorizontalAlignment = HorizontalAlignment.Left;
@@ -258,7 +281,7 @@ public partial class CatalogueWindow
         run.ToolTip = refusal;
         ToolTipService.SetShowOnDisabled(run, true);
         Place(line, run, 5);
-        var menu = MenuButton($"Tool.{row.Name}.Menu", "Actions for " + row.Label, target => OpenMenu(row, target));
+        var menu = MenuButton($"Tool.{row.Name}.Menu", Loc.F("Actions for {0}", row.Label), target => OpenMenu(row, target));
         Place(line, menu, 6);
 
         var body = new StackPanel();
@@ -281,7 +304,7 @@ public partial class CatalogueWindow
         var control = new CatalogueRow { Content = rail, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 1, 4, 1) };
         control.SetResourceReference(FocusVisualStyleProperty, "KitFocus");
         Identify(control, "Tool." + row.Name, row.Description.Length == 0 ? row.Label : $"{row.Label}. {row.Description}");
-        AutomationProperties.SetHelpText(control, "Press Enter to run this tool.");
+        AutomationProperties.SetHelpText(control, Loc.T("Press Enter to run this tool."));
         control.PreviewKeyDown += (_, args) => RowKeyDown(row, control, menu, args);
         control.MouseRightButtonUp += (_, args) => { OpenMenu(row, menu); args.Handled = true; };
         return control;
@@ -297,20 +320,21 @@ public partial class CatalogueWindow
             var parameter = Text("");
             parameter.Inlines.Add(new Run(field.Label));
             var descriptionSuffix = string.IsNullOrWhiteSpace(field.Description) ? "" : " · " + field.Description;
-            var requirement = new Run($" {(field.Required ? "required" : "optional")}{descriptionSuffix}");
+            var requirement = new Run($" {(field.Required ? Loc.T("required") : Loc.T("optional"))}{descriptionSuffix}");
             requirement.SetResourceReference(TextElement.ForegroundProperty, "Muted");
             parameter.Inlines.Add(requirement);
             details.Children.Add(parameter);
         }
         var saved = DateTimeOffset.TryParse(tool.Created, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
-            ? "Saved " + time.LocalDateTime.ToString("dd MMM yyyy", CultureInfo.GetCultureInfo("en")) : "";
-        var mode = tool.Mode == "read" ? "Read only" : "Changes the model";
+            ? string.Format(CultureInfo.CurrentCulture, Loc.T("Saved {0}", "date"),
+                time.LocalDateTime.ToString(Loc.Language == "en" ? "dd MMM yyyy" : "d", CultureInfo.GetCultureInfo(Loc.Language))) : "";
+        var mode = tool.Mode == "read" ? Loc.T("Read only") : Loc.T("Changes the model");
         var meta = Text(saved.Length == 0 ? mode : $"{mode} · {saved}", true);
-        if (row.Presentation.TransactionMode == "group") meta.Text += " · Manages its own transactions";
+        if (row.Presentation.TransactionMode == "group") meta.Text += " · " + Loc.T("Manages its own transactions");
         meta.FontSize = 11.5;
         meta.Margin = new Thickness(0, 8, 0, 8);
         details.Children.Add(meta);
-        var code = Button("View code", () =>
+        var code = Button(Loc.T("View code"), () =>
         {
             if (ConsentSession.Refusal("get-tool", true) is string refusal) throw new InvalidOperationException(refusal);
             new ToolCodeWindow(tool, row.Label) { Owner = this }.ShowDialog();
@@ -326,7 +350,7 @@ public partial class CatalogueWindow
     private Button GroupButton(ToolRow row)
     {
         var place = _plan.PlaceOf(row.Name) ?? _plan.AssignedPlaceOf(row.Name);
-        var text = place?.Label ?? (row.Presentation.Hidden ? "Not set" : "No free place");
+        var text = place?.DisplayLabel ?? (row.Presentation.Hidden ? Loc.T("Not set") : Loc.T("No free place"));
         var label = CatalogueChrome.Name(this, text);
         label.VerticalAlignment = VerticalAlignment.Center;
         label.SetResourceReference(TextBlock.ForegroundProperty, _plan.PlaceOf(row.Name) is null ? "Muted" : "Text");
@@ -343,7 +367,7 @@ public partial class CatalogueWindow
         DockPanel.SetDock(chevron, Dock.Right);
         Button button = null!;
         button = Button(text, () => OpenGroupMenu(row, button), $"Tool.{row.Name}.Group");
-        AutomationProperties.SetName(button, $"Group on ribbon for {row.Label}: {text}");
+        AutomationProperties.SetName(button, Loc.F("Group on ribbon for {0}: {1}", row.Label, text));
         button.Content = new DockPanel { Children = { chevron, label } };
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         button.MinHeight = 28;
@@ -366,35 +390,35 @@ public partial class CatalogueWindow
             var destination = index;
             var place = draft.Places[index];
             var full = index != current && !draft.IsHidden(row.Name) && draft.Room(index) <= 0;
-            var item = AddItem(menu, $"{place.Label}  {draft.Count(index)} / {place.Capacity}", "Tool.Group." + index,
+            var item = AddItem(menu, $"{place.DisplayLabel}  {draft.Count(index)} / {place.Capacity}", "Tool.Group." + index,
                 () => { if (destination != current) ChangeLayout(row.Name, edited => edited.MoveTo([row.Name], destination)); },
-                full ? $"{place.Label} is full." : null);
+                full ? Loc.F("{0} is full.", place.DisplayLabel) : null);
             item.IsChecked = index == current;
         }
         menu.Items.Add(new Separator());
-        AddItem(menu, "New group…", "Tool.Group.New", () =>
+        AddItem(menu, Loc.T("New group…"), "Tool.Group.New", () =>
         {
-            if (RibbonLayoutPrompts.Group(this, "New group", "", RibbonPlaceKind.Menu, label => draft.LabelRefusal(label)) is not { } created) return;
+            if (RibbonLayoutPrompts.Group(this, Loc.T("New group"), "", RibbonPlaceKind.Menu, label => draft.LabelRefusal(label)) is not { } created) return;
             ChangeLayout(row.Name, edited => edited.MoveTo([row.Name], edited.AddGroup(created.Label, created.Kind)));
-        }, draft.Places.Count > RibbonPlan.MaxGroups ? RibbonPlan.GroupLimitText : null);
+        }, draft.Places.Count > RibbonPlan.MaxGroups ? Loc.Message(RibbonPlan.GroupLimitText) : null);
         menu.IsOpen = true;
     }
 
     private ToggleButton RibbonSwitch(ToolRow row)
     {
         var onRibbon = row.Tool is not null && !row.Presentation.Hidden;
-        var refusal = _editRefusal ?? (row.Tool is null ? row.Reason :
-            row.Pack is null && !onRibbon && !_plan.HasRoomFor(row.Name) ? RibbonPlan.FullText : null);
+        var refusal = _editRefusal ?? (row.Tool is null ? row.ShownReason :
+            row.Pack is null && !onRibbon && !_plan.HasRoomFor(row.Name) ? Loc.Message(RibbonPlan.FullText) : null);
         var toggle = new ToggleButton
         {
             Style = (Style)FindResource("HouseSwitch"),
             IsChecked = onRibbon,
             IsEnabled = refusal is null,
-            ToolTip = refusal ?? "Show on the ribbon",
+            ToolTip = refusal ?? Loc.T("Show on the ribbon"),
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Left
         };
-        Identify(toggle, $"Tool.{row.Name}.Ribbon", "On ribbon: " + row.Label);
+        Identify(toggle, $"Tool.{row.Name}.Ribbon", Loc.F("On ribbon: {0}", row.Label));
         ToolTipService.SetShowOnDisabled(toggle, true);
         toggle.Click += (_, _) =>
         {
@@ -402,16 +426,16 @@ public partial class CatalogueWindow
             try
             {
                 var on = toggle.IsChecked == true;
-                var expected = _plan.AssignedPlaceOf(row.Name)?.Label;
+                var expected = _plan.AssignedPlaceOf(row.Name);
                 var order = _rows.Where(candidate => candidate.Tool is not null).Select(candidate => candidate.Presentation.Order).DefaultIfEmpty(-1).Max() + 1;
                 Change(row, presentation => presentation with { Hidden = !on, Order = on && row.Pack is null ? order : presentation.Order });
-                if (on && expected is not null && _plan.PlaceOf(row.Name) is { } place && place.Label != expected)
-                    SetNotice($"{expected} is full, so {row.Label} is in {place.Label}.");
+                if (on && expected is not null && _plan.PlaceOf(row.Name) is { } place && place.Label != expected.Label)
+                    SetNotice(Loc.F("{0} is full, so {1} is in {2}.", expected.DisplayLabel, row.Label, place.DisplayLabel));
             }
             catch (Exception exception)
             {
                 Refresh();
-                SetNotice("The ribbon setting could not be saved. Select the switch again to retry. " + exception.Message, true);
+                SetNotice(Loc.F("The ribbon setting could not be saved. Select the switch again to retry. {0}", Loc.Message(exception.Message)), true);
             }
         };
         return toggle;
@@ -423,14 +447,14 @@ public partial class CatalogueWindow
         var toggle = new CheckBox
         {
             IsChecked = visible == rows.Length ? true : visible == 0 ? false : null,
-            Content = CatalogueChrome.Text(this, "Show on ribbon", "Caption"),
+            Content = CatalogueChrome.Text(this, Loc.T("Show on ribbon"), "Caption"),
             IsEnabled = _editRefusal is null,
-            ToolTip = _editRefusal ?? "Show or hide all tools in this pack on the Revit ribbon",
+            ToolTip = _editRefusal ?? Loc.T("Show or hide all tools in this pack on the Revit ribbon"),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 4, 0)
         };
         toggle.SetResourceReference(FocusVisualStyleProperty, "HouseFocus");
-        Identify(toggle, $"Pack.{manifest.Id}.Ribbon", "Show on ribbon: " + manifest.Name);
+        Identify(toggle, $"Pack.{manifest.Id}.Ribbon", Loc.F("Show on ribbon: {0}", manifest.Name));
         ToolTipService.SetShowOnDisabled(toggle, true);
         toggle.Click += (_, _) =>
         {
@@ -452,7 +476,7 @@ public partial class CatalogueWindow
             catch (Exception exception)
             {
                 Refresh();
-                SetNotice("The ribbon setting could not be saved. Select the switch again to retry. " + exception.Message, true);
+                SetNotice(Loc.F("The ribbon setting could not be saved. Select the switch again to retry. {0}", Loc.Message(exception.Message)), true);
             }
         };
         return toggle;
@@ -478,13 +502,13 @@ public partial class CatalogueWindow
         PackRibbon.RequestRefresh();
         Refresh();
         if (_rows.Any(row => row.Pack?.Id == manifest.Id && !row.Presentation.Hidden) && PackRibbon.LayoutPending(manifest.Id, compact))
-            SetNotice("Layout applies on next Revit start.");
+            SetNotice(Loc.T("Layout applies on next Revit start."));
     }
 
     private void ExportPack()
     {
         var manifest = PackExportWindow.Prompt(this);
         if (manifest is null) return;
-        SetNotice(ToolShareDialogs.Export(_application, this, pack: manifest));
+        SetNotice(Loc.Message(ToolShareDialogs.Export(_application, this, pack: manifest)));
     }
 }

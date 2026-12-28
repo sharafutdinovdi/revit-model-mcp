@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using RevitModelMcp.Consent;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Policy;
 using RevitModelMcp.Ui.Kit;
@@ -83,15 +84,16 @@ public partial class PackReviewWindow : Window
         var remove = review.Operation == "remove";
         var detail = review.Operation == "details";
         var update = !remove && review.Installed is not null;
-        var title = remove ? "Remove pack" : update ? "Update pack" : detail ? "Pack details" : "Install pack";
+        var title = remove ? Loc.T("Remove pack") : update ? Loc.T("Update pack") : detail ? Loc.T("Pack details") : Loc.T("Install pack");
         Title = title;
         _pageGlyph = update ? "batch-layers" : "sheet-pack";
         RefreshGlyph();
-        ReviewTitle.Text = review.Manifest is null ? title : detail ? review.Manifest.Name : $"{(remove ? "Remove" : update ? "Update" : "Install")} {review.Manifest.Name}";
+        ReviewTitle.Text = review.Manifest is null ? title : detail ? review.Manifest.Name :
+            remove ? Loc.F("Remove {0}", review.Manifest.Name) : update ? Loc.F("Update {0}", review.Manifest.Name) : Loc.F("Install {0}", review.Manifest.Name);
         _installButton.Content = title;
         InstallAction.Visibility = _apply is null ? WpfVisibility.Collapsed : WpfVisibility.Visible;
         _allowed = _apply is not null && review.Status is ("install" or "update" or "remove") && review.SkippedCount == 0 && !review.Partial;
-        CancelButton.Content = _apply is null ? "Close" : "Cancel";
+        CancelButton.Content = _apply is null ? Loc.T("Close") : Loc.T("Cancel");
         Members.Children.Clear();
         Sources.Children.Clear();
         CodeContent.Content = null;
@@ -105,69 +107,70 @@ public partial class PackReviewWindow : Window
         if (pack is not null)
         {
             var facts = new StackPanel();
-            facts.Children.Add(CatalogueChrome.Text(this, "Declared publisher", "Caption"));
+            facts.Children.Add(CatalogueChrome.Text(this, Loc.T("Declared publisher"), "Caption"));
             facts.Children.Add(CatalogueChrome.Text(this, pack.Publisher, "SectionHeading"));
             if (pack.RevitYears is { Length: > 0 } supported)
                 facts.Children.Add(CatalogueChrome.Text(this, $"Revit {string.Join(", ", supported)}", "Caption"));
             Summary.Content = facts;
             var pinned = review.PublisherTrust == "pinned";
-            TrustBadge.Content = CatalogueChrome.Badge(CatalogueChrome.Text(this, pinned ? "Pinned first-party pack" : "Publisher not verified", "Caption"),
+            TrustBadge.Content = CatalogueChrome.Badge(CatalogueChrome.Text(this, pinned ? Loc.T("Pinned first-party pack") : Loc.T("Publisher not verified"), "Caption"),
                 pinned ? "Success" : "Warning", pinned ? "SuccessBg" : "WarningBg");
-            AddDetail("Pack ID", pack.Id);
-            AddDetail("Version", pack.Version);
-            AddDetail("Minimum product version", pack.MinProductVersion);
-            AddDetail("Tested in Revit", pack.RevitYears is { Length: > 0 } years ? string.Join(", ", years) : "Not specified");
-            AddDetail("Description", pack.Description);
-            AddDetail("Publisher URL", pack.PublisherUrl);
-            AddDetail("Homepage", pack.Homepage);
-            AddDetail("Support", pack.Support);
-            AddDetail("Licence", pack.Licence);
-            AddDetail("Pack author’s instructions (untrusted)", pack.AiInstruction);
+            AddDetail(Loc.T("Pack ID"), pack.Id);
+            AddDetail(Loc.T("Version"), pack.Version);
+            AddDetail(Loc.T("Minimum product version"), pack.MinProductVersion);
+            AddDetail(Loc.T("Tested in Revit"), pack.RevitYears is { Length: > 0 } years ? string.Join(", ", years) : Loc.T("Not specified"));
+            AddDetail(Loc.T("Description"), pack.Description);
+            AddDetail(Loc.T("Publisher URL"), pack.PublisherUrl);
+            AddDetail(Loc.T("Homepage"), pack.Homepage);
+            AddDetail(Loc.T("Support", "pack contact"), pack.Support);
+            AddDetail(Loc.T("Licence"), pack.Licence);
+            AddDetail(Loc.T("Pack author’s instructions (untrusted)"), pack.AiInstruction);
         }
-        else Summary.Content = CatalogueChrome.Text(this, "The selected file could not be reviewed.");
-        AddDetail("Pack fingerprint (SHA-256)", review.Identity?.Fingerprint);
-        AddDetail("Current Revit", review.RevitYear?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        else Summary.Content = CatalogueChrome.Text(this, Loc.T("The selected file could not be reviewed."));
+        AddDetail(Loc.T("Pack fingerprint (SHA-256)"), review.Identity?.Fingerprint);
+        AddDetail(Loc.T("Current Revit"), review.RevitYear?.ToString(System.Globalization.CultureInfo.InvariantCulture));
         VersionChange.Text = review.Installed is not null && review.Identity is not null && update
             ? $"{review.Installed.Version} → {review.Identity.Version}" : "";
-        Versions.Content = pack is null || update ? null : CatalogueChrome.Text(this, $"Version {pack.Version}", "SectionHeading");
+        Versions.Content = pack is null || update ? null : CatalogueChrome.Text(this, Loc.F("Version {0}", pack.Version), "SectionHeading");
         Versions.Visibility = Versions.Content is null ? WpfVisibility.Collapsed : WpfVisibility.Visible;
         var messages = new List<string>();
         switch (review.Status)
         {
-            case "alreadyInstalled": messages.Add("This pack is already installed. No changes are needed."); break;
-            case "conflict": messages.Add("A different pack file with this version is already installed."); break;
+            case "alreadyInstalled": messages.Add(Loc.T("This pack is already installed. No changes are needed.")); break;
+            case "conflict": messages.Add(Loc.T("A different pack file with this version is already installed.")); break;
             case "install": case "update": case "remove": case "details": break;
-            case "downgradeRequired": messages.Add("The selected file is older than the installed version."); break;
+            case "downgradeRequired": messages.Add(Loc.T("The selected file is older than the installed version.")); break;
             case "invalid": break;
-            default: messages.Add("This pack cannot be applied."); break;
+            default: messages.Add(Loc.T("This pack cannot be applied.")); break;
         }
-        messages.AddRange(review.Warnings);
-        if (review.Partial || review.SkippedCount != 0) messages.Add("The review is incomplete. No changes can be applied.");
+        messages.AddRange(review.Warnings.Select(warning => Loc.Message(warning)));
+        if (review.Partial || review.SkippedCount != 0) messages.Add(Loc.T("The review is incomplete. No changes can be applied."));
         if (review.Downgrade == true && _replan is not null)
         {
-            var acknowledge = Check("Allow installation of the older version", _downgrade);
+            var acknowledge = Check(Loc.T("Allow installation of the older version"), _downgrade);
             acknowledge.Click += (_, _) => { _downgrade = acknowledge.IsChecked == true; Replan(); };
             ReviewExtras.Children.Add(acknowledge);
             if (!_downgrade) _allowed = false;
         }
         if (update)
         {
-            var notice = CatalogueChrome.Text(this, "Locally modified tools are kept by default. Changed execution definitions require fresh run approval.");
+            var notice = CatalogueChrome.Text(this, Loc.T("Locally modified tools are kept by default. Changed execution definitions require fresh run approval."));
             notice.SetResourceReference(TextBlock.ForegroundProperty, "Warning");
             ReviewExtras.Children.Add(notice);
         }
         if (review.Diff is not null)
         {
-            AddDetail("Changed pack metadata", string.Join(", ", review.Diff.ChangedFields));
+            AddDetail(Loc.T("Changed pack metadata"), string.Join(", ", review.Diff.ChangedFields));
             if (_canReviewSource && review.Diff.ChangedFields.Length > 0)
-                AddMetadata("Compare pack metadata", review.Diff.BeforeManifest, review.Diff.AfterManifest);
+                AddMetadata(Loc.T("Compare pack metadata"), review.Diff.BeforeManifest, review.Diff.AfterManifest);
         }
         var changes = review.Diff?.Members.ToDictionary(member => member.OriginalName, StringComparer.Ordinal);
         var reviewedNames = new HashSet<string>(review.Members.Select(member => member.OriginalName), StringComparer.Ordinal);
         var members = review.Diff is null ? review.Members : review.Members.Concat(review.Diff.Members
             .Where(member => !reviewedNames.Contains(member.OriginalName))
-            .Select(member => new PackReviewMember(member.OriginalName, member.OriginalName, member.LocallyModified, "Not yet planned", member.Before, member.After))).ToArray();
-        AddsHeading.Content = CatalogueChrome.Section(this, remove ? "What will be removed" : update ? "What will change" : detail ? "Tools in this pack" : "What this pack adds", CatalogueChrome.ToolCount(members.Length));
+            .Select(member => new PackReviewMember(member.OriginalName, member.OriginalName, member.LocallyModified, Loc.T("Not yet planned"), member.Before, member.After))).ToArray();
+        AddsHeading.Content = CatalogueChrome.Section(this, remove ? Loc.T("What will be removed") : update ? Loc.T("What will change") :
+            detail ? Loc.T("Tools in this pack") : Loc.T("What this pack adds"), CatalogueChrome.ToolCount(members.Length));
         foreach (var member in members)
         {
             var change = changes is not null && changes.TryGetValue(member.OriginalName, out var diff) ? diff : null;
@@ -178,13 +181,13 @@ public partial class PackReviewWindow : Window
             var badges = new StackPanel { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(badges, Dock.Right);
             row.Children.Add(badges);
-            if (change is not null) AddBadge(Caption(change.Change), change.Change == "removed" ? "Warning" : "Link", change.Change == "removed" ? "WarningBg" : "SelectedTint");
+            if (change is not null) AddBadge(Caption(ChangeText(change.Change)), change.Change == "removed" ? "Warning" : "Link", change.Change == "removed" ? "WarningBg" : "SelectedTint");
             if (shown is not null && !remove)
             {
-                if (shown.Mode == "action") AddBadge("Edits model", "Warning", "WarningBg");
-                if (shown.Form?.Any(block => block.Kind == "file" && block.Direction == "out") == true) AddBadge("Writes files");
+                if (shown.Mode == "action") AddBadge(Loc.T("Edits model"), "Warning", "WarningBg");
+                if (shown.Form?.Any(block => block.Kind == "file" && block.Direction == "out") == true) AddBadge(Loc.T("Writes files"));
             }
-            if (member.LocallyModified) AddBadge("Locally modified", "Warning", "WarningBg");
+            if (member.LocallyModified) AddBadge(Loc.T("Locally modified"), "Warning", "WarningBg");
             var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(labels);
             var name = shown?.Label ?? member.OriginalName;
@@ -193,10 +196,10 @@ public partial class PackReviewWindow : Window
             labels.Children.Add(label);
             if (shown is not null) labels.Children.Add(CatalogueChrome.Text(this, shown.Description, "Caption"));
             if (!detail && (shown is null || member.FinalName != member.OriginalName || member.LocallyModified))
-                labels.Children.Add(CatalogueChrome.Text(this, $"{member.FinalName} · {Caption(member.Disposition)}", "Caption"));
+                labels.Children.Add(CatalogueChrome.Text(this, $"{member.FinalName} · {Caption(DispositionText(member.Disposition))}", "Caption"));
             if (member.LocallyModified && after is not null && _replan is not null)
             {
-                var replace = Check("Replace local changes to " + name, _replacements.Contains(member.OriginalName));
+                var replace = Check(Loc.F("Replace local changes to {0}", name), _replacements.Contains(member.OriginalName));
                 replace.Click += (_, _) =>
                 {
                     if (replace.IsChecked == true) _replacements.Add(member.OriginalName);
@@ -206,12 +209,12 @@ public partial class PackReviewWindow : Window
                 labels.Children.Add(replace);
             }
             if (change?.ChangedFields.Length > 0)
-                labels.Children.Add(CatalogueChrome.Text(this, "Changed: " + string.Join(", ", change.ChangedFields), "Caption"));
+                labels.Children.Add(CatalogueChrome.Text(this, Loc.F("Changed: {0}", string.Join(", ", change.ChangedFields)), "Caption"));
             if (before is not null && after is not null && update && before.Code != after.Code)
                 AddSource(name, after, before);
             else if (after is not null) AddSource(name, after);
             else if (before is not null) AddSource(name, before);
-            if (change?.ChangedFields.Length > 0 && _canReviewSource) AddMetadata("Details: " + name, before, after);
+            if (change?.ChangedFields.Length > 0 && _canReviewSource) AddMetadata(Loc.F("Details: {0}", name), before, after);
             var separator = new Border { Child = row, BorderThickness = new Thickness(0, Members.Children.Count == 0 ? 0 : 1, 0, 0) };
             separator.SetResourceReference(Border.BorderBrushProperty, "Border");
             Members.Children.Add(separator);
@@ -221,10 +224,10 @@ public partial class PackReviewWindow : Window
         }
         if (!_canReviewSource && review.Members.Length != 0)
         {
-            Sources.Children.Add(CatalogueChrome.Text(this, "Workstation policy does not allow source review."));
+            Sources.Children.Add(CatalogueChrome.Text(this, Loc.T("Workstation policy does not allow source review.")));
             if (!remove) _allowed = false;
         }
-        CodeTab.Content = $"Code ({members.Length})";
+        CodeTab.Content = Loc.F("Code ({0})", members.Length);
         CodeTab.Visibility = Sources.Children.Count == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
         if (CodeTab.Visibility == WpfVisibility.Collapsed) OverviewTab.IsChecked = true;
         ChangePage(this, new RoutedEventArgs());
@@ -240,6 +243,28 @@ public partial class PackReviewWindow : Window
     }
 
     private static string Caption(string value) => value.Length == 0 ? value : char.ToUpperInvariant(value[0]) + value.Substring(1).Replace('_', ' ');
+
+    private static string ChangeText(string change) => change switch
+    {
+        "added" => Loc.T("added"),
+        "removed" => Loc.T("removed"),
+        "changed" => Loc.T("changed"),
+        "unchanged" => Loc.T("unchanged"),
+        _ => change
+    };
+
+    /// <summary>What the change does with a tool, for example "install" or "preserve", in the interface language.</summary>
+    internal static string DispositionText(string disposition) => disposition switch
+    {
+        "install" => Loc.T("install"),
+        "replace" => Loc.T("replace"),
+        "preserve" => Loc.T("preserve"),
+        "unchanged" => Loc.T("unchanged"),
+        "remove" => Loc.T("remove"),
+        "detach" => Loc.T("detach"),
+        "missing" => Loc.T("missing"),
+        _ => disposition
+    };
 
     private CheckBox Check(string content, bool selected)
     {
@@ -298,14 +323,14 @@ public partial class PackReviewWindow : Window
             if (ConsentSession.Refusal("get-tool", true) is string refusal)
             {
                 CodeContent.Content = null;
-                SetError(refusal);
+                SetError(Loc.Message(refusal));
                 return;
             }
             try { action(); }
             catch (Exception exception) when (exception is ArgumentException or InvalidDataException)
             {
                 CodeContent.Content = null;
-                SetError(exception.Message);
+                SetError(Loc.Message(exception.Message));
             }
         }
     }
@@ -313,7 +338,7 @@ public partial class PackReviewWindow : Window
     private void Replan()
     {
         try { if (_replan is not null) Render(_replan(_downgrade, _replacements)); }
-        catch (Exception exception) { _allowed = false; UpdateApproval(); SetError(exception.Message); }
+        catch (Exception exception) { _allowed = false; UpdateApproval(); SetError(Loc.Message(exception.Message)); }
     }
 
     private void SetError(string message, bool blocking = true)
@@ -355,7 +380,7 @@ public partial class PackReviewWindow : Window
     {
         _cancellation?.Cancel();
         CancelButton.IsEnabled = false;
-        RibbonHint.Text = "Stopping. The current compile can finish.";
+        RibbonHint.Text = Loc.T("Stopping. The current compile can finish.");
     }
 
     private async void InstallClick(object sender, RoutedEventArgs args)
@@ -368,23 +393,23 @@ public partial class PackReviewWindow : Window
         ReviewExtras.IsEnabled = false;
         Members.IsEnabled = false;
         CancelButton.IsCancel = false;
-        CancelButton.Content = "Stop";
-        RibbonHint.Text = "Checking and applying the reviewed pack…";
+        CancelButton.Content = Loc.T("Stop");
+        RibbonHint.Text = Loc.T("Checking and applying the reviewed pack…");
         try
         {
             Outcome = await _apply(cancellation.Token);
             _busy = false;
             DialogResult = true;
         }
-        catch (OperationCanceledException) { SetError("Stopped. No pack changes were applied."); }
-        catch (Exception exception) { SetError(exception.Message); _allowed = false; }
+        catch (OperationCanceledException) { SetError(Loc.T("Stopped. No pack changes were applied.")); }
+        catch (Exception exception) { SetError(Loc.Message(exception.Message)); _allowed = false; }
         finally
         {
             _busy = false;
             _cancellation = null;
             CancelButton.IsEnabled = true;
             CancelButton.IsCancel = true;
-            CancelButton.Content = "Cancel";
+            CancelButton.Content = Loc.T("Cancel");
             Members.IsEnabled = true;
             ReviewExtras.IsEnabled = true;
             RibbonHint.Text = "";

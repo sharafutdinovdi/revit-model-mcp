@@ -13,6 +13,7 @@ using RevitModelMcp.Activity;
 using RevitModelMcp.Catalogue;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Ui.Kit;
@@ -127,7 +128,7 @@ internal sealed partial class PackRunWindow : Window
         if (!CheckRunAccess()) return;
         var extensions = PackField.ExtensionsFor(field.Block);
         var pattern = string.Join(";", extensions.Select(extension => "*" + extension));
-        var picker = new OpenFileDialog { Filter = $"Spreadsheets ({pattern})|{pattern}", CheckFileExists = true, Multiselect = false };
+        var picker = new OpenFileDialog { Filter = $"{Loc.F("Spreadsheets ({0})", pattern)}|{pattern}", CheckFileExists = true, Multiselect = false };
         if (field.InputPath is not null) picker.InitialDirectory = Path.GetDirectoryName(field.InputPath);
         if (picker.ShowDialog(this) == true) await LoadFileAsync(field, picker.FileName);
     }
@@ -140,7 +141,7 @@ internal sealed partial class PackRunWindow : Window
         ClearSelection(field);
         _inputs = _inputs.WithoutFile(_tool.Form!, field.Block.Name);
         field.RejectedName = Path.GetFileName(fileName);
-        Begin("Checking spreadsheet");
+        Begin(Loc.T("Checking spreadsheet"));
         PackStagedInput? staged = null;
         try
         {
@@ -152,12 +153,12 @@ internal sealed partial class PackRunWindow : Window
             token.ThrowIfCancellationRequested();
             if (RibbonToolRunner.FormRefusal() is string refusal)
             {
-                field.Error = refusal;
+                field.Error = Loc.Message(refusal);
                 return;
             }
             if (_approveManagedInputs?.Invoke(_tool, _documentId, _documentTitle, hashes, this) != true)
             {
-                field.Error = "Source approval was not granted. Choose the file again to continue.";
+                field.Error = Loc.T("Source approval was not granted. Choose the file again to continue.");
                 return;
             }
             _inputs = await Task.Run(() => PackRunInputs.Validate(_tool.Form!, selected, token, requireAll: false), token);
@@ -166,11 +167,11 @@ internal sealed partial class PackRunWindow : Window
             staged = null;
             field.RejectedName = null;
         }
-        catch (OperationCanceledException) { field.Error = "File selection stopped. Choose a file to continue."; }
-        catch (InvalidDataException exception) { field.Error = exception.Message; }
-        catch (IOException) { field.Error = "The spreadsheet could not be opened. Check that it exists and is not locked."; }
-        catch (UnauthorizedAccessException) { field.Error = "The spreadsheet cannot be read. Check its access permissions."; }
-        catch (ArgumentException) { field.Error = "Choose a spreadsheet at a valid local path."; }
+        catch (OperationCanceledException) { field.Error = Loc.T("File selection stopped. Choose a file to continue."); }
+        catch (InvalidDataException exception) { field.Error = Loc.Message(exception.Message); }
+        catch (IOException) { field.Error = Loc.T("The spreadsheet could not be opened. Check that it exists and is not locked."); }
+        catch (UnauthorizedAccessException) { field.Error = Loc.T("The spreadsheet cannot be read. Check its access permissions."); }
+        catch (ArgumentException) { field.Error = Loc.T("Choose a spreadsheet at a valid local path."); }
         finally
         {
             staged?.Discard();
@@ -205,27 +206,27 @@ internal sealed partial class PackRunWindow : Window
             var shellType = Type.GetTypeFromProgID("Shell.Application", true)!;
             var shell = Activator.CreateInstance(shellType)!;
             var selection = shellType.InvokeMember("BrowseForFolder", BindingFlags.InvokeMethod, null, shell,
-                [unchecked((int)new WindowInteropHelper(this).Handle.ToInt64()), "Choose the output folder", 0x0041, 0]);
+                [unchecked((int)new WindowInteropHelper(this).Handle.ToInt64()), Loc.T("Choose the output folder"), 0x0041, 0]);
             if (selection is not null)
             {
                 var item = selection.GetType().InvokeMember("Self", BindingFlags.GetProperty, null, selection, null);
                 folder = item?.GetType().InvokeMember("Path", BindingFlags.GetProperty, null, item, null) as string;
             }
 #else
-            var picker = new OpenFolderDialog { Title = "Choose the output folder", InitialDirectory = _outputRoot ?? PackRunArguments.RunRoot };
+            var picker = new OpenFolderDialog { Title = Loc.T("Choose the output folder"), InitialDirectory = _outputRoot ?? PackRunArguments.RunRoot };
             if (picker.ShowDialog(this) == true) folder = picker.FolderName;
 #endif
         }
         catch (Exception)
         {
-            _error = "The folder picker could not open. The output destination has not changed.";
+            _error = Loc.Source("The folder picker could not open. The output destination has not changed.");
             Render();
         }
         if (folder is null || string.IsNullOrWhiteSpace(folder)) return;
         try { PackRunDirectory.ValidateDirectory(folder, create: false); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
-            _error = "Choose a local output folder without links or junctions.";
+            _error = Loc.Source("Choose a local output folder without links or junctions.");
             Render();
             return;
         }
@@ -263,7 +264,7 @@ internal sealed partial class PackRunWindow : Window
         if (!preview && _tool.Mode == "action" && _preview is { Applied: 0 }) return;
         _error = null;
         if (preview) WorkflowChanged();
-        Begin("Checking run inputs");
+        Begin(Loc.T("Checking run inputs"));
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
         var token = _cancellation!.Token;
         CommandResponse<ActionResultData>? response = null;
@@ -271,21 +272,21 @@ internal sealed partial class PackRunWindow : Window
         {
             var arguments = await Task.Run(() => PackRunArguments.Prepare(_fields, _tool, _inputs, _outputRoot, token), token);
             if (!preview && _needsPreview && !arguments.Matches(_previewArguments!))
-                throw new InvalidDataException("The run inputs changed. Preview again before applying.");
+                throw new InvalidDataException(Loc.Source("The run inputs changed. Preview again before applying."));
             token.ThrowIfCancellationRequested();
-            SetPhase("Waiting for Revit");
+            SetPhase(Loc.T("Waiting for Revit"));
             response = await _host.RunAsync(_tool, _presentation.TransactionMode, arguments, preview, () =>
             {
-                SetPhase(preview ? "Previewing changes in Revit" : "Running the saved tool in Revit");
+                SetPhase(preview ? Loc.T("Previewing changes in Revit") : Loc.T("Running the saved tool in Revit"));
                 Dispatcher.Invoke(DispatcherPriority.Render, new Action(() => { }));
             });
             if (!response.Success || response.Data is null)
             {
                 var diagnostics = response.Data?.Diagnostics?.Select(diagnostic => diagnostic.Message).Take(3) ?? [];
                 throw new InvalidOperationException(string.Join(Environment.NewLine,
-                    new[] { response.Error ?? "The saved tool refused the run." }.Concat(diagnostics)));
+                    new[] { response.Error ?? Loc.Source("The saved tool refused the run.") }.Concat(diagnostics)));
             }
-            SetPhase(preview ? "Preparing preview details" : "Preparing result and output files");
+            SetPhase(preview ? Loc.T("Preparing preview details") : Loc.T("Preparing result and output files"));
             var receipt = await Task.Run(() => PackRunReceipt.Read(response.Data, preview, arguments, token));
             if (preview)
             {
@@ -295,7 +296,7 @@ internal sealed partial class PackRunWindow : Window
             }
             else _receipt = receipt;
         }
-        catch (OperationCanceledException) { _error = "The run stopped before completion."; }
+        catch (OperationCanceledException) { _error = Loc.Source("The run stopped before completion."); }
         catch (PackChangedInputException exception)
         {
             var field = exception.Field;
@@ -304,15 +305,15 @@ internal sealed partial class PackRunWindow : Window
             _inputs = _inputs.WithoutFile(_tool.Form!, field.Block.Name);
             WorkflowChanged();
             field.RejectedName = name;
-            field.Error = exception.Message;
+            field.Error = Loc.Message(exception.Message);
         }
         catch (Exception exception)
         {
             _preview = null;
             _previewArguments = null;
             if (!preview && response is { Success: true, Data: not null })
-                _receipt = new PackRunReceipt(0, 0, 0, "", response.Data.Committed == true ? "Model changes applied" : "Tool finished",
-                    [], [], "Details or files could not be produced.", "Row counts are unavailable.", response.Data.Committed == true,
+                _receipt = new PackRunReceipt(0, 0, 0, "", response.Data.Committed == true ? Loc.T("Model changes applied") : Loc.T("Tool finished"),
+                    [], [], Loc.Source("Details or files could not be produced."), Loc.T("Row counts are unavailable."), response.Data.Committed == true,
                     response.Data.Committed == true && response.Data.UndoName is not null, CountsAvailable: false);
             else _error = exception.Message;
         }
@@ -370,7 +371,7 @@ internal sealed partial class PackRunWindow : Window
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
         catch (Exception)
         {
-            _error = "The file or link could not be opened. Check that it is still available.";
+            _error = Loc.Source("The file or link could not be opened. Check that it is still available.");
             Render();
         }
     }

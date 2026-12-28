@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Connect;
 
@@ -63,27 +64,29 @@ public sealed class InstallerConnect
         try
         {
             var state = _configurator.Inspect(target).State;
-            if (state == McpClientState.Unreadable) return "Failed: the app settings cannot be read. Open Connect AI app in Revit for details.";
+            if (state == McpClientState.Unreadable) return Loc.T("Failed: the app settings cannot be read. Open Connect AI app in Revit for details.");
             var change = state == McpClientState.ConfiguredDifferentCommand
                 ? _configurator.Update(target)
                 : _configurator.Add(target);
             if (!change.Changed)
                 return ConnectionCheck.Clients([target], _spec).All(result => result.Level == ConnectionCheckLevel.Ok)
-                    ? "Already configured. Restart the app."
-                    : "Already configured, but its settings differ. Check the entry in Connect AI app in Revit.";
-            return "Connected. Restart the app." + (change.BackupPath is null ? "" : $" Backup: {change.BackupPath}");
+                    ? Loc.T("Already configured. Restart the app.")
+                    : Loc.T("Already configured, but its settings differ. Check the entry in Connect AI app in Revit.");
+            return change.BackupPath is null
+                ? Loc.T("Connected. Restart the app.")
+                : Loc.F("Connected. Restart the app. Backup: {0}", change.BackupPath);
         }
         catch (McpConfigException exception)
         {
-            return "Failed: " + exception.Message;
+            return Loc.F("Failed: {0}", Loc.Message(exception.Message));
         }
     }
 
     public string ConnectClaudeCode()
     {
-        if (ClaudeExecutable is null) return "Failed: claude.exe was not found on PATH.";
+        if (ClaudeExecutable is null) return Loc.F("Failed: {0}", Loc.T("claude.exe was not found on PATH."));
         var error = _runCommand(ClaudeExecutable, _spec.ClaudeCodeArguments, 30000);
-        return error is null ? "Connected for this user. Restart Claude Code." : "Failed: " + error;
+        return error is null ? Loc.T("Connected for this user. Restart Claude Code.") : Loc.F("Failed: {0}", Loc.Message(error));
     }
 
     public static string? RunCommand(string executable, string arguments, int timeoutMilliseconds)
@@ -96,13 +99,13 @@ public sealed class InstallerConnect
                 UseShellExecute = false,
                 CreateNoWindow = true
             });
-            if (process is null) return "The command could not be started.";
+            if (process is null) return Loc.Source("The command could not be started.");
             if (!process.WaitForExit(timeoutMilliseconds))
             {
                 process.Kill();
-                return "The command timed out. Check Claude Code settings before trying again.";
+                return Loc.Source("The command timed out. Check Claude Code settings before trying again.");
             }
-            return process.ExitCode == 0 ? null : $"Claude Code returned exit code {process.ExitCode}. Run claude mcp list in a terminal for details.";
+            return process.ExitCode == 0 ? null : Loc.Source("Claude Code returned exit code {0}. Run claude mcp list in a terminal for details.", process.ExitCode);
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
         {

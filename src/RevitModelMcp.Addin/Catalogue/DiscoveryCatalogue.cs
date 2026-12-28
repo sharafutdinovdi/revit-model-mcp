@@ -1,6 +1,7 @@
 using System.IO;
 using System.Runtime.Serialization;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Catalogue;
 
@@ -18,32 +19,32 @@ internal sealed class DiscoveryCatalogue
         public bool IsReadOnly => Access == "read_only";
         public string Label => Name switch
         {
-            "core" => "Connection, jobs and My tools",
-            "read" => "Model review",
-            "actions" => "Model editing",
-            "documents" => "Documents",
-            "views-sheets" => "Views and sheets",
-            "family" => "Families",
-            "links" => "Links",
-            "cad-mep" => "CAD and MEP",
-            "export" => "Export and reports",
-            "batch" => "Batch processing",
-            CodeSet => "Run C#",
+            "core" => Loc.T("Connection, jobs and My tools"),
+            "read" => Loc.T("Model review"),
+            "actions" => Loc.T("Model editing"),
+            "documents" => Loc.T("Documents"),
+            "views-sheets" => Loc.T("Views and sheets"),
+            "family" => Loc.T("Families"),
+            "links" => Loc.T("Links"),
+            "cad-mep" => Loc.T("CAD and MEP"),
+            "export" => Loc.T("Export and reports"),
+            "batch" => Loc.T("Batch processing"),
+            CodeSet => Loc.T("Run C#"),
             _ => Name
         };
         public string Description => Name switch
         {
-            "core" => "Connects to Revit. Runs your saved tools.",
-            "read" => "Finds, counts and checks elements, warnings, links and schedules. Can save reports.",
-            "actions" => "Moves, copies, deletes and changes elements.",
-            "documents" => "Opens, saves, syncs and closes models.",
-            "views-sheets" => "Creates views, sheets, tags and schedules.",
-            "family" => "Loads, places, edits and checks families.",
-            "links" => "Compares levels and grids with a link, matches yours to it, removes links.",
-            "cad-mep" => "Links CAD files. Draws walls, ducts and pipes.",
-            "export" => "Saves PDF, DWG, IFC, NWC and Excel files.",
-            "batch" => "Opens many models in turn. Can edit, run C# code and save.",
-            CodeSet => "Runs code written by the AI. It can change anything you can change.",
+            "core" => Loc.T("Connects to Revit. Runs your saved tools."),
+            "read" => Loc.T("Finds, counts and checks elements, warnings, links and schedules. Can save reports."),
+            "actions" => Loc.T("Moves, copies, deletes and changes elements."),
+            "documents" => Loc.T("Opens, saves, syncs and closes models."),
+            "views-sheets" => Loc.T("Creates views, sheets, tags and schedules."),
+            "family" => Loc.T("Loads, places, edits and checks families."),
+            "links" => Loc.T("Compares levels and grids with a link, matches yours to it, removes links."),
+            "cad-mep" => Loc.T("Links CAD files. Draws walls, ducts and pipes."),
+            "export" => Loc.T("Saves PDF, DWG, IFC, NWC and Excel files."),
+            "batch" => Loc.T("Opens many models in turn. Can edit, run C# code and save."),
+            CodeSet => Loc.T("Runs code written by the AI. It can change anything you can change."),
             _ => ""
         };
     }
@@ -56,7 +57,7 @@ internal sealed class DiscoveryCatalogue
     internal static DiscoveryCatalogue Load()
     {
         using var stream = typeof(DiscoveryCatalogue).Assembly.GetManifestResourceStream("RevitModelMcp.Catalogue.Toolsets.json")
-            ?? throw new InvalidOperationException("The built-in tool inventory is missing.");
+            ?? throw new InvalidOperationException(Loc.Source("The built-in tool inventory is missing."));
         using var reader = new StreamReader(stream);
         return ToolJson.Deserialize<DiscoveryCatalogue>(reader.ReadToEnd());
     }
@@ -71,7 +72,7 @@ internal sealed class DiscoveryCatalogue
             var preset = Presets.FirstOrDefault(candidate => candidate.Name == token);
             if (preset is not null) names.UnionWith(preset.Tools);
             else if (Sets.Any(set => set.Name == token)) names.Add(token);
-            else throw new InvalidOperationException("REVIT_MCP_TOOLSETS contains an unknown set or preset.");
+            else throw new InvalidOperationException(Loc.Source("REVIT_MCP_TOOLSETS contains an unknown set or preset."));
         }
         return names;
     }

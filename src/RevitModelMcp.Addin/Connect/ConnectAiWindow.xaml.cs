@@ -137,9 +137,10 @@ internal partial class ConnectAiWindow : Window
     private async void ChangeAsync(ConnectAppRow row, ConnectChange change, IReadOnlyList<McpClientTarget> parts)
     {
         var connect = change != ConnectChange.Disconnect;
-        row.ShowBusy(connect ? ConnectText.Connecting : ConnectText.Disconnecting);
-        var skills = connect && InstallSkill.IsChecked == true ? new AgentSkillInstaller(Home, McpClientLocator.CodexHome) : null;
         var app = row.Snapshot.App;
+        if (connect) row.ShowBusy(ConnectText.Connecting, ConnectText.ConnectingName(app.Name));
+        else row.ShowBusy(ConnectText.Disconnecting, ConnectText.DisconnectingName(app.Name));
+        var skills = connect && InstallSkill.IsChecked == true ? new AgentSkillInstaller(Home, McpClientLocator.CodexHome) : null;
         IReadOnlyList<ConnectPartResult> results;
         ConnectAppSnapshot snapshot;
         try
@@ -161,8 +162,8 @@ internal partial class ConnectAiWindow : Window
 
     private async void CheckNetworkAsync(ConnectAppRow row)
     {
-        row.ShowBusy(ConnectText.Checking);
         var app = row.Snapshot.App;
+        row.ShowBusy(ConnectText.Checking, ConnectText.CheckingName(app.Name));
         ConnectAppSnapshot snapshot;
         try { snapshot = await _queue.RunAsync(() => _connector!.Inspect(app, true)); }
         catch (OperationCanceledException) { return; }
@@ -177,11 +178,11 @@ internal partial class ConnectAiWindow : Window
         name.SetResourceReference(StyleProperty, "SectionHeading");
         var link = new Button { Content = ConnectText.GetApp, ToolTip = app.DownloadUrl, VerticalAlignment = VerticalAlignment.Center };
         link.SetResourceReference(StyleProperty, "TextLinkButton");
-        AutomationProperties.SetName(link, $"{ConnectText.GetApp}: {app.Name}");
+        AutomationProperties.SetName(link, ConnectText.GetAppName(app.Name));
         link.Click += (_, _) =>
         {
             try { Process.Start(new ProcessStartInfo(app.DownloadUrl) { UseShellExecute = true }); }
-            catch (Win32Exception) { AppDialog.Show("Could not open link", "Open this address in your browser: " + app.DownloadUrl, owner: this); }
+            catch (Win32Exception) { AppDialog.Show(ConnectText.CannotOpenLink, ConnectText.OpenAddress(app.DownloadUrl), owner: this); }
         };
         var row = new Grid { Margin = new Thickness(16, 4, 14, 8) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
@@ -267,7 +268,7 @@ internal partial class ConnectAiWindow : Window
     private void Reveal(string path)
     {
         try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
-        catch (Win32Exception) { AppDialog.Show("Could not open the folder", "Open this file yourself: " + path, owner: this); }
+        catch (Win32Exception) { AppDialog.Show(ConnectText.CannotOpenFolder, ConnectText.OpenFile(path), owner: this); }
     }
 
     private void CloseClick(object sender, RoutedEventArgs eventArgs) => Close();

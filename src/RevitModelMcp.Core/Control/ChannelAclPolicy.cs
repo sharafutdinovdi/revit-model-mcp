@@ -1,3 +1,5 @@
+using RevitModelMcp.Core.Localization;
+
 namespace RevitModelMcp.Core.Control;
 
 public sealed record ChannelAclEntry(string Sid, int RightsMask, bool Allow, bool Inherited);
@@ -15,13 +17,13 @@ public static class ChannelAclPolicy
         if (currentUserSid is null) throw new ArgumentNullException(nameof(currentUserSid));
         if (entries is null) throw new ArgumentNullException(nameof(entries));
 
-        if (string.IsNullOrWhiteSpace(currentUserSid)) return "The current user SID is unavailable.";
-        if (!IsTrusted(ownerSid, currentUserSid)) return "The directory owner is not the current user, SYSTEM or Administrators.";
+        if (string.IsNullOrWhiteSpace(currentUserSid)) return Loc.Source("The current user SID is unavailable.");
+        if (!IsTrusted(ownerSid, currentUserSid)) return Loc.Source("The directory owner is not the current user, SYSTEM or Administrators.");
 
         foreach (var entry in entries)
         {
             if (entry.Allow && !IsTrustedWriter(entry.Sid, currentUserSid) && (entry.RightsMask & WritableRights) != 0)
-                return $"Write access is granted to another principal ({entry.Sid}).";
+                return Loc.Source("Write access is granted to another principal ({0}).", entry.Sid);
         }
 
         return null;
@@ -60,14 +62,15 @@ public sealed record ChannelAclRepairPlan(
         var paths = changedRelativePaths.ToArray();
         var principals = removedPrincipals.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var examples = string.Join("\n", paths.Take(5));
-        if (paths.Length > 5) examples += $"\nand {paths.Length - 5} more";
-        return $"Folder: {folder}\nCurrent owner: {owner}\nPrincipals that will lose access:\n" +
-               (principals.Length == 0 ? "None" : string.Join("\n", principals)) +
-               $"\nObjects whose permissions will change: {paths.Length}" +
-               (paths.Length == 0 ? string.Empty : "\nExample relative paths (. is the channel folder):\n" + examples) +
-               "\n\nReplace permissions on this folder and existing children with Full Control for the current user, " +
-               "SYSTEM and Administrators only. Turn inheritance off and set the owner to the current user where allowed. " +
-               "This changes workstation files, not the model. Continue?";
+        if (paths.Length > 5) examples += "\n" + Loc.F("and {0} more", paths.Length - 5);
+        return Loc.F("Folder: {0}", folder) + "\n" + Loc.F("Current owner: {0}", owner) + "\n" +
+               Loc.T("Principals that will lose access:") + "\n" +
+               (principals.Length == 0 ? Loc.T("None", "no principals") : string.Join("\n", principals)) + "\n" +
+               Loc.F("Objects whose permissions will change: {0}", paths.Length) +
+               (paths.Length == 0 ? string.Empty : "\n" + Loc.T("Example relative paths (. is the channel folder):") + "\n" + examples) +
+               "\n\n" + Loc.T("Replace permissions on this folder and existing children with Full Control for the current user, " +
+                              "SYSTEM and Administrators only. Turn inheritance off and set the owner to the current user where allowed. " +
+                              "This changes workstation files, not the model. Continue?");
     }
 }
 
@@ -76,7 +79,7 @@ public static class ChannelAclRepairPolicy
     public static ChannelAclRepairPlan Plan(string? ownerSid, string currentUserSid, bool accessRulesProtected,
         IEnumerable<ChannelAclEntry> entries)
     {
-        if (string.IsNullOrWhiteSpace(currentUserSid)) throw new ArgumentException("The current user SID is unavailable.", nameof(currentUserSid));
+        if (string.IsNullOrWhiteSpace(currentUserSid)) throw new ArgumentException(Loc.Source("The current user SID is unavailable."), nameof(currentUserSid));
         if (entries is null) throw new ArgumentNullException(nameof(entries));
         var existing = entries.ToArray();
         var target = new[] { currentUserSid, "S-1-5-18", "S-1-5-32-544" }
@@ -107,8 +110,8 @@ public static class ChannelAclRepairPolicy
                "# Stop on any failure. Inspect the ACL before restarting Revit.";
     }
 
-    public static string ManualInstructions =>
+    public static string ManualInstructions => Loc.Source(
         "Windows refused the permission repair. WRITE_DAC is required to change permissions; WRITE_OWNER may be required to change the owner. " +
         "Some children may already have been repaired. Close Revit and MCP clients. Ask an administrator to inspect the folder, then use an elevated PowerShell under the same Windows account. " +
-        "See docs/transport.md#channel-permissions for the icacls commands.";
+        "See docs/transport.md#channel-permissions for the icacls commands.");
 }

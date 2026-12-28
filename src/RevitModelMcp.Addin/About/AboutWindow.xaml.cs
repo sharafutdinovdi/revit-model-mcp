@@ -5,7 +5,9 @@ using System.Windows.Navigation;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Help;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Maintenance;
+using RevitModelMcp.Core.Updates;
 using RevitModelMcp.Policy;
 using RevitModelMcp.Ui.Kit;
 
@@ -20,15 +22,23 @@ public partial class AboutWindow : Window
         Logo.Source = BimIconKit.CreateLogo();
         Icon = RevitModelMcp.Control.AppDialog.LoadAppIcon();
         var version = FileVersionInfo.GetVersionInfo(typeof(AboutWindow).Assembly.Location).ProductVersion ?? "0.0.0";
-        VersionText.Text = $"Version: {Core.Help.VersionText.Format(version)}";
+        VersionText.Text = Loc.F("Version: {0}", Core.Help.VersionText.Format(version));
         RevitText.Text = $"Revit: {revitYear}";
-        ChannelText.Text = $"Update channel: {PolicyProvider.Channel.ToString().ToLowerInvariant()}";
+        ChannelText.Text = Loc.F("Update channel: {0}", ChannelName(PolicyProvider.Channel));
         Loaded += async (_, _) => await ShowManifestWarningAsync();
         DocumentationLink.NavigateUri = new Uri(HelpLinks.Documentation);
         SourceLink.NavigateUri = new Uri(HelpLinks.Source);
         PrivacyLink.NavigateUri = new Uri(HelpLinks.Privacy);
         SupportLink.NavigateUri = new Uri(HelpLinks.Support);
     }
+
+    private static string ChannelName(UpdateChannel channel) => channel switch
+    {
+        UpdateChannel.Release => Loc.T("release", "update channel"),
+        UpdateChannel.Managed => Loc.T("managed", "update channel"),
+        UpdateChannel.Store => Loc.T("store", "update channel"),
+        _ => channel.ToString().ToLowerInvariant()
+    };
 
     private async Task ShowManifestWarningAsync()
     {
@@ -38,7 +48,7 @@ public partial class AboutWindow : Window
             // The scan can still run when AppData is on a slow network share.
             var report = await check;
             if (!IsLoaded || report.Warning is null) return;
-            ManifestWarningText.Text = report.Warning;
+            ManifestWarningText.Text = Loc.Message(report.Warning);
             ManifestWarningText.Visibility = System.Windows.Visibility.Visible;
         }
         catch (Exception exception) { PluginLog.Warn($"Duplicate manifests could not be checked. {exception.GetType().Name}."); }
@@ -53,36 +63,40 @@ public partial class AboutWindow : Window
 
     private void OnDeleteLocalData(object sender, RoutedEventArgs args)
     {
-        const string caption = "Delete local data";
+        var caption = Loc.T("Delete local data");
         var inspection = LocalDataCleanup.Inspect();
         if (inspection.ExistingDirectories.Count == 0)
         {
-            AppDialog.Show(caption, "No local Model MCP data folders are present.", owner: this);
+            AppDialog.Show(caption, Loc.T("No local Model MCP data folders are present."), owner: this);
             return;
         }
         var folders = string.Join(Environment.NewLine, inspection.ExistingDirectories.Select(path => "  " + path));
         var question =
-            "This deletes the following folders and everything in them:" + Environment.NewLine + Environment.NewLine +
+            Loc.T("This deletes the following folders and everything in them:") + Environment.NewLine + Environment.NewLine +
             folders + Environment.NewLine + Environment.NewLine +
-            "They hold activity logs, settings and the HTTP access key, saved tools and packs, and audit history. " +
-            $"{inspection.FileCount} files will be removed. This cannot be undone." + Environment.NewLine + Environment.NewLine +
-            "While Revit is open, a few active lock, key and instance files are recreated until Revit closes. " +
-            "To remove both folders completely, close Revit and run \"revit-model-mcp clear-data --yes\"." + Environment.NewLine + Environment.NewLine +
-            "Delete local data?";
+            Loc.T("They hold activity logs, settings and the HTTP access key, saved tools and packs, and audit history.") + " " +
+            // The English texts with a file count have one form. The plural call lets other languages have more.
+            Loc.N("{0} files will be removed. This cannot be undone.", "{0} files will be removed. This cannot be undone.",
+                inspection.FileCount) + Environment.NewLine + Environment.NewLine +
+            Loc.T("While Revit is open, a few active lock, key and instance files are recreated until Revit closes. " +
+                  "To remove both folders completely, close Revit and run \"revit-model-mcp clear-data --yes\".") + Environment.NewLine + Environment.NewLine +
+            Loc.T("Delete local data?");
         if (!AppDialog.Show(caption, question, confirm: true, owner: this)) return;
         var result = LocalDataCleanup.Clear();
         if (result.BlockedMessage is not null)
         {
-            AppDialog.Show(caption, result.BlockedMessage, owner: this);
+            AppDialog.Show(caption, Loc.Message(result.BlockedMessage), owner: this);
             return;
         }
         ActivityLog.SuppressFileWrites();
-        var summary = $"Removed {result.DeletedFiles} files and {result.DeletedDirectories} folders.";
+        var summary = Loc.N("Removed {0} files and {1} folders.", "Removed {0} files and {1} folders.",
+            result.DeletedFiles, result.DeletedDirectories);
         if (result.FailedPaths.Count > 0)
         {
             summary += Environment.NewLine + Environment.NewLine +
-                $"{result.FailedPaths.Count} items are in use and were not removed. " +
-                "Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.";
+                Loc.N("{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.",
+                    "{0} items are in use and were not removed. Close Revit, then run \"revit-model-mcp clear-data --yes\" to finish.",
+                    result.FailedPaths.Count);
         }
         AppDialog.Show(caption, summary, owner: this);
     }

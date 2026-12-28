@@ -4,6 +4,7 @@ using Nice3point.Revit.Toolkit.Options;
 using RevitModelMcp.Capture;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Query;
 using RevitModelMcp.Core.Tools;
@@ -36,7 +37,7 @@ internal sealed class PackRunHost(string documentId,
         try
         {
             var filter = new SelectionConfiguration().Allow.Element(Matches);
-            return uiDocument.Selection.PickObjects(ObjectType.Element, filter.Filter, "Pick elements for the saved tool")
+            return uiDocument.Selection.PickObjects(ObjectType.Element, filter.Filter, Loc.T("Pick elements for the saved tool"))
                 .Select(reference => RevitValueReader.GetId(reference.ElementId)).Distinct().ToArray();
         }
         catch (Autodesk.Revit.Exceptions.OperationCanceledException)
@@ -58,7 +59,7 @@ internal sealed class PackRunHost(string documentId,
             }
             catch (Exception exception) when (exception is OverflowException or Autodesk.Revit.Exceptions.ArgumentException) { }
         }
-        if (ids.Count == 0) throw new InvalidOperationException("None of these elements are available in the active model.");
+        if (ids.Count == 0) throw new InvalidOperationException(Loc.Source("None of these elements are available in the active model."));
         document.Selection.SetElementIds(ids);
         return true;
     });
@@ -70,7 +71,7 @@ internal sealed class PackRunHost(string documentId,
         foreach (var id in ids)
         {
             if (id <= 0 || !unique.Add(id))
-                throw new ArgumentException($"Choose unique element instance IDs for {field.Label}.");
+                throw new ArgumentException(Loc.Source("Choose unique element instance IDs for {0}.", field.Label));
             Element? element;
             try { element = document.GetElement(ActionCommandExecutor.CreateId(id)); }
             catch (Exception exception) when (exception is OverflowException or Autodesk.Revit.Exceptions.ArgumentException)
@@ -78,7 +79,7 @@ internal sealed class PackRunHost(string documentId,
                 element = null;
             }
             if (element is null || element is ElementType || categoryId is not null && element.Category?.Id != categoryId)
-                throw new ArgumentException($"{field.Label} contains an element that no longer matches this model. Select the elements again.");
+                throw new ArgumentException(Loc.Source("{0} contains an element that no longer matches this model. Select the elements again.", field.Label));
         }
     }
 
@@ -97,7 +98,7 @@ internal sealed class PackRunHost(string documentId,
         {
             return await InvokeAsync(application =>
             {
-                if (_jobs.TakeNext() is null) throw new OperationCanceledException("The queued run was stopped.");
+                if (_jobs.TakeNext() is null) throw new OperationCanceledException(Loc.Source("The queued run was stopped."));
                 var success = false;
                 try
                 {
@@ -120,7 +121,7 @@ internal sealed class PackRunHost(string documentId,
                     void Completed(CommandResponse<ActionResultData> response) => result = response;
                     var hashes = arguments.Inputs.Hashes;
                     if (hashes.Count != 0 && makeApproval is null)
-                        throw new InvalidOperationException("Approval for the selected files is unavailable. Reopen this tool.");
+                        throw new InvalidOperationException(Loc.Source("Approval for the selected files is unavailable. Reopen this tool."));
                     var approval = makeApproval?.Invoke(tool, hashes, Completed) ?? new RibbonToolApproval(tool.Revision, tool.ApprovalBinding(), Completed);
                     var previousDelivery = ResponseDelivery.Current;
                     var previousCancellation = ResponseDelivery.CancellationRequested;
@@ -139,7 +140,7 @@ internal sealed class PackRunHost(string documentId,
                         ResponseDelivery.CancellationRequested = previousCancellation;
                         ResponseDelivery.Current = previousDelivery;
                     }
-                    if (result is null) throw new InvalidOperationException("The saved tool did not return a result.");
+                    if (result is null) throw new InvalidOperationException(Loc.Source("The saved tool did not return a result."));
                     success = result.Success;
                     return result;
                 }
@@ -167,13 +168,13 @@ internal sealed class PackRunHost(string documentId,
         if (refusal is not null) throw new InvalidOperationException(refusal);
         var active = application.ActiveUIDocument;
         if (active is null || ReadCommandReader.DocumentId(active.Document) != documentId)
-            throw new InvalidOperationException("Activate the model named in the form and try again.");
+            throw new InvalidOperationException(Loc.Source("Activate the model named in the form and try again."));
         return active;
     }
 
     private Task<TResult> InvokeAsync<TResult>(Func<UIApplication, TResult> operation)
     {
-        if (_pending is not null) throw new InvalidOperationException("Revit is already processing a form request.");
+        if (_pending is not null) throw new InvalidOperationException(Loc.Source("Revit is already processing a form request."));
         var completion = new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending = application =>
         {
@@ -183,7 +184,7 @@ internal sealed class PackRunHost(string documentId,
         if (_externalEvent!.Raise() is not ExternalEventRequest.Accepted)
         {
             _pending = null;
-            throw new InvalidOperationException("Revit could not queue this request. Finish any active command and try again.");
+            throw new InvalidOperationException(Loc.Source("Revit could not queue this request. Finish any active command and try again."));
         }
         return completion.Task;
     }

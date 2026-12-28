@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
@@ -8,6 +9,7 @@ using System.Windows.Threading;
 using RevitModelMcp.Catalogue;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Ui.Kit;
 
 namespace RevitModelMcp.Consent;
@@ -53,7 +55,7 @@ internal sealed class ConsentWindow : Window
             CornerRadius = new CornerRadius(4),
             Child = new TextBlock
             {
-                Text = "Code is not sandboxed. It runs with your Windows permissions. Revit rollback cannot undo file, process, network, or explicit save effects.",
+                Text = Loc.T("Code is not sandboxed. It runs with your Windows permissions. Revit rollback cannot undo file, process, network, or explicit save effects."),
                 TextWrapping = TextWrapping.Wrap
             }
         };
@@ -69,7 +71,7 @@ internal sealed class ConsentWindow : Window
         DockPanel.SetDock(_remaining, Dock.Left);
         footer.Children.Add(_remaining);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-        _deny = new Button { Content = "Deny", IsDefault = true, MinWidth = 72, Style = (Style)FindResource("SecondaryButton") };
+        _deny = new Button { Content = Loc.T("Deny"), IsDefault = true, MinWidth = 72, Style = (Style)FindResource("SecondaryButton") };
         _deny.Click += (_, _) => Close();
         _approve = new PhysicalApprovalButton
         {
@@ -130,7 +132,7 @@ internal sealed class ConsentWindow : Window
             var remaining = deadline - DateTimeOffset.UtcNow;
             if (remaining <= TimeSpan.Zero) { Expired = true; Close(); return; }
             _approve.IsEnabled = CanApprove(deadline);
-            _remaining.Text = $"Time remaining: {remaining:mm\\:ss}";
+            _remaining.Text = Loc.F("Time remaining: {0}", remaining.ToString(@"mm\:ss", CultureInfo.CurrentCulture));
         };
         Closed += (_, _) => { _timer.Stop(); KitTheme.ThemeChanged -= RefreshIcon; };
         _timer.Start();

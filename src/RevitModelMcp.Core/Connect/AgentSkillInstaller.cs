@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Connect;
 
@@ -123,7 +124,7 @@ public sealed class AgentSkillInstaller(string home, string? codexHome = null)
         {
             if ((File.Exists(current) || Directory.Exists(current))
                 && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException(current + " is a symbolic link or reparse point.");
+                throw new IOException(Loc.Source("{0} is a symbolic link or reparse point.", current));
             current = Path.GetDirectoryName(current) ?? string.Empty;
         }
     }
@@ -131,11 +132,11 @@ public sealed class AgentSkillInstaller(string home, string? codexHome = null)
     /// <summary>One calm sentence for the dialog.</summary>
     public static string Describe(AgentSkillResult result) => result.Status switch
     {
-        AgentSkillStatus.Installed => $"Agent skill installed for {DisplayName(result.Client)}.",
-        AgentSkillStatus.Updated => $"Agent skill updated for {DisplayName(result.Client)}.",
-        AgentSkillStatus.UpToDate => $"Agent skill for {DisplayName(result.Client)} is up to date.",
-        AgentSkillStatus.SkippedModified => $"You changed the agent skill for {DisplayName(result.Client)}, so it was not updated.",
-        _ => $"Agent skill for {DisplayName(result.Client)} was not installed: {result.Detail}"
+        AgentSkillStatus.Installed => Loc.F("Agent skill installed for {0}.", DisplayName(result.Client)),
+        AgentSkillStatus.Updated => Loc.F("Agent skill updated for {0}.", DisplayName(result.Client)),
+        AgentSkillStatus.UpToDate => Loc.F("Agent skill for {0} is up to date.", DisplayName(result.Client)),
+        AgentSkillStatus.SkippedModified => Loc.F("You changed the agent skill for {0}, so it was not updated.", DisplayName(result.Client)),
+        _ => Loc.F("Agent skill for {0} was not installed: {1}", DisplayName(result.Client), Loc.Message(result.Detail))
     };
 
     private static string DisplayName(string client) => client switch

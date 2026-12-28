@@ -259,8 +259,8 @@
                                        Foreground="{DynamicResource TextMutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
 
                             <Button Grid.Column="3" Style="{StaticResource IconButton}" Click="OnChevronClick"
-                                    ToolTip="Show changed elements"
-                                    AutomationProperties.AutomationId="Activity.ShowElements" AutomationProperties.Name="Show changed elements"
+                                    ToolTip="{x:Static local:PaneText.ShowElements}"
+                                    AutomationProperties.AutomationId="Activity.ShowElements" AutomationProperties.Name="{x:Static local:PaneText.ShowElements}"
                                     Visibility="{Binding HasElements, Converter={StaticResource BoolToVisibility}}">
                                 <Path x:Name="ChevronPath" Data="M0,0 L4,4 L8,0" Width="8" Height="5" StrokeThickness="1.4"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -270,7 +270,7 @@
                             <DockPanel Grid.Row="1" Grid.ColumnSpan="4" Margin="0,2,0,0" LastChildFill="True">
                                 <TextBlock DockPanel.Dock="Left" Text="{Binding ClientName}" Foreground="{Binding LaneBrush}"/>
                                 <TextBlock DockPanel.Dock="Left" Text=" · " Foreground="{DynamicResource TextMutedBrush}"/>
-                                <Button DockPanel.Dock="Left" Content="Release notes" Click="OnReleaseNotesClick"
+                                <Button DockPanel.Dock="Left" Content="{x:Static local:PaneText.ReleaseNotes}" Click="OnReleaseNotesClick"
                                         Visibility="{Binding HasReleaseUrl, Converter={StaticResource BoolToVisibility}}"
                                         Foreground="{DynamicResource RunningBrush}" Background="Transparent" BorderThickness="0"
                                         Cursor="Hand" Padding="0"/>
@@ -377,10 +377,10 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Height="28" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"
+        <Border Grid.Row="0" MinHeight="28" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"
                 Visibility="{Binding State.IsReadOnly, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Text="{x:Static local:PaneText.ReadOnly}" Foreground="{DynamicResource ReadOnlyBrush}"
-                       FontWeight="SemiBold" Margin="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                       FontWeight="SemiBold" Margin="12,4" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </Border>
 
         <Border Grid.Row="1" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"
@@ -458,14 +458,14 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <Rectangle Fill="{Binding LaneBrush}"/>
-                                            <TextBlock Grid.Column="1" Margin="8,0,8,0" TextTrimming="CharacterEllipsis">
+                                            <TextBlock Grid.Column="1" Margin="8,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding PositionText}">
                                                 <Run Text="{Binding ClientName, Mode=OneWay}" Foreground="{Binding LaneBrush, Mode=OneWay}"/>
                                                 <Run Text="·" Foreground="{DynamicResource TextMutedBrush}"/>
                                                 <Run Text="{Binding Command, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11"/>
                                                 <Run Text="·" Foreground="{DynamicResource TextMutedBrush}"/>
                                                 <Run Text="{Binding PositionText, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}"/>
                                             </TextBlock>
-                                            <Button Grid.Column="2" Margin="0,0,8,0" Content="Review" Click="OnQueueReviewClick"
+                                            <Button Grid.Column="2" Margin="0,0,8,0" Content="{x:Static local:PaneText.Review}" Click="OnQueueReviewClick"
                                                     Visibility="{Binding CanReview, Converter={StaticResource BoolToVisibility}}"/>
                                             <TextBlock Grid.Column="3" Text="{x:Static local:PaneText.Cancel}" Style="{StaticResource LinkText}"
                                                        MouseLeftButtonUp="OnCancelClick"

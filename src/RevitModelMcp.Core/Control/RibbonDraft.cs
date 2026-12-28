@@ -1,3 +1,5 @@
+using RevitModelMcp.Core.Localization;
+
 namespace RevitModelMcp.Core.Control;
 
 /// <summary>An editable copy of the ribbon. Nothing is stored until the layout and the switch changes are saved.</summary>
@@ -6,6 +8,7 @@ internal sealed class RibbonDraft
     internal sealed class Place(string label, RibbonPlaceKind kind, IEnumerable<string> tools, bool takesNewTools = false)
     {
         internal string Label { get; set; } = label;
+        internal string DisplayLabel => RibbonPlan.DisplayLabel(Label);
         internal RibbonPlaceKind Kind { get; set; } = kind;
         internal bool TakesNewTools { get; set; } = takesNewTools;
         internal List<string> Tools { get; } = tools.ToList();
@@ -58,16 +61,21 @@ internal sealed class RibbonDraft
     /// <summary>Index of the place that holds the tool, or -1.</summary>
     internal int PlaceOf(string name) => _places.FindIndex(place => place.Tools.Contains(name));
 
-    /// <summary>Returns why a group cannot use this name, or null.</summary>
+    /// <summary>Returns why a group cannot use this name, in the interface language, or null.</summary>
     internal string? LabelRefusal(string label, int? place = null)
     {
-        try { RibbonLayoutStore.ValidateLabel(label.Trim()); }
-        catch (ArgumentException exception) { return exception.Message; }
+        label = label.Trim();
+        try { RibbonLayoutStore.ValidateLabel(label); }
+        catch (ArgumentException exception) { return Loc.Message(exception.Message); }
+        if (place is int own && IsLabelOf(_places[own], label)) return null;
         for (var index = 0; index < _places.Count; index++)
-            if (index != place && string.Equals(_places[index].Label, label.Trim(), StringComparison.OrdinalIgnoreCase))
-                return $"{_places[index].Label} already exists. Choose another name.";
-        return null;
+            if (index != place && (string.Equals(_places[index].Label, label, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(_places[index].DisplayLabel, label, StringComparison.OrdinalIgnoreCase)))
+                return Loc.F("{0} already exists. Choose another name.", _places[index].DisplayLabel);
+        return RibbonPlan.IsAutomaticLabel(label) ? Loc.F("Model MCP uses the name {0} for its own groups. Choose another name.", label) : null;
     }
+
+    private static bool IsLabelOf(Place place, string label) => label == place.Label || label == place.DisplayLabel;
 
     internal int AddGroup(string label, RibbonPlaceKind kind)
     {
@@ -81,7 +89,8 @@ internal sealed class RibbonDraft
     {
         RequireGroup(group);
         if (LabelRefusal(label, group) is string refusal) throw new ArgumentException(refusal);
-        _places[group].Label = label.Trim();
+        // An automatic label keeps its stored English form when the user leaves the shown one unchanged.
+        if (!IsLabelOf(_places[group], label.Trim())) _places[group].Label = label.Trim();
     }
 
     internal void SetKind(int group, RibbonPlaceKind kind)
@@ -102,7 +111,7 @@ internal sealed class RibbonDraft
     internal void DeleteGroup(int group, int? target)
     {
         RequireGroup(group);
-        if (target == group) throw new ArgumentException("Choose another group.");
+        if (target == group) throw new ArgumentException(Loc.T("Choose another group."));
         var shown = Shown(group);
         if (target is int place) MoveTo(shown, place);
         else foreach (var name in shown) _hidden.Add(name);
@@ -182,8 +191,8 @@ internal sealed class RibbonDraft
         if (added <= room) return;
         var target = _places[place];
         throw new InvalidOperationException(room <= 0
-            ? $"{target.Label} is full ({target.Capacity} / {target.Capacity})."
-            : $"{target.Label} has room for {room} more {(room == 1 ? "tool" : "tools")}.");
+            ? Loc.F("{0} is full ({1} / {1}).", target.DisplayLabel, target.Capacity)
+            : Loc.N("{1} has room for {0} more tool.", "{1} has room for {0} more tools.", room, target.DisplayLabel));
     }
 
     private void RequireGroup(int group)

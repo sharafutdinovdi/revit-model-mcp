@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.Serialization;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Control;
 
@@ -14,10 +15,11 @@ public sealed record ReadOnlyLockState
     internal string? Revision { get; init; }
 
     public string Refusal => Source == "unavailable"
-        ? "Workstation locking is unavailable. Changes are refused. Check local application data permissions and restart Revit."
+        ? Loc.Source("Workstation locking is unavailable. Changes are refused. Check local application data permissions and restart Revit.")
         : Source == "policy"
-        ? "Read-only is enforced by workstation policy; ask your administrator."
-        : $"Read-only is on for this Windows user (set from {LockedBy} at {LockedAtUtc}). Turn it off with the Model MCP ribbon button or by asking the assistant.";
+        ? Loc.Source("Read-only is enforced by workstation policy; ask your administrator.")
+        : Loc.Source("Read-only is on for this Windows user (set from {0} at {1}). Turn it off with the Model MCP ribbon button or by asking the assistant.",
+            LockedBy, LockedAtUtc);
 }
 
 public sealed class ReadOnlyLock : IDisposable
@@ -63,8 +65,8 @@ public sealed class ReadOnlyLock : IDisposable
         }
         catch (Exception exception)
         {
-            InitializationError = $"Workstation lock initialization failed ({exception.GetType().Name}). " +
-                                  "Changes are refused. Check local application data permissions and restart Revit.";
+            InitializationError = Loc.Source("Workstation lock initialization failed ({0}). " +
+                "Changes are refused. Check local application data permissions and restart Revit.", exception.GetType().Name);
             _watcher?.Dispose();
             _timer?.Dispose();
             Refresh();
@@ -112,10 +114,10 @@ public sealed class ReadOnlyLock : IDisposable
                     NeedsConfirmation = true,
                     ConfirmationText = "Turn off read-only for all Revit versions of this Windows user on this PC? The assistant will be able to change models.",
                     ConfirmToken = tokens.Issue("set-read-only", identity, "false", binding),
-                    Summary = "Needs confirmation to turn off read-only."
+                    Summary = Loc.Source("Needs confirmation to turn off read-only.")
                 };
             if (tokens.Consume(token, "set-read-only", identity, "false", binding) != DocumentConfirmationResult.Valid)
-                throw new InvalidOperationException("Confirmation token is unknown, expired, already used, or the lock changed. Repeat the call without confirm_token.");
+                throw new InvalidOperationException(Loc.Source("Confirmation token is unknown, expired, already used, or the lock changed. Repeat the call without confirm_token."));
             if (InitializationError is not null) throw new InvalidOperationException(State.Refusal);
             _beforeUnlock?.Invoke();
             lock (_syncRoot)
@@ -124,14 +126,14 @@ public sealed class ReadOnlyLock : IDisposable
                 var current = ReadState();
                 if (current.Source == "policy") throw new InvalidOperationException(current.Refusal);
                 if (current != state)
-                    throw new InvalidOperationException("The read-only lock changed. Repeat the call without confirm_token.");
+                    throw new InvalidOperationException(Loc.Source("The read-only lock changed. Repeat the call without confirm_token."));
                 File.Delete(_path);
             }
             Refresh();
         }
         else
             Set(true, "chat");
-        return new ActionResultData { Summary = enabled ? "Read-only turned on for this Windows user." : "Read-only turned off for this Windows user." };
+        return new ActionResultData { Summary = enabled ? Loc.Source("Read-only turned on for this Windows user.") : Loc.Source("Read-only turned off for this Windows user.") };
     }
 
     public void Refresh()

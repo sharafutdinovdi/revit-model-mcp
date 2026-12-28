@@ -1,6 +1,7 @@
 using System.Runtime.Serialization;
 using System.Security.Cryptography;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Tools;
 
@@ -122,7 +123,7 @@ internal sealed class PackStore(ToolStore store)
     }
 
     internal static PackRegistration Find(PackRegistration[] registry, string packId) =>
-        registry.FirstOrDefault(entry => entry.Identity.Id == packId) ?? throw new InvalidOperationException("Pack not installed.");
+        registry.FirstOrDefault(entry => entry.Identity.Id == packId) ?? throw new InvalidOperationException(Loc.Source("Pack not installed."));
 
     internal InstalledPack ReadSnapshot(PackRegistration entry) => LoadSnapshot(entry, out _);
 

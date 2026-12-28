@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Connect;
 
@@ -17,10 +18,10 @@ public static class JsonConfigEditor
     {
         if (string.IsNullOrWhiteSpace(text)) return new McpClientStatus(target, McpClientState.NotConfigured);
         if (!TryParse(text, out var root, out var error)) return Unreadable(target, error);
-        if (root.Kind != NodeKind.Object) return Unreadable(target, "The top level is not a JSON object.");
+        if (root.Kind != NodeKind.Object) return Unreadable(target, Loc.Source("The top level is not a JSON object."));
         var servers = Find(root, target.RootKey);
         if (servers is null) return new McpClientStatus(target, McpClientState.NotConfigured);
-        if (servers.Value.Kind != NodeKind.Object) return Unreadable(target, $"\"{target.RootKey}\" is not an object.");
+        if (servers.Value.Kind != NodeKind.Object) return Unreadable(target, Loc.Source("\"{0}\" is not an object.", target.RootKey));
         var entry = Find(servers.Value, McpServerSpec.Name);
         if (entry is null) return new McpClientStatus(target, McpClientState.NotConfigured);
         return new McpClientStatus(target,
@@ -134,7 +135,7 @@ public static class JsonConfigEditor
         var servers = Find(root, target.RootKey);
         if (servers is null)
             return InsertMember(text, root, indent => RootMember(target, spec, unit, indent, newline, userEnv), unit, newline, 0);
-        if (servers.Value.Kind != NodeKind.Object) throw new McpConfigException($"\"{target.RootKey}\" is not an object.");
+        if (servers.Value.Kind != NodeKind.Object) throw new McpConfigException(Loc.Source("\"{0}\" is not an object.", target.RootKey));
         if (Find(servers.Value, McpServerSpec.Name) is not null) return null;
         return InsertMember(text, servers.Value, indent => Entry(target, spec, unit, indent, newline, userEnv), unit, newline, 1);
     }
@@ -194,7 +195,7 @@ public static class JsonConfigEditor
         var root = ParseObject(text);
         var servers = Find(root, target.RootKey);
         if (servers is null) return null;
-        if (servers.Value.Kind != NodeKind.Object) throw new McpConfigException($"\"{target.RootKey}\" is not an object.");
+        if (servers.Value.Kind != NodeKind.Object) throw new McpConfigException(Loc.Source("\"{0}\" is not an object.", target.RootKey));
         var members = servers.Value.Members!;
         var index = members.FindIndex(member => member.Key == McpServerSpec.Name);
         if (index < 0) return null;
@@ -238,7 +239,7 @@ public static class JsonConfigEditor
     private static Node ParseObject(string text)
     {
         if (!TryParse(text, out var root, out var error)) throw new McpConfigException(error);
-        if (root.Kind != NodeKind.Object) throw new McpConfigException("The top level is not a JSON object.");
+        if (root.Kind != NodeKind.Object) throw new McpConfigException(Loc.Source("The top level is not a JSON object."));
         return root;
     }
 
@@ -390,7 +391,7 @@ public static class JsonConfigEditor
             var position = SkipTrivia(text, 0, stopAtNewline: false, strict: true);
             root = ParseValue(text, ref position, 0);
             position = SkipTrivia(text, position, stopAtNewline: false, strict: true);
-            if (position != text.Length) throw new FormatException("Unexpected text after the top-level value.");
+            if (position != text.Length) throw new FormatException(Loc.Source("Unexpected text after the top-level value."));
             error = string.Empty;
             return true;
         }
@@ -403,8 +404,8 @@ public static class JsonConfigEditor
 
     private static Node ParseValue(string text, ref int position, int depth)
     {
-        if (depth > 64) throw new FormatException("The JSON is nested too deeply.");
-        if (position >= text.Length) throw new FormatException("The JSON ends unexpectedly.");
+        if (depth > 64) throw new FormatException(Loc.Source("The JSON is nested too deeply."));
+        if (position >= text.Length) throw new FormatException(Loc.Source("The JSON ends unexpectedly."));
         var start = position;
         switch (text[position])
         {
@@ -428,7 +429,7 @@ public static class JsonConfigEditor
                 return new Node(NodeKind.Other, start, position, null);
             default:
                 while (position < text.Length && IsLiteralCharacter(text[position])) position++;
-                if (position == start) throw new FormatException($"Unexpected character at offset {start}.");
+                if (position == start) throw new FormatException(Loc.Source("Unexpected character at offset {0}.", start));
                 ValidateLiteral(text.Substring(start, position - start));
                 return new Node(NodeKind.Other, start, position, null);
         }
@@ -442,7 +443,7 @@ public static class JsonConfigEditor
         position = SkipTrivia(text, position, false, true);
         while (position < text.Length && text[position] != '}')
         {
-            if (text[position] != '"') throw new FormatException($"Expected a property name at offset {position}.");
+            if (text[position] != '"') throw new FormatException(Loc.Source("Expected a property name at offset {0}.", position));
             var memberStart = position;
             var key = ParseString(text, ref position);
             position = SkipTrivia(text, position, false, true);
@@ -462,7 +463,7 @@ public static class JsonConfigEditor
     private static void Expect(string text, ref int position, char expected)
     {
         if (position >= text.Length || text[position] != expected)
-            throw new FormatException($"Expected '{expected}' at offset {position}.");
+            throw new FormatException(Loc.Source("Expected '{0}' at offset {1}.", expected, position));
         position++;
     }
 
@@ -491,15 +492,15 @@ public static class JsonConfigEditor
                 case 'u':
                     if (position + 4 > text.Length ||
                         !int.TryParse(text.Substring(position, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code))
-                        throw new FormatException("A string has a bad unicode escape.");
+                        throw new FormatException(Loc.Source("A string has a bad unicode escape."));
                     builder.Append((char)code);
                     position += 4;
                     break;
                 default:
-                    throw new FormatException("A string has a bad escape.");
+                    throw new FormatException(Loc.Source("A string has a bad escape."));
             }
         }
-        throw new FormatException("A string is not closed.");
+        throw new FormatException(Loc.Source("A string is not closed."));
     }
 
     private static bool IsLiteralCharacter(char character) =>
@@ -509,7 +510,7 @@ public static class JsonConfigEditor
     {
         if (literal is "true" or "false" or "null") return;
         if (!double.TryParse(literal, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
-            throw new FormatException($"'{literal}' is not a JSON value.");
+            throw new FormatException(Loc.Source("'{0}' is not a JSON value.", literal));
     }
 
     /// <summary>Skips whitespace and comments; with <paramref name="stopAtNewline" /> only up to the end of the line.</summary>
@@ -535,7 +536,7 @@ public static class JsonConfigEditor
                 var close = text.IndexOf("*/", position + 2, StringComparison.Ordinal);
                 if (close < 0)
                 {
-                    if (strict) throw new FormatException("A comment is not closed.");
+                    if (strict) throw new FormatException(Loc.Source("A comment is not closed."));
                     return text.Length;
                 }
                 position = close + 2;

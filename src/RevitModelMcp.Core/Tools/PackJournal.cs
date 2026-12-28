@@ -1,6 +1,7 @@
 using System.Runtime.Serialization;
 using System.Text;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Tools;
 
@@ -175,5 +176,5 @@ internal static class PackJournal
     }
 
     internal static InvalidOperationException IntegrityError(Exception? inner = null) =>
-        new("Pack storage integrity cannot be verified. Managed tools require repair before continuing.", inner);
+        new(Loc.Source("Pack storage integrity cannot be verified. Managed tools require repair before continuing."), inner);
 }

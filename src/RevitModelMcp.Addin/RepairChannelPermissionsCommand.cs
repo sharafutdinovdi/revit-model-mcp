@@ -7,6 +7,7 @@ using Nice3point.Revit.Toolkit.External;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Output;
 
 namespace RevitModelMcp;
@@ -29,20 +30,23 @@ public sealed class RepairChannelPermissionsCommand : ExternalCommand
                 target.Path == root.Path ? "." : target.Path[(root.Path.Length + 1)..]);
             var details = root.Plan.Confirmation(root.Path, PrincipalName(root.Plan.OwnerSid),
                 removed.Select(PrincipalName), changedPaths);
-            if (!AppDialog.Show("Repair channel permissions",
-                    "Replace channel folder permissions?\n\n" + details,
+            if (!AppDialog.Show(Loc.T("Repair channel permissions"),
+                    Loc.T("Replace channel folder permissions?") + "\n\n" + details,
                     confirm: true)) return;
             PluginLog.Info("Channel permission repair confirmed from the ribbon.");
-            ActivityRecorder.RecordSystemNotice("Channel permission repair confirmed from the ribbon.");
+            ActivityRecorder.RecordSystemNotice(Loc.Source("Channel permission repair confirmed from the ribbon."));
             var ownerChangeDenied = ChannelDirectory.Repair(targets);
             var enabled = RevitModelMcp.Application.RetryFileChannel();
-            var message = enabled ? "Channel permissions repaired. The file channel and heartbeat are running."
-                : "Channel permissions were changed, but the file channel is still refused. Inspect the latest add-in log. " + ChannelAclRepairPolicy.ManualInstructions;
+            var notice = enabled
+                ? new NoticeText(Loc.Source("Channel permissions repaired. The file channel and heartbeat are running."))
+                : new NoticeText(Loc.Source("Channel permissions were changed, but the file channel is still refused. Inspect the latest add-in log."),
+                    ChannelAclRepairPolicy.ManualInstructions);
             if (ownerChangeDenied)
-                message += " Windows refused an owner change (WRITE_OWNER). The existing owner remains subject to the channel ACL check. " + ChannelAclRepairPolicy.ManualInstructions;
-            PluginLog.Info(message);
-            ActivityRecorder.RecordSystemNotice(message, failed: !enabled);
-            AppDialog.Show("Repair channel permissions", message + (enabled && !ownerChangeDenied ? string.Empty
+                notice = notice.With(Loc.Source("Windows refused an owner change (WRITE_OWNER). The existing owner remains subject to the channel ACL check."))
+                    .With(ChannelAclRepairPolicy.ManualInstructions);
+            PluginLog.Info(notice.English);
+            ActivityRecorder.RecordSystemNotice(notice, failed: !enabled);
+            AppDialog.Show(Loc.T("Repair channel permissions"), notice.Shown + (enabled && !ownerChangeDenied ? string.Empty
                 : "\n\n" + manualCommands));
         }
         catch (Exception exception)
@@ -50,7 +54,7 @@ public sealed class RepairChannelPermissionsCommand : ExternalCommand
             PluginLog.Error("Channel permission repair failed or was incomplete.", exception);
             var message = ChannelAclRepairPolicy.ManualInstructions;
             ActivityRecorder.RecordSystemNotice(message, failed: true);
-            AppDialog.Show("Repair channel permissions", message + "\n\n" +
+            AppDialog.Show(Loc.T("Repair channel permissions"), Loc.Message(message) + "\n\n" +
                 manualCommands);
         }
     }

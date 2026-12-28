@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using RevitModelMcp.Core.Localization;
 using FormattedText = System.Windows.Media.FormattedText;
 using TextElement = System.Windows.Documents.TextElement;
 using WpfVisibility = System.Windows.Visibility;
@@ -47,7 +48,7 @@ public sealed class CodeDiffViewer : UserControl
             Padding = new Thickness(10, 8, 10, 8),
             BorderThickness = new Thickness(1)
         };
-        AutomationProperties.SetName(_editor, "C# source");
+        AutomationProperties.SetName(_editor, Loc.T("C# source"));
         _editor.SetResourceReference(FontFamilyProperty, "MonoFont");
         _editor.SetResourceReference(BackgroundProperty, "Elevated");
         _editor.SetResourceReference(ForegroundProperty, "TextBody");
@@ -56,12 +57,12 @@ public sealed class CodeDiffViewer : UserControl
         _editor.SizeChanged += (_, _) => ApplyPageWidth();
         Loaded += (_, _) => MeasurePageWidth();
 
-        _wrap = new CheckBox { Content = "Word wrap", VerticalAlignment = VerticalAlignment.Center };
+        _wrap = new CheckBox { Content = Loc.T("Word wrap"), VerticalAlignment = VerticalAlignment.Center };
         _wrap.SetResourceReference(StyleProperty, "CompactSwitch");
         _wrap.Checked += (_, _) => ApplyPageWidth();
         _wrap.Unchecked += (_, _) => ApplyPageWidth();
 
-        var copy = new Button { Content = "Copy", Margin = new Thickness(6, 0, 0, 0) };
+        var copy = new Button { Content = Loc.T("Copy"), Margin = new Thickness(6, 0, 0, 0) };
         copy.SetResourceReference(StyleProperty, "TextLinkButton");
         var copyError = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         copyError.SetResourceReference(TextBlock.ForegroundProperty, "Error");
@@ -74,7 +75,7 @@ public sealed class CodeDiffViewer : UserControl
             }
             catch (ExternalException)
             {
-                copyError.Text = "The clipboard is busy. Try again.";
+                copyError.Text = Loc.T("The clipboard is busy. Try again.");
             }
         };
         _copyActions = new StackPanel { Orientation = Orientation.Horizontal, Children = { copyError, copy } };

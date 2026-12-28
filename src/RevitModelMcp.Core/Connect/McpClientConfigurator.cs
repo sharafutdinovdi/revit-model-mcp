@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Connect;
 
@@ -48,21 +49,21 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
     {
         try
         {
-            if (!Directory.Exists(target.InstallProbe)) throw new McpConfigException($"{target.DisplayName} is not installed.");
+            if (!Directory.Exists(target.InstallProbe)) throw new McpConfigException(Loc.Source("{0} is not installed.", target.DisplayName));
             var exists = File.Exists(target.ConfigPath);
             if (!exists && mode != Mode.Add) return new McpConfigChange(false, null);
             var (text, hadBom) = exists ? Read(target.ConfigPath) : (string.Empty, false);
             if (target.Format == McpConfigFormat.OpenCode && JsonConfigEditor.HasComments(text) && WouldEdit(target, text, mode))
-                throw new McpConfigException(
-                    $"{Path.GetFileName(target.ConfigPath)} contains comments, so it is left untouched. " +
-                    (mode == Mode.Remove
-                        ? $"Delete the \"{McpServerSpec.Name}\" entry from \"{target.RootKey}\" by hand."
-                        : $"Merge this into it by hand:\n{JsonConfigEditor.Snippet(target, _spec)}"));
+                throw new McpConfigException(mode == Mode.Remove
+                    ? Loc.Source("{0} contains comments, so it is left untouched. Delete the \"{1}\" entry from \"{2}\" by hand.",
+                        Path.GetFileName(target.ConfigPath), McpServerSpec.Name, target.RootKey)
+                    : Loc.Source("{0} contains comments, so it is left untouched. Merge this into it by hand:\n{1}",
+                        Path.GetFileName(target.ConfigPath), JsonConfigEditor.Snippet(target, _spec)));
             var updated = mode == Mode.Update ? Replace(target, text) : Edit(target, text, mode == Mode.Add);
             if (updated is null) return new McpConfigChange(false, null);
             var expected = mode == Mode.Remove ? McpClientState.NotConfigured : McpClientState.Configured;
             if (InspectText(target, updated, _spec).State != expected)
-                throw new McpConfigException("The edit did not produce a valid configuration, so nothing was written.");
+                throw new McpConfigException(Loc.Source("The edit did not produce a valid configuration, so nothing was written."));
             var backup = exists ? Backup(target.ConfigPath) : null;
             WriteAtomically(target.ConfigPath, updated, hadBom, exists);
             return new McpConfigChange(true, backup);
@@ -93,7 +94,7 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
     private string? Replace(McpClientTarget target, string text)
     {
         var status = InspectText(target, text, _spec);
-        if (status.State == McpClientState.Unreadable) throw new McpConfigException(status.Detail ?? "The configuration cannot be read.");
+        if (status.State == McpClientState.Unreadable) throw new McpConfigException(status.Detail ?? Loc.Source("The configuration cannot be read."));
         if (status.State != McpClientState.ConfiguredDifferentCommand) return null;
         var userEnv = target.Format == McpConfigFormat.Toml ? TomlConfigEditor.UserEnv(text) : JsonConfigEditor.UserEnv(target, text);
         var removed = Edit(target, text, add: false);
@@ -117,7 +118,7 @@ public sealed class McpClientConfigurator(Func<DateTime>? clock = null, McpServe
         var bytes = File.ReadAllBytes(path);
         var hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
         if (!StrictUtf8.TryDecode(bytes, out var text))
-            throw new McpConfigException($"{Path.GetFileName(path)} is not UTF-8 text, so it is left untouched. Save it as UTF-8 and try again.");
+            throw new McpConfigException(Loc.Source("{0} is not UTF-8 text, so it is left untouched. Save it as UTF-8 and try again.", Path.GetFileName(path)));
         return (hasBom ? text.Substring(1) : text, hasBom);
     }
 

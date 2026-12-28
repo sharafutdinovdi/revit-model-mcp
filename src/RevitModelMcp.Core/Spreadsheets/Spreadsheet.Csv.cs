@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Spreadsheets;
 
@@ -26,7 +27,7 @@ public static partial class Spreadsheet
         }
         catch (DecoderFallbackException exception)
         {
-            throw new InvalidDataException("Save the CSV as UTF-8 or UTF-16 and choose it again.", exception);
+            throw new InvalidDataException(Loc.Source("Save the CSV as UTF-8 or UTF-16 and choose it again."), exception);
         }
         input.Position = dataStart;
         using var reader = new StreamReader(input, encoding, false, 4096, true);
@@ -56,7 +57,7 @@ public static partial class Spreadsheet
                     else Append(character);
                     continue;
                 }
-                if (character == '\0') throw new InvalidDataException("This is not a text CSV file. Save it as CSV and choose it again.");
+                if (character == '\0') throw new InvalidDataException(Loc.Source("This is not a text CSV file. Save it as CSV and choose it again."));
                 if (character == separator || character is '\r' or '\n')
                 {
                     FinishCell();
@@ -65,16 +66,16 @@ public static partial class Spreadsheet
                     FinishRow();
                 }
                 else if (closed || character == '"' && hasField)
-                    throw new InvalidDataException("CSV quoting is invalid.");
+                    throw new InvalidDataException(Loc.Source("CSV quoting is invalid."));
                 else if (character == '"') quoted = hasField = true;
                 else Append(character);
             }
         }
         catch (DecoderFallbackException exception)
         {
-            throw new InvalidDataException("Save the CSV as UTF-8 or UTF-16 and choose it again.", exception);
+            throw new InvalidDataException(Loc.Source("Save the CSV as UTF-8 or UTF-16 and choose it again."), exception);
         }
-        if (quoted && !closed) throw new InvalidDataException("CSV contains an unclosed quoted field.");
+        if (quoted && !closed) throw new InvalidDataException(Loc.Source("CSV contains an unclosed quoted field."));
         if (hasField || row.Count != 0)
         {
             FinishCell();
@@ -84,15 +85,15 @@ public static partial class Spreadsheet
 
         void Append(char value)
         {
-            if (value == '\0') throw new InvalidDataException("This is not a text CSV file. Save it as CSV and choose it again.");
-            if (cell.Length == MaxCellLength) throw new InvalidDataException("CSV exceeds the cell length limit.");
+            if (value == '\0') throw new InvalidDataException(Loc.Source("This is not a text CSV file. Save it as CSV and choose it again."));
+            if (cell.Length == MaxCellLength) throw new InvalidDataException(Loc.Source("CSV exceeds the cell length limit."));
             hasField = true;
             cell.Append(value);
         }
 
         void FinishCell()
         {
-            if (row.Count == MaxColumns) throw new InvalidDataException("CSV exceeds the column limit.");
+            if (row.Count == MaxColumns) throw new InvalidDataException(Loc.Source("CSV exceeds the column limit."));
             var text = cell.ToString();
             row.Add(rows.Count == 0 || quoted || !inferValues ? text : CsvValue(text));
             cell.Clear();
@@ -118,7 +119,7 @@ public static partial class Spreadsheet
         while (reader.Read() is var next && next >= 0)
         {
             if (++length > MaxColumns * (2 * MaxCellLength + 3))
-                throw new InvalidDataException("The CSV header is too large.");
+                throw new InvalidDataException(Loc.Source("The CSV header is too large."));
             if ((length & 4095) == 0) token.ThrowIfCancellationRequested();
             if (next == '"') quoted = !quoted;
             if (quoted) continue;

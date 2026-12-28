@@ -1,9 +1,11 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Tools;
 using Grid = System.Windows.Controls.Grid;
 using WpfVisibility = System.Windows.Visibility;
@@ -15,8 +17,8 @@ public partial class CatalogueWindow
     private static string FailureText(Exception exception) => exception switch
     {
         HttpRequestException or IOException or TimeoutException or TaskCanceledException =>
-            "The catalog could not be reached. Check your connection and try again. " + exception.Message,
-        _ => exception.Message
+            Loc.F("The catalog could not be reached. Check your connection and try again. {0}", Loc.Message(exception.Message)),
+        _ => Loc.Message(exception.Message)
     };
 
     private async Task LoadCatalogAsync()
@@ -49,13 +51,13 @@ public partial class CatalogueWindow
         CatalogList.Children.Clear();
         if (_catalogState is CatalogState.Idle or CatalogState.Loading)
         {
-            CatalogList.Children.Add(Text("Checking catalog...", muted: true));
+            CatalogList.Children.Add(Text(Loc.T("Checking catalog..."), muted: true));
             return;
         }
         if (_catalogState == CatalogState.Failed)
         {
-            CatalogList.Children.Add(Text(_catalogError ?? "The catalog could not be loaded.", muted: true));
-            var retry = Button("Try again", () => _ = LoadCatalogAsync(), "MyTools.Catalog.Retry", "SecondaryButton");
+            CatalogList.Children.Add(Text(_catalogError ?? Loc.T("The catalog could not be loaded."), muted: true));
+            var retry = Button(Loc.T("Try again"), () => _ = LoadCatalogAsync(), "MyTools.Catalog.Retry", "SecondaryButton");
             retry.HorizontalAlignment = HorizontalAlignment.Left;
             retry.Margin = new Thickness(0, 8, 0, 0);
             CatalogList.Children.Add(retry);
@@ -68,13 +70,13 @@ public partial class CatalogueWindow
             entry.Description.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
             .OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(entry => entry.Id, StringComparer.Ordinal).ToArray();
         if (shown.Length == 0)
-            CatalogList.Children.Add(Text(_catalog!.Count == 0 ? "The catalog has no packs yet." : "No matching packs", muted: true));
-        var installRefusal = PackCatalogueActions.InstallRefusal();
+            CatalogList.Children.Add(Text(_catalog!.Count == 0 ? Loc.T("The catalog has no packs yet.") : Loc.T("No matching packs"), muted: true));
+        var installRefusal = Loc.Message(PackCatalogueActions.InstallRefusal());
         foreach (var official in new[] { true, false })
         {
             var group = shown.Where(entry => PackCatalog.IsOfficial(entry) == official).ToArray();
             if (group.Length == 0) continue;
-            var heading = CatalogueChrome.Text(this, official ? "Official" : "Community", "Caption");
+            var heading = CatalogueChrome.Text(this, official ? Loc.T("Official") : Loc.T("Community"), "Caption");
             heading.FontWeight = FontWeights.SemiBold;
             heading.Margin = new Thickness(12, CatalogList.Children.Count == 0 ? 0 : 16, 0, 4);
             CatalogList.Children.Add(heading);
@@ -88,15 +90,15 @@ public partial class CatalogueWindow
         Button button;
         if (status == PackCatalogStatus.Installed)
         {
-            var removeRefusal = EditRefusal("delete-tool");
-            button = Button("Remove", () => RemoveCatalogPack(entry.Id), $"Catalog.{entry.Id}.Remove", "SecondaryButton");
+            var removeRefusal = Loc.Message(EditRefusal("delete-tool"));
+            button = Button(Loc.T("Remove"), () => RemoveCatalogPack(entry.Id), $"Catalog.{entry.Id}.Remove", "SecondaryButton");
             button.IsEnabled = removeRefusal is null && _downloadingId is null;
             button.ToolTip = removeRefusal;
         }
         else
         {
             var update = status == PackCatalogStatus.UpdateAvailable;
-            button = Button(update ? "Update & Review" : "Download & Review", () => _ = DownloadAsync(entry), $"Catalog.{entry.Id}.Download", "PrimaryButton");
+            button = Button(update ? Loc.T("Update & Review") : Loc.T("Download & Review"), () => _ = DownloadAsync(entry), $"Catalog.{entry.Id}.Download", "PrimaryButton");
             button.IsEnabled = installRefusal is null && _downloadingId is null;
             button.ToolTip = installRefusal;
         }
@@ -105,9 +107,9 @@ public partial class CatalogueWindow
         ToolTipService.SetShowOnDisabled(button, true);
         var label = status switch
         {
-            PackCatalogStatus.Installed => "Installed",
-            PackCatalogStatus.UpdateAvailable => "Update available",
-            _ => "Available"
+            PackCatalogStatus.Installed => Loc.T("Installed"),
+            PackCatalogStatus.UpdateAvailable => Loc.T("Update available"),
+            _ => Loc.T("Available")
         };
         var badge = CatalogueChrome.Badge(CatalogueChrome.Text(this, label, "Caption"),
             status == PackCatalogStatus.UpdateAvailable ? "Link" : "Muted", "SelectedTint");
@@ -119,11 +121,11 @@ public partial class CatalogueWindow
         title.Children.Add(badge);
         var info = new StackPanel { Children = { title } };
         var installed = InstalledVersion(entry.Id);
-        var compatibility = PackCatalog.CompatibilitySummary(entry);
-        if (installed is not null && status == PackCatalogStatus.UpdateAvailable) compatibility += $" (installed v{installed})";
+        var compatibility = Loc.Message(PackCatalog.CompatibilitySummary(entry));
+        if (installed is not null && status == PackCatalogStatus.UpdateAvailable) compatibility += " " + Loc.F("(installed v{0})", installed);
         var author = new TextBlock();
         author.SetResourceReference(TextBlock.StyleProperty, "Caption");
-        author.Inlines.Add(new Run("By " + entry.Publisher));
+        author.Inlines.Add(new Run(string.Format(CultureInfo.CurrentCulture, Loc.T("By {0}", "author"), entry.Publisher)));
         if (SourceLink(entry) is { } link)
         {
             author.Inlines.Add(new Run("  "));
@@ -132,7 +134,7 @@ public partial class CatalogueWindow
         info.Children.Add(author);
         info.Children.Add(CatalogueChrome.Text(this, compatibility, "Caption"));
         info.Children.Add(CatalogueChrome.Text(this, entry.Description, "Caption"));
-        info.Children.Add(CatalogueChrome.Text(this, PackCatalog.CapabilitySummary(entry.Capabilities), "Caption"));
+        info.Children.Add(CatalogueChrome.Text(this, Loc.Message(PackCatalog.CapabilitySummary(entry.Capabilities)), "Caption"));
         var line = new DockPanel { Margin = new Thickness(0, 8, 0, 8) };
         DockPanel.SetDock(button, Dock.Right);
         line.Children.Add(button);
@@ -148,13 +150,13 @@ public partial class CatalogueWindow
         if (url is null) return null;
         try { PackCatalog.ValidateDownloadUrl(url); }
         catch (ArgumentException) { return null; }
-        var link = new Hyperlink(new Run("Source")) { NavigateUri = new Uri(url) };
+        var link = new Hyperlink(new Run(Loc.T("Source", "link to the source code"))) { NavigateUri = new Uri(url) };
         link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Link");
         link.RequestNavigate += (_, args) =>
         {
             args.Handled = true;
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-            catch (System.ComponentModel.Win32Exception) { SetNotice("Open this address in your browser: " + url, true); }
+            catch (System.ComponentModel.Win32Exception) { SetNotice(Loc.F("Open this address in your browser: {0}", url), true); }
         };
         return link;
     }
@@ -166,7 +168,7 @@ public partial class CatalogueWindow
         var result = PackCatalogueActions.Remove(_application, this, manifest);
         if (result is null) return;
         Refresh();
-        SetNotice(result);
+        SetNotice(Loc.Message(result));
     }
 
     private async Task DownloadAsync(PackCatalogIndexEntry entry)
@@ -176,7 +178,7 @@ public partial class CatalogueWindow
         try
         {
             if (PackCatalogueActions.InstallRefusal() is string refusal) throw new InvalidOperationException(refusal);
-            SetNotice($"Downloading {entry.Name} {entry.Version}...");
+            SetNotice(Loc.F("Downloading {0} {1}...", entry.Name, entry.Version));
             Render();
             var bytes = await PackCatalog.FetchAsync(entry.DownloadUrl, PackCatalog.MaxPackBytes, CancellationToken.None);
             if (_closed) return;
@@ -186,11 +188,11 @@ public partial class CatalogueWindow
             var result = PackCatalogueActions.ReviewDownloaded(_application, this, Path.GetFileName(saved), bytes);
             if (result is null)
             {
-                SetNotice($"Nothing was installed. The verified download is saved as {saved}.");
+                SetNotice(Loc.F("Nothing was installed. The verified download is saved as {0}.", saved));
                 return;
             }
             Refresh();
-            SetNotice(result);
+            SetNotice(Loc.Message(result));
         }
         catch (Exception exception) when (!_closed) { SetNotice(FailureText(exception), true); }
         finally

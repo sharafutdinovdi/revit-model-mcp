@@ -2,6 +2,7 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Text.RegularExpressions;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 
 namespace RevitModelMcp.Core.Control;
@@ -135,13 +136,18 @@ public static class ApiGotchas
     /// <summary>Explains why a script cannot start when its run must roll back, or returns null when it can.</summary>
     public static string? RollbackRefusal(IEnumerable<ScriptWarning> warnings) =>
         warnings.FirstOrDefault(warning => warning.RuleId == DeferredCallRuleId) is not { } deferred ? null
-            : $"The script did not run: {deferred.Member}{(deferred.Line is int line ? $" on line {line}" : "")} queues a command that Revit runs after the rollback, " +
-              "so a dry run or read-mode tool would still change Revit. Remove the call.";
+            : deferred.Line is int line
+                ? Loc.Source("The script did not run: {0} on line {1} queues a command that Revit runs after the rollback, " +
+                    "so a dry run or read-mode tool would still change Revit. Remove the call.", deferred.Member, line)
+                : Loc.Source("The script did not run: {0} queues a command that Revit runs after the rollback, " +
+                    "so a dry run or read-mode tool would still change Revit. Remove the call.", deferred.Member);
 
     /// <summary>Lists warnings as plain text for an approval window, or returns an empty string.</summary>
     public static string ReviewText(IReadOnlyCollection<ScriptWarning>? warnings) => warnings is not { Count: > 0 } ? string.Empty
-        : "\nAPI warnings:" + string.Concat(warnings.Select(warning =>
-            "\n- " + (warning.Line is int line ? $"Line {line}: " : "") + $"{warning.Member} ({warning.RuleId}): {warning.Message}"));
+        : "\n" + Loc.T("API warnings:") + string.Concat(warnings.Select(warning =>
+            "\n- " + (warning.Line is int line
+                ? Loc.F("Line {0}: {1}", line, $"{warning.Member} ({warning.RuleId}): {Loc.Message(warning.Message)}")
+                : $"{warning.Member} ({warning.RuleId}): {Loc.Message(warning.Message)}")));
 
     /// <summary>Builds a warning for one rule; the semantic analyzer path supplies its own line and member.</summary>
     public static ScriptWarning ToWarning(ApiGotcha rule, string member, int? line) => new()

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Xml;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Spreadsheets;
 
@@ -17,7 +18,7 @@ public static partial class Spreadsheet
     private static SpreadsheetTable ReadWorkbook(Stream input, string? sheetName, CancellationToken cancellationToken)
     {
         using var archive = new ZipArchive(input, ZipArchiveMode.Read, true);
-        if (archive.Entries.Count > 256) throw new InvalidDataException("Workbook has too many ZIP entries.");
+        if (archive.Entries.Count > 256) throw new InvalidDataException(Loc.Source("Workbook has too many ZIP entries."));
         var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
         long declaredBytes = 0;
         foreach (var entry in archive.Entries)
@@ -25,14 +26,14 @@ public static partial class Spreadsheet
             ValidatePart(entry.FullName.TrimEnd('/'));
             if (entry.FullName.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) &&
                 entry.FullName.IndexOf("vba", StringComparison.OrdinalIgnoreCase) >= 0)
-                throw new InvalidDataException("Remove macros and save the workbook as XLSX.");
-            if (!entries.TryAdd(entry.FullName, entry)) throw new InvalidDataException("Workbook has duplicate ZIP entries.");
+                throw new InvalidDataException(Loc.Source("Remove macros and save the workbook as XLSX."));
+            if (!entries.TryAdd(entry.FullName, entry)) throw new InvalidDataException(Loc.Source("Workbook has duplicate ZIP entries."));
             if (entry.Length > MaxEntryBytes || (declaredBytes += entry.Length) > MaxExpandedBytes) ExpansionExceeded();
         }
 
         var expandedBytes = 0;
         var workbookPart = FindPart(Relationships("_rels/.rels"), "officeDocument");
-        if (workbookPart is null) throw new InvalidDataException("Workbook relationship is missing.");
+        if (workbookPart is null) throw new InvalidDataException(Loc.Source("Workbook relationship is missing."));
         var separator = workbookPart.LastIndexOf('/');
         var workbookFolder = workbookPart.Substring(0, separator + 1);
         var workbookName = workbookPart.Substring(separator + 1);
@@ -45,16 +46,16 @@ public static partial class Spreadsheet
             if (Is(reader, "workbookPr") && reader.Depth == 1)
                 epoch1904 = reader.GetAttribute("date1904") is "1" or "true";
             if (!Is(reader, "sheet") || reader.Depth != 2) return;
-            if (sheets.Count == 32) throw new InvalidDataException("Workbook has too many sheets.");
+            if (sheets.Count == 32) throw new InvalidDataException(Loc.Source("Workbook has too many sheets."));
             var name = reader.GetAttribute("name");
             if (string.IsNullOrWhiteSpace(name) || !sheetNames.Add(name!))
-                throw new InvalidDataException("The workbook contains a missing or duplicate worksheet name.");
+                throw new InvalidDataException(Loc.Source("The workbook contains a missing or duplicate worksheet name."));
             sheets.Add((name, reader.GetAttribute("id", DocumentRelationships)));
         });
         var selected = sheetName is null ? 0 : sheets.FindIndex(sheet => string.Equals(sheet.Name, sheetName, StringComparison.OrdinalIgnoreCase));
         if (selected < 0)
-            throw new InvalidDataException($"The workbook has no {sheetName} sheet. Rename the worksheet or choose another workbook.");
-        if (sheets.Count == 0) throw new InvalidDataException("This workbook has no worksheet.");
+            throw new InvalidDataException(Loc.Source("The workbook has no {0} sheet. Rename the worksheet or choose another workbook.", sheetName));
+        if (sheets.Count == 0) throw new InvalidDataException(Loc.Source("This workbook has no worksheet."));
 
         var sharedStrings = new List<string>();
         var sharedPart = FindPart(workbookRelationships, "sharedStrings");
@@ -64,7 +65,7 @@ public static partial class Spreadsheet
             Visit(sharedPart, reader =>
             {
                 if (!Is(reader, "si") || reader.Depth != 1) return;
-                if (sharedStrings.Count == MaxCells) throw new InvalidDataException("Workbook has too many shared strings.");
+                if (sharedStrings.Count == MaxCells) throw new InvalidDataException(Loc.Source("Workbook has too many shared strings."));
                 var text = ReadTextRuns(reader);
                 sharedBudget.AddText(text);
                 sharedStrings.Add(text);
@@ -78,10 +79,10 @@ public static partial class Spreadsheet
         for (var sheetIndex = 0; sheetIndex < sheets.Count; sheetIndex++)
         {
             if (sheets[sheetIndex].Id is not string sheetId || !workbookRelationships.TryGetValue(sheetId, out var sheet))
-                throw new InvalidDataException("A worksheet is missing from the workbook.");
+                throw new InvalidDataException(Loc.Source("A worksheet is missing from the workbook."));
             if (sheet.Type != DocumentRelationships + "/worksheet")
             {
-                if (sheetIndex == selected) throw new InvalidDataException("Choose a workbook with a data worksheet.");
+                if (sheetIndex == selected) throw new InvalidDataException(Loc.Source("Choose a workbook with a data worksheet."));
                 continue;
             }
             var lastRow = 0;
@@ -92,7 +93,7 @@ public static partial class Spreadsheet
                 var rowNumber = lastRow + 1;
                 if (reader.GetAttribute("r") is string rowReference &&
                     (!int.TryParse(rowReference, NumberStyles.None, CultureInfo.InvariantCulture, out rowNumber) || rowNumber <= lastRow || rowNumber > MaxRows))
-                    throw new InvalidDataException("Worksheet row reference is out of order or exceeds the row limit.");
+                    throw new InvalidDataException(Loc.Source("Worksheet row reference is out of order or exceeds the row limit."));
                 while (++lastRow < rowNumber) Add([], keep);
                 var row = new List<object?>();
                 using var cells = reader.ReadSubtree();
@@ -102,7 +103,7 @@ public static partial class Spreadsheet
                     if (!Is(cells, "c") || cells.Depth != 1) continue;
                     var reference = cells.GetAttribute("r");
                     var column = reference is null ? row.Count : ReadColumn(reference, rowNumber);
-                    if (column < row.Count || column >= MaxColumns) throw new InvalidDataException("Worksheet cell reference is out of order or exceeds the column limit.");
+                    if (column < row.Count || column >= MaxColumns) throw new InvalidDataException(Loc.Source("Worksheet cell reference is out of order or exceeds the column limit."));
                     while (row.Count < column) row.Add(null);
                     row.Add(ReadCell(cells, sharedStrings, dates));
                 }
@@ -135,7 +136,7 @@ public static partial class Spreadsheet
             foreach (var relation in relationships.Values)
             {
                 if (relation.Type != relationshipType) continue;
-                if (target is not null) throw new InvalidDataException("The workbook has duplicate relationships for a required part.");
+                if (target is not null) throw new InvalidDataException(Loc.Source("The workbook has duplicate relationships for a required part."));
                 target = relation.Target;
             }
             return target;
@@ -147,14 +148,14 @@ public static partial class Spreadsheet
             Visit(part, reader =>
             {
                 if (reader.NodeType != XmlNodeType.Element || reader.Depth != 1 || reader.LocalName != "Relationship" || reader.NamespaceURI != PackageRelationships) return;
-                var id = reader.GetAttribute("Id") ?? throw new InvalidDataException("Relationship ID is missing.");
-                var target = reader.GetAttribute("Target") ?? throw new InvalidDataException("Relationship target is missing.");
-                var type = reader.GetAttribute("Type") ?? throw new InvalidDataException("Relationship type is missing.");
+                var id = reader.GetAttribute("Id") ?? throw new InvalidDataException(Loc.Source("Relationship ID is missing."));
+                var target = reader.GetAttribute("Target") ?? throw new InvalidDataException(Loc.Source("Relationship target is missing."));
+                var type = reader.GetAttribute("Type") ?? throw new InvalidDataException(Loc.Source("Relationship type is missing."));
                 if (!type.StartsWith(DocumentRelationships + "/", StringComparison.Ordinal) ||
                     type.Substring(DocumentRelationships.Length + 1) is not ("officeDocument" or "worksheet" or "sharedStrings" or "chartsheet" or "styles")) return;
                 target = target.StartsWith("/", StringComparison.Ordinal) ? target.Substring(1) : folder + target;
                 ValidatePart(target);
-                if (!relationships.TryAdd(id, (type, target))) throw new InvalidDataException("Relationship ID is duplicated.");
+                if (!relationships.TryAdd(id, (type, target))) throw new InvalidDataException(Loc.Source("Relationship ID is duplicated."));
             });
             return relationships;
         }
@@ -167,7 +168,7 @@ public static partial class Spreadsheet
 
         void Visit(string part, Action<XmlReader> process)
         {
-            if (!entries.Remove(part, out var entry)) throw new InvalidDataException("A required workbook part is missing or reused.");
+            if (!entries.Remove(part, out var entry)) throw new InvalidDataException(Loc.Source("A required workbook part is missing or reused."));
             ReadXml(entry, process);
         }
 
@@ -188,19 +189,19 @@ public static partial class Spreadsheet
                     if (reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == PackageRelationships &&
                         reader.LocalName == "Relationship" && reader.GetAttribute("TargetMode") is string mode &&
                         string.Equals(mode, "External", StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("Remove external links from the workbook and choose it again.");
+                        throw new InvalidDataException(Loc.Source("Remove external links from the workbook and choose it again."));
                     if (reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == ContentTypes &&
                         reader.GetAttribute("ContentType") is string type &&
                         (type.IndexOf("macroEnabled", StringComparison.OrdinalIgnoreCase) >= 0 || type.IndexOf("vbaProject", StringComparison.OrdinalIgnoreCase) >= 0))
-                        throw new InvalidDataException("Remove macros and save the workbook as XLSX.");
+                        throw new InvalidDataException(Loc.Source("Remove macros and save the workbook as XLSX."));
                     if (Is(reader, "f"))
-                        throw new InvalidDataException("The workbook contains formulas. Replace formulas with values and choose it again.");
+                        throw new InvalidDataException(Loc.Source("The workbook contains formulas. Replace formulas with values and choose it again."));
                     process(reader);
                 }
             }
             catch (XmlException exception)
             {
-                throw new InvalidDataException("Workbook XML is invalid or contains a prohibited DTD.", exception);
+                throw new InvalidDataException(Loc.Source("Workbook XML is invalid or contains a prohibited DTD."), exception);
             }
         }
     }
@@ -210,14 +211,14 @@ public static partial class Spreadsheet
 
     private static void CheckDepth(XmlReader reader, int parentDepth = 0)
     {
-        if (reader.Depth + parentDepth > 32) throw new InvalidDataException("Workbook XML exceeds the depth limit.");
+        if (reader.Depth + parentDepth > 32) throw new InvalidDataException(Loc.Source("Workbook XML exceeds the depth limit."));
     }
 
     private static void ValidatePart(string name)
     {
         if (name.Contains('\\') || name.Contains(':') || name.Contains('%') || name.Contains('?') || name.Contains('#') ||
             name.Split('/').Any(part => part is "" or "." or ".."))
-            throw new InvalidDataException("Workbook contains an invalid ZIP part name or relationship.");
+            throw new InvalidDataException(Loc.Source("Workbook contains an invalid ZIP part name or relationship."));
     }
 
     private static int ReadColumn(string reference, int row)
@@ -227,10 +228,10 @@ public static partial class Spreadsheet
         while (index < reference.Length && reference[index] is >= 'A' and <= 'Z')
         {
             column = column * 26 + reference[index++] - 'A' + 1;
-            if (column > MaxColumns) throw new InvalidDataException("Worksheet exceeds the column limit.");
+            if (column > MaxColumns) throw new InvalidDataException(Loc.Source("Worksheet exceeds the column limit."));
         }
         if (column == 0 || !int.TryParse(reference.Substring(index), NumberStyles.None, CultureInfo.InvariantCulture, out var referencedRow) || referencedRow != row)
-            throw new InvalidDataException("Worksheet cell reference is invalid.");
+            throw new InvalidDataException(Loc.Source("Worksheet cell reference is invalid."));
         return column - 1;
     }
 
@@ -243,7 +244,7 @@ public static partial class Spreadsheet
         while (reader.Read())
         {
             CheckDepth(reader, 3);
-            if (Is(reader, "f")) throw new InvalidDataException("The workbook contains formulas. Replace formulas with values and choose it again.");
+            if (Is(reader, "f")) throw new InvalidDataException(Loc.Source("The workbook contains formulas. Replace formulas with values and choose it again."));
             if (reader.Depth != 1) continue;
             if (Is(reader, "is") && type == "inlineStr") text = ReadTextRuns(reader);
             else if (Is(reader, "v")) text = ReadText(reader);
@@ -252,11 +253,11 @@ public static partial class Spreadsheet
         return type switch
         {
             "s" => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var index) && index >= 0 && index < sharedStrings.Count
-                ? sharedStrings[index] : throw new InvalidDataException("Workbook contains an invalid shared string index."),
+                ? sharedStrings[index] : throw new InvalidDataException(Loc.Source("Workbook contains an invalid shared string index.")),
             "inlineStr" or "str" or "d" or "e" => text,
-            "b" => text switch { "0" => false, "1" => true, _ => throw new InvalidDataException("Workbook contains an invalid boolean cell.") },
+            "b" => text switch { "0" => false, "1" => true, _ => throw new InvalidDataException(Loc.Source("Workbook contains an invalid boolean cell.")) },
             null or "n" => text.Length == 0 ? null : dates.Format(style, Number(text)),
-            _ => throw new InvalidDataException("Workbook contains an unsupported cell type.")
+            _ => throw new InvalidDataException(Loc.Source("Workbook contains an unsupported cell type."))
         };
     }
 
@@ -272,7 +273,7 @@ public static partial class Spreadsheet
             if (Is(reader, "t") && (reader.Depth == 1 || reader.Depth == 2 && richRun))
             {
                 var run = ReadText(reader);
-                if (text.Length + run.Length > MaxCellLength) throw new InvalidDataException("Workbook exceeds the cell length limit.");
+                if (text.Length + run.Length > MaxCellLength) throw new InvalidDataException(Loc.Source("Workbook exceeds the cell length limit."));
                 text.Append(run);
             }
         }
@@ -286,7 +287,7 @@ public static partial class Spreadsheet
         while (reader.Read())
         {
             if (reader.Depth > 1 || reader.Depth == 1 && reader.NodeType == XmlNodeType.Element)
-                throw new InvalidDataException("A cell value contains invalid XML markup.");
+                throw new InvalidDataException(Loc.Source("A cell value contains invalid XML markup."));
             if (reader.NodeType is not (XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)) continue;
             var remaining = MaxCellLength - text.Length;
             var buffer = new char[256];
@@ -294,14 +295,14 @@ public static partial class Spreadsheet
             while ((count = reader.ReadValueChunk(buffer, 0, Math.Min(buffer.Length, remaining + 1))) != 0)
             {
                 remaining -= count;
-                if (remaining < 0) throw new InvalidDataException("Workbook exceeds the cell length limit.");
+                if (remaining < 0) throw new InvalidDataException(Loc.Source("Workbook exceeds the cell length limit."));
                 text.Append(buffer, 0, count);
             }
         }
         return text.ToString();
     }
 
-    private static void ExpansionExceeded() => throw new InvalidDataException("Workbook exceeds the ZIP expansion limit.");
+    private static void ExpansionExceeded() => throw new InvalidDataException(Loc.Source("Workbook exceeds the ZIP expansion limit."));
 
     private sealed class EntryStream(Stream? input, Action<int> countBytes, Stream? output = null, ZipArchiveEntry? entry = null, long limit = MaxEntryBytes) : Stream
     {
@@ -330,7 +331,7 @@ public static partial class Spreadsheet
             catch (InvalidDataException) when (entry is not null)
             {
                 // Runtimes verify the declared CRC and size themselves and fail with their own message.
-                throw new InvalidDataException("Workbook ZIP expansion does not match its declared entry.");
+                throw new InvalidDataException(Loc.Source("Workbook ZIP expansion does not match its declared entry."));
             }
             Count(read);
             if (entry is null) return read;
@@ -345,7 +346,7 @@ public static partial class Spreadsheet
 #if !NETFRAMEWORK
             valid &= ~_crc == entry.Crc32;
 #endif
-            if (!valid) throw new InvalidDataException("Workbook ZIP expansion does not match its declared entry.");
+            if (!valid) throw new InvalidDataException(Loc.Source("Workbook ZIP expansion does not match its declared entry."));
             return read;
         }
         public override void Write(byte[] buffer, int offset, int count)
@@ -373,7 +374,7 @@ public static partial class Spreadsheet
             if ((_bytes += count) > limit)
             {
                 if (limit == MaxEntryBytes) ExpansionExceeded();
-                throw new InvalidDataException("The output exceeds its file size limit.");
+                throw new InvalidDataException(Loc.Source("The output exceeds its file size limit."));
             }
             countBytes(count);
         }

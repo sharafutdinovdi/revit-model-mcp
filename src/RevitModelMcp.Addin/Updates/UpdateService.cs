@@ -10,6 +10,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using RevitModelMcp.Activity;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Updates;
 using RevitModelMcp.Policy;
 
@@ -41,7 +42,7 @@ internal static class UpdateService
             using var mutex = new Mutex(false, @"Local\RevitModelMcp.UpdateCheck");
             if (!mutex.WaitOne(0))
             {
-                if (manual) ActivityRecorder.RecordSystemNotice("An update check is already running.");
+                if (manual) ActivityRecorder.RecordSystemNotice(Loc.Source("An update check is already running."));
                 return;
             }
             try { Check(manual, ref checkResult); }
@@ -57,7 +58,7 @@ internal static class UpdateService
         {
             checkResult = $"failed ({exception.GetType().Name})";
             PluginLog.Warn($"Update check failed. Type='{exception.GetType().Name}'.");
-            ActivityRecorder.RecordSystemNotice($"Update check failed: {exception.GetType().Name}.", failed: true);
+            ActivityRecorder.RecordSystemNotice(Loc.Source("Update check failed: {0}.", exception.GetType().Name), failed: true);
         }
         finally
         {
@@ -77,19 +78,21 @@ internal static class UpdateService
             var outcome = UpdatePolicy.ClassifyInstallerExit(result.ExitCode);
             if (result.Waiting)
             {
-                ActivityRecorder.RecordSystemNotice(result.Notice ?? "Close your AI app to finish updating.", resultReleaseUrl);
+                ActivityRecorder.RecordSystemNotice(result.Notice ?? Loc.Source("Close your AI app to finish updating."), resultReleaseUrl);
                 state.ReportedResultTime = result.Time;
                 WriteJson(statePath, state);
             }
             else
             {
+                var reason = result.Reason ?? FailureReason(result.ExitCode);
                 var message = outcome switch
                 {
-                    InstallerOutcome.Succeeded => $"Updated to {result.Version}",
-                    InstallerOutcome.SucceededRestartRequired => $"Updated to {result.Version}. Restart the computer to finish the update.",
-                    _ => $"Update to {result.Version} failed: {result.Reason ?? FailureReason(result.ExitCode)}"
+                    InstallerOutcome.Succeeded => Loc.Source("Updated to {0}", result.Version),
+                    InstallerOutcome.SucceededRestartRequired => Loc.Source("Updated to {0}. Restart the computer to finish the update.", result.Version),
+                    _ => Loc.Source("Update to {0} failed: {1}", result.Version, reason)
                 };
-                ActivityRecorder.RecordSystemNotice(message, resultReleaseUrl, outcome == InstallerOutcome.Failed);
+                ActivityRecorder.RecordSystemNotice(message, resultReleaseUrl, outcome == InstallerOutcome.Failed,
+                    outcome == InstallerOutcome.Failed ? Loc.F("Update to {0} failed: {1}", result.Version, Loc.Message(reason)) : null);
                 state.ReportedResultTime = result.Time;
                 state.QueuedVersion = null;
                 if (outcome == InstallerOutcome.Failed)
@@ -113,7 +116,7 @@ internal static class UpdateService
             Environment.GetEnvironmentVariable("REVIT_MCP_NO_UPDATE_CHECK")));
         if (mode == UpdateMode.Off)
         {
-            if (manual) ActivityRecorder.RecordSystemNotice("Update checks are disabled by the configured update policy.");
+            if (manual) ActivityRecorder.RecordSystemNotice(Loc.Source("Update checks are disabled by the configured update policy."));
             return;
         }
         if (state.QueuedVersion is not null)
@@ -122,7 +125,7 @@ internal static class UpdateService
             {
                 using (runningUpdater)
                 {
-                    if (manual) ActivityRecorder.RecordSystemNotice("An update is already queued. Close Revit to finish installing it.");
+                    if (manual) ActivityRecorder.RecordSystemNotice(Loc.Source("An update is already queued. Close Revit to finish installing it."));
                     return;
                 }
             }
@@ -141,7 +144,7 @@ internal static class UpdateService
         if (!UpdatePolicy.IsNewerStable(InstalledVersion(), release.TagName, release.Draft, release.Prerelease))
         {
             checkResult = "up to date";
-            if (manual) ActivityRecorder.RecordSystemNotice("No newer stable Model MCP release is available.");
+            if (manual) ActivityRecorder.RecordSystemNotice(Loc.Source("No newer stable Model MCP release is available."));
             return;
         }
         checkResult = $"update available {release.TagName.TrimStart('v', 'V')}";
@@ -149,7 +152,7 @@ internal static class UpdateService
         var blocked = state.BlockedVersions.ToDictionary(item => item.Version, item => item.Until);
         if (UpdatePolicy.IsBlocked(release.TagName, blocked, now))
         {
-            if (manual) ActivityRecorder.RecordSystemNotice("This update is temporarily blocked after a failed installation or checksum check.", failed: true);
+            if (manual) ActivityRecorder.RecordSystemNotice(Loc.Source("This update is temporarily blocked after a failed installation or checksum check."), failed: true);
             return;
         }
         var releaseUrl = UpdatePolicy.IsAllowedDownloadUrl(release.HtmlUrl, feed) ? release.HtmlUrl :
@@ -157,8 +160,10 @@ internal static class UpdateService
         if (mode == UpdateMode.Notify)
         {
             if (!manual && state.NotifiedVersion == release.TagName) return;
-            var hint = perUser ? " To install updates automatically, set \"updateMode\": \"auto\" in %LOCALAPPDATA%\\RevitModelMcp\\settings.json." : string.Empty;
-            ActivityRecorder.RecordSystemNotice($"Update available: {release.TagName.TrimStart('v', 'V')}.{hint}", releaseUrl);
+            var available = release.TagName.TrimStart('v', 'V');
+            ActivityRecorder.RecordSystemNotice(perUser
+                ? Loc.Source("Update available: {0}. To install updates automatically, set \"updateMode\": \"auto\" in %LOCALAPPDATA%\\RevitModelMcp\\settings.json.", available)
+                : Loc.Source("Update available: {0}.", available), releaseUrl);
             state.NotifiedVersion = release.TagName;
             WriteJson(statePath, state);
             return;
@@ -169,7 +174,7 @@ internal static class UpdateService
         var checksumAsset = release.Assets.FirstOrDefault(asset => asset.Name == "SHA256SUMS.txt");
         if (msiAsset is null || checksumAsset is null)
         {
-            ActivityRecorder.RecordSystemNotice($"Update to {release.TagName} failed: release assets are missing.", releaseUrl, true);
+            ActivityRecorder.RecordSystemNotice(Loc.Source("Update to {0} failed: release assets are missing.", release.TagName), releaseUrl, true);
             return;
         }
         UpdatePolicy.EnsureAllowedDownloadUrl(msiAsset.Url, feed);
@@ -183,7 +188,7 @@ internal static class UpdateService
         var expected = UpdatePolicy.ParseChecksum(checksumText, msiAsset.Name);
         if (expected is null)
         {
-            ActivityRecorder.RecordSystemNotice($"Update to {release.TagName} failed: MSI checksum is missing.", releaseUrl, true);
+            ActivityRecorder.RecordSystemNotice(Loc.Source("Update to {0} failed: MSI checksum is missing.", release.TagName), releaseUrl, true);
             return;
         }
         var msiPath = Path.Combine(directory, msiAsset.Name);
@@ -198,7 +203,7 @@ internal static class UpdateService
                 state.BlockedVersions.RemoveAll(item => item.Version == version);
                 state.BlockedVersions.Add(new BlockedVersion { Version = version, Until = now + UpdatePolicy.BlockDuration });
                 WriteJson(statePath, state);
-                ActivityRecorder.RecordSystemNotice($"Update to {version} failed: SHA256 checksum mismatch. This version is skipped for seven days.", releaseUrl, true);
+                ActivityRecorder.RecordSystemNotice(Loc.Source("Update to {0} failed: SHA256 checksum mismatch. This version is skipped for seven days.", version), releaseUrl, true);
                 return;
             }
         }
@@ -210,7 +215,7 @@ internal static class UpdateService
         var updaterPath = Path.Combine(Path.GetDirectoryName(assemblyPath)!, "RevitModelMcp.Updater.exe");
         if (!File.Exists(updaterPath))
         {
-            ActivityRecorder.RecordSystemNotice($"Update to {version} failed: updater is missing.", releaseUrl, true);
+            ActivityRecorder.RecordSystemNotice(Loc.Source("Update to {0} failed: updater is missing.", version), releaseUrl, true);
             return;
         }
         var stagedUpdaterPath = Path.Combine(directory, "RevitModelMcp.Updater.exe");
@@ -219,7 +224,7 @@ internal static class UpdateService
             $"\"{msiPath}\" {expected} \"{Path.Combine(directory, "install.log")}\" \"{release.TagName}\"", directory);
         state.QueuedVersion = release.TagName;
         WriteJson(statePath, state);
-        ActivityRecorder.RecordSystemNotice($"Update to {version} is ready. It will install after Revit closes.", releaseUrl);
+        ActivityRecorder.RecordSystemNotice(Loc.Source("Update to {0} is ready. It will install after Revit closes.", version), releaseUrl);
     }
 
     private static Uri FeedBase()
@@ -247,9 +252,9 @@ internal static class UpdateService
 
     private static string FailureReason(int code) => code switch
     {
-        13 => "SHA256 checksum mismatch",
-        1460 => "Revit or the bundled server was still running after seven days",
-        _ => $"installer exit code {code}"
+        13 => Loc.Source("SHA256 checksum mismatch"),
+        1460 => Loc.Source("Revit or the bundled server was still running after seven days"),
+        _ => Loc.Source("installer exit code {0}", code)
     };
 
     private static async Task<T?> RequestJsonAsync<T>(Uri uri) where T : class

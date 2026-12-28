@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Updates;
 
@@ -72,7 +73,7 @@ public static class UpdatePolicy
     }
 
     /// <summary>The text for a download or redirect target that is not allowed. It names the host, never the full URL, so no query or credentials leak.</summary>
-    public static string RefusalText(string host) => $"Update download refused: host {host} is not allowed.";
+    public static string RefusalText(string host) => Loc.Source("Update download refused: host {0} is not allowed.", host);
 
     /// <summary>Throws <see cref="UpdateDownloadRefusedException"/> naming the host when <paramref name="value"/> is not an allowed download URL.</summary>
     public static void EnsureAllowedDownloadUrl(string? value, Uri feed)

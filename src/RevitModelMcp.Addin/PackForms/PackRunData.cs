@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.IO;
+using Autodesk.Revit.DB;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Spreadsheets;
 using RevitModelMcp.Core.Tools;
@@ -16,17 +18,36 @@ internal sealed class PackField(ToolFormBlock block)
     internal string? Error { get; set; }
     internal long[]? Elements { get; set; }
     internal object? Option { get; set; } = block.Default ?? block.Choices?.FirstOrDefault();
+    private readonly string _scope = block.Kind == "elements" ? ScopeText(block.Category) : "";
     internal string Summary => Block.Kind switch
     {
-        "file" => Path.GetFileName(InputPath) ?? "No file selected",
-        "elements" => Elements is null ? $"All {ScopeName(Block.Category)} in this model" : $"{Elements.Length:N0} selected",
-        _ => Option is bool enabled ? enabled ? "On" : "Off" : Convert.ToString(Option, CultureInfo.CurrentCulture) ?? ""
+        "file" => Path.GetFileName(InputPath) ?? Loc.T("No file selected"),
+        "elements" => Elements is null ? _scope : Loc.N("{0:N0} selected", "{0:N0} selected", Elements.Length),
+        _ => Option is bool enabled ? enabled ? Loc.T("On") : Loc.T("Off") : Convert.ToString(Option, CultureInfo.CurrentCulture) ?? ""
     };
 
     internal static string[] ExtensionsFor(ToolFormBlock block) => block.Extensions ?? [];
 
-    private static string ScopeName(string? category) => category == "OST_Doors" ? "doors" :
-        category is null ? "eligible elements" : category.StartsWith("OST_", StringComparison.Ordinal) ? category.Substring(4) : category;
+    private static string ScopeText(string? category) => category switch
+    {
+        null => Loc.T("All eligible elements in this model"),
+        "OST_Doors" => Loc.T("All doors in this model"),
+        _ => Loc.F("All {0} in this model", CategoryName(category))
+    };
+
+    /// <summary>The name of a category in the language of Revit, or its code when Revit has no name for it.</summary>
+    private static string CategoryName(string category)
+    {
+        try
+        {
+            if (Enum.TryParse<BuiltInCategory>(category, out var code) && LabelUtils.GetLabelFor(code) is { Length: > 0 } name) return name;
+        }
+        catch (Exception exception)
+        {
+            PluginLog.Skipped($"category {category} display label", exception);
+        }
+        return category.StartsWith("OST_", StringComparison.Ordinal) ? category.Substring(4) : category;
+    }
 }
 
 internal sealed class PackRunArguments(string json, PackRunInputs inputs, string? outputRoot = null)
@@ -64,7 +85,7 @@ internal sealed class PackRunArguments(string json, PackRunInputs inputs, string
         var json = new ToolParameterForm(tool.Parameters).Validate(arguments);
         if ((long)System.Text.Encoding.UTF8.GetByteCount(CodeResultLimiter.ToJson(elements)) +
             System.Text.Encoding.UTF8.GetByteCount(json) > 64 * 1024)
-            throw new InvalidDataException("Too many elements were selected. Choose fewer elements.");
+            throw new InvalidDataException(Loc.Source("Too many elements were selected. Choose fewer elements."));
         return new PackRunArguments(json, inputs, outputRoot) { Form = tool.Form!, Elements = elements };
     }
 
@@ -74,12 +95,23 @@ internal sealed class PackRunArguments(string json, PackRunInputs inputs, string
         Elements.All(field => preview.Elements.TryGetValue(field.Key, out var selected) && field.Value.SequenceEqual(selected));
 }
 
-internal sealed class PackChangedInputException(PackField field) : IOException("The selected spreadsheet changed or is no longer available. Choose it again and preview again.")
+internal sealed class PackChangedInputException(PackField field) : IOException(Loc.Source("The selected spreadsheet changed or is no longer available. Choose it again and preview again."))
 {
     internal PackField Field { get; } = field;
 }
 
-internal sealed record PackRunRow(string Row, string Element, string Status, string Detail, IReadOnlyList<string>? Cells = null);
+internal sealed record PackRunRow(string Row, string Element, string Status, string Detail, IReadOnlyList<string>? Cells = null)
+{
+    public string StatusText => ShownStatus(Status);
+
+    internal static string ShownStatus(string status) => status switch
+    {
+        "Accepted" => Loc.T("Accepted"),
+        "Ready" => Loc.T("Ready"),
+        "Skipped" => Loc.T("Skipped"),
+        _ => status
+    };
+}
 
 internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, string Action, string Heading,
     IReadOnlyList<PackRunRow> Rows, IReadOnlyList<PackPublishedArtifact> Files, string? OutputError, string? Detail,
@@ -102,28 +134,30 @@ internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, str
         var publication = preview ? new PackRunPublication([], null, 0) : arguments.Artifacts.Publish(arguments.Form, cancellationToken);
         if (result is null || !result.ContainsKey("checkedCount") || !result.ContainsKey("appliedCount") || !result.ContainsKey("skippedCount"))
         {
-            if (preview) throw new InvalidDataException("The tool did not return a preview receipt with checked, applied and skipped counts.");
-            return new PackRunReceipt(0, 0, 0, "Run tool", committed ? "Model changes applied" : "Tool finished", [], publication.Files,
-                publication.Error, "The tool did not provide row counts.", committed, canUndo, CountsAvailable: false,
+            if (preview) throw new InvalidDataException(Loc.Source("The tool did not return a preview receipt with checked, applied and skipped counts."));
+            return new PackRunReceipt(0, 0, 0, Loc.T("Run tool"), committed ? Loc.T("Model changes applied") : Loc.T("Tool finished"), [], publication.Files,
+                publication.Error, Loc.T("The tool did not provide row counts."), committed, canUndo, CountsAvailable: false,
                 Omitted: (int)Math.Min(int.MaxValue, (long)omissions + publication.Omitted));
         }
 
         var checkedCount = Count("checkedCount");
         var applied = Count("appliedCount");
         var skipped = Count("skippedCount");
-        if (applied > checkedCount || skipped > checkedCount - applied) throw new InvalidDataException("The tool returned inconsistent row counts.");
+        if (applied > checkedCount || skipped > checkedCount - applied) throw new InvalidDataException(Loc.Source("The tool returned inconsistent row counts."));
         var columns = ReadColumns(result);
         var rows = result.TryGetValue("rows", out var values) && values is List<object?> sequence
             ? sequence.Select(value =>
             {
                 if (value is not List<object?> cells || cells.Count != (columns?.Length ?? 4))
-                    throw new InvalidDataException("The tool returned an invalid receipt row.");
+                    throw new InvalidDataException(Loc.Source("The tool returned an invalid receipt row."));
                 if (columns is null) return new PackRunRow(Text(cells[0]), Text(cells[1]), Text(cells[2]), Text(cells[3]));
                 var texts = cells.Select(Text).ToArray();
                 var element = Array.FindIndex(columns, name => name.Equals("Element ID", StringComparison.OrdinalIgnoreCase));
                 var status = Array.FindIndex(columns, name => name.Equals("Status", StringComparison.OrdinalIgnoreCase));
                 if (status < 0 && texts.Length > 2) status = 2;
-                return new PackRunRow(texts[0], element < 0 ? "" : texts[element], status < 0 ? "" : texts[status], texts[^1], texts);
+                var shown = texts.Select((text, index) =>
+                    columns[index].Equals("Status", StringComparison.OrdinalIgnoreCase) ? PackRunRow.ShownStatus(text) : text).ToArray();
+                return new PackRunRow(texts[0], element < 0 ? "" : texts[element], status < 0 ? "" : texts[status], texts[^1], shown);
             }).ToArray()
             : [];
         var omittedRows = Math.Max(0, checkedCount - rows.Length);
@@ -131,15 +165,16 @@ internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, str
             int.TryParse(Text(declaredOmissions), NumberStyles.None, CultureInfo.InvariantCulture, out var declaredCount))
             omittedRows = Math.Max(omittedRows, declaredCount);
         var omitted = (int)Math.Min(int.MaxValue, (long)omissions + omittedRows + publication.Omitted);
-        var detail = omitted == 0 ? null : $"{omitted:N0} details or files omitted from this receipt.";
-        return new PackRunReceipt(checkedCount, applied, skipped, Value("actionLabel") ?? "Run tool", Value("heading") ??
-            (committed ? "Model changes applied" : "Tool finished"), rows, publication.Files, publication.Error, detail, committed, canUndo,
+        var detail = omitted == 0 ? null : Loc.N("{0:N0} details or files omitted from this receipt.",
+            "{0:N0} details or files omitted from this receipt.", omitted);
+        return new PackRunReceipt(checkedCount, applied, skipped, Value("actionLabel") ?? Loc.T("Run tool"), Value("heading") ??
+            (committed ? Loc.T("Model changes applied") : Loc.T("Tool finished")), rows, publication.Files, publication.Error, detail, committed, canUndo,
             Omitted: omitted, Columns: columns);
 
         int Count(string key)
         {
             if (!int.TryParse(Text(result[key]), NumberStyles.None, CultureInfo.InvariantCulture, out var count))
-                throw new InvalidDataException("The tool returned an invalid row count.");
+                throw new InvalidDataException(Loc.Source("The tool returned an invalid row count."));
             return count;
         }
 
@@ -151,7 +186,7 @@ internal sealed record PackRunReceipt(int Checked, int Applied, int Skipped, str
         if (!result.TryGetValue("columns", out var value) || value is null) return null;
         if (value is not List<object?> { Count: >= 2 and <= 6 } names ||
             names.Any(name => name is not string text || string.IsNullOrWhiteSpace(text)))
-            throw new InvalidDataException("The tool returned invalid table columns.");
+            throw new InvalidDataException(Loc.Source("The tool returned invalid table columns."));
         return names.Select(name => (string)name!).ToArray();
     }
 

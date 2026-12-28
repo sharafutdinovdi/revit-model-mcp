@@ -3,12 +3,13 @@ using Autodesk.Revit.DB;
 using RevitModelMcp.Capture;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Control;
 
 internal static class LinkRemoval
 {
-    internal const string UndoWarning = "Removing links cannot be undone in Revit; Undo will not restore them.";
+    internal static string UndoWarning => Loc.Source("Removing links cannot be undone in Revit; Undo will not restore them.");
 
     public static ActionResultData Execute(Document document, LinkRemovalOptions options, bool dryRun,
         ActionCommandExecutor.ActionFailures failures, string clientName, string? confirmToken)

@@ -44,6 +44,7 @@ internal static class BimIconKit
         ["window-elem"] = ("M4 3 H20 V21 H4 Z M7 6 H17 V18 H7 Z M12 6 V18 M7 12 H17", "M8.5 10 L10.5 8 M13.5 16 L15.5 14"),
         ["report-doc"] = ("M5 3 H14 L19 8 V21 H5 Z M14 3 V8 H19 M8 17 H16", "M9 14 V12 M12 14 V10 M15 14 V11"),
         ["folder-out"] = ("M3 6 H9 L11 9 H20 V11 M3 6 V19 H19 V17", "M12 14 H22 M19 11 L22 14 L19 17"),
+        ["language-globe"] = ("M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 Z M3 12 H21", "M12 3 Q4 12 12 21 Q20 12 12 3 Z"),
         ["compass-coord"] = ("M12 4 A8 8 0 1 0 12 20 A8 8 0 1 0 12 4 Z M12 2 V6 M12 18 V22 M2 12 H6 M18 12 H22", "M16 8 L14 14 L8 16 L10 10 Z")
     };
 

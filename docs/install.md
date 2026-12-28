@@ -126,6 +126,7 @@ The Read-only toggle has an expanded tooltip with its lock scope and policy rule
 - **About** shows the product version, Revit year, update channel, and project links.
 - **Check for updates** runs the configured update check and reports results in Activity; it appears only on the GitHub release channel and respects update policy.
 - **Settings** opens `%LOCALAPPDATA%\RevitModelMcp` in Explorer for local settings and policy files.
+- **Language** changes the language of the add-in; by default it follows the language of Revit. See [interface languages](languages.md).
 - **Connect AI app** registers the server in the AI apps on this computer; see [Connect an AI app](#connect-an-ai-app).
 - **Activity** shows or hides the activity pane.
 - **Read-only** toggles one workstation lock for all running Revit versions under the current Windows user.

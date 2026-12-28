@@ -4,6 +4,7 @@ using Nice3point.Revit.Extensions;
 using RevitModelMcp.Activity;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Tools;
 using RevitModelMcp.Ui.Kit;
 
@@ -237,8 +238,8 @@ internal static class PackRibbon
         return RestartMessage;
     }
 
-    private const string BusyMessage = "Another Revit is using the tool store. The ribbon updates when it is free.";
-    private const string RestartMessage = "Restart Revit to show all pack buttons.";
+    private static string BusyMessage => Loc.Source("Another Revit is using the tool store. The ribbon updates when it is free.");
+    private static string RestartMessage => Loc.Source("Restart Revit to show all pack buttons.");
 
     private static bool AddMissingButtons(PanelState state, List<Member> members)
     {
@@ -259,6 +260,7 @@ internal static class PackRibbon
             if (useMenu && state.More is null)
             {
                 state.More = state.Panel.AddSplitButton("More tools");
+                state.More.ItemText = Loc.T("More tools");
                 state.More.IsSynchronizedWithCurrentItem = true;
             }
             var button = useMenu ? state.More!.AddPushButton(ButtonData(slot.Value, member)) : (PushButton)state.Panel.AddItem(ButtonData(slot.Value, member));
@@ -309,7 +311,7 @@ internal static class PackRibbon
             return;
         }
         RequestRefresh();
-        AppDialog.Show("Pack button unavailable", "This pack tool changed or is no longer on the ribbon. Review it in My tools.");
+        AppDialog.Show(Loc.T("Pack button unavailable"), Loc.T("This pack tool changed or is no longer on the ribbon. Review it in My tools."));
     }
 
     internal static bool IsCurrent(PackRibbonBinding binding, bool requireVisible = true)

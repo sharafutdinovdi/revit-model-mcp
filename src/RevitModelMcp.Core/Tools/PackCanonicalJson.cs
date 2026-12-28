@@ -4,6 +4,7 @@ using System.Numerics;
 #endif
 using System.Text;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Tools;
 
@@ -16,24 +17,24 @@ internal static class PackCanonicalJson
     internal static string Decode(byte[] bytes, int limit)
     {
         if (bytes is null) throw new ArgumentNullException(nameof(bytes));
-        if (bytes.Length > limit) throw new ArgumentException($"Tool file exceeds {limit / (1024 * 1024)} MB.");
+        if (bytes.Length > limit) throw new ArgumentException(Loc.Source("Tool file exceeds {0} MB.", limit / (1024 * 1024)));
         var start = bytes.Length >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf ? 3 : 0;
         try { return Utf8.GetString(bytes, start, bytes.Length - start); }
-        catch (DecoderFallbackException exception) { throw new ArgumentException("Tool file must contain valid UTF-8.", exception); }
+        catch (DecoderFallbackException exception) { throw new ArgumentException(Loc.Source("Tool file must contain valid UTF-8."), exception); }
     }
 
     internal static string ValidateDisplayText(string? text)
     {
-        if (text is null) throw new ArgumentException("Tool exchange text is required.");
+        if (text is null) throw new ArgumentException(Loc.Source("Tool exchange text is required."));
         for (var index = 0; index < text.Length; index++)
         {
             var character = text[index];
             if (character is '\u2028' or '\u2029' || char.IsControl(character) && character is not ('\r' or '\n' or '\t') ||
                 CharUnicodeInfo.GetUnicodeCategory(text, index) == UnicodeCategory.Format)
-                throw new ArgumentException("Tool exchange text contains characters that cannot be shown safely.");
+                throw new ArgumentException(Loc.Source("Tool exchange text contains characters that cannot be shown safely."));
             if (char.IsSurrogate(character))
             {
-                if (!char.IsSurrogatePair(text, index)) throw new ArgumentException("Tool exchange text contains invalid Unicode.");
+                if (!char.IsSurrogatePair(text, index)) throw new ArgumentException(Loc.Source("Tool exchange text contains invalid Unicode."));
                 index++;
             }
         }
@@ -118,7 +119,7 @@ internal static class PackCanonicalJson
         JsonNumber number => ReadDouble(number.Text),
         double number when !double.IsNaN(number) && !double.IsInfinity(number) => number,
         decimal number => Scalar(new JsonNumber(number.ToString("G29", CultureInfo.InvariantCulture))),
-        _ => throw new ArgumentException("Form values must be finite JSON scalars.")
+        _ => throw new ArgumentException(Loc.Source("Form values must be finite JSON scalars."))
     };
 
     internal static long IntegerScalar(object? value) => value switch
@@ -128,7 +129,7 @@ internal static class PackCanonicalJson
         JsonNumber number when ExactInteger(number.Text, out var integer) => integer,
         decimal number when number >= long.MinValue && number <= long.MaxValue && decimal.Truncate(number) == number => (long)number,
         double number when number >= long.MinValue && number < 9223372036854775808d && Math.Truncate(number) == number => (long)number,
-        _ => throw new ArgumentException("Integer form and schema values must fit Int64 exactly.")
+        _ => throw new ArgumentException(Loc.Source("Integer form and schema values must fit Int64 exactly."))
     };
 
     internal static double NumberScalar(object? value) => value switch
@@ -138,7 +139,7 @@ internal static class PackCanonicalJson
         JsonNumber number => ReadDouble(number.Text),
         decimal number => (double)number,
         double number when !double.IsNaN(number) && !double.IsInfinity(number) => number,
-        _ => throw new ArgumentException("Numeric form values must be finite JSON numbers.")
+        _ => throw new ArgumentException(Loc.Source("Numeric form values must be finite JSON numbers."))
     };
 
     private static string CanonicalNumber(string token) => ExactInteger(token, out var integer)
@@ -149,7 +150,7 @@ internal static class PackCanonicalJson
         if (ExactInteger(number.Text, out var integer)) return integer;
         if (!decimal.TryParse(number.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var decimalValue) ||
             decimalValue < long.MinValue || decimalValue > long.MaxValue || decimal.Truncate(decimalValue) == decimalValue)
-            throw new ArgumentException("Integer schema bounds must fit Int64.");
+            throw new ArgumentException(Loc.Source("Integer schema bounds must fit Int64."));
         return number;
     }
 
@@ -193,7 +194,7 @@ internal static class PackCanonicalJson
 #else
         if (!double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ||
             double.IsNaN(number) || double.IsInfinity(number))
-            throw new ArgumentException("Tool exchange numbers must be finite.");
+            throw new ArgumentException(Loc.Source("Tool exchange numbers must be finite."));
         return number;
 #endif
     }
@@ -241,7 +242,7 @@ internal static class PackCanonicalJson
         if (marker >= 0 && !int.TryParse(token[(marker + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent))
             exponent = token[marker + 1] == '-' ? int.MinValue : int.MaxValue;
         var scale = (long)exponent - (point < 0 ? 0 : mantissa.Length - point - 1);
-        if (scale + digits.Length > 309) throw new ArgumentException("Tool exchange numbers must be finite.");
+        if (scale + digits.Length > 309) throw new ArgumentException(Loc.Source("Tool exchange numbers must be finite."));
         if (scale + digits.Length < -323) return 0;
         // Binary64 midpoints terminate within 768 significant decimal digits.
         if (digits.Length > 800)
@@ -267,7 +268,7 @@ internal static class PackCanonicalJson
         var significand = BigInteger.DivRem(numerator, denominator, out var remainder);
         if (remainder * 2 > denominator || remainder * 2 == denominator && !significand.IsEven) significand++;
         if (significand == 1L << 53) { significand >>= 1; spacing++; }
-        if (spacing > 971) throw new ArgumentException("Tool exchange numbers must be finite.");
+        if (spacing > 971) throw new ArgumentException(Loc.Source("Tool exchange numbers must be finite."));
         var bits = (long)significand;
         if (bits >= 1L << 52) bits += (long)(spacing + 1074) << 52;
         return BitConverter.Int64BitsToDouble(negative ? bits | long.MinValue : bits);
@@ -339,7 +340,7 @@ internal static class PackCanonicalJson
 
         private object? Value(int depth, bool packTools = false)
         {
-            if (depth >= maxDepth) throw new ArgumentException("Tool exchange JSON is nested too deeply.");
+            if (depth >= maxDepth) throw new ArgumentException(Loc.Source("Tool exchange JSON is nested too deeply."));
             SkipWhitespace();
             return Current switch
             {
@@ -365,7 +366,7 @@ internal static class PackCanonicalJson
                 SkipWhitespace();
                 if (Current != '"') throw Invalid();
                 var key = String();
-                if (result.ContainsKey(key)) throw new ArgumentException("Tool exchange JSON contains duplicate properties.");
+                if (result.ContainsKey(key)) throw new ArgumentException(Loc.Source("Tool exchange JSON contains duplicate properties."));
                 SkipWhitespace();
                 if (!Take(':')) throw Invalid();
                 result.Add(key, Value(depth + 1, packMemberLimit > 0 && depth == 0 && key == "tools"));
@@ -385,10 +386,10 @@ internal static class PackCanonicalJson
             {
                 SkipWhitespace();
                 var start = _position;
-                if (packTools && result.Count == ToolShare.MaxPackTools) throw new ArgumentException("A tool pack must contain 1 to 100 tools.");
+                if (packTools && result.Count == ToolShare.MaxPackTools) throw new ArgumentException(Loc.Source("A tool pack must contain 1 to 100 tools."));
                 result.Add(Value(depth + 1));
                 if (packTools && Utf8Length(text, start, _position) > packMemberLimit)
-                    throw new ArgumentException("Tool file exceeds 4 MB.");
+                    throw new ArgumentException(Loc.Source("Tool file exceeds 4 MB."));
                 SkipWhitespace();
             } while (Take(','));
             if (!Take(']')) throw Invalid();
@@ -486,6 +487,6 @@ internal static class PackCanonicalJson
             return true;
         }
 
-        private static ArgumentException Invalid() => new("Tool file must contain one complete JSON value.");
+        private static ArgumentException Invalid() => new(Loc.Source("Tool file must contain one complete JSON value."));
     }
 }

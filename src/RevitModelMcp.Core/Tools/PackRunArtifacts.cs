@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Microsoft.Win32.SafeHandles;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Spreadsheets;
 
 namespace RevitModelMcp.Core.Tools;
@@ -20,16 +21,16 @@ internal sealed class PackRunArtifacts(string? outputRoot = null)
     {
         var field = form.FirstOrDefault(block => block.Kind == "file" && block.Direction == "out" && block.Name == outputName);
         if (field?.Extensions?.Contains(extension, StringComparer.Ordinal) != true)
-            throw new ArgumentException("The requested output name or format is not declared in the run form.", nameof(outputName));
+            throw new ArgumentException(Loc.Source("The requested output name or format is not declared in the run form."), nameof(outputName));
         if (_outputs.Count >= 16 || _outputs.ContainsKey(outputName))
-            throw new InvalidOperationException("The run has too many output tables or declares the same output twice.");
+            throw new InvalidOperationException(Loc.Source("The run has too many output tables or declares the same output twice."));
         ValidateName(basename);
         if (sheet is not null && (extension != ".xlsx" || sheet.Length is < 1 or > 31 ||
             sheet.IndexOfAny(['[', ']', ':', '*', '?', '/', '\\']) >= 0 || sheet.Any(char.IsControl) || sheet[0] == '\'' || sheet[^1] == '\''))
-            throw new ArgumentException("Choose a valid worksheet name of 1 to 31 characters.", nameof(sheet));
+            throw new ArgumentException(Loc.Source("Choose a valid worksheet name of 1 to 31 characters."), nameof(sheet));
         var filename = basename + extension;
         if (_outputs.Values.Any(output => string.Equals(output.Name, filename, StringComparison.OrdinalIgnoreCase)))
-            throw new ArgumentException("The run has two output files with the same name.", nameof(basename));
+            throw new ArgumentException(Loc.Source("The run has two output files with the same name."), nameof(basename));
         var table = new List<object?[]>();
         var rowCount = _rows;
         var cellCount = _cells;
@@ -38,7 +39,7 @@ internal sealed class PackRunArtifacts(string? outputRoot = null)
         foreach (var row in rows)
         {
             if (row is null || row.Length != columns.Length)
-                throw new ArgumentException("Every output row must have one cell per column.", nameof(rows));
+                throw new ArgumentException(Loc.Source("Every output row must have one cell per column."), nameof(rows));
             Measure(row);
             table.Add((object?[])row.Clone());
         }
@@ -51,17 +52,17 @@ internal sealed class PackRunArtifacts(string? outputRoot = null)
         {
             token.ThrowIfCancellationRequested();
             if (++rowCount > Spreadsheet.MaxRows || cells.Length > Spreadsheet.MaxColumns || (cellCount += cells.Length) > Spreadsheet.MaxCells)
-                throw new InvalidDataException("The output exceeds the limit for rows, columns, or cells.");
+                throw new InvalidDataException(Loc.Source("The output exceeds the limit for rows, columns, or cells."));
             foreach (var cell in cells)
                 if (cell is string text && (text.Length > Spreadsheet.MaxCellLength || (textCount += text.Length) > Spreadsheet.MaxTextLength))
-                    throw new InvalidDataException("The output exceeds the text limit.");
+                    throw new InvalidDataException(Loc.Source("The output exceeds the text limit."));
         }
     }
 
     internal void Omit(IReadOnlyList<ToolFormBlock> form, string outputName)
     {
         if (!form.Any(block => block is { Kind: "file", Direction: "out" } && block.Name == outputName) || _outputs.ContainsKey(outputName))
-            throw new ArgumentException("The output is not declared in the form or already has a result.", nameof(outputName));
+            throw new ArgumentException(Loc.Source("The output is not declared in the form or already has a result."), nameof(outputName));
         _outputs.Add(outputName, new Output("", null, null));
     }
 
@@ -80,7 +81,7 @@ internal sealed class PackRunArtifacts(string? outputRoot = null)
                 if (!_outputs.TryGetValue(field.Name, out var output))
                 {
                     omitted++;
-                    error ??= "The tool did not supply a declared output file.";
+                    error ??= Loc.Source("The tool did not supply a declared output file.");
                     continue;
                 }
                 if (output.Table is null) continue;
@@ -96,12 +97,12 @@ internal sealed class PackRunArtifacts(string? outputRoot = null)
                 catch (OperationCanceledException)
                 {
                     omitted++;
-                    error = "File publication stopped. The model outcome is unchanged.";
+                    error = Loc.Source("File publication stopped. The model outcome is unchanged.");
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or System.Xml.XmlException)
                 {
                     omitted++;
-                    error ??= "An output file could not be written. Check the destination, file format, and size limits.";
+                    error ??= Loc.Source("An output file could not be written. Check the destination, file format, and size limits.");
                 }
             }
         }
@@ -116,7 +117,7 @@ internal sealed class PackRunArtifacts(string? outputRoot = null)
     {
         if (string.IsNullOrEmpty(name) || name.Length > 100 || name is "." or ".." || name[^1] is '.' or ' ' || name[0] == ' ' ||
             !Regex.IsMatch(name, @"\A[\w .-]+\z", RegexOptions.CultureInvariant) || PackRunDirectory.IsDevice(name))
-            throw new ArgumentException("Choose a plain file name without a path, reserved name, or trailing period.", nameof(name));
+            throw new ArgumentException(Loc.Source("Choose a plain file name without a path, reserved name, or trailing period."), nameof(name));
     }
 
     private sealed record Output(string Name, SpreadsheetTable? Table, string? Sheet);
@@ -135,7 +136,7 @@ internal sealed class PackRunDirectory(string path, FileStream lease, IDisposabl
     {
         using var parent = GuardDirectory(root, create: true);
         var directory = System.IO.Path.Combine(root, prefix + Guid.NewGuid().ToString("N"));
-        if (Directory.Exists(directory)) throw new IOException("A new run folder could not be reserved.");
+        if (Directory.Exists(directory)) throw new IOException(Loc.Source("A new run folder could not be reserved."));
         var guarded = GuardDirectory(directory, create: true);
         try
         {
@@ -169,7 +170,7 @@ internal sealed class PackRunDirectory(string path, FileStream lease, IDisposabl
     internal static void ValidateFile(string path)
     {
         if ((File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) != 0)
-            throw new InvalidDataException("Choose a regular file without links or junctions.");
+            throw new InvalidDataException(Loc.Source("Choose a regular file without links or junctions."));
     }
 
     internal static SafeFileHandle OpenReadHandle(string path)
@@ -178,13 +179,13 @@ internal sealed class PackRunDirectory(string path, FileStream lease, IDisposabl
         if (handle.IsInvalid)
         {
             handle.Dispose();
-            throw new IOException("The spreadsheet could not be opened.");
+            throw new IOException(Loc.Source("The spreadsheet could not be opened."));
         }
         if (GetFileInformationByHandleEx(handle, 9, out var attributes, 8) &&
             (attributes.FileAttributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) == 0)
             return handle;
         handle.Dispose();
-        throw new InvalidDataException("Choose a regular file without links or junctions.");
+        throw new InvalidDataException(Loc.Source("Choose a regular file without links or junctions."));
     }
 
     internal static void ValidateDirectory(string path, bool create)
@@ -209,10 +210,10 @@ internal sealed class PackRunDirectory(string path, FileStream lease, IDisposabl
                     handles.Add(handle);
                     if (handle.IsInvalid || !GetFileInformationByHandleEx(handle, 9, out var attributes, 8) ||
                         (attributes.FileAttributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
-                        throw new InvalidDataException("Choose an accessible local folder without links or junctions.");
+                        throw new InvalidDataException(Loc.Source("Choose an accessible local folder without links or junctions."));
                 }
                 else if ((part.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
-                    throw new InvalidDataException("Choose a local folder without links or junctions.");
+                    throw new InvalidDataException(Loc.Source("Choose a local folder without links or junctions."));
             }
             return handles;
         }
@@ -255,14 +256,14 @@ internal sealed class PackRunDirectory(string path, FileStream lease, IDisposabl
         var windows = Environment.OSVersion.Platform == PlatformID.Win32NT;
         if (string.IsNullOrWhiteSpace(path) || !System.IO.Path.IsPathRooted(path) || path.StartsWith("//", StringComparison.Ordinal) ||
             path.StartsWith(@"\\", StringComparison.Ordinal) || !string.Equals(path, System.IO.Path.GetFullPath(path), StringComparison.Ordinal))
-            throw new InvalidDataException("Choose a regular path on a local drive.");
+            throw new InvalidDataException(Loc.Source("Choose a regular path on a local drive."));
         var root = System.IO.Path.GetPathRoot(path)!;
         if (windows && (root.Length != 3 || root[1] != ':' || root[2] != '\\' || path.IndexOf('/', 0) >= 0) ||
             path.Substring(root.Length).Split(System.IO.Path.DirectorySeparatorChar).Any(part => part.Length > 0 &&
                 (part is "." or ".." || part[^1] is '.' or ' ' || part.Contains(':') || part.Any(char.IsControl) || IsDevice(part))))
-            throw new InvalidDataException("Choose a path without reserved names, streams, or ambiguous components.");
+            throw new InvalidDataException(Loc.Source("Choose a path without reserved names, streams, or ambiguous components."));
         if (windows && new DriveInfo(root).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Ram))
-            throw new InvalidDataException("Choose a file or folder on a local drive.");
+            throw new InvalidDataException(Loc.Source("Choose a file or folder on a local drive."));
     }
 
     internal static bool IsDevice(string part)

@@ -6,6 +6,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using Microsoft.Win32;
 using RevitModelMcp.Activity;
+using RevitModelMcp.Localization;
 
 namespace RevitModelMcp.Ui.Kit;
 
@@ -47,6 +48,7 @@ internal static class KitTheme
         window.SetResourceReference(Window.ForegroundProperty, "TextBody");
         window.SetResourceReference(Window.FontFamilyProperty, "KitFont");
         window.FontSize = 13;
+        GlyphLanguage.Apply(window);
         window.UseLayoutRounding = true;
         window.SnapsToDevicePixels = true;
         TextOptions.SetTextFormattingMode(window, TextFormattingMode.Ideal);

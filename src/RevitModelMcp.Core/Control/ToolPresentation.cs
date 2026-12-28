@@ -5,6 +5,7 @@ using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Tools;
 
 namespace RevitModelMcp.Core.Control;
@@ -92,7 +93,7 @@ public sealed class ToolPresentationStore(string directory)
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException)
         {
-            return "Some local presentation data could not be removed.";
+            return Loc.Source("Some local presentation data could not be removed.");
         }
     }
 
@@ -124,25 +125,20 @@ public sealed class ToolPresentationStore(string directory)
     public static void Validate(ToolPresentation presentation)
     {
         if (presentation is null) throw new ArgumentNullException(nameof(presentation));
-        ValidateLabel(presentation.Label, "Display label", 80);
-        if (presentation.TransactionMode is not ("auto" or "group")) throw new ArgumentException("Transaction mode must be auto or group.");
+        PackCanonicalJson.ValidateDisplayText(presentation.Label);
+        if (string.IsNullOrWhiteSpace(presentation.Label) || presentation.Label.Length > 80)
+            throw new ArgumentException(Loc.Source("Display label must contain 1 to {0} characters.", 80));
+        if (presentation.Label.Any(char.IsControl)) throw new ArgumentException(Loc.Source("Display label cannot contain control characters."));
+        if (presentation.TransactionMode is not ("auto" or "group")) throw new ArgumentException(Loc.Source("Transaction mode must be auto or group."));
         if (presentation.LastArguments is null || Encoding.UTF8.GetByteCount(presentation.LastArguments) > 65536)
-            throw new ArgumentException("Last arguments exceed 64 KB.");
+            throw new ArgumentException(Loc.Source("Last arguments exceed 64 KB."));
         using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(presentation.LastArguments), XmlDictionaryReaderQuotas.Max);
-        if ((string?)XElement.Load(reader).Attribute("type") != "object") throw new ArgumentException("Last arguments must be an object.");
+        if ((string?)XElement.Load(reader).Attribute("type") != "object") throw new ArgumentException(Loc.Source("Last arguments must be an object."));
         foreach (var png in new[] { presentation.SmallPng, presentation.LargePng })
         {
-            if (png is null || png.Length > 400000) throw new ArgumentException("Stored icon is too large.");
+            if (png is null || png.Length > 400000) throw new ArgumentException(Loc.Source("Stored icon is too large."));
             if (png.Length != 0) Convert.FromBase64String(png);
         }
-    }
-
-    internal static void ValidateLabel(string? label, string what, int maxLength)
-    {
-        PackCanonicalJson.ValidateDisplayText(label);
-        if (string.IsNullOrWhiteSpace(label) || label!.Length > maxLength)
-            throw new ArgumentException($"{what} must contain 1 to {maxLength} characters.");
-        if (label.Any(char.IsControl)) throw new ArgumentException($"{what} cannot contain control characters.");
     }
 
     private const int MaxPackIconBytes = 64 * 1024;
@@ -151,16 +147,16 @@ public sealed class ToolPresentationStore(string directory)
     internal static void ValidatePackPng(string png, int size)
     {
         if (png.Length == 0 || png.Length > ((MaxPackIconBytes + 2) / 3) * 4 || png.Length % 4 != 0)
-            throw new ArgumentException("Pack icon must contain bounded canonical Base64.");
+            throw new ArgumentException(Loc.Source("Pack icon must contain bounded canonical Base64."));
         var padding = png.EndsWith("==", StringComparison.Ordinal) ? 2 : png.EndsWith("=", StringComparison.Ordinal) ? 1 : 0;
-        if (png.Length / 4 * 3 - padding > MaxPackIconBytes) throw new ArgumentException("Pack icon exceeds 64 KiB.");
+        if (png.Length / 4 * 3 - padding > MaxPackIconBytes) throw new ArgumentException(Loc.Source("Pack icon exceeds 64 KiB."));
         byte[] bytes;
         try { bytes = Convert.FromBase64String(png); }
-        catch (FormatException exception) { throw new ArgumentException("Pack icon is not valid Base64.", exception); }
-        if (Convert.ToBase64String(bytes) != png) throw new ArgumentException("Pack icon must use canonical Base64.");
+        catch (FormatException exception) { throw new ArgumentException(Loc.Source("Pack icon is not valid Base64."), exception); }
+        if (Convert.ToBase64String(bytes) != png) throw new ArgumentException(Loc.Source("Pack icon must use canonical Base64."));
         if (bytes.Length < 45 || U32(bytes, 0) != 0x89504E47 || U32(bytes, 4) != 0x0D0A1A0A ||
             U32(bytes, 8) != 13 || U32(bytes, 12) != 0x49484452 || U32(bytes, 16) != size || U32(bytes, 20) != size)
-            throw new ArgumentException($"Pack icon must be a {size} by {size} PNG.");
+            throw new ArgumentException(Loc.Source("Pack icon must be a {0} by {0} PNG.", size));
 
         var depth = bytes[24];
         var colour = bytes[25];
@@ -313,10 +309,10 @@ public sealed class ToolPresentationStore(string directory)
             if ((high << 16 | low) != U32(data, start + count - 4)) throw InvalidPng();
             return length;
         }
-        catch (InvalidDataException exception) { throw new ArgumentException("Pack icon contains invalid PNG compression.", exception); }
+        catch (InvalidDataException exception) { throw new ArgumentException(Loc.Source("Pack icon contains invalid PNG compression."), exception); }
     }
 
-    private static ArgumentException InvalidPng() => new("Pack icon contains invalid PNG structure or data.");
+    private static ArgumentException InvalidPng() => new(Loc.Source("Pack icon contains invalid PNG structure or data."));
 
     private static uint U32(byte[] bytes, int offset) =>
         (uint)bytes[offset] << 24 | (uint)bytes[offset + 1] << 16 | (uint)bytes[offset + 2] << 8 | bytes[offset + 3];
@@ -385,14 +381,14 @@ public sealed class ToolParameterForm
         foreach (var pair in values)
         {
             var field = Fields.FirstOrDefault(candidate => candidate.Name == pair.Key)
-                ?? throw new ArgumentException($"args.{pair.Key}: unknown parameter.");
+                ?? throw new ArgumentException(Loc.Source("{0}: unknown parameter.", "args." + pair.Key));
             if (pair.Value is null || field.Choices.Count == 0 && string.IsNullOrWhiteSpace(pair.Value)) continue;
             object value;
             if (field.Type == "string") value = pair.Value;
             else if (field.Type == "boolean" && bool.TryParse(pair.Value, out var boolean)) value = boolean;
             else if (field.Type == "integer" && long.TryParse(pair.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var integer)) value = integer;
             else if (field.Type == "number" && double.TryParse(pair.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && !double.IsNaN(number) && !double.IsInfinity(number)) value = number;
-            else throw new ArgumentException($"args.{field.Label}: expected {field.Type}.");
+            else throw new ArgumentException(ToolArguments.ExpectedType(field.Label, field.Type));
             arguments.Add(pair.Key, value);
         }
         var json = CodeResultLimiter.ToJson(arguments);

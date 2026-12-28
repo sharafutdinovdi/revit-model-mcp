@@ -3,6 +3,7 @@ using Autodesk.Revit.DB;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 
 namespace RevitModelMcp.Activity;
@@ -10,10 +11,18 @@ namespace RevitModelMcp.Activity;
 /// <summary>Builds one <see cref="ActivityEntry"/> per finished action job and files it in <see cref="ActivityLog"/>.</summary>
 internal static class ActivityRecorder
 {
-    public static void RecordSystemNotice(string message, string? releaseUrl = null, bool failed = false)
+    public static void RecordSystemNotice(NoticeText notice, bool failed = false) =>
+        RecordSystemNotice(notice.English, failed: failed, shown: notice.Shown);
+
+    /// <param name="message">The English text for the log. The pane shows its translation.</param>
+    /// <param name="releaseUrl">The page of the release notes.</param>
+    /// <param name="failed">True for a notice about a failure.</param>
+    /// <param name="shown">The text for the pane when the message is not one known text.</param>
+    public static void RecordSystemNotice(string message, string? releaseUrl = null, bool failed = false, string? shown = null)
     {
         ActivityLog.Record(new ActivityEntry
         {
+            DisplaySummary = shown ?? Loc.Message(message),
             Time = DateTimeOffset.Now,
             ClientName = "System",
             Command = "system-notice",
@@ -85,7 +94,10 @@ internal static class ActivityRecorder
         ChangeCapture? changes, Action? fillDryRun = null, bool success = true, bool partial = false)
     {
         if (JobDialogScope.Current?.DismissalWarning is string warning)
+        {
+            entry.DisplaySummary += " " + Loc.T("Dismissed Revit's save reminder without saving.");
             entry.Summary = $"{entry.Summary} {warning}.";
+        }
         if (fillDryRun is not null) fillDryRun();
         else changes?.Fill(entry);
         ActivityLog.Record(entry);

@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using RevitModelMcp.Catalogue;
+using RevitModelMcp.Core.Localization;
 using Binding = System.Windows.Data.Binding;
 using Button = System.Windows.Controls.Button;
 using ComboBox = System.Windows.Controls.ComboBox;
@@ -27,8 +28,9 @@ internal sealed partial class PackRunWindow
         var canInteract = _entryRefusal is null && !_selecting;
         var stopping = _cancellation?.IsCancellationRequested == true;
         var locked = (_entryRefusal ?? _error)?.IndexOf("read-only", StringComparison.OrdinalIgnoreCase) >= 0;
-        var status = locked ? "Read-only lock" : _entryRefusal is not null ? "Refused" :
-            _tool.Mode == "action" ? "Edits model" : _fields.Any(field => field.Block.Direction == "out") ? "Writes files" : "Read only";
+        var status = locked ? Loc.T("Read-only lock") : _entryRefusal is not null ? Loc.T("Refused") :
+            _tool.Mode == "action" ? Loc.T("Edits model") :
+            _fields.Any(field => field.Block.Direction == "out") ? Loc.T("Writes files") : Loc.T("Read only");
         StatusLabel.Text = status;
         StatusBadge.Visibility = finished ? Visibility.Collapsed : Visibility.Visible;
         var warning = locked || _tool.Mode == "action";
@@ -41,19 +43,21 @@ internal sealed partial class PackRunWindow
         if (InputRail.Visibility == Visibility.Visible) RenderInputs(canInteract && !busy);
         Announce(StatusLabel);
         Primary.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-        Primary.Content = finished ? "Done" : _needsPreview && _preview is null ? "Preview changes" : _preview?.Action ?? _presentation.Label;
+        Primary.Content = finished ? Loc.T("Done") : _needsPreview && _preview is null ? Loc.T("Preview changes") : _preview?.Action ?? _presentation.Label;
         Primary.IsEnabled = finished || canInteract && !locked && CanRun && (_tool.Mode != "action" || _preview?.Applied != 0);
-        Secondary.Content = busy ? stopping ? "Stopping…" : "Stop" : finished ? "Run again" : locked ? "Close" : "Cancel";
+        Secondary.Content = busy ? stopping ? Loc.T("Stopping…") : Loc.T("Stop") :
+            finished ? Loc.T("Run again") : locked ? Loc.T("Close") : Loc.T("Cancel");
         Secondary.IsEnabled = !_selecting && !stopping && (!finished || !locked);
-        ActionMessage.Text = finished && _receipt!.CanUndo ? (_receipt.Files.Count == 0 ? "Undo in Revit reverts model edits." :
-            "Undo in Revit reverts model edits, not written files.") : busy ? "Stop takes effect at the next safe point." :
-            _preview is not null && !finished ? "Preview only. No model changes yet." : "";
+        ActionMessage.Text = finished && _receipt!.CanUndo ? (_receipt.Files.Count == 0 ? Loc.T("Undo in Revit reverts model edits.") :
+            Loc.T("Undo in Revit reverts model edits, not written files.")) : busy ? Loc.T("Stop takes effect at the next safe point.") :
+            _preview is not null && !finished ? Loc.T("Preview only. No model changes yet.") : "";
         Announce(ActionMessage);
 
         var error = _entryRefusal ?? _error;
         if (error is not null)
         {
-            var message = Text(locked ? "Read-only is on. Saved tools cannot run, even for preview. No model changes were made." : error);
+            var message = Text(locked
+                ? Loc.T("Read-only is on. Saved tools cannot run, even for preview. No model changes were made.") : Loc.Message(error));
             message.SetResourceReference(ForegroundProperty, "Error");
             AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Assertive);
             var card = Alert(message, "AlertError");
@@ -63,7 +67,7 @@ internal sealed partial class PackRunWindow
 
         if (busy) RenderProgress(stopping);
         else if (finished) RenderReceipt(_receipt!);
-        else if (locked) Add(Card(Text("If permitted, turn off Read-only on the Model MCP ribbon, then reopen this tool.")));
+        else if (locked) Add(Card(Text(Loc.T("If permitted, turn off Read-only on the Model MCP ribbon, then reopen this tool."))));
         else if (_needsPreview) RenderPreview(canInteract);
     }
 
@@ -87,7 +91,7 @@ internal sealed partial class PackRunWindow
         if (_preview is null)
         {
             if (!_fields.Any(field => field.Error is not null))
-                panel.Children.Add(Text(CanRun ? "Preview to review changes before running." : "Choose a file to preview changes.", "Caption"));
+                panel.Children.Add(Text(CanRun ? Loc.T("Preview to review changes before running.") : Loc.T("Choose a file to preview changes."), "Caption"));
             Add(panel);
             return;
         }
@@ -95,22 +99,22 @@ internal sealed partial class PackRunWindow
         var preview = _preview;
         var table = RowTable(preview.Rows, preview.Columns);
         var tabs = new WrapPanel();
-        var previewButton = MakeButton("Preview again", "TextLinkButton");
+        var previewButton = MakeButton(Loc.T("Preview again"), "TextLinkButton");
         previewButton.IsEnabled = enabled && CanRun;
         previewButton.Click += async (_, _) => await RunAsync(true);
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        var highlight = MakeButton("Highlight in Revit", "TextLinkButton");
+        var highlight = MakeButton(Loc.T("Highlight in Revit"), "TextLinkButton");
         highlight.IsEnabled = enabled && preview.Rows.Any(row => TryElementId(row, out _));
         highlight.Click += async (_, _) => await HighlightAsync((IReadOnlyList<PackRunRow>)table.ItemsSource);
-        AddTab($"All {preview.Checked:N0}", preview.Rows, true);
+        AddTab(Loc.F("All {0:N0}", preview.Checked), preview.Rows, true);
         if (_tool.Mode == "action")
-            AddTab($"Ready {preview.Applied:N0}", preview.Rows.Where(row => row.Status is "Accepted" or "Ready").ToArray());
-        AddTab($"Skipped {preview.Skipped:N0}", preview.Rows.Where(row => row.Status == "Skipped").ToArray());
+            AddTab(Loc.F("Ready {0:N0}", preview.Applied), preview.Rows.Where(row => row.Status is "Accepted" or "Ready").ToArray());
+        AddTab(Loc.F("Skipped {0:N0}", preview.Skipped), preview.Rows.Where(row => row.Status == "Skipped").ToArray());
         actions.Children.Add(previewButton);
         actions.Children.Add(highlight);
         panel.Children.Add(EndAction(tabs, actions));
         if (preview.Rows.Count != 0) panel.Children.Add(table);
-        if (preview.Applied == 0 && _tool.Mode == "action") panel.Children.Add(Text("No changes are ready to apply.", "Caption"));
+        if (preview.Applied == 0 && _tool.Mode == "action") panel.Children.Add(Text(Loc.T("No changes are ready to apply."), "Caption"));
         if (preview.Detail is not null) panel.Children.Add(Text(preview.Detail, "Caption"));
         Add(panel);
 
@@ -132,16 +136,17 @@ internal sealed partial class PackRunWindow
         var output = field.Block.Direction == "out";
         var panel = NamedField(field);
         var fullPath = output ? _outputRoot ?? PackRunArguments.RunRoot : field.InputPath;
-        var name = CatalogueChrome.Name(this, output ? _outputRoot is null ? "Default folder" : Path.GetFileName(_outputRoot) :
-            field.RejectedName ?? (fullPath is null ? "Drop a spreadsheet here" : Path.GetFileName(fullPath)), tooltip: fullPath);
+        var name = CatalogueChrome.Name(this, output ? _outputRoot is null ? Loc.T("Default folder") : Path.GetFileName(_outputRoot) :
+            field.RejectedName ?? (fullPath is null ? Loc.T("Drop a spreadsheet here") : Path.GetFileName(fullPath)), tooltip: fullPath);
         name.FontWeight = FontWeights.SemiBold;
+        if (fullPath is null && field.RejectedName is null) (name.TextWrapping, name.TextTrimming) = (TextWrapping.Wrap, TextTrimming.None);
         var path = new Border { Child = name, Focusable = fullPath is not null, ToolTip = fullPath, Padding = new Thickness(6), Margin = new Thickness(0, 4, 0, 0) };
         path.SetResourceReference(Border.BackgroundProperty, "Elevated");
         panel.Children.Add(path);
         AutomationProperties.SetName(path, $"{field.Block.Label}: {name.Text}");
-        var button = MakeButton(output ? "Folder…" : fullPath is null ? "Choose file…" : "Change…", "TextLinkButton");
+        var button = MakeButton(output ? Loc.T("Folder…") : fullPath is null ? Loc.T("Choose file…") : Loc.T("Change…"), "TextLinkButton");
         button.HorizontalAlignment = HorizontalAlignment.Left;
-        AutomationProperties.SetName(button, output ? $"Change {field.Block.Label} folder" : $"Choose {field.Block.Label}");
+        AutomationProperties.SetName(button, output ? Loc.F("Change {0} folder", field.Block.Label) : Loc.F("Choose {0}", field.Block.Label));
         button.IsEnabled = enabled;
         button.Click += async (_, _) =>
         {
@@ -176,7 +181,7 @@ internal sealed partial class PackRunWindow
         }
         if (field.Block.Required == false && (field.Input is not null || field.Error is not null))
         {
-            var clear = MakeButton("Continue without this file");
+            var clear = MakeButton(Loc.T("Continue without this file"));
             clear.IsEnabled = enabled;
             clear.Click += (_, _) => ClearOptionalFile(field);
             panel.Children.Add(clear);
@@ -193,20 +198,20 @@ internal sealed partial class PackRunWindow
         var panel = NamedField(field);
         panel.Children.Add(Text(field.Summary, "Caption"));
         var actions = new WrapPanel();
-        var pick = MakeButton("Pick…", "TextLinkButton");
+        var pick = MakeButton(Loc.T("Pick…"), "TextLinkButton");
         pick.Margin = new Thickness(0, 4, 12, 0);
         pick.IsEnabled = enabled;
-        AutomationProperties.SetName(pick, $"Pick {field.Block.Label}");
+        AutomationProperties.SetName(pick, Loc.F("Pick {0}", field.Block.Label));
         pick.Click += async (_, _) => await SelectElementsAsync(field, true);
         actions.Children.Add(pick);
-        var current = MakeButton("Use current selection", "TextLinkButton");
+        var current = MakeButton(Loc.T("Use current selection"), "TextLinkButton");
         current.Margin = new Thickness(0, 4, 12, 0);
         current.IsEnabled = enabled;
         current.Click += async (_, _) => await SelectElementsAsync(field, false);
         actions.Children.Add(current);
         if (field.Elements is not null)
         {
-            var clear = MakeButton("Use all", "TextLinkButton");
+            var clear = MakeButton(Loc.T("Use all"), "TextLinkButton");
             clear.Margin = new Thickness(0, 4, 12, 0);
             clear.IsEnabled = enabled;
             clear.Click += (_, _) =>
@@ -226,7 +231,7 @@ internal sealed partial class PackRunWindow
         var panel = NamedField(field);
         if (field.Option is bool boolean)
         {
-            var toggle = new ToggleButton { IsChecked = boolean, Content = boolean ? "On" : "Off", IsEnabled = enabled };
+            var toggle = new ToggleButton { IsChecked = boolean, Content = boolean ? Loc.T("On") : Loc.T("Off"), IsEnabled = enabled };
             toggle.SetResourceReference(StyleProperty, "HouseSwitch");
             AutomationProperties.SetName(toggle, field.Block.Label);
             toggle.Click += (_, _) =>
@@ -267,7 +272,7 @@ internal sealed partial class PackRunWindow
                 field.Option = input.Text;
                 WorkflowChanged();
                 Primary.IsEnabled = !_needsPreview && CanRun;
-                ActionMessage.Text = _needsPreview ? "Inputs changed. Preview again before running." : "";
+                ActionMessage.Text = _needsPreview ? Loc.T("Inputs changed. Preview again before running.") : "";
             };
             input.LostKeyboardFocus += (_, _) => Dispatcher.BeginInvoke(new Action(Render));
             panel.Children.Add(input);
@@ -278,7 +283,7 @@ internal sealed partial class PackRunWindow
     private void RenderProgress(bool stopping)
     {
         var panel = new StackPanel();
-        var heading = Text(stopping ? "Stopping at the next safe point…" : _phase!, "SectionHeading");
+        var heading = Text(stopping ? Loc.T("Stopping at the next safe point…") : _phase!, "SectionHeading");
         panel.Children.Add(heading);
         var progress = new ProgressBar { IsIndeterminate = true, Height = 6, Margin = new Thickness(0, 12, 0, 12) };
         progress.SetResourceReference(ProgressBar.ForegroundProperty, "ProgressGradientBrush");
@@ -295,12 +300,15 @@ internal sealed partial class PackRunWindow
         var dot = new Run("●  ");
         dot.SetResourceReference(TextElement.ForegroundProperty, receipt.Skipped + (long)receipt.Omitted == 0 ? "Success" : "Warning");
         heading.Inlines.Add(dot);
-        var outcome = receipt.CountsAvailable
-            ? $"{receipt.Applied:N0} {(receipt.Committed ? "rows updated" : "rows processed")}" : receipt.Heading;
+        var outcome = !receipt.CountsAvailable ? receipt.Heading : receipt.Committed
+            ? Loc.N("{0:N0} rows updated", "{0:N0} rows updated", receipt.Applied)
+            : Loc.N("{0:N0} rows processed", "{0:N0} rows processed", receipt.Applied);
         heading.Inlines.Add(new Run(outcome));
         if (receipt.CountsAvailable)
         {
-            var counts = new Run($"  ·  {receipt.Skipped:N0} skipped  ·  {receipt.Checked:N0} checked") { FontWeight = FontWeights.Normal };
+            var skippedCount = Loc.N("{0:N0} skipped", "{0:N0} skipped", receipt.Skipped);
+            var checkedCount = Loc.N("{0:N0} checked", "{0:N0} checked", receipt.Checked);
+            var counts = new Run($"  ·  {skippedCount}  ·  {checkedCount}") { FontWeight = FontWeights.Normal };
             counts.SetResourceReference(TextElement.ForegroundProperty, "Muted");
             heading.Inlines.Add(counts);
             heading.ToolTip = receipt.Heading;
@@ -314,13 +322,13 @@ internal sealed partial class PackRunWindow
             var path = artifact.Path;
             var name = CatalogueChrome.Name(this, artifact.Name, "SectionHeading", $"{path}{Environment.NewLine}SHA-256: {artifact.Sha256}");
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
-            var open = MakeButton("Open", "TextLinkButton");
+            var open = MakeButton(Loc.T("Open"), "TextLinkButton");
             open.Click += (_, _) =>
             {
                 if (File.Exists(path)) Open(path);
-                else { _error = "The output file is no longer available."; Render(); }
+                else { _error = Loc.Source("The output file is no longer available."); Render(); }
             };
-            var folder = MakeButton("Folder", "TextLinkButton");
+            var folder = MakeButton(Loc.T("Folder"), "TextLinkButton");
             folder.Click += (_, _) => Open(Path.GetDirectoryName(path)!);
             actions.Children.Add(open);
             actions.Children.Add(folder);
@@ -328,7 +336,7 @@ internal sealed partial class PackRunWindow
         }
         if (receipt.OutputError is not null)
         {
-            var warning = Text(receipt.OutputError);
+            var warning = Text(Loc.Message(receipt.OutputError));
             warning.SetResourceReference(ForegroundProperty, "Warning");
             var card = Card(warning);
             card.SetResourceReference(Border.BackgroundProperty, "WarningBg");
@@ -340,20 +348,21 @@ internal sealed partial class PackRunWindow
             var reasons = new StackPanel();
             if (skipped.Length != 0) reasons.Children.Add(RowTable(skipped, receipt.Columns));
             if (skipped.Length != receipt.Skipped)
-                reasons.Children.Add(Text($"The tool returned {skipped.Length:N0} of {receipt.Skipped:N0} skip reasons.", "Caption"));
-            var label = Text($"Skipped ({receipt.Skipped:N0})", "SectionHeading");
+                reasons.Children.Add(Text(Loc.N("The tool returned {1:N0} of {0:N0} skip reasons.",
+                    "The tool returned {1:N0} of {0:N0} skip reasons.", receipt.Skipped, skipped.Length), "Caption"));
+            var label = Text(Loc.F("Skipped ({0:N0})", receipt.Skipped), "SectionHeading");
             var ids = RowIds(skipped);
             if (ids.Length == 0) reasons.Children.Insert(0, label);
             else
             {
                 var actions = new StackPanel { Orientation = Orientation.Horizontal };
-                var select = MakeButton("Select in Revit", "TextLinkButton");
+                var select = MakeButton(Loc.T("Select in Revit"), "TextLinkButton");
                 select.Click += async (_, _) => await HighlightAsync(skipped);
-                var copy = MakeButton("Copy IDs", "TextLinkButton");
+                var copy = MakeButton(Loc.T("Copy IDs"), "TextLinkButton");
                 copy.Click += (_, _) =>
                 {
                     try { Clipboard.SetText(string.Join(Environment.NewLine, ids)); }
-                    catch (System.Runtime.InteropServices.ExternalException) { _error = "The clipboard is busy. Try again."; Render(); }
+                    catch (System.Runtime.InteropServices.ExternalException) { _error = Loc.Source("The clipboard is busy. Try again."); Render(); }
                 };
                 actions.Children.Add(select);
                 actions.Children.Add(copy);
@@ -414,19 +423,26 @@ internal sealed partial class PackRunWindow
         table.ColumnHeaderStyle = (Style)FindResource("KitTableHeading");
         if (columns is null)
         {
-            table.Columns.Add(Column("Source row", nameof(PackRunRow.Row), 96, true));
-            table.Columns.Add(Column("Element ID", nameof(PackRunRow.Element), 102, true));
-            table.Columns.Add(Column("Status", nameof(PackRunRow.Status), 104, false));
-            table.Columns.Add(Column("Change or reason", nameof(PackRunRow.Detail), new DataGridLength(1, DataGridLengthUnitType.Star), false));
+            table.Columns.Add(Column(Loc.T("Source row"), nameof(PackRunRow.Row), DataGridLength.SizeToHeader, 96, true));
+            table.Columns.Add(Column(Loc.T("Element ID"), nameof(PackRunRow.Element), DataGridLength.SizeToHeader, 102, true));
+            table.Columns.Add(Column(Loc.T("Status"), nameof(PackRunRow.StatusText), DataGridLength.SizeToHeader, 104, false));
+            table.Columns.Add(Column(Loc.T("Change or reason"), nameof(PackRunRow.Detail), new DataGridLength(1, DataGridLengthUnitType.Star), 96, false));
         }
         else
             for (var index = 0; index < columns.Count; index++)
-                table.Columns.Add(Column(columns[index], $"{nameof(PackRunRow.Cells)}[{index}]",
-                    index == columns.Count - 1 ? new DataGridLength(1, DataGridLengthUnitType.Star) : 110, false));
-        AutomationProperties.SetName(table, "Row details");
+            {
+                var header = columns[index];
+                var known = header.Equals("Status", StringComparison.OrdinalIgnoreCase) || header.Equals("Element ID", StringComparison.OrdinalIgnoreCase);
+                var last = index == columns.Count - 1;
+                table.Columns.Add(Column(known ? Loc.Message(header) : header,
+                    $"{nameof(PackRunRow.Cells)}[{index}]",
+                    last ? new DataGridLength(1, DataGridLengthUnitType.Star) : known ? DataGridLength.SizeToHeader : 110,
+                    known && !last ? 110 : 96, false));
+            }
+        AutomationProperties.SetName(table, Loc.T("Row details"));
         return table;
 
-        static DataGridTextColumn Column(string header, string property, DataGridLength width, bool number)
+        static DataGridTextColumn Column(string header, string property, DataGridLength width, double minWidth, bool number)
         {
             var style = new Style(typeof(TextBlock));
             style.Setters.Add(new Setter(TextBlock.MarginProperty, new Thickness(8, 4, 8, 4)));
@@ -437,7 +453,7 @@ internal sealed partial class PackRunWindow
                 style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right));
                 style.Setters.Add(new Setter(Typography.NumeralAlignmentProperty, FontNumeralAlignment.Tabular));
             }
-            return new DataGridTextColumn { Header = header, Binding = new Binding(property), Width = width, MinWidth = 96, ElementStyle = style };
+            return new DataGridTextColumn { Header = header, Binding = new Binding(property), Width = width, MinWidth = minWidth, ElementStyle = style };
         }
     }
 
@@ -489,7 +505,11 @@ internal sealed partial class PackRunWindow
 
     private static Button MakeButton(string content, string style = "SecondaryButton")
     {
-        var button = new Button { Content = content, VerticalAlignment = VerticalAlignment.Center };
+        var button = new Button
+        {
+            Content = new TextBlock { Text = content, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center },
+            VerticalAlignment = VerticalAlignment.Center
+        };
         button.SetResourceReference(StyleProperty, style);
         return button;
     }

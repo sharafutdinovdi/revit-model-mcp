@@ -48,7 +48,7 @@
                 <DockPanel.Resources>
                     <DataTemplate x:Key="ActionLabel"><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" /></DataTemplate>
                 </DockPanel.Resources>
-                <Button x:Name="Primary" DockPanel.Dock="Right" Style="{DynamicResource PrimaryButton}" MaxWidth="220"
+                <Button x:Name="Primary" DockPanel.Dock="Right" Style="{DynamicResource PrimaryButton}" MaxWidth="280"
                         ContentTemplate="{StaticResource ActionLabel}" ToolTip="{Binding Content, RelativeSource={RelativeSource Self}}"
                         VerticalAlignment="Center" Margin="8,0,0,0" Click="OnPrimaryClick" />
                 <Button x:Name="Secondary" DockPanel.Dock="Right" Style="{DynamicResource SecondaryButton}"

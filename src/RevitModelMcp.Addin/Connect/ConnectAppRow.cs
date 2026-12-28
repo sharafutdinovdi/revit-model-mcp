@@ -45,8 +45,8 @@ internal sealed class ConnectAppRow : Border
             else ChangeRequested?.Invoke(this, _row.Change, _row.Targets);
         };
         _more.SetResourceReference(StyleProperty, "IconButton");
-        _more.ToolTip = "More actions";
-        AutomationProperties.SetName(_more, $"More actions for {app.Name}");
+        _more.ToolTip = ConnectText.MoreActions;
+        AutomationProperties.SetName(_more, ConnectText.MoreActionsName(app.Name));
         var dots = new Path { Data = Geometry.Parse("M3,8 L3,8.01 M8,8 L8,8.01 M13,8 L13,8.01"), Width = 16, Height = 16, StrokeThickness = 2.6, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
         dots.SetResourceReference(Shape.StrokeProperty, "Muted");
         _more.Content = dots;
@@ -93,13 +93,15 @@ internal sealed class ConnectAppRow : Border
     internal bool IsBusy { get; private set; }
 
     /// <summary>Shows that work is running. The pressed button stays enabled, because a disabled one loses the keyboard focus.</summary>
-    internal void ShowBusy(string text)
+    /// <param name="text">The visible text.</param>
+    /// <param name="accessibleName">The text with the name of the app, for screen readers.</param>
+    internal void ShowBusy(string text, string accessibleName)
     {
         IsBusy = true;
         _more.Opacity = 0.55;
         if (_action.Visibility == WpfVisibility.Visible)
         {
-            SetAction(text);
+            SetAction(text, accessibleName);
             _action.Opacity = 0.55;
             return;
         }
@@ -117,13 +119,15 @@ internal sealed class ConnectAppRow : Border
         _description.Text = snapshot.App.Description;
         _action.Opacity = _more.Opacity = 1;
         _action.Visibility = row.Action == ConnectRowAction.None ? WpfVisibility.Collapsed : WpfVisibility.Visible;
-        SetAction(row.Action switch
+        var name = snapshot.App.Name;
+        var (action, accessibleName) = row.Action switch
         {
-            ConnectRowAction.Update => ConnectText.Update,
-            ConnectRowAction.TryAgain => ConnectText.TryAgain,
-            ConnectRowAction.Check => ConnectText.Check,
-            _ => ConnectText.Connect
-        });
+            ConnectRowAction.Update => (ConnectText.Update, ConnectText.UpdateName(name)),
+            ConnectRowAction.TryAgain => (ConnectText.TryAgain, ConnectText.TryAgainName(name)),
+            ConnectRowAction.Check => (ConnectText.Check, ConnectText.CheckName(name)),
+            _ => (ConnectText.Connect, ConnectText.ConnectName(name))
+        };
+        SetAction(action, accessibleName);
         // Hidden and not collapsed, so the main buttons of all rows stay in one column.
         _more.Visibility = row.CanDisconnect || row.Detail is not null || snapshot.Backup is not null ? WpfVisibility.Visible : WpfVisibility.Hidden;
 
@@ -139,10 +143,10 @@ internal sealed class ConnectAppRow : Border
         else MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
     }
 
-    private void SetAction(string text)
+    private void SetAction(string text, string accessibleName)
     {
         _action.Content = text;
-        AutomationProperties.SetName(_action, $"{text} {Snapshot.App.Name}");
+        AutomationProperties.SetName(_action, accessibleName);
     }
 
     private void OpenMenu()
@@ -153,7 +157,7 @@ internal sealed class ConnectAppRow : Border
         if (_row.CanDisconnect)
             Add(ConnectText.Disconnect, () => ChangeRequested?.Invoke(this, ConnectChange.Disconnect, Snapshot.App.Parts));
         foreach (var part in Snapshot.SettingsFiles)
-            Add(Snapshot.SettingsFiles.Count == 1 ? ConnectText.OpenSettings : $"{ConnectText.OpenSettings}: {part.DisplayName}",
+            Add(Snapshot.SettingsFiles.Count == 1 ? ConnectText.OpenSettings : ConnectText.OpenSettingsOf(part.DisplayName),
                 () => OpenRequested?.Invoke(part.ConfigPath));
         if (Snapshot.Backup is { } backup) Add(ConnectText.ShowBackup, () => RevealRequested?.Invoke(backup.Path));
         menu.IsOpen = menu.Items.Count != 0;
@@ -203,11 +207,11 @@ internal sealed class ConnectAppRow : Border
     private void AddQuestion()
     {
         var text = Text("BodyText");
-        text.Text = $"{ConnectText.ThenAsk} \"{ConnectRow.Question}\"";
+        text.Text = ConnectText.ThenAsk(ConnectRow.Question);
         text.VerticalAlignment = VerticalAlignment.Center;
         var copy = new Button { Content = ConnectText.Copy, Margin = new Thickness(8, 0, 0, 0) };
         copy.SetResourceReference(StyleProperty, "TextLinkButton");
-        AutomationProperties.SetName(copy, "Copy the question");
+        AutomationProperties.SetName(copy, ConnectText.CopyQuestion);
         var line = new WrapPanel { Margin = new Thickness(24, 0, 0, 0) };
         line.Children.Add(text);
         line.Children.Add(copy);
@@ -224,7 +228,7 @@ internal sealed class ConnectAppRow : Border
 
     private void AddDetails(string detail)
     {
-        var box = CopyFallback.ReadOnlyBox(detail, "Error details");
+        var box = CopyFallback.ReadOnlyBox(detail, ConnectText.ErrorDetails);
         box.Margin = new Thickness(24, 4, 0, 0);
         box.MaxHeight = 140;
         box.Visibility = WpfVisibility.Collapsed;

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
 
@@ -70,12 +71,12 @@ public sealed class JobScheduler
 
     public static string? SubmissionMessage(string? error) => error switch
     {
-        "invalid_job_id" => "jobId must be a 32-character hexadecimal GUID without dashes.",
-        "payload_mismatch" => "This jobId belongs to a different request.",
-        "expired" => "This jobId expired. Inspect the previous outcome before submitting a new request.",
-        "outcome_unknown" => "Action outcome unknown (journal expired or missing), check the model before resubmitting.",
-        "persist_failed" => "The job could not be recorded; retry later.",
-        "approval_queue_full" => "Too many requests are waiting for approval in Revit. Resolve a pending request before submitting another.",
+        "invalid_job_id" => Loc.Source("jobId must be a 32-character hexadecimal GUID without dashes."),
+        "payload_mismatch" => Loc.Source("This jobId belongs to a different request."),
+        "expired" => Loc.Source("This jobId expired. Inspect the previous outcome before submitting a new request."),
+        "outcome_unknown" => Loc.Source("Action outcome unknown (journal expired or missing), check the model before resubmitting."),
+        "persist_failed" => Loc.Source("The job could not be recorded; retry later."),
+        "approval_queue_full" => Loc.Source("Too many requests are waiting for approval in Revit. Resolve a pending request before submitting another."),
         _ => null
     };
 

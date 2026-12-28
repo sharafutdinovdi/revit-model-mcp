@@ -1,3 +1,5 @@
+using RevitModelMcp.Core.Localization;
+
 namespace RevitModelMcp.Core.Control;
 
 public sealed class HttpListenerStatus
@@ -52,9 +54,18 @@ public sealed record ChannelRibbonStatus(string Pipe, string Http, string File)
     public bool IsAvailable => Pipe == HttpListenerStatus.Listening || Http == HttpListenerStatus.Listening ||
                                File == HttpListenerStatus.Listening;
 
-    public string Description => $"Pipe: {Pipe}. HTTP: {Http}. File channel and discovery: {File}.";
+    public string Description =>
+        Loc.F("Pipe: {0}. HTTP: {1}. File channel and discovery: {2}.", StateText(Pipe), StateText(Http), StateText(File));
 
     public static ChannelRibbonStatus Derive(bool pipeListening, HttpListenerStatus http, bool fileEnabled) =>
         new(pipeListening ? HttpListenerStatus.Listening : HttpListenerStatus.Failed, http.State,
             fileEnabled ? HttpListenerStatus.Listening : HttpListenerStatus.Failed);
+
+    private static string StateText(string state) => state switch
+    {
+        HttpListenerStatus.Listening => Loc.T("listening", "channel state"),
+        HttpListenerStatus.Failed => Loc.T("failed", "channel state"),
+        HttpListenerStatus.Disabled => Loc.T("disabled", "channel state"),
+        _ => state
+    };
 }

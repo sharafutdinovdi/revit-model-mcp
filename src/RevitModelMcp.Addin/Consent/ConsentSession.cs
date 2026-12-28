@@ -7,6 +7,7 @@ using RevitModelMcp.Activity;
 using RevitModelMcp.Capture;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Policy;
 using RevitModelMcp.Core.Serialization;
@@ -68,7 +69,7 @@ internal sealed class ConsentSession
         ActionCommandExecutor.ReadOnlyLock.Refresh();
         if (parsed.Error is not null) return parsed.Error;
         if (parsed.ClientName.Trim().Equals("ribbon", StringComparison.OrdinalIgnoreCase) ||
-            parsed.ClientName.Trim().Equals("import", StringComparison.OrdinalIgnoreCase)) return "The client name is reserved by Model MCP.";
+            parsed.ClientName.Trim().Equals("import", StringComparison.OrdinalIgnoreCase)) return Loc.Source("The client name is reserved by Model MCP.");
         if (ReadOnlyGatePolicy.RefusesSubmission(parsed.Command) && ActionCommandExecutor.ReadOnlyMode)
             return PolicyProvider.ReadOnlyMessage;
         var code = ContainsCode(parsed);
@@ -80,10 +81,10 @@ internal sealed class ConsentSession
     internal string? SwitchRefusal()
     {
         var policy = PolicyProvider.Current;
-        if (PolicyProvider.Channel != UpdateChannel.Store) return "This switch applies to the Store distribution.";
+        if (PolicyProvider.Channel != UpdateChannel.Store) return Loc.Source("This switch applies to the Store distribution.");
         if (IsBatchWorker) return PolicyProvider.ReadOnlyMessage;
         if (policy.Unreadable || policy.ExecuteCode is not null)
-            return policy.CodeStepRefusal() ?? "Code execution is managed by the administrator's ExecuteCode policy.";
+            return policy.CodeStepRefusal() ?? Loc.Source("Code execution is managed by the administrator's ExecuteCode policy.");
         return policy.Refusal("execute-code");
     }
 
@@ -96,7 +97,9 @@ internal sealed class ConsentSession
             _grants.Clear();
             _ribbonBindings.Clear();
         }
-        ActivityRecorder.RecordSystemNotice($"Code turned {(enabled ? "on" : "off")} for this Revit session.");
+        ActivityRecorder.RecordSystemNotice(enabled
+            ? Loc.Source("Code turned on for this Revit session.")
+            : Loc.Source("Code turned off for this Revit session."));
     }
 
     internal void Stop()
@@ -123,7 +126,7 @@ internal sealed class ConsentSession
         {
             var deadline = job.SubmittedUtc + CodeConsent.Lifetime;
             if (refusal(job) is string denied) { end(job, "denied_in_revit", denied); continue; }
-            if (deadline <= DateTimeOffset.UtcNow) { end(job, "approval_expired", "Approval in Revit expired. Nothing ran."); continue; }
+            if (deadline <= DateTimeOffset.UtcNow) { end(job, "approval_expired", Loc.Source("Approval in Revit expired. Nothing ran.")); continue; }
             ConsentReview? review;
             try { review = prepare(job); }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException)
@@ -134,7 +137,8 @@ internal sealed class ConsentSession
             if (review is null) continue;
             _window = new ConsentWindow(review.Heading, review.Details, review.Source, review.Verb, deadline, application.MainWindowHandle, poll: poll);
             ActivityPaneAutoShow.EnsureShown();
-            Audit(job, review, "waiting for approval");
+            Audit(Loc.Source("Code review: {0}; client {1}; request {2}; waiting for approval; binding {3}.",
+                job.Command, job.ClientName, job.JobId, review.Binding[..12]));
             var window = _window;
             window.Closed += (_, _) =>
             {
@@ -143,15 +147,20 @@ internal sealed class ConsentSession
                 var changedGate = refusal(job);
                 if (window.Approved && changedGate is null && _grants.Approve(job.JobId, review.Binding, deadline))
                 {
-                    if (scheduler.Approve(job.JobId)) Audit(job, review, "approved");
+                    if (scheduler.Approve(job.JobId))
+                        Audit(Loc.Source("Code review: {0}; client {1}; request {2}; approved; binding {3}.",
+                            job.Command, job.ClientName, job.JobId, review.Binding[..12]));
                     else _grants.Forget(job.JobId);
                 }
                 else
                 {
                     var expired = window.Expired || DateTimeOffset.UtcNow >= deadline;
                     var outcome = expired ? "approval_expired" : "denied_in_revit";
-                    Audit(job, review, outcome);
-                    end(job, outcome, changedGate ?? (expired ? "Approval in Revit expired. Nothing ran." : "Approval was denied in Revit. Nothing ran."));
+                    Audit(Loc.Source("Code review: {0}; client {1}; request {2}; {3}; binding {4}.",
+                        job.Command, job.ClientName, job.JobId, outcome, review.Binding[..12]));
+                    end(job, outcome, changedGate ?? (expired
+                        ? Loc.Source("Approval in Revit expired. Nothing ran.")
+                        : Loc.Source("Approval was denied in Revit. Nothing ran.")));
                 }
                 wake();
             };
@@ -161,8 +170,7 @@ internal sealed class ConsentSession
         }
     }
 
-    private static void Audit(ScheduledJob job, ConsentReview review, string outcome) =>
-        ActivityRecorder.RecordSystemNotice($"Code review: {job.Command}; client {job.ClientName}; request {job.JobId}; {outcome}; binding {review.Binding[..12]}.");
+    private static void Audit(string message) => ActivityRecorder.RecordSystemNotice(message);
 
     internal void DismissWindow() => _window?.Close();
     internal void ActivateWindow() => _window?.Activate();
@@ -172,7 +180,7 @@ internal sealed class ConsentSession
         if (reference is null) return application.ActiveUIDocument?.Document;
         var matches = application.Application.Documents.Cast<Document>().Where(document => document.IsValidObject &&
             JobTargetMatcher.MatchesDocument(document.Title, document.PathName, reference, ReadCommandReader.DocumentId(document))).ToArray();
-        if (matches.Length != 1) throw new InvalidOperationException("The selected target document is no longer open or is ambiguous.");
+        if (matches.Length != 1) throw new InvalidOperationException(Loc.Source("The selected target document is no longer open or is ambiguous."));
         return matches[0];
     }
 
@@ -195,7 +203,7 @@ internal sealed class ConsentSession
         if (ribbon) return;
         var native = Mode == CodeConsentMode.Ask;
         if (CurrentRequiresNative && !native)
-            throw new InvalidOperationException("The execution policy changed after approval. Request a fresh review.");
+            throw new InvalidOperationException(Loc.Source("The execution policy changed after approval. Request a fresh review."));
         if (native && (CurrentJob is null || Current?.HasGrant(CurrentJob.JobId) != true))
             throw new InvalidOperationException(CodeConsent.ClickRequired);
     }
@@ -207,7 +215,7 @@ internal sealed class ConsentSession
         if (refusal is not null) throw new InvalidOperationException(refusal);
         CodeSource.ValidateDisplayText(action.Code ?? "");
         var cancelled = ResponseDelivery.CancellationRequested?.Invoke() == true;
-        if (cancelled) throw new OperationCanceledException("Job cancelled before execution.");
+        if (cancelled) throw new OperationCanceledException(Loc.Source("Job cancelled before execution."));
         RequireExecutionAdmission(command, ribbon);
         if (ribbon)
         {
@@ -248,10 +256,21 @@ internal sealed class ConsentSession
         var binding = RibbonBinding(ExecutionBinding(tool, presentation.TransactionMode), presentation.TransactionMode, inputs);
         if (_active._ribbonBindings.Contains(binding)) return true;
         CodeSource.ValidateDisplayText(tool.Code);
-        var details = $"{presentation.Label}\nTool: {tool.Name}\nRevision: {tool.Revision}\nModel: {documentTitle}\nTransaction: {presentation.TransactionMode}";
-        if (tool.Pack is not null) details += $"\nPack: {tool.Pack.Name} {tool.Pack.Version}\nDeclared publisher: {tool.Pack.Publisher} (not verified)";
-        if (inputs is not null) details += "\nInput SHA-256 digests:\n" + inputs;
-        var window = new ConsentWindow("Review saved tool", details, tool.Code, "Approve and run",
+        var details = new List<string>
+        {
+            presentation.Label,
+            Loc.F("Tool: {0}", tool.Name),
+            Loc.F("Revision: {0}", tool.Revision),
+            Loc.F("Model: {0}", documentTitle),
+            Loc.F("Transaction: {0}", presentation.TransactionMode)
+        };
+        if (tool.Pack is not null)
+        {
+            details.Add(Loc.F("Pack: {0} {1}", tool.Pack.Name, tool.Pack.Version));
+            details.Add(Loc.F("Declared publisher: {0} (not verified)", tool.Pack.Publisher));
+        }
+        if (inputs is not null) details.Add(Loc.T("Input SHA-256 digests:") + "\n" + inputs);
+        var window = new ConsentWindow(Loc.T("Review saved tool"), string.Join("\n", details), tool.Code, Loc.T("Approve and run"),
             DateTimeOffset.UtcNow + CodeConsent.Lifetime, handle, owner);
         window.ShowDialog();
         if (!window.Approved || ExecutionRefusal("run-tool", JobOrigin.Ribbon) is not null) return false;

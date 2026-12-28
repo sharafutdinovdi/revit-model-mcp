@@ -222,6 +222,7 @@ def tooltip_svg(name: str, scheme: str) -> str:
         "about": "About",
         "update": "Check for updates",
         "settings": "Local settings",
+        "language": "English · Українська · 日本語",
         "mytools": "My tools",
         "connect": "Connect AI app",
         "activity": "MCP activity",
@@ -328,6 +329,17 @@ def tooltip_svg(name: str, scheme: str) -> str:
                 label(109, 154, "Local policy files"),
             )
         )
+    elif name == "language":
+        # Every reader finds one familiar name, so the picture needs no translation.
+        parts.extend(
+            (
+                card(16, 64, 308, 116),
+                glyph("language", 32, 91, 58),
+                label(109, 96, "Deutsch · Español · Français"),
+                label(109, 126, "Italiano · Čeština · Polski", 14, accent),
+                label(109, 154, "Português · 简体中文 · 한국어"),
+            )
+        )
     elif name == "help":
         parts.extend(
             (
@@ -368,6 +380,7 @@ def render_tooltips(browser: Browser, contact_sheet: Path | None = None) -> None
         "about",
         "update",
         "settings",
+        "language",
         "connect",
         "activity",
         "readonly",

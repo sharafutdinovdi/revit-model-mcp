@@ -1,5 +1,6 @@
 using System.Text;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Tools;
 
@@ -26,14 +27,14 @@ internal static class ToolTestCases
     {
         if (cases is null) return;
         var items = Parse(cases);
-        if (items.Count is 0 or > MaxCases) throw new ArgumentException($"tests must contain 1 to {MaxCases} cases.");
+        if (items.Count is 0 or > MaxCases) throw new ArgumentException(Loc.Source("tests must contain 1 to {0} cases.", MaxCases));
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in items)
         {
             if (item is not Dictionary<string, object?> fields ||
                 !fields.TryGetValue("name", out var value) || value is not string name || string.IsNullOrWhiteSpace(name))
-                throw new ArgumentException("Every test case must be a JSON object with a name.");
-            if (!names.Add(name)) throw new ArgumentException("Test case names must be distinct.");
+                throw new ArgumentException(Loc.Source("Every test case must be a JSON object with a name."));
+            if (!names.Add(name)) throw new ArgumentException(Loc.Source("Test case names must be distinct."));
             ValidateText(fields);
         }
     }
@@ -41,23 +42,23 @@ internal static class ToolTestCases
     internal static string ReviewText(ToolDefinition tool, ToolDefinition? previous)
     {
         var count = Count(tool.Tests);
-        if (count == 0) return previous?.Tests is null ? "" : " Removes the stored test cases.";
-        var change = previous?.Tests == tool.Tests ? "unchanged" : previous?.Tests is null ? "new" : "changed";
-        return $" Test cases: {count} ({change}).";
+        if (count == 0) return previous?.Tests is null ? "" : " " + Loc.Source("Removes the stored test cases.");
+        return " " + (previous?.Tests == tool.Tests ? Loc.Source("Test cases: {0} (unchanged).", count) : previous?.Tests is null
+            ? Loc.Source("Test cases: {0} (new).", count) : Loc.Source("Test cases: {0} (changed).", count));
     }
 
     private static List<object?> Parse(string cases)
     {
-        if (Encoding.UTF8.GetByteCount(cases) > MaxBytes) throw new ArgumentException("tests exceed 64 KB.");
+        if (Encoding.UTF8.GetByteCount(cases) > MaxBytes) throw new ArgumentException(Loc.Source("tests exceed 64 KB."));
         try
         {
             if (PackCanonicalJson.Parse(cases, MaxJsonDepth) is List<object?> items) return items;
         }
         catch (ArgumentException exception)
         {
-            throw new ArgumentException($"tests must be a JSON array. {exception.Message}", exception);
+            throw new ArgumentException(Loc.Source("tests must be a JSON array. {0}", exception.Message), exception);
         }
-        throw new ArgumentException("tests must be a JSON array.");
+        throw new ArgumentException(Loc.Source("tests must be a JSON array."));
     }
 
     private static void ValidateText(object? value)

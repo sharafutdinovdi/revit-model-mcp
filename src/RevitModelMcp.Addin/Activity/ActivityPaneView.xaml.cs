@@ -13,6 +13,7 @@ using Autodesk.Revit.UI;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Localization;
 using Color = System.Windows.Media.Color;
 using Point = System.Windows.Point;
 
@@ -46,6 +47,7 @@ public partial class ActivityPaneView : UserControl
         RowsView = CollectionViewSource.GetDefaultView(Rows);
         RowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ActivityRowView.DayLabel)));
         InitializeComponent();
+        RevitModelMcp.Localization.GlyphLanguage.Apply(this);
         DataContext = this;
         ApplyTheme(PaneTheme.IsDark);
         PaneTheme.Changed += OnThemeChanged;
@@ -150,12 +152,12 @@ public partial class ActivityPaneView : UserControl
         State.IsRunning = live?.State == JobState.Running;
         if (live is not null)
         {
-            State.LiveClient = live.ClientName;
+            State.LiveClient = ActivityTitleBuilder.ClientLabel(live.ClientName);
             State.LiveLane = ClientLane.For(live.ClientName);
             State.LiveTitle = live.State switch
             {
                 JobState.WaitingRevit => PaneText.WaitingRevit,
-                JobState.WaitingApproval => "Waiting for approval",
+                JobState.WaitingApproval => PaneText.WaitingApproval,
                 _ => ActivityTitleBuilder.BuildRunning(live.Command)
             };
         }
@@ -400,7 +402,7 @@ public partial class ActivityPaneView : UserControl
                         uiDocument.ShowElements(elementIds);
                         break;
                     case ElementCommand.Isolate:
-                        using (var transaction = new Autodesk.Revit.DB.Transaction(document, "Isolate MCP elements"))
+                        using (var transaction = new Autodesk.Revit.DB.Transaction(document, PaneText.IsolateTransaction))
                         {
                             transaction.Start();
                             DocumentActions.CurrentView(uiDocument)?.IsolateElementsTemporary(elementIds);
@@ -475,7 +477,7 @@ public partial class ActivityPaneView : UserControl
             }
             catch (Exception exception)
             {
-                AppDialog.Show(PaneText.Caption, exception.Message);
+                AppDialog.Show(PaneText.Caption, Loc.Message(exception.Message));
             }
         });
     }

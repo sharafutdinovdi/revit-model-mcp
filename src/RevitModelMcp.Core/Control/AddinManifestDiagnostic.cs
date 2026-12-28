@@ -1,3 +1,5 @@
+using RevitModelMcp.Core.Localization;
+
 namespace RevitModelMcp.Core.Control;
 
 public sealed record AddinManifestReport(string RevitYear, bool HasDuplicates, IReadOnlyList<string> Paths, string? Warning);
@@ -66,6 +68,7 @@ public static class AddinManifestDiagnostic
         }
         if (paths.Count <= 1) return new AddinManifestReport(revitYear, false, paths, null);
         return new AddinManifestReport(revitYear, true, paths,
-            $"Found {paths.Count} {ManifestFileName} manifests for Revit {revitYear}: {string.Join(", ", paths)}. Remove the extra copy so older builds do not shadow updates.");
+            Loc.Source("Found {0} {1} manifests for Revit {2}: {3}. Remove the extra copy so older builds do not shadow updates.",
+                paths.Count, ManifestFileName, revitYear, string.Join(", ", paths)));
     }
 }

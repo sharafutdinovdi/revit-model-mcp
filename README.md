@@ -307,6 +307,8 @@ See [transport setup](https://sharafutdinovdi.github.io/revit-model-mcp/transpor
 Revit 2022 to 2027 on Windows 10 and 11.
 The add-in targets .NET Framework 4.8 for Revit 2022-2024, .NET 8 for 2025 and 2026, and .NET 10 for 2027.
 Every year builds, installs and runs live reads and actions.
+The add-in speaks the language of Revit: English, Russian, German, Spanish, Czech, French, Italian, Polish, Brazilian Portuguese, Simplified Chinese, Japanese and Korean.
+Ukrainian and any other language of the list can be chosen by hand; see [interface languages](https://sharafutdinovdi.github.io/revit-model-mcp/languages/).
 The MSI bundles a server executable for Windows that needs no separate Python or uv installation.
 The PyPI server needs Python 3.11 or newer and runs on Windows, macOS or Linux; uv can start it with `uvx revit-model-mcp`.
 See [validation evidence](https://sharafutdinovdi.github.io/revit-model-mcp/validation/) for dates and limits, and [known gaps](https://sharafutdinovdi.github.io/revit-model-mcp/roadmap/#known-gaps).

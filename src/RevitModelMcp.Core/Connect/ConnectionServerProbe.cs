@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Connect;
 
@@ -11,7 +12,7 @@ public static class ConnectionServerProbe
     private static ConnectionCheckResult Check(McpServerSpec? spec, string addinVersion, CancellationToken cancellationToken)
     {
         if (spec is null || spec == McpServerSpec.Uvx || !File.Exists(spec.Command))
-            return new("Server starts", ConnectionCheckLevel.Warning, "Install the bundled executable to check startup without downloading packages.");
+            return new(Loc.T("Server starts"), ConnectionCheckLevel.Warning, Loc.T("Install the bundled executable to check startup without downloading packages."));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         using var process = new Process
@@ -59,9 +60,9 @@ public static class ConnectionServerProbe
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Xml.XmlException or OperationCanceledException)
         {
-            return new("Server starts", ConnectionCheckLevel.Problem, timeout.IsCancellationRequested
-                ? "The startup check was cancelled or exceeded 20 seconds; restart Revit and try again."
-                : "The server could not complete MCP startup safely; reinstall Model MCP and try again.");
+            return new(Loc.T("Server starts"), ConnectionCheckLevel.Problem, timeout.IsCancellationRequested
+                ? Loc.T("The startup check was cancelled or exceeded 20 seconds; restart Revit and try again.")
+                : Loc.T("The server could not complete MCP startup safely; reinstall Model MCP and try again."));
         }
         finally
         {

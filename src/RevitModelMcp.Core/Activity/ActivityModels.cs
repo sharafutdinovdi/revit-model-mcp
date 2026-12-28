@@ -1,4 +1,5 @@
 using System.Runtime.Serialization;
+using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Activity;
 
@@ -25,6 +26,8 @@ public sealed class ActivityElementRef
 [DataContract]
 public sealed class ActivityEntry
 {
+    private string? _displaySummary;
+
     [DataMember(Name = "id")] public string Id { get; set; } = string.Empty;
     [DataMember(Name = "time")] public DateTimeOffset Time { get; set; }
     [DataMember(Name = "clientName")] public string ClientName { get; set; } = "unknown";
@@ -33,6 +36,21 @@ public sealed class ActivityEntry
     [DataMember(Name = "document")] public string Document { get; set; } = string.Empty;
     [DataMember(Name = "state")] public string State { get; set; } = "done";
     [DataMember(Name = "summary")] public string Summary { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The summary in the interface language. It is not saved: <c>activity.log</c> and AI clients get the English
+    /// <see cref="Summary"/>. Set it only for a summary that is not one known message.
+    /// </summary>
+    public string DisplaySummary
+    {
+        get => _displaySummary ??
+            // A saved tool puts its own name before the message.
+            (ToolName is { Length: > 0 } && Summary.StartsWith(ToolName + ": ", StringComparison.Ordinal)
+                ? ToolName + ": " + Loc.Message(Summary.Substring(ToolName.Length + 2))
+                : Loc.Message(Summary));
+        set => _displaySummary = value;
+    }
+
     [DataMember(Name = "releaseUrl", EmitDefaultValue = false)] public string? ReleaseUrl { get; set; }
     [DataMember(Name = "changed")] public List<ActivityElementRef> Changed { get; set; } = [];
     [DataMember(Name = "created")] public List<ActivityElementRef> Created { get; set; } = [];
