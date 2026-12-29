@@ -102,7 +102,10 @@ internal static class ChannelDirectory
 
         var currentSecurity = directory.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
         var owner = currentSecurity.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
-        if (ChannelAclPolicy.ShouldProtectExistingDirectory(migrateOwnedDirectory,
+        // A link can point to a system folder, and an elevated Revit could give that folder to the user.
+        var canProtect = migrateOwnedDirectory &&
+            ((directory.Attributes & FileAttributes.ReparsePoint) == 0 || currentUser.Equals(owner));
+        if (ChannelAclPolicy.ShouldProtectExistingDirectory(canProtect,
                 currentSecurity.AreAccessRulesProtected, owner?.Value, currentUser.Value))
         {
             try

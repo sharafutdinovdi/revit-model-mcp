@@ -73,6 +73,7 @@ It does this when the folder belongs to the current user, SYSTEM or Administrato
 The add-in then checks the folder again.
 It still refuses the folder if Windows does not allow the change and the foreign write grants stay.
 The add-in never changes a folder set with `REVIT_MCP_CHANNEL_DIR` this way.
+A link to a folder of SYSTEM or Administrators is not changed either.
 These entries alone do not establish who changed the parent ACL or whether any access occurred.
 
 Without a fresh heartbeat, local and SSH discovery report:
@@ -601,7 +602,7 @@ The default directory is `%LOCALAPPDATA%\RevitModelMcp` on the Windows account r
 Set `REVIT_MCP_CHANNEL_DIR` to an absolute Windows path to override it.
 The server and Revit must use the same directory.
 The Revit environment must contain the override before Revit starts.
-The add-in keeps new channel directories private and restricts existing default directories owned by the current user.
+The add-in keeps new channel directories private and restricts existing default directories owned by the current user, SYSTEM or Administrators.
 If another account can write to the override directory, the add-in ignores the override and uses the private default directory for heartbeats, jobs, responses and exports.
 Set `REVIT_MCP_CHANNEL_DIR` on the server to that private default directory or remove the server override so discovery uses the same directory.
 
