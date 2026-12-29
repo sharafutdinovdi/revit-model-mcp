@@ -5,7 +5,7 @@ param([string]$Script = (Join-Path $PSScriptRoot 'release-smoke.ps1'), [string]$
 $ErrorActionPreference = 'Stop'
 $child = !!$Folder
 if (!$child) { $Folder = Join-Path ([IO.Path]::GetTempPath()) ('release-smoke-' + [guid]::NewGuid().ToString('N')) }
-$world = @{ Step = 0; InstallCode = 0; UninstallCode = 0; Suspended = $false; Installer = $null; FailCopy = $false; FailTask = $false }
+$world = @{ Step = 0; InstallCode = 0; UninstallCode = 0; Suspended = $false; Installer = $null; FailCopy = $false; FailTask = $false; Documents = Join-Path $Folder 'user/documents' }
 $previous = $env:LOCALAPPDATA, $env:APPDATA
 $env:LOCALAPPDATA = Join-Path $Folder 'user/local'
 $env:APPDATA = Join-Path $Folder 'user/roaming'
@@ -34,7 +34,7 @@ function Copy-Item { if ($world.FailCopy) { throw 'The disk is full.' }; Microso
 function Get-CimInstance { if ($world.Installer) { $world.Installer } }
 function Get-Process { if ($args[0] -ne 'Revit') { Microsoft.PowerShell.Management\Get-Process @args } }
 function Get-ItemProperty {
-    if ("$args" -like '*User Shell Folders*') { return [pscustomobject]@{ Personal = Join-Path $Folder 'user/documents' } }
+    if ("$args" -like '*User Shell Folders*') { return [pscustomobject]@{ Personal = $world.Documents } }
     Get-Content $products | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ DisplayName = 'Model MCP'; PSChildName = $_ } }
 }
 function New-Object {
@@ -96,8 +96,11 @@ function Stop-ScheduledTask { }
 function Start-ScheduledTask { foreach ($name in 'RevitModelMcp', 'RevitModelMcp-release-check') { Set-Content (Join-Path $env:LOCALAPPDATA "$name/read-only") 'chat' }; [void][IO.Directory]::CreateDirectory((Join-Path $data 'tools-v2')); throw 'Revit is not started in this test.' }
 
 function Invoke-Smoke {
-    if ($args.Count) { & $Script -Restore -OutputDirectory (Join-Path $Folder 'reports') 6>&1 | Out-String }
+    $table = if ($args.Count) { & $Script -Restore -OutputDirectory (Join-Path $Folder 'reports') 6>&1 | Out-String }
     else { & $Script -Msi $package -Years 2026 -ModelDirectory (Join-Path $Folder 'models') -OutputDirectory (Join-Path $Folder 'reports') 6>&1 | Out-String }
+    # The table can break a long detail into lines; the CSV has it whole.
+    $summary = Get-ChildItem (Join-Path $Folder 'reports') -Filter summary.csv -Recurse | Sort-Object LastWriteTime | Select-Object -Last 1
+    "$table`n$(Get-Content -LiteralPath $summary.FullName -Raw)"
 }
 function Reset-User {
     if ([IO.Directory]::Exists($Folder)) { [IO.Directory]::Delete($Folder, $true) }
@@ -194,7 +197,7 @@ try {
     foreach ($installer in [pscustomobject]@{ CommandLine = "msiexec.exe /i `"$package`" /qn"; SessionId = 1 }, [pscustomobject]@{ CommandLine = $null; SessionId = 1 }) {
         $world.Installer = $installer
         $output = Invoke-Smoke restore
-        Assert ($output -match 'still running') "A running installer was not noticed: $output"
+        Assert ($output -match 'still running' -and $output -match 'Not back yet: settings, tools and read-only state; add-ins and programs\.' -and $output -match 'After the installer ends, run the script with -Restore again') "A running installer was not reported clearly: $output"
         Assert (!(Test-Path "$addins/2026/RevitModelMcp.addin")) 'The add-in of the user returned while the installer was running.'
         Assert (!(Test-Path "$data/settings.json")) 'The settings of the user returned while the installer was running.'
     }
@@ -203,8 +206,11 @@ try {
     Set-Content "$data/settings.json" 'written by the installer'
     Add-Content $products $checkedProduct
     $world.Installer = [pscustomobject]@{ CommandLine = 'msiexec.exe /i other.msi'; SessionId = 1 }
+    # The restore uses the paths in the journal, so it does not need the Documents folder of today.
+    $world.Documents = $null
     $output = Invoke-Smoke restore
     $world.Installer = $null
+    $world.Documents = Join-Path $Folder 'user/documents'
     # The settings of the installer are renamed, because after a stop they can also be from the user.
     Get-ChildItem (Split-Path $data) -Filter 'RevitModelMcp.release-check-kept-*' | Microsoft.PowerShell.Management\Remove-Item -Recurse -Force
     Assert-Same 'An installer that ended after the check stopped' $before $output
@@ -252,7 +258,7 @@ try {
     Assert ($output -match 'Another release check is running') "Two checks ran at the same time: $output"
     Assert-Same 'A second check' $before $output
     foreach ($place in "$Folder/user/documents/RevitModelMcp/Logs/reports", $data, "$data-release-check/reports") {
-        $message = try { & $Script -Restore -OutputDirectory $place 6>&1 | Out-String } catch { $_.Exception.Message }
+        $message = try { & $Script -Msi $package -ModelDirectory (Join-Path $Folder 'models') -OutputDirectory $place 6>&1 | Out-String } catch { $_.Exception.Message }
         Assert ($message -like 'Choose an -OutputDirectory outside *') "A report folder that the check moves was accepted: $message"
         Assert-Same 'A refused report folder' $before $message
     }

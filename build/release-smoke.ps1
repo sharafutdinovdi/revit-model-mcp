@@ -20,12 +20,19 @@ $connectorDirectory = Join-Path $env:LOCALAPPDATA 'revit-model-mcp'
 $programDirectory = Join-Path $env:LOCALAPPDATA 'Programs\Model MCP'
 $stateDirectory = Join-Path $env:LOCALAPPDATA 'RevitModelMcp-release-check'
 $addinRoot = Join-Path $env:APPDATA 'Autodesk\Revit\Addins'
-$documents = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders').Personal
-if (!$documents) { throw 'The Documents folder of this user is unknown.' }
-$logDirectory = Join-Path $documents 'RevitModelMcp\Logs'
+$stateFile = Join-Path $stateDirectory 'state.json'
+$movedFolders = @($dataDirectory, $connectorDirectory, $programDirectory, $stateDirectory) + @(2022..2027 | ForEach-Object { Join-Path $addinRoot "$_\RevitModelMcp" })
+# A stopped check has its paths in the journal. Documents can be somewhere else by now, or not available.
+if (Test-Path -LiteralPath $stateFile) { $movedFolders += (Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json).Items | ForEach-Object { $_.Path } }
+if (!$Restore) {
+    $documents = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders').Personal
+    if (!$documents) { throw 'The Documents folder of this user is unknown.' }
+    $logDirectory = Join-Path $documents 'RevitModelMcp\Logs'
+    $movedFolders += $logDirectory
+}
 # The check moves or deletes these folders, and a report inside them would be lost.
 $OutputDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
-foreach ($folder in @($dataDirectory, $connectorDirectory, $logDirectory, $programDirectory, $stateDirectory) + @(2022..2027 | ForEach-Object { Join-Path $addinRoot "$_\RevitModelMcp" })) {
+foreach ($folder in $movedFolders) {
     $separator = [IO.Path]::DirectorySeparatorChar
     if ("$OutputDirectory$separator".StartsWith([IO.Path]::GetFullPath($folder) + $separator, [StringComparison]::OrdinalIgnoreCase)) { throw "Choose an -OutputDirectory outside $folder." }
 }
@@ -40,7 +47,6 @@ $lock = Join-Path $dataDirectory 'read-only'
 
 # The user's files are renamed next to where they were, and the check works with new ones. A rename is one step, so a stopped
 # check leaves each original whole, under one of two names. The journal lists the files and every other change to undo.
-$stateFile = Join-Path $stateDirectory 'state.json'
 $ownLockFile = Join-Path $stateDirectory 'read-only'
 $savedSuffix = '.release-check-saved'
 $installerProgress = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Installer\InProgress'
@@ -255,7 +261,17 @@ function Restore-Workstation([bool]$Stopped) {
         if ($item.Path -eq $dataDirectory -and $installerActive) { continue }
         try { $kept += @(Restore-Item $item $Stopped $otherInstalled) } catch { $failures += $_.Exception.Message }
     }
-    if ($failures.Count) { throw "$($failures -join ' ') Your other files are back. Fix this and run the script with -Restore." }
+    if ($failures.Count) {
+        $aside = @($state.Items | Where-Object { Test-Path -LiteralPath "$($_.Path)$savedSuffix" } | ForEach-Object {
+                if ($_.Installed) { 'add-ins and programs' }
+                elseif ($_.Path -eq $dataDirectory) { 'settings, tools and read-only state' }
+                elseif ($_.Path -eq $connectorDirectory) { 'connector data' }
+                else { 'logs' }
+            } | Select-Object -Unique)
+        $files = if ($aside.Count) { "Not back yet: $($aside -join '; '). They are safe next to their places, with $savedSuffix in the name." } else { 'Your files are back.' }
+        $next = if ($installerActive) { 'After the installer ends, run the script with -Restore again.' } else { 'Fix this and run the script with -Restore.' }
+        throw "$($failures -join ' ') $files $next"
+    }
     foreach ($folder in $state.NewFolders) {
         if ((Test-Path -LiteralPath $folder) -and !@(Get-ChildItem -LiteralPath $folder -Force).Count) { Remove-Item -LiteralPath $folder -Force }
     }
@@ -650,6 +666,6 @@ finally {
     }
     if ($running) { $running.Dispose() }
     $results | Export-Csv (Join-Path $runDirectory 'summary.csv') -NoTypeInformation -Encoding UTF8
-    $results | Format-Table Year, Check, Result, Detail -AutoSize | Out-String -Width 240 | Tee-Object (Join-Path $runDirectory 'summary.txt') | Write-Host
+    $results | Format-Table Year, Check, Result, Detail -AutoSize -Wrap | Out-String -Width 240 | Tee-Object (Join-Path $runDirectory 'summary.txt') | Write-Host
 }
 if ($results.Result -contains 'FAIL') { exit 1 }
