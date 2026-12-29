@@ -269,7 +269,8 @@ internal sealed class ConsentSession
         if (inputs is not null) facts.Add(new(Loc.T("Input SHA-256 digests:"), DisplayText.Block(inputs), IsBlock: true));
         // An approval with input files covers these exact files, so other files need a new one.
         var review = new ConsentReview(Loc.F("Run {0}", DisplayText.Line(presentation.Label, DisplayText.NameLength)), DisplayText.Line(documentTitle),
-            facts, tool.Code, Loc.T("Approve and run"), binding) { Remembered = inputs is null };
+            facts, tool.Code, Loc.T("Approve and run"), binding)
+        { Remembered = inputs is null };
         var window = new ConsentWindow(review, DateTimeOffset.UtcNow + CodeConsent.Lifetime, handle, owner);
         window.ShowDialog();
         if (!window.Approved || ExecutionRefusal("run-tool", JobOrigin.Ribbon) is not null) return false;

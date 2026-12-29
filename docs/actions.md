@@ -34,7 +34,7 @@ The reference matches an exact session document ID, an exact full path, or an ex
 Without an exact match, it must match exactly one open document by a case-insensitive substring of its title or file name.
 The resolved document is bound by its title and full path for all mutations and verification, even if another document is active.
 An unknown or closed target returns `The addressed document '<TargetDocument>' is not open.`
-An ambiguous target returns `The document reference '<TargetDocument>' is ambiguous (N open documents match): <title> (<documentId>); ... Use a session documentId or full path.`
+An ambiguous target returns `The document reference '<TargetDocument>' is ambiguous (N open documents match): <title> (<documentId>); ... Use the document ID from revit_documents or the full path.`
 Resolution failure aborts the whole batch before any step runs; an addressed job never falls back to the active document.
 The target is resolved once before the batch loop, and a later document or transaction failure is reported as a step error.
 `select`, `show` and `isolate` (including `reset=true`) require the resolved document to be active.
@@ -856,7 +856,7 @@ longer applies.
 
 The add-in keeps an in-memory ring buffer of the last 500 finished action jobs, also appended as JSON lines
 to `%LOCALAPPDATA%\RevitModelMcp\activity.log`: time, client, command, document, state (`done`, `failed` or
-`dry_run`), `summary`, the changed, created and deleted elements with category, name and ID, their true
+`dry_run`), `summary`, `reason` when the summary does not say why the job failed or changed nothing, the changed, created and deleted elements with category, name and ID, their true
 totals, the undo entry name, and whether it was later undone.
 Once `activity.log` exceeds 5 MiB, the next entry rotates it to `activity.1.log`, replacing the previous rotated file.
 

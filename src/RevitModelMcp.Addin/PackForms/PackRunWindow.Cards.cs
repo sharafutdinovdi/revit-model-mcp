@@ -48,7 +48,7 @@ internal sealed partial class PackRunWindow
         StatusLabel.SetResourceReference(ForegroundProperty, warning ? "Warning" : _entryRefusal is not null ? "Error" : "Link");
         StatusBadge.SetResourceReference(Border.BackgroundProperty, warning ? "WarningBg" : _entryRefusal is not null ? "ErrorBg" : "SelectedTint");
         InputRail.Visibility = !finished && !locked && _fields.Length != 0 ? Visibility.Visible : Visibility.Collapsed;
-        var inputOnly = !_needsPreview && !finished && !busy && _entryRefusal is null && string.IsNullOrEmpty(_error) &&
+        var inputOnly = !_needsPreview && !finished && !busy && !_changesMayRemain && _entryRefusal is null && string.IsNullOrEmpty(_error) &&
                         !_fields.Any(field => field.Error is not null);
         Body.Visibility = inputOnly ? Visibility.Collapsed : Visibility.Visible;
         if (!_needsPreview) InputRail.BorderThickness = new Thickness(0, 0, 0, inputOnly ? 0 : 1);
@@ -62,8 +62,7 @@ internal sealed partial class PackRunWindow
         Secondary.IsEnabled = !_selecting && !stopping && (!finished || !locked);
         ActionMessage.Text = finished && _receipt!.CanUndo ? (_receipt.Files.Count == 0 ? Loc.T("Undo in Revit reverts model edits.") :
             Loc.T("Undo in Revit reverts model edits, not written files.")) : busy ? Loc.T("Stop takes effect at the next safe point.") :
-            _preview is null || finished ? "" : _preview.ChangesMayRemain
-                ? Loc.T("Changes may remain in the model. Check the model before you save it.") : Loc.T("Preview only. No model changes yet.");
+            _preview is null || finished || _changesMayRemain ? "" : Loc.T("Preview only. No model changes yet.");
         Announce(ActionMessage);
 
         var error = _entryRefusal ?? _error;
@@ -76,6 +75,15 @@ internal sealed partial class PackRunWindow
             AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Assertive);
             var card = Alert(message, locked ? "AlertWarning" : "AlertError");
             Add(card);
+            Announce(message);
+            if (_buildErrors is not null && error == BuildRefusal)
+                Add(new System.Windows.Controls.Expander { Header = Loc.T("Details and log"), Content = Text(_buildErrors, "Caption"), Margin = new Thickness(0, 0, 0, 8) });
+        }
+        if (_changesMayRemain)
+        {
+            var message = Text(Loc.T("Changes may remain in the model. Check the model before you save it."));
+            AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Assertive);
+            Add(Alert(message, "AlertWarning"));
             Announce(message);
         }
 

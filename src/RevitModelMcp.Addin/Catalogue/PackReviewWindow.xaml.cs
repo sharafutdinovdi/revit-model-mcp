@@ -342,6 +342,7 @@ public partial class PackReviewWindow : Window
     private void SetError(string message, bool blocking = true)
     {
         MemberWarning.Text = message;
+        MemberWarning.ToolTip = null;
         ReviewAlert.SetResourceReference(StyleProperty, blocking ? "AlertError" : "AlertInfo");
         MemberWarning.SetResourceReference(TextBlock.ForegroundProperty, blocking ? "Error" : "TextBody");
         ReviewAlert.Visibility = message.Length == 0 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
@@ -378,7 +379,7 @@ public partial class PackReviewWindow : Window
     {
         _cancellation?.Cancel();
         CancelButton.IsEnabled = false;
-        RibbonHint.Text = Loc.T("Stopping. The current compile can finish.");
+        RibbonHint.Text = Loc.T("Stopping. The current check can finish.");
     }
 
     private async void InstallClick(object sender, RoutedEventArgs args)
@@ -400,7 +401,18 @@ public partial class PackReviewWindow : Window
             DialogResult = true;
         }
         catch (OperationCanceledException) { SetError(Loc.T("Stopped. No pack changes were applied.")); }
-        catch (Exception exception) { SetError(Loc.Message(exception.Message)); _allowed = false; }
+        catch (Exception exception)
+        {
+            SetError(Loc.Message(exception.Message));
+            _allowed = false;
+            // The compiler lines are for the author of the pack, so they stay out of the message.
+            if (exception is ArgumentException { InnerException: { } cause })
+            {
+                var details = Loc.Message(cause.Message);
+                MemberWarning.ToolTip = details;
+                Details.Children.Add(CatalogueChrome.Text(this, details, "Caption"));
+            }
+        }
         finally
         {
             _busy = false;

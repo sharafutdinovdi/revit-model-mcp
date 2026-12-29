@@ -44,6 +44,21 @@ public sealed class ActionSummaryBuilderTests
     }
 
     [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task UpdateParameters_WithoutTheParameter_SaysNothingChanged(bool dryRun)
+    {
+        await Assert.That(ActionSummaryBuilder.BuildSummary(new ActionSummaryContext
+        {
+            Command = "update-parameters",
+            DocumentTitle = "Model.rvt",
+            Parameter = "Mark",
+            ParameterMissing = true,
+            DryRun = dryRun
+        })).IsEqualTo("No element has the parameter 'Mark'. Nothing changed.");
+    }
+
+    [Test]
     public async Task ProcessModels_ReportsTotals()
     {
         var summary = ActionSummaryBuilder.BuildSummary(new ActionSummaryContext

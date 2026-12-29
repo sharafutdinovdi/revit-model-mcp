@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using RevitModelMcp.Core.Export;
+using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
 
@@ -571,6 +572,12 @@ public static class ActionJobParser
             .ThenByDescending(candidate => candidate.Similarity)
             .ThenBy(candidate => candidate.Name, StringComparer.OrdinalIgnoreCase)
             .Take(5).Select(candidate => candidate.Name).ToList();
+
+    /// <param name="requested">The family name of the request.</param>
+    /// <param name="closest">Similar loaded families; can be empty.</param>
+    public static string FamilyNotLoadedMessage(string requested, IReadOnlyCollection<string> closest) => closest.Count == 0
+        ? Loc.Source("Family '{0}' is not loaded.", requested)
+        : Loc.Source("Family '{0}' is not loaded. Closest loaded families: {1}", requested, string.Join(", ", closest));
 
     private static int NameDistance(string requested, string candidate)
     {
@@ -2130,6 +2137,9 @@ public sealed class ActionResultData
 
     [DataMember(Name = "count", EmitDefaultValue = false)] public int? Count { get; set; }
     [DataMember(Name = "matchedCount", EmitDefaultValue = false)] public int? MatchedCount { get; set; }
+    /// <summary>True when an update found elements, but none of them has the parameter.</summary>
+    [IgnoreDataMember]
+    public bool ParameterMissing => Count == 0 && MatchedCount > 0 && Skipped is SkippedByReason skipped && skipped.Missing.Count == MatchedCount;
     [DataMember(Name = "affectedTypeIds", EmitDefaultValue = false)] public List<long>? AffectedTypeIds { get; set; }
     [DataMember(Name = "outsideFilterCount", EmitDefaultValue = false)] public int? OutsideFilterCount { get; set; }
     [DataMember(Name = "id", EmitDefaultValue = false)] public long? Id { get; set; }
