@@ -26,8 +26,9 @@ public sealed class HttpListenerStatus
 
     public static HttpListenerStatus Started() => new(Listening, null);
 
-    public static HttpListenerStatus ConfigError(string exceptionTypeName) => new(Failed,
-        $"HTTP settings could not be loaded or are invalid ({exceptionTypeName}). Check settings.json and the REVIT_MCP_HTTP_* variables.");
+    /// <summary>Names the wrong setting. Only the add-in's own validation text is shown; other errors can contain file content or paths.</summary>
+    public static HttpListenerStatus ConfigError(Exception exception) => new(Failed,
+        $"HTTP settings could not be loaded or are invalid ({(exception is InvalidDataException ? exception.Message.TrimEnd('.') : exception.GetType().Name)}). Check settings.json and the REVIT_MCP_HTTP_* variables.");
 
     public static HttpListenerStatus FromStartFailure(int nativeErrorCode, string prefix) => new(Failed,
         nativeErrorCode switch

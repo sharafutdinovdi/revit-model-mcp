@@ -140,7 +140,7 @@ public sealed class Application : ExternalApplication
         Application.Idling += OnControlIdling;
         NwcPathValidator.ConfigureTrustedNetworkRoots([]);
         HttpSettings? httpSettings = null;
-        string? httpSettingsError = null;
+        Exception? httpSettingsError = null;
         var showActivityPaneOnAction = true;
         try
         {
@@ -158,7 +158,7 @@ public sealed class Application : ExternalApplication
         }
         catch (Exception exception)
         {
-            httpSettingsError = exception.GetType().Name;
+            httpSettingsError = exception;
             PluginLog.Warn($"settings.json could not be read ({exception.GetType().Name}). HTTP stays off. Check the file and its permissions.");
         }
         if (_controlChannel.FileChannelEnabled)
@@ -237,8 +237,8 @@ public sealed class Application : ExternalApplication
             }
             catch (Exception exception)
             {
-                httpStatus = HttpListenerStatus.ConfigError(exception.GetType().Name);
-                PluginLog.Warn($"HTTP stays off: its settings are not valid ({exception.GetType().Name}). Check settings.json.");
+                httpStatus = HttpListenerStatus.ConfigError(exception);
+                PluginLog.Warn($"HTTP stays off. {httpStatus.Reason}");
             }
         }
         if (!channelOwnsStatus)

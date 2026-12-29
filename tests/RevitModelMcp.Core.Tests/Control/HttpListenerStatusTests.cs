@@ -11,7 +11,7 @@ public sealed class HttpListenerStatusTests
     [Arguments(true, true)]
     public async Task RibbonAvailabilityIncludesEveryUsableTransport(bool pipeListening, bool fileEnabled)
     {
-        foreach (var http in new[] { HttpListenerStatus.DisabledBySettings(), HttpListenerStatus.Started(), HttpListenerStatus.ConfigError("IOException") })
+        foreach (var http in new[] { HttpListenerStatus.DisabledBySettings(), HttpListenerStatus.Started(), HttpListenerStatus.ConfigError(new IOException()) })
         {
             var status = ChannelRibbonStatus.Derive(pipeListening, http, fileEnabled);
             await Assert.That(status.IsAvailable).IsEqualTo(pipeListening || fileEnabled || http.State == HttpListenerStatus.Listening);
@@ -62,9 +62,16 @@ public sealed class HttpListenerStatusTests
     }
 
     [Test]
-    public async Task ConfigError_ReportsExceptionTypeAndSettingsChecks()
+    public async Task ConfigError_NamesTheWrongSetting()
     {
-        var status = HttpListenerStatus.ConfigError("ArgumentException");
+        var status = HttpListenerStatus.ConfigError(new InvalidDataException("REVIT_MCP_HTTP_ENABLED must be 0 or 1."));
+        await Assert.That(status.Reason).IsEqualTo("HTTP settings could not be loaded or are invalid (REVIT_MCP_HTTP_ENABLED must be 0 or 1). Check settings.json and the REVIT_MCP_HTTP_* variables.");
+    }
+
+    [Test]
+    public async Task ConfigError_HidesTheTextOfOtherErrors()
+    {
+        var status = HttpListenerStatus.ConfigError(new ArgumentException("private text"));
         await Assert.That(status.State).IsEqualTo(HttpListenerStatus.Failed);
         await Assert.That(status.IsFailed).IsTrue();
         await Assert.That(status.Reason).IsEqualTo("HTTP settings could not be loaded or are invalid (ArgumentException). Check settings.json and the REVIT_MCP_HTTP_* variables.");
