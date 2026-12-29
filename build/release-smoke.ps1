@@ -608,7 +608,7 @@ try {
             }
             if (!$ready) {
                 $log = Get-ChildItem -LiteralPath $logDirectory -Filter '*.log' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
-                $reason = if ($log) { Get-Content -LiteralPath $log.FullName -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -like '*File channel disabled*' } | Select-Object -Last 1 }
+                $reason = if ($log) { Get-Content -LiteralPath $log.FullName -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -like "*pid $ownedId |*File channel disabled*" } | Select-Object -Last 1 }
                 throw "Timed out waiting for the test model heartbeat. Look for an open dialog in dialogs.txt.$(if ($reason) { " Add-in log: $reason" })"
             }
             Result $year 'Install/start' $true "Fresh test model heartbeat; add-in $($heartbeat.addinVersion)"
