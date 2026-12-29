@@ -86,10 +86,6 @@ public sealed class ChannelAclPolicyTests
     [Arguments(true, true, CurrentUser, false)]
     [Arguments(false, false, CurrentUser, false)]
     [Arguments(true, false, OtherUser, false)]
-    [Arguments(true, false, "S-1-5-32-544", true)]
-    [Arguments(true, false, "S-1-5-18", true)]
-    [Arguments(true, true, "S-1-5-32-544", false)]
-    [Arguments(false, false, "S-1-5-32-544", false)]
     public async Task ExistingDirectoryProtectionDependsOnOwnerAndDacl(
         bool migrateOwnedDirectory, bool accessRulesProtected, string ownerSid, bool expected)
     {

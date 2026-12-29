@@ -120,6 +120,9 @@ function Save-Workstation([int[]]$AddinYears, [bool]$Package) {
     Write-Host "If this check is stopped, put your files back with: $PSCommandPath -Restore"
     foreach ($item in $state.Items) { if ($item.Existed) { Rename-Path $item.Path "$($item.Path)$savedSuffix" } }
     New-Item -ItemType Directory $dataDirectory | Out-Null
+    # Elevated PowerShell makes Administrators the owner. The add-in sets private permissions only on a folder of the user.
+    & icacls $dataDirectory /setowner "$env:USERDOMAIN\$env:USERNAME" /q | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Could not set the owner of $dataDirectory." }
 }
 function Set-Installed {
     foreach ($item in $state.Items) { if ($item.Installed) { $item.Fingerprint = Get-Fingerprint $item.Path } }
