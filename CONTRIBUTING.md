@@ -199,6 +199,7 @@ Each test opens a private temporary copy and closes it without saving.
 Before the first test, a saved copy of the model becomes the active document, because some tests switch the active document and return to it.
 If that copy does not open, those tests fail and name the cause and the dialogs Revit showed.
 The copy stays in `%TEMP%\rmm-addin-tests\session` until the next run.
+The tests write the add-in log to `%TEMP%\rmm-addin-tests\logs`, not to your log folder in Documents.
 Actions commit inside an outer transaction group that teardown rolls back.
 The tests compare summary text, the returned undo name, the distinct underlying action transaction name, and resulting model state.
 The fixture uses `RevitApiUiTest` because the add-in assembly and executor reference RevitAPIUI.
