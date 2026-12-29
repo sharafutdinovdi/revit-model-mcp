@@ -180,6 +180,11 @@ internal static class RibbonToolRunner
     /// <summary>True when a preview touched documents and Revit did not confirm the rollback of all of them.</summary>
     internal static bool ChangesMayRemain(ActionResultData? data) => data is { DocumentReceipts.Count: > 0, RolledBack: not true };
 
+    /// <summary>The compiler lines of a failed tool that does not build on this Revit version, or null for another failure.</summary>
+    internal static string? BuildErrors(ActionResultData? data) => data is { ExceptionType: null, Diagnostics: { Count: > 0 } found }
+        ? string.Join(Environment.NewLine, found.Select(line => Loc.F("Line {0}: {1}: {2}", line.Line, line.Id, line.Message)))
+        : null;
+
     private static void Identify(DependencyObject control, string id, string name)
     {
         AutomationProperties.SetAutomationId(control, id);
@@ -195,11 +200,12 @@ internal static class RibbonToolRunner
         var changesMayRemain = response.Success && preview && ChangesMayRemain(response.Data);
         var previewText = changesMayRemain ? Loc.T("Changes may remain in the model. Check the model before you save it.")
             : response.Success && preview && response.Data?.RolledBack == true ? Loc.T("The model was not changed.") : null;
-        var summary = response.Data?.Summary ?? response.Error ?? response.Message;
+        var buildErrors = response.Success ? null : BuildErrors(response.Data);
+        var summary = buildErrors is not null ? Loc.T("Does not work in this Revit version") : response.Data?.Summary ?? response.Error ?? response.Message;
         var prefix = name + ": ";
         var displaySummary = summary is not null && summary.StartsWith(prefix, StringComparison.Ordinal) ? summary[prefix.Length..] : summary;
-        var document = ToolResultLayout.Parse(response.Data?.ReturnValue, displaySummary, response.Data?.Log);
-        var errorText = !response.Success && !string.IsNullOrEmpty(response.Error) && response.Error != summary && response.Error != document.LeadSummary ? ErrorText(response.Error!) : null;
+        var document = ToolResultLayout.Parse(response.Data?.ReturnValue, displaySummary, buildErrors is not null ? [buildErrors] : response.Data?.Log);
+        var errorText = !response.Success && buildErrors is null && !string.IsNullOrEmpty(response.Error) && response.Error != summary && response.Error != document.LeadSummary ? ErrorText(response.Error!) : null;
         document = document with
         {
             LeadSummary = document.LeadSummary == displaySummary?.Trim() ? ErrorText(document.LeadSummary) : document.LeadSummary,

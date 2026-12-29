@@ -35,7 +35,8 @@ from revit_model_mcp.revit_channel import (
     TransportUnavailableError,
     current_client_id,
     current_progress_reporter,
-    matches_document,
+    load_answer,
+    matching_instances,
     resolve_document_selector,
     select_instance,
 )
@@ -256,7 +257,7 @@ class PipeConnection:
                 if not line.endswith(b"\n"):
                     break
                 try:
-                    message = json.loads(line)
+                    message = load_answer(line)
                 except ValueError:
                     error = ResponseParseError("Revit sent an invalid pipe message.")
                     break
@@ -392,7 +393,7 @@ class LocalPipeHost:
         instances: list[dict[str, Any]] = []
         for path in root.glob("instance_*.json"):
             try:
-                status = json.loads(path.read_text(encoding="utf-8-sig"))
+                status = load_answer(path.read_text(encoding="utf-8-sig"))
                 updated = datetime.fromisoformat(status["updatedUtc"].replace("Z", "+00:00"))
                 process_id = status["processId"]
                 title = status["documentTitle"]
@@ -447,7 +448,7 @@ class LocalPipeHost:
         if not instances or any(PIPE_PROTOCOL not in _protocols(item) for item in instances):
             return await self.fallback.list_revit_instances(document)
         document = resolve_document_selector(instances, document)
-        matched = [item for item in instances if not document or matches_document(item, document)]
+        matched = matching_instances(instances, document) if document else instances
 
         async def ping(instance: dict[str, Any]) -> dict[str, Any]:
             try:

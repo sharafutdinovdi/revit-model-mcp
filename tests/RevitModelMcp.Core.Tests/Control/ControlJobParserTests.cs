@@ -407,6 +407,49 @@ public sealed class ControlJobParserTests
     }
 
     [Test]
+    [Arguments("Tower", "doc:tower")]
+    [Arguments("tower.RVT", "doc:tower")]
+    [Arguments("Tower annex", "doc:annex")]
+    [Arguments("annex", "doc:annex")]
+    [Arguments("DOC:annex", "doc:annex")]
+    [Arguments("North block", "doc:north")]
+    [Arguments("Central.rvt", "doc:north")]
+    [Arguments(@"C:\Models\Tower annex.rvt", "doc:annex")]
+    public async Task ResolveDocument_PrefersAnExactMatch(string reference, string expected)
+    {
+        (string? Title, string? Path, string? DocumentId)[] documents =
+        [
+            ("Tower annex", @"C:\Models\Tower annex.rvt", "doc:annex"),
+            ("Tower", "", "doc:tower"),
+            ("North block", @"C:\Models\Central.rvt", "doc:north"),
+            ("Central station", "", "doc:station")
+        ];
+
+        await Assert.That(JobTargetMatcher.ResolveDocument(documents, reference, document => document).DocumentId)
+            .IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments("Tower", "'Tower' is ambiguous (2 open documents match): Tower (doc:first); Tower.rvt (doc:second).")]
+    [Arguments("annex", "'annex' is ambiguous (2 open documents match): Tower annex (doc:annex); Old annex (doc:old).")]
+    [Arguments("Missing", "'Missing' is not open.")]
+    [Arguments("doc:tow", "'doc:tow' is not open.")]
+    public async Task ResolveDocument_RefusesUnclearReferences(string reference, string expected)
+    {
+        (string? Title, string? Path, string? DocumentId)[] documents =
+        [
+            ("Tower", @"C:\One\Tower.rvt", "doc:first"),
+            ("Tower.rvt", @"C:\Two\Tower.rvt", "doc:second"),
+            ("Tower annex", "", "doc:annex"),
+            ("Old annex", "", "doc:old")
+        ];
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            JobTargetMatcher.ResolveDocument(documents, reference, document => document));
+        await Assert.That(error!.Message).Contains(expected);
+    }
+
+    [Test]
     public async Task FullDocumentPath_DistinguishesSameNameDocuments()
     {
         await Assert.That(JobTargetMatcher.MatchesDocument("Same", @"C:\One\Same.rvt", @"C:\One\Same.rvt")).IsTrue();

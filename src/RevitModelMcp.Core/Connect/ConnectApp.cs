@@ -65,7 +65,7 @@ public sealed record ConnectApp(string Id, string Name, string Description, stri
         ? Loc.T("Disconnected. Restart the ChatGPT app or the Codex terminal to finish.")
         : Loc.F("Disconnected. Restart {0} to finish.", RestartName);
 
-    private string RestartName => Id == "cursor" ? "Cursor (Grok Build)" : Name;
+    internal string RestartName => Id == "cursor" ? "Cursor (Grok Build)" : Name;
 
     /// <summary>
     ///     One state for all parts: another command comes first, because it is only replaced when the user asks for an update,

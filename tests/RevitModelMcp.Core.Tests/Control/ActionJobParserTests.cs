@@ -1799,6 +1799,14 @@ public sealed class ActionJobParserTests
     }
 
     [Test]
+    public async Task FamilyNotLoadedMessage_ListsOnlyRealSuggestions()
+    {
+        await Assert.That(ActionJobParser.FamilyNotLoadedMessage("Desk", [])).IsEqualTo("Family 'Desk' is not loaded.");
+        await Assert.That(ActionJobParser.FamilyNotLoadedMessage("Desk", ["Desks (Furniture)", "Desl (Furniture)"]))
+            .IsEqualTo("Family 'Desk' is not loaded. Closest loaded families: Desks (Furniture), Desl (Furniture)");
+    }
+
+    [Test]
     public async Task ClosestFamilies_PrefersSubstringsAndRejectsUnrelatedNames()
     {
         var names = ActionJobParser.ClosestFamilyNames("Desk", new[] { "Fryer", "Task", "Desl", "Office Desk Adjustable", "DESK" });

@@ -5,7 +5,7 @@ param([string]$Script = (Join-Path $PSScriptRoot 'release-smoke.ps1'), [string]$
 $ErrorActionPreference = 'Stop'
 $child = !!$Folder
 if (!$child) { $Folder = Join-Path ([IO.Path]::GetTempPath()) ('release-smoke-' + [guid]::NewGuid().ToString('N')) }
-$world = @{ Step = 0; InstallCode = 0; UninstallCode = 0; Suspended = $false; Installer = $null; FailCopy = $false }
+$world = @{ Step = 0; InstallCode = 0; UninstallCode = 0; Suspended = $false; Installer = $null; FailCopy = $false; FailTask = $false; Documents = Join-Path $Folder 'user/documents' }
 $previous = $env:LOCALAPPDATA, $env:APPDATA
 $env:LOCALAPPDATA = Join-Path $Folder 'user/local'
 $env:APPDATA = Join-Path $Folder 'user/roaming'
@@ -34,7 +34,7 @@ function Copy-Item { if ($world.FailCopy) { throw 'The disk is full.' }; Microso
 function Get-CimInstance { if ($world.Installer) { $world.Installer } }
 function Get-Process { if ($args[0] -ne 'Revit') { Microsoft.PowerShell.Management\Get-Process @args } }
 function Get-ItemProperty {
-    if ("$args" -like '*User Shell Folders*') { return [pscustomobject]@{ Personal = Join-Path $Folder 'user/documents' } }
+    if ("$args" -like '*User Shell Folders*') { return [pscustomobject]@{ Personal = $world.Documents } }
     Get-Content $products | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ DisplayName = 'Model MCP'; PSChildName = $_ } }
 }
 function New-Object {
@@ -86,14 +86,21 @@ function netsh {
 function New-ScheduledTaskAction { 'action' }
 function New-ScheduledTaskPrincipal { 'principal' }
 function Register-ScheduledTask { Step }
-function Unregister-ScheduledTask { Step }
+function Unregister-ScheduledTask {
+    Step
+    if ($world.FailTask) { throw 'The scheduler is not available.' }
+    Write-Error -Message 'No task with this name.' -Category ObjectNotFound -ErrorAction $(if ($args -contains 'Stop') { 'Stop' } else { 'SilentlyContinue' })
+}
 function Stop-ScheduledTask { }
 # Revit "starts", uses the data of the check, turns read-only on and records it as the driver does, and fails.
 function Start-ScheduledTask { foreach ($name in 'RevitModelMcp', 'RevitModelMcp-release-check') { Set-Content (Join-Path $env:LOCALAPPDATA "$name/read-only") 'chat' }; [void][IO.Directory]::CreateDirectory((Join-Path $data 'tools-v2')); throw 'Revit is not started in this test.' }
 
 function Invoke-Smoke {
-    if ($args.Count) { & $Script -Restore -OutputDirectory (Join-Path $Folder 'reports') 6>&1 | Out-String }
+    $table = if ($args.Count) { & $Script -Restore -OutputDirectory (Join-Path $Folder 'reports') 6>&1 | Out-String }
     else { & $Script -Msi $package -Years 2026 -ModelDirectory (Join-Path $Folder 'models') -OutputDirectory (Join-Path $Folder 'reports') 6>&1 | Out-String }
+    # The table can break a long detail into lines; the CSV has it whole.
+    $summary = Get-ChildItem (Join-Path $Folder 'reports') -Filter summary.csv -Recurse | Sort-Object LastWriteTime | Select-Object -Last 1
+    "$table`n$(Get-Content -LiteralPath $summary.FullName -Raw)"
 }
 function Reset-User {
     if ([IO.Directory]::Exists($Folder)) { [IO.Directory]::Delete($Folder, $true) }
@@ -143,7 +150,7 @@ try {
     foreach ($stop in 1..$steps) {
         Reset-User
         & $shell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Script $Script -Folder $Folder -StopAt $stop | Out-Null
-        if ($LASTEXITCODE -ne 9) { continue }
+        Assert ($LASTEXITCODE -eq 9) "The check was not stopped at step $stop of ${steps}: exit $LASTEXITCODE."
         $output = Invoke-Smoke restore
         Assert ($output -match 'Recovery PASS') "Restoring after stop $stop failed: $output"
         # Files that the stopped check left half written are renamed, not deleted.
@@ -176,12 +183,13 @@ try {
     $world.Suspended = $true
     $output = Invoke-Smoke restore
     Assert ($output -match 'unfinished installation') "An unfinished installation was accepted: $output"
-    Assert ((Get-Content "$data/settings.json") -like 'user *') 'An unfinished installation kept the settings away from the user.'
+    Assert (!(Test-Path "$data/settings.json")) 'The settings of the user returned during an unfinished installation.'
+    Assert (Test-Path "$Folder/user/documents/RevitModelMcp/Logs/old.log") 'An unfinished installation kept the logs away from the user.'
     Assert ((Get-Content "$addins/2026/RevitModelMcp.addin") -eq 'checked package') 'The add-in of the user returned during an unfinished installation.'
     $world.Suspended = $false
     $output = Invoke-Smoke restore
-    Assert ($output -match 'Recovery PASS' -and (Get-Content "$addins/2026/RevitModelMcp.addin") -like 'user *') "The add-in of the user is not back: $output"
-    Write-Output 'PASS: add-ins return only after an unfinished installation is gone.'
+    Assert ($output -match 'Recovery PASS' -and (Get-Content "$addins/2026/RevitModelMcp.addin") -like 'user *' -and (Get-Content "$data/settings.json") -like 'user *') "The add-in or the settings of the user are not back: $output"
+    Write-Output 'PASS: add-ins and settings return only after an unfinished installation is gone.'
 
     Reset-User
     & $shell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Script $Script -Folder $Folder -StopInstall Started | Out-Null
@@ -189,17 +197,24 @@ try {
     foreach ($installer in [pscustomobject]@{ CommandLine = "msiexec.exe /i `"$package`" /qn"; SessionId = 1 }, [pscustomobject]@{ CommandLine = $null; SessionId = 1 }) {
         $world.Installer = $installer
         $output = Invoke-Smoke restore
-        Assert ($output -match 'still running') "A running installer was not noticed: $output"
+        Assert ($output -match 'still running' -and $output -match 'Not back yet: settings, tools and read-only state; add-ins and programs\.' -and $output -match 'After the installer ends, run the script with -Restore again') "A running installer was not reported clearly: $output"
         Assert (!(Test-Path "$addins/2026/RevitModelMcp.addin")) 'The add-in of the user returned while the installer was running.'
+        Assert (!(Test-Path "$data/settings.json")) 'The settings of the user returned while the installer was running.'
     }
     # The installer finishes after the refusal. The installer of another program does not matter.
     Install-Files 'checked package'
+    Set-Content "$data/settings.json" 'written by the installer'
     Add-Content $products $checkedProduct
     $world.Installer = [pscustomobject]@{ CommandLine = 'msiexec.exe /i other.msi'; SessionId = 1 }
+    # The restore uses the paths in the journal, so it does not need the Documents folder of today.
+    $world.Documents = $null
     $output = Invoke-Smoke restore
     $world.Installer = $null
+    $world.Documents = Join-Path $Folder 'user/documents'
+    # The settings of the installer are renamed, because after a stop they can also be from the user.
+    Get-ChildItem (Split-Path $data) -Filter 'RevitModelMcp.release-check-kept-*' | Microsoft.PowerShell.Management\Remove-Item -Recurse -Force
     Assert-Same 'An installer that ended after the check stopped' $before $output
-    Write-Output 'PASS: add-ins return only after the started installer ends.'
+    Write-Output 'PASS: add-ins and settings return only after the started installer ends.'
 
     Reset-User
     $world.InstallCode = 1603
@@ -223,6 +238,31 @@ try {
         Assert ($output -match 'Recovery PASS' -and (Get-Content "$data/read-only") -eq 'ribbon') "Read-only was lost after an interrupted copy: $output"
     }
     Write-Output 'PASS: an interrupted copy of the read-only lock is finished by the next restore.'
+
+    if ($startsRevit) {
+        Reset-User
+        $world.FailTask = $true
+        $output = Invoke-Smoke
+        $world.FailTask = $false
+        Assert ($output -match 'Restore\s+FAIL' -and $output -match 'scheduler is not available') "A task that stayed was not reported: $output"
+        $output = Invoke-Smoke restore
+        Assert-Same 'A failed task removal' $before $output
+        Write-Output 'PASS: a scheduled task that could not be deleted is deleted by the next restore.'
+    }
+
+    Reset-User
+    $other = [IO.File]::Open("$data-release-check.lock", 'Create', 'ReadWrite', 'None')
+    $output = Invoke-Smoke
+    $other.Dispose()
+    [IO.File]::Delete("$data-release-check.lock")
+    Assert ($output -match 'Another release check is running') "Two checks ran at the same time: $output"
+    Assert-Same 'A second check' $before $output
+    foreach ($place in "$Folder/user/documents/RevitModelMcp/Logs/reports", $data, "$data-release-check/reports") {
+        $message = try { & $Script -Msi $package -ModelDirectory (Join-Path $Folder 'models') -OutputDirectory $place 6>&1 | Out-String } catch { $_.Exception.Message }
+        Assert ($message -like 'Choose an -OutputDirectory outside *') "A report folder that the check moves was accepted: $message"
+        Assert-Same 'A refused report folder' $before $message
+    }
+    Write-Output 'PASS: a second check and a report inside a moved folder are refused.'
 
     Reset-User
     Set-Content "$data/read-only" 'ribbon'

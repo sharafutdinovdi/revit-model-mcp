@@ -77,15 +77,67 @@ public static class JobTargetMatcher
             MatchesDocument(document.Title, document.Path, job.TargetDocument, document.DocumentId));
     }
 
-    public static bool MatchesDocument(string? title, string? path, string reference, string? documentId = null)
+    public static bool MatchesDocument(string? title, string? path, string reference, string? documentId = null) =>
+        Match(title, path, reference, documentId) != DocumentMatch.None;
+
+    /// <summary>The documents with an exact match, or the partial matches when no document matches exactly.</summary>
+    public static List<T> FindDocuments<T>(
+        IEnumerable<T> documents,
+        string reference,
+        Func<T, (string? Title, string? Path, string? DocumentId)> describe)
+    {
+        var partial = new List<T>();
+        var exact = new List<T>();
+        foreach (var document in documents)
+        {
+            var (title, path, documentId) = describe(document);
+            var match = Match(title, path, reference, documentId);
+            if (match == DocumentMatch.Exact) exact.Add(document);
+            else if (match == DocumentMatch.Partial) partial.Add(document);
+        }
+        return exact.Count > 0 ? exact : partial;
+    }
+
+    /// <summary>The only document that <see cref="FindDocuments{T}"/> returns; anything else is refused.</summary>
+    public static T ResolveDocument<T>(
+        IEnumerable<T> documents,
+        string reference,
+        Func<T, (string? Title, string? Path, string? DocumentId)> describe)
+    {
+        var matches = FindDocuments(documents, reference, describe);
+        return matches.Count switch
+        {
+            0 => throw new InvalidOperationException($"The addressed document '{reference}' is not open."),
+            1 => matches[0],
+            _ => throw new InvalidOperationException(
+                $"The document reference '{reference}' is ambiguous ({matches.Count} open documents match): " +
+                string.Join("; ", matches.Select(match =>
+                {
+                    var (title, _, documentId) = describe(match);
+                    return $"{title} ({documentId})";
+                })) + ". Use the document ID from revit_documents or the full path.")
+        };
+    }
+
+    private static DocumentMatch Match(string? title, string? path, string reference, string? documentId)
     {
         if (reference.StartsWith("doc:", StringComparison.OrdinalIgnoreCase))
-            return string.Equals(reference, documentId, StringComparison.OrdinalIgnoreCase);
+            return ExactOrNone(string.Equals(reference, documentId, StringComparison.OrdinalIgnoreCase));
         if (reference.IndexOfAny(['/', '\\']) >= 0)
-            return string.Equals(path?.Replace('\\', '/'), reference.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
+            return ExactOrNone(string.Equals(path?.Replace('\\', '/'), reference.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
         var fileName = Path.GetFileName((path ?? string.Empty).Replace('\\', '/'));
-        return Contains(title, reference) || Contains(fileName, reference);
+        if (IsSameName(title, reference) || IsSameName(fileName, reference)) return DocumentMatch.Exact;
+        return Contains(title, reference) || Contains(fileName, reference) ? DocumentMatch.Partial : DocumentMatch.None;
     }
+
+    private static DocumentMatch ExactOrNone(bool matches) => matches ? DocumentMatch.Exact : DocumentMatch.None;
+
+    private static bool IsSameName(string? value, string reference) =>
+        value is { Length: > 0 } &&
+        string.Equals(WithoutExtension(value), WithoutExtension(reference), StringComparison.OrdinalIgnoreCase);
+
+    private static string WithoutExtension(string name) =>
+        name.EndsWith(".rvt", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
 
     public static bool TryClaim(
         string triggerPath,
@@ -107,5 +159,12 @@ public static class JobTargetMatcher
     private static bool Contains(string? value, string target)
     {
         return value?.IndexOf(target, StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private enum DocumentMatch
+    {
+        None,
+        Partial,
+        Exact
     }
 }

@@ -1138,17 +1138,18 @@ internal static class ActionCommandExecutor
             return application.ActiveUIDocument?.Document
                    ?? throw new InvalidOperationException("No active Revit document.");
 
-        var candidates = application.Application.Documents.Cast<Document>()
-            .Where(document => JobTargetMatcher.MatchesDocument(
-                document.Title, document.PathName, reference, ReadCommandReader.DocumentId(document)))
-            .ToList();
-        return candidates.Count switch
-        {
-            0 => throw new InvalidOperationException($"The addressed document '{reference}' is not open."),
-            1 => candidates[0],
-            _ => throw new InvalidOperationException($"The document reference '{reference}' is ambiguous ({candidates.Count} open documents match); use a session documentId or full path.")
-        };
+        return JobTargetMatcher.ResolveDocument(OpenDocuments(application), reference, Describe);
     }
+
+    /// <summary>The open documents that a reference names: exact matches first, partial matches only without them.</summary>
+    internal static List<Document> FindDocuments(UIApplication application, string reference) =>
+        JobTargetMatcher.FindDocuments(OpenDocuments(application), reference, Describe);
+
+    private static IEnumerable<Document> OpenDocuments(UIApplication application) =>
+        application.Application.Documents.Cast<Document>().Where(document => document.IsValidObject);
+
+    private static (string? Title, string? Path, string? DocumentId) Describe(Document document) =>
+        (document.Title, document.PathName, ReadCommandReader.DocumentId(document));
 
     internal static ActionResultData ExecuteStep(Document document, UIDocument? uiDocument, string command,
         ActionJobContract action, ActionFailures failures, string clientName, out bool viewOpened,
@@ -1347,7 +1348,7 @@ internal static class ActionCommandExecutor
                             data.Verification.Changed = [];
                             data.Summary = CopyResultReconciler.NothingCreatedSummary(command, document.Title);
                         }
-                        data.Summary += " " + Loc.Source("It changed nothing, so no undo entry was kept.");
+                        if (!data.ParameterMissing) data.Summary += " " + Loc.Source("It changed nothing, so no undo entry was kept.");
                         return data;
                     }
                     data.Verification.After = null;
@@ -1519,6 +1520,7 @@ internal static class ActionCommandExecutor
             Family = action.Family,
             TypeName = action.TypeName,
             Parameter = action.Parameter,
+            ParameterMissing = data.ParameterMissing,
             WallType = action.WallType,
             CadLink = action.CadLink,
             ViewName = data.ViewName ?? data.SheetName ?? action.Name ?? action.View ?? action.Sheet,

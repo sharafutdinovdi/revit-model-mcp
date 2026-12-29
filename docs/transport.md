@@ -619,7 +619,8 @@ Starting and unresponsive processes count, even when a title matches only one re
 Title, file name and full path references alone are refused before action submission.
 Reads retain title matching, and single-process selection is unchanged.
 Action responses include top-level `processId` and `revitVersion`; existing response fields remain intact.
-`document` accepts the Revit session `documentId` advertised in instance discovery, an exact full path, or a case-insensitive title or file-name substring.
+`document` accepts the Revit session `documentId` advertised in instance discovery, an exact full path, or a case-insensitive title or file name.
+An exact title or file name (with or without `.rvt`) wins over a substring; a substring is used only when nothing matches exactly.
 `document: "active"` (case-insensitive, ignoring surrounding whitespace) is equivalent to omitting `document` when no open document matches it.
 For a tool that requires a document, call `revit_documents` and pass the document ID if `active` does not match an open document.
 Session IDs start with `doc:` and distinguish same-name unsaved documents.

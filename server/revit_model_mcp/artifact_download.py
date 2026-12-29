@@ -11,6 +11,7 @@ from revit_model_mcp.actions import redact_model_paths
 from revit_model_mcp.atomic_write import write_new_file
 from revit_model_mcp.audit.result import local_file_error, redact_path
 from revit_model_mcp.pack_transfer import safe_name
+from revit_model_mcp.revit_channel import load_answer
 from revit_model_mcp.tool_tests import decode_stored
 
 # A caller that must compare original text sets a dict here and receives it before path redaction.
@@ -88,7 +89,7 @@ def save_batch_artifact(result: dict[str, object], output_dir: str) -> str:
     ):
         raise ValueError("Remote response does not contain a safe batch artifact.")
     content = base64.b64decode(encoded, validate=True)
-    snapshot = json.loads(content)
+    snapshot = load_answer(content)
     from revit_model_mcp.audit.result import model_identity, model_key
 
     identity = model_identity(snapshot)
@@ -145,7 +146,7 @@ def complete_code_result(result: dict[str, object]) -> None:
     try:
         if not isinstance(encoded, str):
             raise ValueError("Full result artifact is missing.")
-        content = json.loads(base64.b64decode(encoded, validate=True))
+        content = load_answer(base64.b64decode(encoded, validate=True))
         if (receiver := originals.get()) is not None:
             receiver["fullResult"] = content
         content = json.dumps(

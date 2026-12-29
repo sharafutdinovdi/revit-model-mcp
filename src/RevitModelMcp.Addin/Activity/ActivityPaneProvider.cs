@@ -40,7 +40,7 @@ public sealed class ShowActivityPaneCommand : Autodesk.Revit.UI.IExternalCommand
             var recent = entries.Take(10);
             var notices = entries.Where(entry => entry.Command == "system-notice");
             var content = string.Join("\n\n", recent.Concat(notices).Distinct()
-                .Select(entry => $"{entry.Time:t} [{PaneText.State(entry.State)}] {entry.DisplaySummary}"));
+                .Select(entry => $"{entry.Time:t} [{PaneText.State(entry.State)}] {(entry.Problem.Length > 0 ? entry.Problem : entry.DisplaySummary)}"));
             AppDialog.Show(PaneText.Caption,
                 PaneText.PaneUnavailable + "\n\n" +
                 (content.Length > 0 ? content : PaneText.EmptyTitle + "\n" + PaneText.EmptyHint));

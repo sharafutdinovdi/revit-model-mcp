@@ -78,7 +78,7 @@ public sealed record ConnectRow(
             case McpClientState.RemoteServer:
                 return new ConnectRow(ConnectRowAction.None, [],
                     snapshot.Statuses.All(status => status.State == McpClientState.RemoteServer)
-                        ? [new(Loc.T("Connected to a remote server."), ConnectRowTone.Neutral)]
+                        ? [new(Loc.T("Set to use a remote server."), ConnectRowTone.Neutral)]
                         : OpenLines(app, open, true),
                     CanDisconnect: true);
             case McpClientState.Configured:
@@ -114,8 +114,14 @@ public sealed record ConnectRow(
             if (!results.Any(result => result.Changed) ||
                 snapshot.Statuses.Any(status => status.State != expected && !(connect && status.State == McpClientState.RemoteServer)))
                 return current with { Lines = [.. current.Lines, .. notes] };
+            var remote = snapshot.Statuses.Where(status => status.State == McpClientState.RemoteServer).ToList();
+            // The remote part comes first, so the test question stays below the part that connected.
+            IEnumerable<ConnectRowLine> connected = remote.Count == 0
+                ? [new(app.ConnectedText, ConnectRowTone.Success)]
+                : [.. OpenLines(app, remote, true), .. results.Where(result => result.Changed).Select(result =>
+                    new ConnectRowLine(Loc.F("{0} connected. Restart {1} to finish.", app.PartName(result.Part), app.RestartName), ConnectRowTone.Success))];
             return connect
-                ? new ConnectRow(ConnectRowAction.None, [], [new(app.ConnectedText, ConnectRowTone.Success), .. notes],
+                ? new ConnectRow(ConnectRowAction.None, [], [.. connected, .. notes],
                     CanDisconnect: true, AskQuestion: true)
                 : current with { Lines = [new(app.DisconnectedText, ConnectRowTone.Neutral)] };
         }
@@ -149,7 +155,7 @@ public sealed record ConnectRow(
         open.Where(status => nameMissing || status.State != McpClientState.NotConfigured).Select(status => status.State switch
         {
             McpClientState.ConfiguredDifferentCommand => new ConnectRowLine(Loc.F("{0} uses other Model MCP settings.", app.PartName(status.Target)), ConnectRowTone.Warning),
-            McpClientState.RemoteServer => new ConnectRowLine(Loc.F("{0} is connected to a remote server.", app.PartName(status.Target)), ConnectRowTone.Neutral),
+            McpClientState.RemoteServer => new ConnectRowLine(Loc.F("{0} is set to use a remote server.", app.PartName(status.Target)), ConnectRowTone.Neutral),
             McpClientState.Unreadable when ConnectsUnread(status) =>
                 new ConnectRowLine(Loc.F("The settings of {0} cannot be read. The button tries to connect it too.", app.PartName(status.Target)), ConnectRowTone.Error),
             McpClientState.Unreadable => new ConnectRowLine(Reason(app, status.Target, ConnectFailure.SettingsUnreadable), ConnectRowTone.Error),

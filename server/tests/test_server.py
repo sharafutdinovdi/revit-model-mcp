@@ -1868,6 +1868,26 @@ def test_active_selector_does_not_choose_between_processes(
     assert remote.written_content is None
 
 
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("revit_execute_code", {"code": "return 1;"}),
+        ("revit_activate_view", {"view": "Level 1"}),
+        ("revit_list_warnings", {}),
+    ],
+)
+def test_several_instances_message_is_true_for_every_tool(addressed_server, tool, arguments):
+    async def call():
+        with pytest.raises(ToolError) as error:
+            await revit_server.mcp.call_tool(tool, arguments)
+        message = str(error.value)
+        assert "Several Revit instances are running" in message
+        assert "document" in message
+        assert "or process_id, whichever this tool has" in message
+
+    asyncio.run(call())
+
+
 def test_unmatched_document_other_than_active_keeps_existing_error(addressed_server):
     instances, remote = addressed_server
     del instances[1:]

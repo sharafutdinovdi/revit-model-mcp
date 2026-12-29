@@ -592,8 +592,9 @@ public sealed class CommandResponseJsonSerializerTests
         var log = new ScriptLog();
         Parallel.For(0, 50_000, _ => log.Add("line"));
         await Assert.That(log.Lines.Count).IsEqualTo(2000);
-        await Assert.That(log.Lines.All(line => line == "line")).IsTrue();
-        await Assert.That(log.OmittedCount).IsEqualTo(48_000);
+        await Assert.That(log.Lines.Count(line => line == "line")).IsEqualTo(1999);
+        await Assert.That(log.Lines[1000]).IsEqualTo("\u2026 192004 characters left out \u2026");
+        await Assert.That(log.OmittedCount).IsEqualTo(48_001);
     }
 
     [Test]
@@ -611,11 +612,13 @@ public sealed class CommandResponseJsonSerializerTests
         var response = CommandResponse<ActionResultData>.Ok(command, data, 5);
         using var json = JsonDocument.Parse(CommandResponseJsonSerializer.Serialize(response));
         var completeness = json.RootElement.GetProperty("data").GetProperty("resultCompleteness");
-        var omitted = lineCount - 2000;
+        // The line between the two parts takes the place of one more line.
+        var omitted = lineCount > 2000 ? lineCount - 1999 : 0;
 
         await Assert.That(log.Lines.Count).IsEqualTo(2000);
         await Assert.That(log.Lines[0]).IsEqualTo("line 0");
-        await Assert.That(log.Lines[^1]).IsEqualTo("line 1999");
+        await Assert.That(log.Lines[^1]).IsEqualTo($"line {lineCount - 1}");
+        await Assert.That(log.Lines[1000]).IsEqualTo(omitted > 0 ? "\u2026 18 characters left out \u2026" : "line 1000");
         await Assert.That(log.OmittedCount).IsEqualTo(omitted);
         await Assert.That(completeness.GetProperty("omittedCount").GetInt32()).IsEqualTo(0);
         await Assert.That(completeness.GetProperty("truncated").GetBoolean()).IsFalse();
@@ -626,12 +629,12 @@ public sealed class CommandResponseJsonSerializerTests
         if (omitted > 0)
         {
             await Assert.That(json.RootElement.GetProperty("skippedCount").GetInt32()).IsEqualTo(1);
-            await Assert.That(json.RootElement.GetProperty("data").GetProperty("logOmittedCount").GetInt32()).IsEqualTo(1);
+            await Assert.That(json.RootElement.GetProperty("data").GetProperty("logOmittedCount").GetInt32()).IsEqualTo(2);
             var skipped = json.RootElement.GetProperty("skipped");
             await Assert.That(skipped.GetArrayLength()).IsEqualTo(1);
             await Assert.That(skipped[0].GetProperty("what").GetString()).IsEqualTo("log");
             await Assert.That(skipped[0].GetProperty("reason").GetString())
-                .IsEqualTo("Script log truncated: 1 lines omitted after the first 2000.");
+                .IsEqualTo("Script log truncated: 2 lines omitted or cut in the middle (limit of 2000 lines and 262144 characters).");
         }
         else
         {
@@ -644,24 +647,26 @@ public sealed class CommandResponseJsonSerializerTests
     {
         var log = new ScriptLog();
         for (var index = 0; index < 1999; index++) log.Add($"line {index}");
-        log.Add("\r\nlast retained\r\nfirst omitted\n\nsecond omitted\rthird omitted\n");
+        log.Add("\r\nfirst of five\r\nsecond\n\nthird\rfourth\n");
         log.Add(null);
         log.Add("\r\n");
-        log.Add("fourth omitted");
+        log.Add("last");
         var data = new ActionResultData();
         log.ApplyTo(data);
         using var json = JsonDocument.Parse(CommandResponseJsonSerializer.Serialize(
             CommandResponse<ActionResultData>.Ok("execute-code", data, 5)));
 
         await Assert.That(log.Lines.Count).IsEqualTo(2000);
-        await Assert.That(log.Lines[^1]).IsEqualTo("last retained");
-        await Assert.That(log.OmittedCount).IsEqualTo(4);
-        await Assert.That(data.LogOmittedCount).IsEqualTo(4);
+        await Assert.That(string.Join("|", log.Lines.Skip(1995))).IsEqualTo("first of five|second|third|fourth|last");
+        await Assert.That(log.Lines[999]).IsEqualTo("line 999");
+        await Assert.That(log.Lines[1001]).IsEqualTo("line 1005");
+        await Assert.That(log.OmittedCount).IsEqualTo(5);
+        await Assert.That(data.LogOmittedCount).IsEqualTo(5);
         await Assert.That(data.ResultCompleteness is null).IsTrue();
         await Assert.That(json.RootElement.GetProperty("data").TryGetProperty("resultCompleteness", out _)).IsFalse();
         await Assert.That(json.RootElement.GetProperty("partial").GetBoolean()).IsTrue();
         await Assert.That(json.RootElement.GetProperty("skipped")[0].GetProperty("reason").GetString())
-            .IsEqualTo("Script log truncated: 4 lines omitted after the first 2000.");
+            .IsEqualTo("Script log truncated: 5 lines omitted or cut in the middle (limit of 2000 lines and 262144 characters).");
     }
 
     [Test]
@@ -676,11 +681,67 @@ public sealed class CommandResponseJsonSerializerTests
         using var json = JsonDocument.Parse(CommandResponseJsonSerializer.Serialize(
             CommandResponse<ActionResultData>.Ok("execute-code", data, 5)));
 
-        await Assert.That(log.Lines.Count).IsEqualTo(2);
-        await Assert.That(data.LogOmittedCount).IsEqualTo(3);
+        await Assert.That(log.Lines.Select(kept => kept.Length)).IsEquivalentTo(new[] { 100_000, 31_072, 30, 100_000, 5 });
+        await Assert.That(log.Lines[2]).IsEqualTo("\u2026 168928 characters left out \u2026");
+        await Assert.That(log.Lines[^1]).IsEqualTo("short");
+        await Assert.That(data.LogOmittedCount).IsEqualTo(2);
         await Assert.That(json.RootElement.GetProperty("partial").GetBoolean()).IsTrue();
         await Assert.That(json.RootElement.GetProperty("skipped")[0].GetProperty("reason").GetString())
-            .IsEqualTo("Script log truncated: 3 lines omitted after the first 2 (limit of 262144 characters).");
+            .IsEqualTo("Script log truncated: 2 lines omitted or cut in the middle (limit of 2000 lines and 262144 characters).");
+    }
+
+    [Test]
+    [Arguments(262_144, 1, 0)]
+    [Arguments(262_145, 3, 1)]
+    [Arguments(5_000_001, 3, 1)]
+    public async Task ScriptLog_OneLongLineKeepsBothEnds(int length, int expectedLines, int expectedOmitted)
+    {
+        var text = "start" + new string('x', length - 8) + "end";
+        var log = new ScriptLog();
+        log.Add(text);
+
+        await Assert.That(log.Lines.Count).IsEqualTo(expectedLines);
+        await Assert.That(log.OmittedCount).IsEqualTo(expectedOmitted);
+        await Assert.That(log.Lines[0].StartsWith("start", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(log.Lines[^1].EndsWith("end", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(log.Lines.Sum(line => line.Length) <= ScriptLog.MaximumCharacters).IsTrue();
+        if (expectedOmitted == 0) return;
+        var omitted = length - log.Lines[0].Length - log.Lines[2].Length;
+        await Assert.That(log.Lines[1]).IsEqualTo($"\u2026 {omitted} characters left out \u2026");
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("x")]
+    public async Task ScriptLog_DoesNotCutInsideACharacterPair(string prefix)
+    {
+        var log = new ScriptLog();
+        log.Add(prefix + string.Concat(Enumerable.Repeat("\U0001F600", 200_000)) + prefix);
+
+        await Assert.That(char.IsHighSurrogate(log.Lines[0][^1])).IsFalse();
+        await Assert.That(char.IsLowSurrogate(log.Lines[2][0])).IsFalse();
+    }
+
+    [Test]
+    public async Task ScriptLog_EndlessLogStaysWithinTheLimits()
+    {
+        var log = new ScriptLog();
+        long total = 0;
+        for (var index = 0; index < 300_000; index++)
+        {
+            var line = $"line {index} " + new string('x', index % 700);
+            total += line.Length;
+            log.Add(line);
+        }
+        var lines = log.Lines;
+        var marker = lines.Single(line => line[0] == '\u2026');
+        var kept = lines.Sum(line => (long)line.Length) - marker.Length;
+
+        await Assert.That(lines.Count <= ScriptLog.MaximumLines).IsTrue();
+        await Assert.That(kept + marker.Length <= ScriptLog.MaximumCharacters).IsTrue();
+        await Assert.That(marker).IsEqualTo($"\u2026 {total - kept} characters left out \u2026");
+        await Assert.That(lines[0]).IsEqualTo("line 0 ");
+        await Assert.That(lines[^1].StartsWith("line 299999 ", StringComparison.Ordinal)).IsTrue();
     }
 
     [Test]
@@ -696,7 +757,7 @@ public sealed class CommandResponseJsonSerializerTests
         using var json = JsonDocument.Parse(CommandResponseJsonSerializer.Serialize(response));
 
         await Assert.That(data.ResultCompleteness!.OmittedCount).IsEqualTo(1000);
-        await Assert.That(data.LogOmittedCount).IsEqualTo(1);
+        await Assert.That(data.LogOmittedCount).IsEqualTo(2);
         await Assert.That(ReferenceEquals(data.ResultCompleteness, limited)).IsTrue();
         await Assert.That(data.ResultCompleteness.FullJson).IsEqualTo(limited.FullJson);
         await Assert.That(data.ResultCompleteness.RetainedCount).IsEqualTo(limited.RetainedCount);
@@ -724,7 +785,7 @@ public sealed class CommandResponseJsonSerializerTests
         await Assert.That(response.Success || response.Partial).IsFalse();
         await Assert.That(response.SkippedCount ?? 0).IsEqualTo(0);
         await Assert.That(response.Skipped?.Any(item => item.What == "log") ?? false).IsFalse();
-        await Assert.That(json.RootElement.GetProperty("data").GetProperty("logOmittedCount").GetInt32()).IsEqualTo(1);
+        await Assert.That(json.RootElement.GetProperty("data").GetProperty("logOmittedCount").GetInt32()).IsEqualTo(2);
         await Assert.That(data.Log!.Count).IsEqualTo(2000);
     }
 
@@ -765,7 +826,7 @@ public sealed class CommandResponseJsonSerializerTests
                 await Assert.That(serializedCode.GetProperty("skipped")[0].GetProperty("what").GetString()).IsEqualTo("log");
                 await Assert.That(response.Skipped![0].What).IsEqualTo("models[0].code.log");
                 await Assert.That(response.Skipped[0].Reason)
-                    .IsEqualTo("Script log truncated: 1 lines omitted after the first 2000.");
+                    .IsEqualTo("Script log truncated: 1 lines omitted or cut in the middle (limit of 2000 lines and 262144 characters).");
             }
             else
             {

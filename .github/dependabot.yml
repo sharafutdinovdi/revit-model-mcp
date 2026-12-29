@@ -59,7 +59,9 @@ updates:
     commit-message:
       prefix: chore(deps)
   - package-ecosystem: npm
-    directory: /build/mcpb
+    directories:
+      - /build/mcpb
+      - /build/smithery
     schedule:
       interval: monthly
     open-pull-requests-limit: 3

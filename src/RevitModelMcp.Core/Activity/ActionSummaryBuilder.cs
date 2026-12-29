@@ -14,6 +14,7 @@ public sealed class ActionSummaryContext
     public string? Family { get; init; }
     public string? TypeName { get; init; }
     public string? Parameter { get; init; }
+    public bool ParameterMissing { get; init; }
     public string? WallType { get; init; }
     public bool Reset { get; init; }
     public bool CadLink { get; init; }
@@ -78,6 +79,8 @@ public static class ActionSummaryBuilder
             "change-type" => context.DryRun
                 ? Loc.SourceN("Would change the type of {0} element in {1}.", "Would change the type of {0} elements in {1}.", count, doc)
                 : Loc.SourceN("Changed the type of {0} element in {1}.", "Changed the type of {0} elements in {1}.", count, doc),
+            "update-parameters" when context.ParameterMissing =>
+                Loc.Source("No element has the parameter '{0}'. Nothing changed.", context.Parameter),
             "update-parameters" => context.DryRun
                 ? Loc.SourceN("Would update parameter '{1}' on {0} element in {2}.", "Would update parameter '{1}' on {0} elements in {2}.", count, context.Parameter, doc)
                 : Loc.SourceN("Updated parameter '{1}' on {0} element in {2}.", "Updated parameter '{1}' on {0} elements in {2}.", count, context.Parameter, doc),

@@ -45,6 +45,30 @@ _client_id: contextvars.ContextVar[str] = contextvars.ContextVar(
 )
 
 
+_LONE_SURROGATE_HINT = re.compile(r"\\u[dD][89a-fA-F]")
+# Every escape is consumed as a whole, so an escaped backslash before "ud800" stays text.
+_ESCAPES = re.compile(
+    r"\\(?:u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}"
+    r"|(?P<lone>u[dD][89a-fA-F][0-9a-fA-F]{2})|.)",
+    re.DOTALL,
+)
+
+
+def load_answer(content: str | bytes) -> Any:
+    """Decode JSON written by the add-in. Half of a UTF-16 pair becomes U+FFFD.
+
+    Revit text can contain such a half, and the MCP connection cannot send it as UTF-8.
+    """
+    if isinstance(content, bytes):
+        content = content.decode("utf-8-sig")
+    if _LONE_SURROGATE_HINT.search(content):
+        content = _ESCAPES.sub(
+            lambda escape: "\\ufffd" if escape["lone"] else escape[0],
+            content,
+        )
+    return json.loads(content)
+
+
 def current_client_id() -> str:
     return _client_id.get()
 
@@ -459,7 +483,12 @@ def running_job(
     documents = [entry for entry in identity.get("documents", []) if isinstance(entry, dict)]
     active_document = next((entry for entry in documents if entry.get("isActive")), None)
     targets = (
-        [entry for entry in documents if matches_document({"documents": [entry]}, target_document)]
+        [
+            item["documents"][0]
+            for item in matching_instances(
+                [{"documents": [entry]} for entry in documents], target_document
+            )
+        ]
         if target_document
         else ([active_document] if active_document else [])
     )
@@ -891,8 +920,14 @@ def _unique_texts(values: list[str]) -> list[str]:
     return result
 
 
-def matches_document(instance: dict[str, Any], document: str) -> bool:
-    needle = document.strip().casefold()
+def _ignore_case(text: str) -> str:
+    """Folds case like OrdinalIgnoreCase in the add-in: one character at a time, so "ß" stays different from "ss"."""
+    return "".join(upper if len(upper := char.upper()) == 1 else char for char in text)
+
+
+def _document_match(instance: dict[str, Any], document: str) -> int:
+    """2 for an exact document ID, path, title or file name, 1 for a part of a name, 0 for none."""
+    needle = _ignore_case(document.strip())
     filename = str(instance.get("documentPath", "")).replace("\\", "/").rsplit("/", 1)[-1]
     candidates = [
         instance.get("documentTitle", instance.get("documentName", "")),
@@ -903,22 +938,37 @@ def matches_document(instance: dict[str, Any], document: str) -> bool:
         paths = [instance.get("documentPath", "")]
         if isinstance(documents, list):
             paths.extend(entry.get("path", "") for entry in documents if isinstance(entry, dict))
-        return any(
-            needle.replace("\\", "/") == str(path).replace("\\", "/").casefold() for path in paths
+        return 2 * any(
+            needle.replace("\\", "/") == _ignore_case(str(path)).replace("\\", "/")
+            for path in paths
         )
     if isinstance(documents, list):
         for entry in documents:
             if not isinstance(entry, dict):
                 continue
             entry_path = str(entry.get("path", "")).replace("\\", "/").rsplit("/", 1)[-1]
-            if needle.startswith("doc:"):
-                if needle == str(entry.get("documentId", "")).casefold():
-                    return True
+            if needle.startswith("DOC:"):
+                if needle == _ignore_case(str(entry.get("documentId", ""))):
+                    return 2
                 continue
             candidates.extend([entry.get("title", ""), entry_path])
-    return not needle.startswith("doc:") and any(
-        needle in str(value).casefold() for value in candidates
-    )
+    if needle.startswith("DOC:"):
+        return 0
+    names = [_ignore_case(str(value)) for value in candidates if value]
+    if any(name.removesuffix(".RVT") == needle.removesuffix(".RVT") for name in names):
+        return 2
+    return int(any(needle in name for name in names))
+
+
+def matches_document(instance: dict[str, Any], document: str) -> bool:
+    return _document_match(instance, document) > 0
+
+
+def matching_instances(instances: list[dict[str, Any]], document: str) -> list[dict[str, Any]]:
+    """The instances with an exact match, or the partial matches when nothing matches exactly."""
+    ranked = [(_document_match(instance, document), instance) for instance in instances]
+    best = max((rank for rank, _ in ranked), default=0)
+    return [instance for rank, instance in ranked if rank == best] if best else []
 
 
 def is_active_document_selector(document: str | None) -> bool:
@@ -955,8 +1005,9 @@ def resolve_instance(
     if len(instances) > 1 and action and not (document or "").strip().casefold().startswith("doc:"):
         raise RevitChannelError(
             "Several Revit instances are running. An action requires an exact document ID "
-            "(doc:... from revit_documents) or process_id, not a title or file name. "
-            "Running instances: " + "; ".join(_describe_instance(item) for item in instances)
+            "(doc:... from revit_documents) in document, or process_id, whichever this tool has. "
+            "A title or file name is not enough. Running instances: "
+            + "; ".join(_describe_instance(item) for item in instances)
         )
     if not document:
         if not instances:
@@ -967,9 +1018,10 @@ def resolve_instance(
         details = "; ".join(_describe_instance(item) for item in instances)
         raise RevitChannelError(
             "Several Revit instances are running. Pass document (unique title or file name) "
-            f"or process_id to choose one; see revit_list_instances. Running instances: {details}."
+            "or process_id, whichever this tool has; see revit_list_instances. "
+            f"Running instances: {details}."
         )
-    matches = [item for item in instances if matches_document(item, document)]
+    matches = matching_instances(instances, document)
     if not matches:
         raise RevitChannelError(
             f"No running Revit process has document '{document}' open. "
@@ -978,7 +1030,8 @@ def resolve_instance(
         )
     if len(matches) != 1:
         raise RevitChannelError(
-            "The document reference is ambiguous across Revit instances. Use a unique title or file name. "
+            "The document reference is ambiguous across Revit instances. Use the document ID "
+            "from revit_documents, or process_id if this tool has it. "
             "Matching documents: " + "; ".join(_describe_instance(item) for item in matches)
         )
     return matches[0]
@@ -1007,7 +1060,7 @@ def select_instance(instances: list[dict[str, Any]], job: Job) -> tuple[dict[str
         and (process_id is not None or isinstance(selected.get("documents"), list))
         and not matches_document(selected, document)
     ):
-        matches = [item for item in instances if matches_document(item, document)]
+        matches = matching_instances(instances, document)
         raise RevitChannelError(
             f"Document '{document}' is not open in Revit process {selected.get('processId')}. "
             f"Open documents in that process: {_describe_instance(selected)}. "
@@ -1455,7 +1508,7 @@ class RevitChannel:
                         raise
                     break
                 try:
-                    envelope = json.loads(content)
+                    envelope = load_answer(content)
                 except json.JSONDecodeError:
                     envelope = None
                 if isinstance(envelope, dict) and envelope.get("correlationId") not in (
@@ -1673,7 +1726,7 @@ def _is_intermediate_response(response: dict[str, Any]) -> bool:
 
 def parse_response(content: str, expected_command: str) -> dict[str, Any]:
     try:
-        response = json.loads(content)
+        response = load_answer(content)
     except (json.JSONDecodeError, TypeError) as error:
         raise ResponseParseError(f"Response could not be parsed as JSON: {error}") from error
 

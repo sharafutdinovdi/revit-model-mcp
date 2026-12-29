@@ -66,7 +66,7 @@
                 <Setter Property="TextElement.FontSize" Value="10.5"/>
             </Style>
 
-            <!-- Rail node: filled Done by default; filled Failed; hollow for dry run; hollow muted when undone. -->
+            <!-- Rail node: filled Done by default; filled Warning; filled Failed; hollow for dry run; hollow muted when undone. -->
             <Style x:Key="RailNode" TargetType="Ellipse">
                 <Setter Property="Width" Value="8"/>
                 <Setter Property="Height" Value="8"/>
@@ -77,6 +77,10 @@
                     <DataTrigger Binding="{Binding IsDryRun}" Value="True">
                         <Setter Property="Fill" Value="Transparent"/>
                         <Setter Property="Stroke" Value="{DynamicResource RunningBrush}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                        <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
+                        <Setter Property="Stroke" Value="{DynamicResource WarningBrush}"/>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsFailed}" Value="True">
                         <Setter Property="Fill" Value="{DynamicResource FailedBrush}"/>
@@ -232,7 +236,7 @@
                             </Grid.ColumnDefinitions>
 
                             <TextBlock x:Name="Title" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
-                                       TextWrapping="Wrap" LineHeight="17" LineStackingStrategy="BlockLineHeight" MaxHeight="34"
+                                       TextWrapping="Wrap" LineHeight="17" LineStackingStrategy="BlockLineHeight" MaxHeight="85"
                                        TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" VerticalAlignment="Center"/>
 
                             <!-- Hidden, not collapsed: the title must not wrap again when the pointer enters the row. -->
@@ -271,14 +275,19 @@
                             </Button>
 
                             <DockPanel Grid.Row="1" Grid.ColumnSpan="4" Margin="0,2,0,0" LastChildFill="True">
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding ClientName}" Foreground="{Binding LaneBrush}"/>
-                                <TextBlock DockPanel.Dock="Left" Text=" · " Foreground="{DynamicResource TextMutedBrush}"/>
-                                <Button DockPanel.Dock="Left" Content="{x:Static local:PaneText.ReleaseNotes}" Click="OnReleaseNotesClick"
-                                        Visibility="{Binding HasReleaseUrl, Converter={StaticResource BoolToVisibility}}"
-                                        Foreground="{DynamicResource RunningBrush}" Background="Transparent" BorderThickness="0"
-                                        Cursor="Hand" Padding="0"/>
-
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <!-- Measured first, so a narrow pane wraps the client and model names and never cuts a tag. -->
+                                <WrapPanel DockPanel.Dock="Right" MaxWidth="150" VerticalAlignment="Top">
+                                    <StackPanel Orientation="Horizontal" Margin="6,0,0,0">
+                                        <TextBlock Text="{Binding ChangedChip}" ToolTip="{Binding ChangedChipToolTip}"
+                                                   Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,5,0"
+                                                   Visibility="{Binding ChangedCount, Converter={StaticResource CountToVisibility}}"/>
+                                        <TextBlock Text="{Binding CreatedChip}" ToolTip="{Binding CreatedChipToolTip}"
+                                                   Foreground="{DynamicResource CreatedBrush}" Margin="0,0,5,0"
+                                                   Visibility="{Binding CreatedCount, Converter={StaticResource CountToVisibility}}"/>
+                                        <TextBlock Text="{Binding DeletedChip}" ToolTip="{Binding DeletedChipToolTip}"
+                                                   Foreground="{DynamicResource DeletedBrush}" Margin="0,0,5,0"
+                                                   Visibility="{Binding DeletedCount, Converter={StaticResource CountToVisibility}}"/>
+                                    </StackPanel>
                                     <Border Style="{StaticResource Tag}"
                                             Visibility="{Binding IsDryRun, Converter={StaticResource BoolToVisibility}}">
                                         <TextBlock Text="{x:Static local:PaneText.DryRunTag}"/>
@@ -292,28 +301,32 @@
                                             Visibility="{Binding IsFailed, Converter={StaticResource BoolToVisibility}}">
                                         <TextBlock Text="{x:Static local:PaneText.FailedTag}"/>
                                     </Border>
-                                </StackPanel>
+                                </WrapPanel>
 
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0">
-                                    <TextBlock Text="{Binding ChangedChip}" ToolTip="{Binding ChangedChipToolTip}"
-                                               Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,5,0"
-                                               Visibility="{Binding ChangedCount, Converter={StaticResource CountToVisibility}}"/>
-                                    <TextBlock Text="{Binding CreatedChip}" ToolTip="{Binding CreatedChipToolTip}"
-                                               Foreground="{DynamicResource CreatedBrush}" Margin="0,0,5,0"
-                                               Visibility="{Binding CreatedCount, Converter={StaticResource CountToVisibility}}"/>
-                                    <TextBlock Text="{Binding DeletedChip}" ToolTip="{Binding DeletedChipToolTip}"
-                                               Foreground="{DynamicResource DeletedBrush}" Margin="0,0,5,0"
-                                               Visibility="{Binding DeletedCount, Converter={StaticResource CountToVisibility}}"/>
-                                </StackPanel>
-
-                                <TextBlock Text="{Binding DocumentTitle}" TextTrimming="CharacterEllipsis"
-                                           Foreground="{DynamicResource TextMutedBrush}" ToolTip="{Binding DocumentTitle}"/>
+                                <TextBlock DockPanel.Dock="Left" TextWrapping="Wrap" LineHeight="16" LineStackingStrategy="BlockLineHeight"
+                                           MaxHeight="32" TextTrimming="CharacterEllipsis" ToolTip="{Binding SourceToolTip}"
+                                           Foreground="{DynamicResource TextMutedBrush}"><Run Text="{Binding ClientName, Mode=OneWay}" Foreground="{Binding LaneBrush, Mode=OneWay}"/><Run Text="{Binding SourceSeparator, Mode=OneWay}"/><Run Text="{Binding DocumentTitle, Mode=OneWay}"/></TextBlock>
+                                <Button HorizontalAlignment="Left" VerticalAlignment="Top" Content="{x:Static local:PaneText.ReleaseNotes}" Click="OnReleaseNotesClick"
+                                        Visibility="{Binding HasReleaseUrl, Converter={StaticResource BoolToVisibility}}"
+                                        Foreground="{DynamicResource RunningBrush}" Background="Transparent" BorderThickness="0"
+                                        Cursor="Hand" Padding="0"/>
                             </DockPanel>
 
                             <TextBlock Grid.Row="2" Grid.ColumnSpan="4" Text="{Binding ErrorText}" Margin="0,2,0,0"
                                        TextWrapping="Wrap" LineHeight="16" LineStackingStrategy="BlockLineHeight" MaxHeight="48"
-                                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource FailedBrush}" ToolTip="{Binding ErrorText}"
-                                       Visibility="{Binding ErrorText, Converter={StaticResource StringToVisibility}}"/>
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding ErrorToolTip}"
+                                       Visibility="{Binding ErrorText, Converter={StaticResource StringToVisibility}}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource FailedBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </Grid>
 
                         <StackPanel x:Name="Details" Margin="0,8,0,0" ClipToBounds="True"
@@ -394,7 +407,6 @@
                 <Grid Margin="12,8,6,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
@@ -411,14 +423,17 @@
                             </Style>
                         </Ellipse.Style>
                     </Ellipse>
-                    <TextBlock Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
-                        <Run Text="{x:Static local:PaneText.Now}" Foreground="{DynamicResource TextMutedBrush}"/>
-                        <Run Text="·" Foreground="{DynamicResource TextMutedBrush}"/>
-                        <Run Text="{Binding State.LiveClient, Mode=OneWay}" Foreground="{Binding State.LiveLane, Mode=OneWay}"/>
-                    </TextBlock>
-                    <TextBlock Grid.Column="2" Text="{Binding State.LiveTitle}" FontSize="13" FontWeight="SemiBold"
-                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding State.LiveTitle}"/>
-                    <ToggleButton x:Name="QueueToggle" Grid.Column="3" Margin="6,0,0,0" Cursor="Hand" Focusable="False"
+                    <!-- The title moves to its own line when the pane is too narrow for both texts. -->
+                    <WrapPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Margin="0,0,8,0" VerticalAlignment="Center" TextWrapping="Wrap">
+                            <Run Text="{x:Static local:PaneText.Now}" Foreground="{DynamicResource TextMutedBrush}"/>
+                            <Run Text="·" Foreground="{DynamicResource TextMutedBrush}"/>
+                            <Run Text="{Binding State.LiveClient, Mode=OneWay}" Foreground="{Binding State.LiveLane, Mode=OneWay}"/>
+                        </TextBlock>
+                        <TextBlock Text="{Binding State.LiveTitle}" FontSize="13" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" VerticalAlignment="Center" ToolTip="{Binding State.LiveTitle}"/>
+                    </WrapPanel>
+                    <ToggleButton x:Name="QueueToggle" Grid.Column="2" Margin="6,0,0,0" Cursor="Hand" Focusable="False"
                                   IsHitTestVisible="{Binding IsOpen, ElementName=QueuePopup, Converter={StaticResource InverseBoolean}}">
                         <ToggleButton.Template>
                             <ControlTemplate TargetType="ToggleButton">

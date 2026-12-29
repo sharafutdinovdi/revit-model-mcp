@@ -1307,7 +1307,7 @@ internal static class ActionMutations
     private static double Millimeters(double value) => UnitUtils.ConvertToInternalUnits(value, UnitTypeId.Millimeters);
 
     internal sealed class FamilyNotLoadedException(string name, List<string> closestFamilies)
-        : ArgumentException($"Family '{name}' is not loaded. Closest loaded families: {string.Join(", ", closestFamilies)}")
+        : ArgumentException(ActionJobParser.FamilyNotLoadedMessage(name, closestFamilies))
     {
         public List<string> ClosestFamilies { get; } = closestFamilies;
     }

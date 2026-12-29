@@ -39,6 +39,7 @@ from revit_model_mcp.revit_channel import (
     SshUnavailableError,
     TransportUnavailableError,
     current_client_id,
+    load_answer,
     matches_document,
     parse_response,
     resolve_instance,
@@ -1994,6 +1995,39 @@ def test_ssh_heartbeat_preserves_addin_compatibility_fields():
     assert instance["pluginResponding"] is False
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (r'"\ud800"', "\ufffd"),
+        (r'"a\uDFFFb"', "a\ufffdb"),
+        (r'"\ud83d\ude00"', "\U0001f600"),
+        (r'"\ud83d\ud83d\uDE00\ude00"', "\ufffd\U0001f600\ufffd"),
+        (r'"C:\\ud800\\\ud800\n"', "C:\\ud800\\\ufffd\n"),
+        (r'{"\ud800": ["\udc00"]}', {"\ufffd": ["\ufffd"]}),
+    ],
+)
+def test_load_answer_replaces_only_broken_pairs(raw, expected):
+    assert load_answer(raw) == expected
+    assert load_answer(b"\xef\xbb\xbf" + raw.encode()) == expected
+
+
+def test_file_channel_answers_have_no_broken_unicode():
+    answer = {"command": "ping", "success": True, "data": "\ud800"}
+    host = SshPowerShellHost()
+    host._run = AsyncMock(
+        return_value=base64.b64encode(json.dumps(answer).encode("utf-8")).decode("ascii")
+    )
+    assert asyncio.run(host.fetch_job("a" * 32))["data"] == "\ufffd"
+
+    now = datetime.now(timezone.utc)
+    status = {**instance_status(42, "Tower \ud800"), "updatedUtc": now.isoformat()}
+    package = {
+        "processes": [{"processId": 42, "revitVersion": "2026"}],
+        "files": [{"name": "instance_42.json", "content": json.dumps(status)}],
+    }
+    assert _parse_instance_package(package, "", now)[0]["documentTitle"] == "Tower \ufffd"
+
+
 class MatchesDocumentAndResolveInstanceTests(unittest.TestCase):
     def test_matches_document_searches_v3_documents_list(self):
         instance = {
@@ -2012,6 +2046,44 @@ class MatchesDocumentAndResolveInstanceTests(unittest.TestCase):
         self.assertTrue(matches_document(instance, "structural"))
         self.assertTrue(matches_document(instance, "Architectural.rvt"))
         self.assertFalse(matches_document(instance, "Mechanical"))
+
+    def test_resolve_instance_prefers_an_exact_title_or_file_name(self):
+        annex = {"processId": 1, "documentTitle": "Tower annex", "documentPath": ""}
+        tower = {
+            "processId": 2,
+            "documentTitle": "Other",
+            "documentPath": "",
+            "documents": [{"title": "Tower", "path": r"C:\Models\Central.rvt"}],
+        }
+        for reference in ("Tower", " tower.RVT ", "central", "Central.rvt"):
+            with self.subTest(reference=reference):
+                self.assertIs(resolve_instance([annex, tower], reference), tower)
+        self.assertIs(resolve_instance([annex, tower], "annex"), annex)
+        with self.assertRaisesRegex(RevitChannelError, "ambiguous.*pid 1.*pid 2"):
+            resolve_instance([annex, tower], "Tow")
+        with self.assertRaisesRegex(RevitChannelError, "ambiguous.*pid 2.*pid 3"):
+            resolve_instance([annex, tower, {"processId": 3, "documentTitle": "TOWER"}], "Tower")
+
+    def test_resolve_instance_keeps_sharp_s_different_like_the_add_in(self):
+        first = {"processId": 1, "documentTitle": "Straße annex"}
+        second = {
+            "processId": 2,
+            "documentTitle": "STRASSE",
+            "documents": [{"title": "Straße station", "path": ""}],
+        }
+        with self.assertRaisesRegex(RevitChannelError, "ambiguous.*pid 1.*pid 2"):
+            resolve_instance([first, second], "Straße")
+
+    def test_resolve_instance_with_equal_titles_asks_for_an_id(self):
+        first = {"processId": 1, "documentTitle": "house"}
+        second = {"processId": 2, "documentTitle": "house"}
+        with self.assertRaises(RevitChannelError) as error:
+            resolve_instance([first, second], "house")
+        message = str(error.exception)
+        self.assertIn(
+            "document ID from revit_documents, or process_id if this tool has it", message
+        )
+        self.assertNotIn("unique title", message)
 
     def test_resolve_instance_single_instance_always_wins(self):
         instance = {"processId": 42}

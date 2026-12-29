@@ -63,10 +63,14 @@ public sealed class ActivityRowView(ActivityEntry entry) : Observable
     public string ClientName => PaneText.Client(Entry);
     public Brush LaneBrush { get; } = ClientLane.For(entry.ClientName);
     public string DocumentTitle => Entry.Document;
+    public string SourceSeparator => DocumentTitle.Length > 0 || HasReleaseUrl ? " · " : string.Empty;
+    public string SourceToolTip => DocumentTitle.Length > 0 ? ClientName + " · " + DocumentTitle : ClientName;
     public bool HasReleaseUrl => Entry.ReleaseUrl is not null;
     public bool IsFailed => Entry.State == "failed";
     public bool IsDryRun => Entry.DryRun || Entry.State == "dry_run";
-    public string ErrorText => (IsFailed || Entry.Incomplete) && Entry.Command != "system-notice" ? Entry.DisplaySummary : string.Empty;
+    public bool IsWarning => Entry.Incomplete && !IsFailed;
+    public string ErrorText => Entry.Command == "system-notice" ? string.Empty : Entry.Problem;
+    public string ErrorToolTip => Entry.ProblemDetails;
     public int ChangedCount => Entry.ChangedCount;
     public int CreatedCount => Entry.CreatedCount;
     public int DeletedCount => Entry.DeletedCount;

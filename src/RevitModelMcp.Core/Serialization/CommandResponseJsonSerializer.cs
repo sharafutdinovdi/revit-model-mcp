@@ -236,7 +236,7 @@ public static class CommandResponseJsonSerializer
                 logged.Skipped.Add(new SkippedRead
                 {
                     What = "log",
-                    Reason = ScriptLog.TruncationReason(logged.Data!.LogOmittedCount, logged.Data.Log?.Count ?? 0)
+                    Reason = ScriptLog.TruncationReason(logged.Data!.LogOmittedCount)
                 });
                 logged.SkippedCount = (logged.SkippedCount ?? 0) + 1;
             }
@@ -249,7 +249,7 @@ public static class CommandResponseJsonSerializer
                 if (processed[index].Status != "done") continue;
                 code.Partial = true;
                 code.Skipped ??= [];
-                var reason = ScriptLog.TruncationReason(code.LogOmittedCount, code.Log.Count);
+                var reason = ScriptLog.TruncationReason(code.LogOmittedCount);
                 if (!code.Skipped.Any(item => item.What == "log"))
                 {
                     code.Skipped.Add(new SkippedRead { What = "log", Reason = reason });

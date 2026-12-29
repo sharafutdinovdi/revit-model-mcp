@@ -439,19 +439,32 @@ public sealed class ScriptLog
     public const int MaximumLines = 2000;
     /// <summary>Same size as the inline return value limit.</summary>
     public const int MaximumCharacters = CodeResultLimiter.MaximumInlineSize;
+    private const int HeadLines = MaximumLines / 2;
+    private const int HeadCharacters = MaximumCharacters / 2;
+    // The line between the two parts counts as one line and needs less than 64 characters.
+    private const int TailLines = MaximumLines - HeadLines - 1;
+    private const int TailCharacters = MaximumCharacters - HeadCharacters - 64;
+    // Holds the whole log until a limit is reached, then only its first part.
     private readonly List<string> _lines = [];
+    private readonly Queue<string> _tail = new();
     private int _characters;
-    private int _omittedCount;
+    private int _tailCharacters;
+    private long _totalLines;
+    private long _totalCharacters;
+    private bool _shortened;
+    private bool _headCut;
+    private bool _tailCut;
 
     /// <summary>A copy of the kept lines, because script tasks can log at the same time.</summary>
     public IReadOnlyList<string> Lines
     {
-        get { lock (_lines) return _lines.ToArray(); }
+        get { lock (_lines) return KeptLines(); }
     }
 
+    /// <summary>The number of lines that are missing or cut.</summary>
     public int OmittedCount
     {
-        get { lock (_lines) return _omittedCount; }
+        get { lock (_lines) return CountOmitted(); }
     }
 
     public void Add(string? message)
@@ -463,33 +476,118 @@ public sealed class ScriptLog
             for (var index = 0; index <= message.Length; index++)
             {
                 if (index < message.Length && message[index] is not ('\r' or '\n')) continue;
-                if (index > start)
-                {
-                    // After the first omitted line nothing more is kept, so the log stays a gap-free beginning.
-                    if (_omittedCount == 0 && _lines.Count < MaximumLines && index - start <= MaximumCharacters - _characters)
-                    {
-                        _lines.Add(message.Substring(start, index - start));
-                        _characters += index - start;
-                    }
-                    else _omittedCount++;
-                }
+                if (index > start) AddLine(message, start, index - start);
                 start = index + 1;
             }
         }
+    }
+
+    private void AddLine(string text, int start, int length)
+    {
+        _totalLines++;
+        _totalCharacters += length;
+        if (!_shortened)
+        {
+            if (_lines.Count < MaximumLines && length <= MaximumCharacters - _characters)
+            {
+                _lines.Add(text.Substring(start, length));
+                _characters += length;
+                return;
+            }
+            Shorten();
+            if (_tail.Count == 0 && !_headCut && _lines.Count < HeadLines)
+            {
+                var cut = AddCutLineToHead(text, start, length);
+                AddToTail(text, start + cut, length - cut, cut > 0);
+                return;
+            }
+        }
+        AddToTail(text, start, length, false);
+    }
+
+    /// <summary>Keeps the first part in place and moves the rest to the tail, which then drops its oldest lines.</summary>
+    private void Shorten()
+    {
+        _shortened = true;
+        var count = 0;
+        _characters = 0;
+        while (count < _lines.Count && count < HeadLines && _lines[count].Length <= HeadCharacters - _characters)
+            _characters += _lines[count++].Length;
+        var rest = _lines.GetRange(count, _lines.Count - count);
+        _lines.RemoveRange(count, rest.Count);
+        for (var index = 0; index < rest.Count; index++)
+        {
+            var cut = index == 0 && count < HeadLines ? AddCutLineToHead(rest[0], 0, rest[0].Length) : 0;
+            AddToTail(rest[index], cut, rest[index].Length - cut, cut > 0);
+        }
+    }
+
+    private int AddCutLineToHead(string text, int start, int length)
+    {
+        var cut = Math.Min(length, HeadCharacters - _characters);
+        if (cut > 0 && cut < length && char.IsHighSurrogate(text[start + cut - 1])) cut--;
+        if (cut == 0) return 0;
+        _lines.Add(text.Substring(start, cut));
+        _characters += cut;
+        _headCut = true;
+        return cut;
+    }
+
+    private void AddToTail(string text, int start, int length, bool cut)
+    {
+        if (length > TailCharacters)
+        {
+            start += length - TailCharacters;
+            length = TailCharacters;
+            if (char.IsLowSurrogate(text[start]))
+            {
+                start++;
+                length--;
+            }
+            cut = true;
+            _tail.Clear();
+            _tailCharacters = 0;
+        }
+        while (_tail.Count >= TailLines || _tailCharacters + length > TailCharacters)
+        {
+            _tailCharacters -= _tail.Dequeue().Length;
+            _tailCut = false;
+        }
+        // A cut line is always the first line of the tail.
+        if (_tail.Count == 0) _tailCut = cut;
+        _tail.Enqueue(text.Substring(start, length));
+        _tailCharacters += length;
+    }
+
+    private int CountOmitted()
+    {
+        if (!_shortened) return 0;
+        var whole = _lines.Count + _tail.Count - (_headCut ? 1 : 0) - (_tailCut ? 1 : 0);
+        return (int)Math.Min(int.MaxValue, _totalLines - whole);
+    }
+
+    private List<string> KeptLines()
+    {
+        var lines = new List<string>(_lines.Count + _tail.Count + 1);
+        lines.AddRange(_lines);
+        if (!_shortened) return lines;
+        lines.Add($"\u2026 {_totalCharacters - _characters - _tailCharacters} characters left out \u2026");
+        lines.AddRange(_tail);
+        return lines;
     }
 
     public void ApplyTo(ActionResultData result)
     {
         lock (_lines)
         {
-            result.Log = _lines.ToList();
-            result.LogOmittedCount = _omittedCount;
+            result.Log = KeptLines();
+            result.LogOmittedCount = CountOmitted();
         }
     }
 
-    public static string TruncationReason(int omittedCount, int retainedCount) =>
-        $"Script log truncated: {omittedCount} lines omitted after the first {retainedCount}" +
-        (retainedCount < MaximumLines ? $" (limit of {MaximumCharacters} characters)." : ".");
+    public static string TruncationReason(int omittedCount) =>
+        $"Script log truncated: {omittedCount} lines omitted or cut in the middle " +
+        $"(limit of {MaximumLines} lines and {MaximumCharacters} characters).";
 }
 
 [DataContract]

@@ -696,4 +696,5 @@ jobs:
           fi
           bundle="$(realpath "${bundles[0]}")"
           uv run --frozen --directory server python ../build/bundle_manifest.py --smithery "$RUNNER_TEMP/revit-model-mcp-smithery.mcpb" --from "$bundle"
-          npx --yes smithery@1.2.0 mcp publish "$RUNNER_TEMP/revit-model-mcp-smithery.mcpb" -n sharafutdinovdi/revit-model-mcp
+          npm ci --ignore-scripts --prefix build/smithery
+          build/smithery/node_modules/.bin/smithery mcp publish "$RUNNER_TEMP/revit-model-mcp-smithery.mcpb" -n sharafutdinovdi/revit-model-mcp
