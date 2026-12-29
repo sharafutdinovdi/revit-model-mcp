@@ -2064,6 +2064,16 @@ class MatchesDocumentAndResolveInstanceTests(unittest.TestCase):
         with self.assertRaisesRegex(RevitChannelError, "ambiguous.*pid 2.*pid 3"):
             resolve_instance([annex, tower, {"processId": 3, "documentTitle": "TOWER"}], "Tower")
 
+    def test_resolve_instance_keeps_sharp_s_different_like_the_add_in(self):
+        first = {"processId": 1, "documentTitle": "Straße annex"}
+        second = {
+            "processId": 2,
+            "documentTitle": "STRASSE",
+            "documents": [{"title": "Straße station", "path": ""}],
+        }
+        with self.assertRaisesRegex(RevitChannelError, "ambiguous.*pid 1.*pid 2"):
+            resolve_instance([first, second], "Straße")
+
     def test_resolve_instance_with_equal_titles_asks_for_an_id(self):
         first = {"processId": 1, "documentTitle": "house"}
         second = {"processId": 2, "documentTitle": "house"}

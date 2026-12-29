@@ -920,9 +920,14 @@ def _unique_texts(values: list[str]) -> list[str]:
     return result
 
 
+def _ignore_case(text: str) -> str:
+    """Folds case like OrdinalIgnoreCase in the add-in: one character at a time, so "ß" stays different from "ss"."""
+    return "".join(upper if len(upper := char.upper()) == 1 else char for char in text)
+
+
 def _document_match(instance: dict[str, Any], document: str) -> int:
     """2 for an exact document ID, path, title or file name, 1 for a part of a name, 0 for none."""
-    needle = document.strip().casefold()
+    needle = _ignore_case(document.strip())
     filename = str(instance.get("documentPath", "")).replace("\\", "/").rsplit("/", 1)[-1]
     candidates = [
         instance.get("documentTitle", instance.get("documentName", "")),
@@ -934,22 +939,23 @@ def _document_match(instance: dict[str, Any], document: str) -> int:
         if isinstance(documents, list):
             paths.extend(entry.get("path", "") for entry in documents if isinstance(entry, dict))
         return 2 * any(
-            needle.replace("\\", "/") == str(path).replace("\\", "/").casefold() for path in paths
+            needle.replace("\\", "/") == _ignore_case(str(path)).replace("\\", "/")
+            for path in paths
         )
     if isinstance(documents, list):
         for entry in documents:
             if not isinstance(entry, dict):
                 continue
             entry_path = str(entry.get("path", "")).replace("\\", "/").rsplit("/", 1)[-1]
-            if needle.startswith("doc:"):
-                if needle == str(entry.get("documentId", "")).casefold():
+            if needle.startswith("DOC:"):
+                if needle == _ignore_case(str(entry.get("documentId", ""))):
                     return 2
                 continue
             candidates.extend([entry.get("title", ""), entry_path])
-    if needle.startswith("doc:"):
+    if needle.startswith("DOC:"):
         return 0
-    names = [str(value).casefold() for value in candidates if value]
-    if any(name.removesuffix(".rvt") == needle.removesuffix(".rvt") for name in names):
+    names = [_ignore_case(str(value)) for value in candidates if value]
+    if any(name.removesuffix(".RVT") == needle.removesuffix(".RVT") for name in names):
         return 2
     return int(any(needle in name for name in names))
 
