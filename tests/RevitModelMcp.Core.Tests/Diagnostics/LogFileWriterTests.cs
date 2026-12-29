@@ -95,6 +95,8 @@ public sealed class LogFileWriterTests
                 writer.Write("next");
                 await Task.Delay(10);
             }
+            // The file appears before the queue is empty, and a full queue drops new lines.
+            await Flush(writer);
             writer.Write("last");
             await Flush(writer);
 
