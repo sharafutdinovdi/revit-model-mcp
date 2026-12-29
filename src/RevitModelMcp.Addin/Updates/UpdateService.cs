@@ -10,6 +10,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using RevitModelMcp.Activity;
+using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Updates;
 using RevitModelMcp.Policy;
@@ -358,8 +359,8 @@ internal static class UpdateService
     private static T? ReadJson<T>(string path) where T : class
     {
         if (!File.Exists(path)) return null;
-        using var file = File.OpenRead(path);
-        return JsonSerializer<T>.Instance.ReadObject(file) as T;
+        using var content = new MemoryStream(Utf8Bom.Strip(File.ReadAllBytes(path)));
+        return JsonSerializer<T>.Instance.ReadObject(content) as T;
     }
 
     private static void WriteJson<T>(string path, T value)

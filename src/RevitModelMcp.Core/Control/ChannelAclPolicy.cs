@@ -29,13 +29,16 @@ public static class ChannelAclPolicy
         return null;
     }
 
+    /// <summary>
+    /// Tells whether the inherited permissions of an existing default folder are replaced with the private DACL.
+    /// An elevated installer leaves Administrators or SYSTEM as the owner; any other owner is never accepted.
+    /// </summary>
     public static bool ShouldProtectExistingDirectory(bool migrateOwnedDirectory, bool accessRulesProtected,
         string? ownerSid, string currentUserSid)
     {
         if (currentUserSid is null) throw new ArgumentNullException(nameof(currentUserSid));
 
-        return migrateOwnedDirectory && !accessRulesProtected &&
-            string.Equals(ownerSid, currentUserSid, StringComparison.OrdinalIgnoreCase);
+        return migrateOwnedDirectory && !accessRulesProtected && IsTrusted(ownerSid, currentUserSid);
     }
 
     private static bool IsTrustedWriter(string? sid, string currentUserSid) =>

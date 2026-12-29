@@ -108,11 +108,46 @@ public sealed class RevitTests : RevitApiUiTest
     [After(Test)]
     public void CloseModel()
     {
-        try { _document?.Close(false); }
-        finally
+        SkippedReadDiagnostics.Current = null;
+        // An open model keeps its file busy, so a failed close is reported and the folder stays.
+        if (_document is not null) CloseDocument(_document);
+        if (_directory is not null) DeleteDirectory(_directory);
+    }
+
+    // Revit refuses to close a model while it calculates color fills in the background.
+    private static void CloseDocument(Document document)
+    {
+        const int attempts = 60;
+        for (var attempt = 1; ; attempt++)
         {
-            SkippedReadDiagnostics.Current = null;
-            if (_directory is not null) Directory.Delete(_directory, true);
+            try
+            {
+                AnswerDialogs(() => document.Close(false) ? true : throw new InvalidOperationException("Revit did not close the test model."));
+                return;
+            }
+            // AnswerDialogs adds the names of the dialogs and keeps the first exception inside.
+            catch (InvalidOperationException exception) when (attempt < attempts &&
+                exception.InnerException is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
+            {
+                Thread.Sleep(500);
+            }
+        }
+    }
+
+    // Revit can hold a model file for a short time after Document.Close.
+    private static void DeleteDirectory(string directory)
+    {
+        for (var attempt = 1; Directory.Exists(directory); attempt++)
+        {
+            try
+            {
+                Directory.Delete(directory, true);
+                return;
+            }
+            catch (Exception exception) when (attempt < 20 && exception is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(500);
+            }
         }
     }
 

@@ -65,9 +65,14 @@ The add-in refuses a channel whose owner or write grants fall outside the existi
 Current user, SYSTEM, and Administrators are trusted owners and writers; the policy also permits the Windows creator-owner and owner-rights writer entries.
 A new channel has a protected private DACL with Full Control for the current user, SYSTEM, and Administrators only.
 
-An observed refused folder had Administrators as owner, inheritance enabled, and inherited write grants for the Hyper-V `vmWorkerProcess` capability and `S-1-5-83-0` (Virtual Machines).
+An earlier version refused a folder that had Administrators as owner, inheritance enabled, and inherited write grants for the Hyper-V `vmWorkerProcess` capability and `S-1-5-83-0` (Virtual Machines).
 The capability SID is `S-1-15-3-1024-2268835264-3721307629-241982045-173645152-1490879176-104643441-2915960892-1612460704`.
 Administrators ownership is allowed; the foreign write grants cause the refusal.
+At startup, the add-in now gives the private DACL to the default folder.
+It does this when the folder belongs to the current user, SYSTEM or Administrators and still inherits permissions.
+The add-in then checks the folder again.
+It still refuses the folder if Windows does not allow the change and the foreign write grants stay.
+The add-in never changes a folder set with `REVIT_MCP_CHANNEL_DIR` this way.
 These entries alone do not establish who changed the parent ACL or whether any access occurred.
 
 Without a fresh heartbeat, local and SSH discovery report:
