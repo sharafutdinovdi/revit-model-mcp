@@ -83,7 +83,7 @@ public static class ConnectionCheck
             McpClientState.Configured => new(target.DisplayName, ConnectionCheckLevel.Ok, Loc.T("The configuration parses and its server, local host and redaction settings match.")),
             McpClientState.NotConfigured => new(target.DisplayName, ConnectionCheckLevel.NotConnected, Loc.T("Choose Connect if you want to use this app.")),
             McpClientState.Unreadable => new(target.DisplayName, ConnectionCheckLevel.Problem, Loc.T("The configuration cannot be parsed safely; fix it manually before connecting.")),
-            McpClientState.RemoteServer => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("Connected to a remote server. This check covers only this computer.")),
+            McpClientState.RemoteServer => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("Set to use a remote server. This check does not test that server.")),
             _ when sameCommand => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("Some settings of this entry are different. To check them, open the ⋯ menu of the app and choose Open settings file.")),
             _ => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("The entry uses other Model MCP settings. Check it before you choose Update connection."))
         };

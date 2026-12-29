@@ -283,19 +283,20 @@ public sealed class AppConnectorTests
         var row = ConnectRow.For(connector.Inspect(CodeOnly(temp)));
         await Assert.That(row.Action).IsEqualTo(ConnectRowAction.None);
         await Assert.That(row.CanDisconnect).IsTrue();
-        await Assert.That(row.Lines.Single().Text).IsEqualTo("Connected to a remote server.");
+        await Assert.That(row.Lines.Single().Text).IsEqualTo("Set to use a remote server.");
 
         // An update of the other part leaves it alone, and the row still says so.
         var app = App(temp, true);
         row = ConnectRow.For(connector.Inspect(app));
         await Assert.That(row.Targets.Select(part => part.Id)).IsEquivalentTo(["claude-desktop"]);
         await Assert.That(row.ConnectsMissing).IsFalse();
-        await Assert.That(row.Lines.Select(line => line.Text)).Contains("Claude Code in the terminal is connected to a remote server.");
+        await Assert.That(row.Lines.Select(line => line.Text)).Contains("Claude Code in the terminal is set to use a remote server.");
         var results = connector.Apply(ConnectChange.Update, app.Parts);
         await Assert.That(cli.Commands).IsEmpty();
         await Assert.That(File.ReadAllText(temp.Combine(".claude.json"))).IsEqualTo(OldEntry(key, value));
-        await Assert.That(ConnectRow.After(connector.Inspect(app), ConnectChange.Update, results).Lines[0].Text)
-            .IsEqualTo("Connected. Restart Claude to finish.");
+        row = ConnectRow.After(connector.Inspect(app), ConnectChange.Update, results);
+        await Assert.That(string.Join("|", row.Lines.Select(line => line.Text))).IsEqualTo(
+            "Claude Code in the terminal is set to use a remote server.|Claude app connected. Restart Claude to finish.");
     }
 
     [Test]

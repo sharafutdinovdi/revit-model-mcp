@@ -447,7 +447,6 @@
     ],
     "Changes may remain in the model. Check the model before you save it.": [
       "PackRunWindow.Cards.cs",
-      "PackRunWindow.xaml.cs",
       "RibbonToolRunner.cs"
     ],
     "Changes work in about 10 seconds without a Revit restart. If a new tool does not appear, restart your AI app.": [
@@ -791,12 +790,6 @@
     ],
     "Connected for this user. Restart Claude Code.": [
       "InstallerConnect.cs"
-    ],
-    "Connected to a remote server.": [
-      "ConnectRow.cs"
-    ],
-    "Connected to a remote server. This check covers only this computer.": [
-      "ConnectionCheck.cs"
     ],
     "Connected. Restart the ChatGPT app or the Codex terminal to finish.": [
       "ConnectApp.cs"
@@ -2828,6 +2821,12 @@
     "Set parameter '{0}' on 1 element in {1}.": [
       "ActionSummaryBuilder.cs"
     ],
+    "Set to use a remote server.": [
+      "ConnectRow.cs"
+    ],
+    "Set to use a remote server. This check does not test that server.": [
+      "ConnectionCheck.cs"
+    ],
     "Set up an AI app to work with this Revit workstation.": [
       "Application.cs"
     ],
@@ -4607,6 +4606,9 @@
     "{0} connected.": [
       "ConnectRow.cs"
     ],
+    "{0} connected. Restart {1} to finish.": [
+      "ConnectRow.cs"
+    ],
     "{0} contains an element that no longer matches this model. Select the elements again.": [
       "PackRunHost.cs"
     ],
@@ -4637,9 +4639,6 @@
     "{0} is a symbolic link or reparse point.": [
       "AgentSkillInstaller.cs"
     ],
-    "{0} is connected to a remote server.": [
-      "ConnectRow.cs"
-    ],
     "{0} is full ({1} / {1}).": [
       "RibbonDraft.cs"
     ],
@@ -4664,6 +4663,9 @@
     ],
     "{0} is not installed.": [
       "McpClientConfigurator.cs"
+    ],
+    "{0} is set to use a remote server.": [
+      "ConnectRow.cs"
     ],
     "{0} selected": [
       "ToolShareDialogs.cs"
