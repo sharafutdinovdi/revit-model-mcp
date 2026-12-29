@@ -76,6 +76,8 @@ internal sealed partial class PackRunWindow
             var card = Alert(message, locked ? "AlertWarning" : "AlertError");
             Add(card);
             Announce(message);
+            if (_buildErrors is not null && error == BuildRefusal)
+                Add(new System.Windows.Controls.Expander { Header = Loc.T("Details and log"), Content = Text(_buildErrors, "Caption"), Margin = new Thickness(0, 0, 0, 8) });
         }
         if (_changesMayRemain)
         {

@@ -40,6 +40,7 @@ internal sealed partial class PackRunWindow : Window
     private PackRunReceipt? _preview;
     private PackRunReceipt? _receipt;
     private string? _error;
+    private string? _buildErrors;
     private string? _phase;
     private bool _selecting;
     // Kept until the window closes: a later run does not confirm what happened to the changes of an earlier one.
@@ -104,6 +105,8 @@ internal sealed partial class PackRunWindow : Window
         };
         Render();
     }
+
+    private static string BuildRefusal => Loc.Source("Does not work in this Revit version");
 
     private bool CanRun => _entryRefusal is null && _fields.All(input => input.Error is null &&
         (input.Block.Kind != "file" || input.Block.Direction == "out" || input.Block.Required == false || input.Input is not null));
@@ -265,6 +268,7 @@ internal sealed partial class PackRunWindow : Window
         if (_selecting || _cancellation is not null || !CheckRunAccess() || !CanRun || !preview && _needsPreview && _previewArguments is null) return;
         if (!preview && _tool.Mode == "action" && _preview is { Applied: 0 }) return;
         _error = null;
+        _buildErrors = null;
         if (preview) WorkflowChanged();
         Begin(Loc.T("Checking run inputs"));
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
@@ -286,9 +290,10 @@ internal sealed partial class PackRunWindow : Window
                 response.Data?.DocumentReceipts?.Any(receipt => receipt.Outcome == "unknown") == true;
             if (!response.Success || response.Data is null)
             {
-                var diagnostics = response.Data?.Diagnostics?.Select(diagnostic => diagnostic.Message).Take(3) ?? [];
-                throw new InvalidOperationException(string.Join(Environment.NewLine,
-                    new[] { response.Error ?? Loc.Source("The saved tool refused the run.") }.Concat(diagnostics)));
+                _buildErrors = RibbonToolRunner.BuildErrors(response.Data);
+                throw new InvalidOperationException(_buildErrors is not null
+                    ? BuildRefusal
+                    : response.Error ?? Loc.Source("The saved tool refused the run."));
             }
             SetPhase(preview ? Loc.T("Preparing preview details") : Loc.T("Preparing result and output files"));
             var receipt = await Task.Run(() => PackRunReceipt.Read(response.Data, preview, arguments, token));
