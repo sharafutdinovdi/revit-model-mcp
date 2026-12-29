@@ -640,9 +640,9 @@ class SshPowerShellHost:
             ):
                 activation_attempts = 1
                 LOGGER.warning(
-                    "Job was not picked up within a minute; if its job file is still "
-                    "present, the Revit window will be restored and focused "
-                    "through scheduled task %s.",
+                    "Request %s: Revit did not take the request within a minute. If it still "
+                    "waits, scheduled task %s brings the Revit window to the front.",
+                    self._published_job_file.removeprefix("job_").removesuffix(".json"),
                     ACTIVATION_TASK,
                 )
                 return (

@@ -37,6 +37,7 @@ internal sealed class HttpChannel : IDisposable
     private readonly CancellationTokenSource _shutdown = new();
     private readonly DrainGate _gate = new();
     private int _disposed;
+    private long _unauthorizedLogTicks;
     private volatile bool _closing;
     private Timer? _cleanup;
     private volatile string _documentName = string.Empty;
@@ -58,11 +59,7 @@ internal sealed class HttpChannel : IDisposable
 
     public void Start()
     {
-        if (!_settings.HttpEnabled)
-        {
-            PluginLog.Info("HTTP listener disabled.");
-            return;
-        }
+        if (!_settings.HttpEnabled) return;
         var prefix = $"http://{(_settings.HttpBind == "0.0.0.0" ? "+" : _settings.HttpBind)}:{_settings.HttpPort}/";
         _listener.Prefixes.Add(prefix);
         try
@@ -74,7 +71,7 @@ internal sealed class HttpChannel : IDisposable
             _cleanup = new Timer(_ => RemoveExpiredResults(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
             _ = Task.Run(ListenAsync);
             _ = Task.Run(ProbeAsync);
-            PluginLog.Info($"HTTP listener started. Prefix='{prefix}'.");
+            PluginLog.Info($"HTTP is on at {prefix}.");
         }
         catch (HttpListenerException exception) when (exception.NativeErrorCode == 5)
         {
@@ -87,7 +84,8 @@ internal sealed class HttpChannel : IDisposable
         {
             Status = HttpListenerStatus.FromStartFailure(exception.NativeErrorCode, prefix);
             StatusChanged?.Invoke(Status);
-            PluginLog.Error($"HTTP listener failed at {prefix}. Check the port and other Revit instances.", exception);
+            PluginLog.Warn($"HTTP is off in this Revit: {prefix} is in use or not available " +
+                $"({exception.GetType().Name}: {exception.Message}). Another open Revit may use it.");
         }
     }
 
@@ -132,9 +130,7 @@ internal sealed class HttpChannel : IDisposable
             Status = HttpListenerStatus.FromSelfProbe(statusCode, exceptionTypeName, _settings.Token, nonce, proof);
             StatusChanged?.Invoke(Status);
             if (Status.IsFailed)
-                PluginLog.Warn($"HTTP self-probe failed. Reason='{Status.Reason}'.{(statusCode == 503 ? $" A wildcard reservation for the same port (http://+:{_settings.HttpPort}/) also causes this; remove it with netsh http delete urlacl url=http://+:{_settings.HttpPort}/." : string.Empty)}");
-            else
-                PluginLog.Info("HTTP self-probe succeeded.");
+                PluginLog.Warn($"HTTP started but does not answer: {Status.Reason}.{(statusCode == 503 ? $" A wildcard reservation for the same port (http://+:{_settings.HttpPort}/) also causes this; remove it with netsh http delete urlacl url=http://+:{_settings.HttpPort}/." : string.Empty)}");
         }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
         {
@@ -142,7 +138,7 @@ internal sealed class HttpChannel : IDisposable
         catch (Exception exception)
         {
             if (_shutdown.IsCancellationRequested) return;
-            PluginLog.Warn($"HTTP self-probe failed. Type='{exception.GetType().Name}'.");
+            PluginLog.Warn($"HTTP started but the check failed ({exception.GetType().Name}).");
         }
     }
 
@@ -177,7 +173,7 @@ internal sealed class HttpChannel : IDisposable
             }
             catch (Exception exception) when (exception is HttpListenerException or ObjectDisposedException)
             {
-                if (!_shutdown.IsCancellationRequested) PluginLog.Error("HTTP listener stopped unexpectedly.", exception);
+                if (!_shutdown.IsCancellationRequested) PluginLog.Error("HTTP stopped. It stays off until Revit restarts.", exception);
                 return;
             }
         }
@@ -205,11 +201,18 @@ internal sealed class HttpChannel : IDisposable
             }
             var path = context.Request.Url!.AbsolutePath;
             var method = context.Request.HttpMethod;
+            var authorization = context.Request.Headers["Authorization"];
+            var isHealthProbe = false;
             if (method == "GET" && path == "/health" &&
                 HealthProof.TryCompute(_settings.Token, context.Request.Headers["X-RevitMcp-Nonce"], out var proof))
-                context.Response.Headers["X-RevitMcp-Proof"] = proof;
-            if (!HttpRequestPolicy.Authenticated(_settings.Token, context.Request.Headers["Authorization"]))
             {
+                context.Response.Headers["X-RevitMcp-Proof"] = proof;
+                isHealthProbe = authorization is null;
+            }
+            if (!HttpRequestPolicy.Authenticated(_settings.Token, authorization))
+            {
+                // A client checks the add-in without a key first. This is not a wrong key.
+                if (!isHealthProbe) LogUnauthorized();
                 context.Response.AddHeader("WWW-Authenticate", "Bearer");
                 await JsonAsync(context, 401, new() { ["error"] = "A valid bearer token is required." }).ConfigureAwait(false);
                 return;
@@ -379,11 +382,11 @@ internal sealed class HttpChannel : IDisposable
         catch (Exception exception)
         {
             // Request headers, bodies and exception messages may contain credentials.
-            PluginLog.Warn($"HTTP request failed. Type='{exception.GetType().Name}'.");
+            PluginLog.Warn($"HTTP request {RouteName(context.Request)} failed ({exception.GetType().Name}).");
             try { await JsonAsync(context, 500, new() { ["error"] = "HTTP request failed; check the add-in log." }).ConfigureAwait(false); }
             catch (Exception responseException)
             {
-                PluginLog.Warn($"HTTP error response could not be delivered. Type='{responseException.GetType().Name}'.");
+                PluginLog.Debug($"The HTTP error answer could not be sent ({responseException.GetType().Name}).");
                 context.Response.Abort();
             }
         }
@@ -455,11 +458,30 @@ internal sealed class HttpChannel : IDisposable
         return false;
     }
 
+    /// <summary>A wrong key can come with every poll of a client, so the log gets one line per minute. The key is never written.</summary>
+    private void LogUnauthorized()
+    {
+        var now = DateTime.UtcNow.Ticks;
+        var last = Interlocked.Read(ref _unauthorizedLogTicks);
+        if (now - last < TimeSpan.TicksPerMinute || Interlocked.CompareExchange(ref _unauthorizedLogTicks, now, last) != last) return;
+        PluginLog.Warn("HTTP request refused: the access key is missing or wrong. More such requests in this minute are not logged.");
+    }
+
+    /// <summary>A fixed name, because a URL can hold data of the caller.</summary>
+    private static string RouteName(HttpListenerRequest request)
+    {
+        var path = request.Url?.AbsolutePath ?? string.Empty;
+        return path == "/health" || path == "/jobs" ? path :
+            path.StartsWith("/jobs/", StringComparison.Ordinal) ? "/jobs/{id}" :
+            path.StartsWith("/views/", StringComparison.Ordinal) ? "/views/{name}/image" : "to an unknown address";
+    }
+
     private async Task<HttpJob?> SubmitAsync(HttpListenerContext context, ControlJobParseResult command, string payload)
     {
         RemoveExpiredResults();
         if (_channel.AdmissionRefusal(command, JobOrigin.Http) is string refusal)
         {
+            ControlChannel.LogRefused(command, JobOrigin.Http, refusal);
             await JsonAsync(context, 403, new() { ["error"] = refusal, ["correlationId"] = command.CorrelationId ?? string.Empty }).ConfigureAwait(false);
             return null;
         }
@@ -472,6 +494,7 @@ internal sealed class HttpChannel : IDisposable
                 ["retryAfterMs"] = submitted.RetryAfterMs
             };
             if (JobScheduler.SubmissionMessage(submitted.Error) is { } message) body["message"] = message;
+            ControlChannel.LogRefused(command, JobOrigin.Http, JobScheduler.SubmissionMessage(submitted.Error) ?? submitted.Error ?? "not given.");
             await JsonAsync(context, submitted.Error switch { "queue_full" => 429, "persist_failed" => 503, _ => 400 }, body).ConfigureAwait(false);
             return null;
         }
@@ -544,8 +567,8 @@ internal sealed class HttpChannel : IDisposable
             if (_jobs.TryRemove(entry.Key, out var removed) && removed.ImagePath is not null)
             {
                 try { File.Delete(removed.ImagePath); }
-                catch (IOException) { PluginLog.Warn("Expired HTTP image could not be deleted."); }
-                catch (UnauthorizedAccessException) { PluginLog.Warn("Expired HTTP image could not be deleted."); }
+                catch (IOException) { PluginLog.Debug("Expired HTTP image could not be deleted."); }
+                catch (UnauthorizedAccessException) { PluginLog.Debug("Expired HTTP image could not be deleted."); }
             }
         }
     }
@@ -571,7 +594,7 @@ internal sealed class HttpChannel : IDisposable
         // while the listener still accepts connections, so every open request is answered before the listener stops.
         _channel.Shutdown();
         var drained = _gate.WaitDrained(TimeSpan.FromSeconds(_settings.ShutdownDrainSeconds));
-        if (!drained) PluginLog.Warn($"HTTP shutdown drain timed out with {_gate.Active} handlers remaining.");
+        if (!drained) PluginLog.Warn($"Revit closed while {_gate.Active} HTTP requests were still open.");
         try { if (_listener.IsListening) _listener.Stop(); }
         catch (ObjectDisposedException) { }
         _shutdown.Cancel();

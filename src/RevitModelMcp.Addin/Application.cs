@@ -15,6 +15,7 @@ using RevitModelMcp.Capture;
 using RevitModelMcp.Connect;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Diagnostics;
 using RevitModelMcp.Core.Export;
 using RevitModelMcp.Core.Help;
 using RevitModelMcp.Core.Localization;
@@ -97,7 +98,7 @@ public sealed class Application : ExternalApplication
             PluginLog.Warn($"The language file could not be read. The interface stays English. {exception.GetType().Name}: {exception.Message}");
         }
         var reason = setting is not null ? "language.json" : $"Revit language {revitLanguage}";
-        PluginLog.Info($"Interface language: {Loc.Language}. Reason: {reason}.{(diagnostic is null ? "" : " " + diagnostic)}");
+        PluginLog.Info($"Interface language: {Loc.Language} (from {reason}).{(diagnostic is null ? "" : " " + diagnostic)}");
     }
 
     public override void OnStartup()
@@ -106,13 +107,13 @@ public sealed class Application : ExternalApplication
         AppDomain.CurrentDomain.AssemblyResolve += ResolveCodeDependency;
 #endif
         Policy.PolicyProvider.ApplyProcessEnvironment();
-        PluginLog.Start();
+        PluginLog.Start(Application.ControlledApplication.VersionNumber, AddinVersion);
+        ActionCommandExecutor.ReadOnlyLock.Changed += LogReadOnlyChange;
         SelectLanguage(Application.ControlledApplication.Language.ToString());
         Core.Tools.PackRunDirectory.ScheduleCleanup();
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
         System.Windows.Threading.Dispatcher.CurrentDispatcher.UnhandledException += OnDispatcherUnhandledException;
         _instance = this;
-        PluginLog.Info($"RevitModelMcp started. LogPath='{PluginLog.FilePath}'.");
         var revitYear = Application.ControlledApplication.VersionNumber;
         // AppData can be redirected to a slow network share, so startup does not wait for this scan.
         ManifestCheck = Task.Run(() => CheckManifests(revitYear));
@@ -158,14 +159,14 @@ public sealed class Application : ExternalApplication
         catch (Exception exception)
         {
             httpSettingsError = exception.GetType().Name;
-            PluginLog.Warn($"Settings could not be loaded. Check settings.json and its permissions. Type='{exception.GetType().Name}'.");
+            PluginLog.Warn($"settings.json could not be read ({exception.GetType().Name}). HTTP stays off. Check the file and its permissions.");
         }
         if (_controlChannel.FileChannelEnabled)
         {
             _jobWatcher = new JobFileWatcher(
                 Output.ChannelDirectory.OutputDirectory,
                 RequestExecution,
-                exception => PluginLog.Error("Job file watcher failed.", exception),
+                LogWatcherFailure,
                 TimeSpan.FromSeconds(10));
             _jobWatcher.Start();
         }
@@ -187,7 +188,7 @@ public sealed class Application : ExternalApplication
         catch (Exception exception)
         {
             _pipeChannel = null;
-            PluginLog.Error("Pipe listener failed.", exception);
+            PluginLog.Error("The pipe connection could not start. AI apps use the file channel.", exception);
         }
         if (_controlChannel.FileChannelEnabled)
         {
@@ -206,7 +207,7 @@ public sealed class Application : ExternalApplication
         RegisterActivityPane();
         if (!fileChannelEnabled)
             ActivityRecorder.RecordSystemNotice(
-                fileChannelWarning!.With(Loc.Source("Use Repair connection permissions on the Model MCP ribbon.")), failed: true);
+                fileChannelWarning!.With(Loc.Source("Use Repair connection permissions on the Model MCP ribbon.")), failed: true, alreadyLogged: true);
         _instanceHeartbeat?.Start(_activeDocument, _documents);
         var httpStatus = httpSettings is null
             ? HttpListenerStatus.ConfigError(httpSettingsError!)
@@ -237,7 +238,7 @@ public sealed class Application : ExternalApplication
             catch (Exception exception)
             {
                 httpStatus = HttpListenerStatus.ConfigError(exception.GetType().Name);
-                PluginLog.Warn($"HTTP configuration failed. Check settings.json and its permissions. Type='{exception.GetType().Name}'.");
+                PluginLog.Warn($"HTTP stays off: its settings are not valid ({exception.GetType().Name}). Check settings.json.");
             }
         }
         if (!channelOwnsStatus)
@@ -246,6 +247,7 @@ public sealed class Application : ExternalApplication
             _instanceHeartbeat?.UpdateHttpStatus(httpStatus);
         }
         UpdateChannelRibbon();
+        LogReady();
         ActivityPaneAutoShow.Configure(showActivityPaneOnAction);
         _controlChannel.ConfigureTabActivity(httpSettings?.TabActivityHighlight ?? true);
 #if !STORE_CHANNEL
@@ -253,9 +255,34 @@ public sealed class Application : ExternalApplication
 #endif
     }
 
+    private void LogReady()
+    {
+        var code = Consent.ConsentSession.Mode switch
+        {
+            CodeConsentMode.Ask => "ask",
+            CodeConsentMode.PolicyConfirm => "on",
+            _ => "off"
+        };
+        var http = _httpStatus?.State switch
+        {
+            "listening" => "on",
+            "failed" => $"failed ({_httpStatus.Reason})",
+            _ => "off"
+        };
+        PluginLog.Info(RequestLog.Ready(RequestLog.Changes(ActionCommandExecutor.ReadOnlyLock.State), code,
+            _pipeChannel?.PipeName is not null, _controlChannel.FileChannelEnabled, http, PluginLog.RedactsPaths));
+    }
+
+    private static void LogReadOnlyChange(ReadOnlyLockState state) => PluginLog.Info(RequestLog.ReadOnlyChanged(state));
+
+    private static void LogWatcherFailure(Exception exception) =>
+        PluginLog.Warn("Watching the request folder failed. Requests over files can be late.", exception);
+
     private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs args)
     {
         if (args.ExceptionObject is Exception exception) LogUnhandledException(exception, "AppDomain");
+        // The process ends now, so the background writer has no more time.
+        if (args.IsTerminating) PluginLog.Flush();
     }
 
     private static void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs args)
@@ -271,7 +298,7 @@ public sealed class Application : ExternalApplication
             {
                 if (new StackTrace(current).GetFrames()?.Any(frame =>
                         frame.GetMethod()?.DeclaringType?.Assembly == typeof(Application).Assembly) != true) continue;
-                PluginLog.Error($"Unhandled {source} exception in Model MCP (observation only).", exception);
+                PluginLog.Error($"Unexpected error in Model MCP code ({source}). Model MCP did not handle it.", exception);
                 return;
             }
         }
@@ -290,6 +317,7 @@ public sealed class Application : ExternalApplication
         MyToolsRibbon.Dispose();
         Catalogue.PackRibbon.Dispose();
         _readOnlyRibbon?.Dispose();
+        ActionCommandExecutor.ReadOnlyLock.Changed -= LogReadOnlyChange;
         ActionCommandExecutor.ReadOnlyLock.Dispose();
         RibbonBranding.Detach();
         _instance = null;
@@ -383,7 +411,6 @@ public sealed class Application : ExternalApplication
         Consent.CodeConsentRibbon.Add(panel, () => _controlChannel, Application.ControlledApplication.IsJournalPlaying, RequestExecution);
         if (ActionCommandExecutor.ReadOnlyLock.InitializationError is string lockError)
         {
-            PluginLog.Warn(lockError);
             ActivityRecorder.RecordSystemNotice(lockError, failed: true);
         }
         UpdateChannelRibbon();
@@ -417,7 +444,7 @@ public sealed class Application : ExternalApplication
         try
         {
             instance._jobWatcher = new JobFileWatcher(Output.ChannelDirectory.OutputDirectory, instance.RequestExecution,
-                exception => PluginLog.Error("Job file watcher failed.", exception), TimeSpan.FromSeconds(10));
+                LogWatcherFailure, TimeSpan.FromSeconds(10));
             instance._jobWatcher.Start();
             instance._instanceHeartbeat = new InstanceHeartbeat(Output.ChannelDirectory.RootDirectory,
                 Process.GetCurrentProcess().Id, instance.Application.ControlledApplication.VersionNumber,
@@ -536,7 +563,7 @@ public sealed class Application : ExternalApplication
         catch (Exception exception)
         {
             // Discovery data must never break a Revit event.
-            PluginLog.Error("Open document list could not be read.", exception);
+            PluginLog.Warn("The list of open models could not be read.", exception);
         }
     }
 
@@ -588,7 +615,7 @@ public sealed class Application : ExternalApplication
         }
         catch (Exception exception)
         {
-            PluginLog.Error("External event request failed.", exception);
+            PluginLog.Error("Requests cannot be passed to Revit. AI apps get no answer until this is fixed.", exception);
         }
     }
 }
@@ -614,7 +641,9 @@ internal sealed class InstanceHeartbeat : IDisposable
     private bool _disposed;
     private int? _httpPort;
     private HttpListenerStatus? _httpStatus;
+    private readonly HashSet<string> _reportedStaleFiles = new(StringComparer.OrdinalIgnoreCase);
     private int _heartbeatWriteFailures;
+    private bool _heartbeatFailureLogged;
 
     public InstanceHeartbeat(string directory, int processId, string revitVersion, string instanceId, string? pipeName)
     {
@@ -718,18 +747,27 @@ internal sealed class InstanceHeartbeat : IDisposable
             }
 
             _heartbeatWriteFailures = 0;
+            if (_heartbeatFailureLogged) PluginLog.Info("The status file is updated again.");
+            _heartbeatFailureLogged = false;
             DeleteStaleFiles();
         }
-        catch (IOException)
+        catch (IOException exception)
         {
-            if (++_heartbeatWriteFailures > 1)
-                PluginLog.Warn("Instance heartbeat write failed repeatedly. Retrying on the next tick.");
+            if (++_heartbeatWriteFailures > 1) LogWriteFailure(exception);
         }
         catch (Exception exception)
         {
             // Heartbeat failures must not interrupt add-in loading or operations.
-            PluginLog.Error($"Instance heartbeat write failed. Path='{_path}'.", exception);
+            LogWriteFailure(exception);
         }
+    }
+
+    /// <summary>The status is written every few seconds, so a lasting failure gets one line.</summary>
+    private void LogWriteFailure(Exception exception)
+    {
+        if (_heartbeatFailureLogged) return;
+        _heartbeatFailureLogged = true;
+        PluginLog.Warn("The status file of this Revit cannot be updated. AI apps may not find it. Model MCP keeps trying.", exception);
     }
 
     private List<string> Protocols()
@@ -756,7 +794,8 @@ internal sealed class InstanceHeartbeat : IDisposable
                 }
                 catch (Exception exception)
                 {
-                    PluginLog.Error($"Stale instance heartbeat delete failed. Path='{candidate}'.", exception);
+                    if (_reportedStaleFiles.Add(candidate))
+                        PluginLog.Warn($"The status file of a closed Revit could not be deleted: {Path.GetFileName(candidate)} ({exception.GetType().Name}).");
                 }
             }
         }
@@ -777,7 +816,7 @@ internal sealed class InstanceHeartbeat : IDisposable
             catch (Exception exception)
             {
                 // The file expires after one minute if the OS prevents deletion during shutdown.
-                PluginLog.Error($"Instance heartbeat shutdown cleanup failed. Path='{_path}'.", exception);
+                PluginLog.Debug($"The status file could not be deleted at close ({exception.GetType().Name}). It expires in one minute.");
             }
         }
     }

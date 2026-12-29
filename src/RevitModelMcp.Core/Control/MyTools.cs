@@ -810,9 +810,6 @@ internal sealed class ToolSession
 
     public static string CacheKey(string revision) => "tool:" + revision;
 
-    public static string AuditText(string name, string revision, IEnumerable<string> argumentNames) =>
-        $"Tool run: name={name}; revision={revision}; arg names={ToolJson.Serialize(argumentNames.ToArray())}";
-
     public static string RunText(ToolDefinition tool, IReadOnlyDictionary<string, object> args, bool redactPaths = false)
     {
         var validated = CodeResultLimiter.ToJson(args);

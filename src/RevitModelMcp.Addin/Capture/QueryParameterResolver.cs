@@ -202,6 +202,7 @@ internal static class QueryParameterResolver
     {
         var names = new Dictionary<string, BuiltInParameter>(StringComparer.OrdinalIgnoreCase);
         var details = new Dictionary<BuiltInParameter, (string, int)>();
+        var unnamedCount = 0;
         foreach (BuiltInParameter builtIn in Enum.GetValues(typeof(BuiltInParameter)))
         {
             var enumName = builtIn.ToString();
@@ -210,9 +211,9 @@ internal static class QueryParameterResolver
             {
                 label = LabelUtils.GetLabelFor(builtIn);
             }
-            catch (Exception exception)
+            catch (Exception)
             {
-                PluginLog.Debug($"Skipped parameter {enumName} display label.", exception);
+                unnamedCount++;
             }
 
             if (!names.ContainsKey(enumName)) names.Add(enumName, builtIn);
@@ -220,6 +221,8 @@ internal static class QueryParameterResolver
             if (!details.ContainsKey(builtIn))
                 details.Add(builtIn, (string.IsNullOrWhiteSpace(label) ? enumName : label!, details.Count));
         }
+
+        if (unnamedCount > 0) PluginLog.Debug($"{unnamedCount} built-in parameters have no display name in this Revit version.");
 
         foreach (var enumName in Enum.GetNames(typeof(BuiltInParameter)))
         {

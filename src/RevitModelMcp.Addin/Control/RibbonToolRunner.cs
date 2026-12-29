@@ -13,6 +13,7 @@ using Autodesk.Revit.UI;
 using RevitModelMcp.Capture;
 using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Diagnostics;
 using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Output;
@@ -144,6 +145,9 @@ internal static class RibbonToolRunner
             ClientName = "Ribbon"
         });
         job.ClientName = "Ribbon";
+        job.JobId = Guid.NewGuid().ToString("N");
+        var modelTitle = application.ActiveUIDocument?.Document.Title;
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         CommandResponse<ActionResultData>? response = null;
         var approval = new RibbonToolApproval(tool.Revision, ConsentSession.ExecutionBinding(tool, transaction),
             result => response = result, RemainsVisibleAndBound: remainsVisibleAndBound);
@@ -161,6 +165,10 @@ internal static class RibbonToolRunner
         {
             ResponseDelivery.Current = delivery;
             Mouse.OverrideCursor = cursor;
+            PluginLog.RequestFinished(new RequestRun(job.JobId, job.Command, job.ClientName, modelTitle, stopwatch.ElapsedMilliseconds, 0),
+                (response is null ? new RequestResult(false, false, "The tool did not return a result.") : RequestResult.From(response, containsCode: true))
+                with
+                { Preview = preview });
             end?.Invoke();
         }
         if (response is null) throw new InvalidOperationException(Loc.Source("The execution pipeline did not return a result."));

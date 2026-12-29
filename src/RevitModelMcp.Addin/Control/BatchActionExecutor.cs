@@ -86,7 +86,8 @@ internal static class BatchActionExecutor
                     catch (Exception exception)
                     {
                         data.Verification.Error = "Post-commit verification failed: " + exception.Message;
-                        PluginLog.Error(data.Verification.Error, exception);
+                        PluginLog.Error(Core.Diagnostics.RequestLog.About(Core.Models.JobResponseMetadata.Current?.JobId,
+                            "the check after the change failed."), exception);
                     }
                 }
             }

@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -1933,3 +1935,28 @@ def test_required_document_error_on_file_channel(
     assert json.loads(remote.written_content).get("targetDocument") == (
         document if matches else None
     )
+
+
+def test_server_log_lines_have_time_and_no_folders():
+    script = (
+        "import logging; from revit_model_mcp import server; server._configure_logging(); "
+        "logging.getLogger('demo').warning('Cannot open %s', r'C:\\Clients\\Tower.rvt')"
+    )
+    environment = {**os.environ, "REVIT_MCP_REDACT_PATHS": "1"}
+    result = subprocess.run(
+        [sys.executable, "-c", script], env=environment, capture_output=True, text=True, check=True
+    )
+    lines = [line for line in result.stderr.splitlines() if "demo" in line]
+    assert len(lines) == 1
+    assert re.fullmatch(
+        r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} \[WARNING\] demo: Cannot open Tower\.rvt", lines[0]
+    )
+
+
+def test_server_log_hides_folders_before_it_cuts_a_long_line(monkeypatch):
+    monkeypatch.setenv("REVIT_MCP_REDACT_PATHS", "1")
+    message = "x" * 4080 + r" C:\Clients\Tower.rvt"
+    record = logging.LogRecord("demo", logging.WARNING, "", 0, message, None, None)
+    line = revit_server._LogFormatter("%(message)s").format(record)
+    assert len(line) <= 4096
+    assert "Clients" not in line

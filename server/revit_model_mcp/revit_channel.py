@@ -154,7 +154,7 @@ class ProgressReporter:
             except asyncio.CancelledError:
                 return
             except Exception:
-                LOGGER.warning("Could not send MCP progress notification.")
+                LOGGER.debug("Could not send MCP progress notification.")
 
     async def observe(self, response: dict[str, Any]):
         if self.ctx is None or self.finished:
@@ -1569,12 +1569,14 @@ class RevitChannel:
             # Cleanup failure must not replace the original command failure.
             if failure is not None:
                 LOGGER.warning(
-                    "Could not clean up temporary files after an error: %s",
+                    "Request %s: temporary files could not be deleted after an error: %s",
+                    job_id,
                     cleanup_error,
                 )
             elif result is not None and isinstance(cleanup_error, Exception):
                 LOGGER.warning(
-                    "Could not clean up temporary files after receiving a result: %s",
+                    "Request %s is done, but temporary files could not be deleted: %s",
+                    job_id,
                     cleanup_error,
                 )
             else:

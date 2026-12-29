@@ -18,6 +18,7 @@ using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Batch;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Diagnostics;
 using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
@@ -38,6 +39,7 @@ internal sealed class ControlChannel
     private IControlSession? _session;
     private ScheduledJob? _current;
     private ControlJobParseResult? _currentJob;
+    private string? _currentModel;
     private DateTimeOffset _currentStartedAt;
     private long _currentQueuedMs;
     private string? _httpResponse;
@@ -76,8 +78,14 @@ internal sealed class ControlChannel
     {
         var waiting = ConsentSession.Mode == CodeConsentMode.Ask && (ConsentSession.ContainsCode(job) ||
             job.Kind == ControlJobKind.Pack && _packs.NeedsConsent(job, origin));
-        return _scheduler.Submit(jobId, job.ClientId, job.ClientName, job.Command, payload, job.Retry, job.TargetDocument, origin, waiting, job.CorrelationId);
+        var submitted = _scheduler.Submit(jobId, job.ClientId, job.ClientName, job.Command, payload, job.Retry, job.TargetDocument, origin, waiting, job.CorrelationId);
+        if (submitted is { Job: not null, IsRepeat: false })
+            PluginLog.Info(RequestLog.Received(jobId, job.Command, job.ClientName, origin, waiting));
+        return submitted;
     }
+
+    internal static void LogRefused(ControlJobParseResult job, JobOrigin origin, string reason, string? jobId = null) =>
+        PluginLog.Warn(RequestLog.Refused(jobId ?? job.JobId, job.Command, job.ClientName, origin, RequestLog.RefusalReason(job, reason)));
 
     internal JobSubmission SubmitTransport(ControlJobParseResult job, string payload, JobOrigin origin, out Task<string>? completion)
     {
@@ -157,6 +165,7 @@ internal sealed class ControlChannel
         var parsed = ControlJobParser.Parse(job.Payload);
         var result = ConsentSession.Terminal(job, status, message, parsed.CorrelationId);
         if (!_scheduler.EndApproval(job.JobId, result)) return;
+        PluginLog.Info(RequestLog.About(job.JobId, $"approval ended without a run ({status})."));
         lock (_httpCompletions)
         {
             if (_httpCompletions.Remove(job.JobId, out var completion))
@@ -175,7 +184,7 @@ internal sealed class ControlChannel
         {
             if (DismissSaveReminder(arguments.DialogId, arguments.GetType().Name, arguments.OverrideResult)) return;
             JobDialogScope.Current?.ReportDialog(arguments);
-        }, exception => PluginLog.Info($"Job dialog handler failed: {exception.GetType().Name}."));
+        }, exception => PluginLog.Warn($"A Revit dialog could not be handled ({exception.GetType().Name}). Close it in Revit."));
     }
 
     internal bool DismissSaveReminder(string? dialogId, string runtimeType, Func<int, bool> overrideResult)
@@ -186,6 +195,7 @@ internal sealed class ControlChannel
         if (!BatchDialogPolicy.IsSaveReminder(dialogId, runtimeType, job is not null) ||
             !overrideResult((int)TaskDialogResult.Cancel)) return false;
         _saveReminderJobs.Add(job!.JobId);
+        PluginLog.Info(RequestLog.About(job.JobId, "the Revit save reminder was closed with Cancel. Nothing was saved."));
         if (_current?.JobId == job.JobId) JobDialogScope.Current?.RecordDismissal();
         return true;
     }
@@ -206,7 +216,7 @@ internal sealed class ControlChannel
                     if (new FileInfo(path).Length > PipeProtocol.MaxMessageBytes)
                     {
                         File.Delete(path);
-                        PluginLog.Warn($"File job skipped: over 1 MiB. Name='{Path.GetFileName(path)}'.");
+                        PluginLog.Warn($"Request file {Path.GetFileName(path)} was refused: larger than 1 MB.");
                         continue;
                     }
                     content = File.ReadAllText(path);
@@ -223,7 +233,7 @@ internal sealed class ControlChannel
                     if (new FileInfo(claimedPath).Length > PipeProtocol.MaxMessageBytes)
                     {
                         File.Delete(claimedPath);
-                        PluginLog.Warn($"File job skipped: over 1 MiB. Name='{Path.GetFileName(path)}'.");
+                        PluginLog.Warn($"Request file {Path.GetFileName(path)} was refused: larger than 1 MB.");
                         continue;
                     }
                     content = File.ReadAllText(claimedPath);
@@ -261,7 +271,7 @@ internal sealed class ControlChannel
                             DateTime.Now, parsed.Command, parsed.CorrelationId);
                         CommandResponseJsonFile.Write(responsePath, response);
                     }
-                    PluginLog.Warn($"File job rejected. Error='{submitted.Error}'.");
+                    LogRefused(parsed, JobOrigin.File, refusal ?? JobScheduler.SubmissionMessage(submitted.Error) ?? submitted.Error ?? "not given.", jobId);
                 }
                 if (submitted.Job is { State: JobState.Done or JobState.Failed or JobState.Cancelled or JobState.Abandoned or JobState.WaitingApproval, Result: not null } completed)
                 {
@@ -270,7 +280,7 @@ internal sealed class ControlChannel
                     CommandResponseJsonFile.WriteContent(responsePath, completed.Result);
                 }
                 try { File.Delete(claimedPath); }
-                catch (IOException) { PluginLog.Warn("Claimed job file could not be removed."); }
+                catch (IOException) { PluginLog.Warn(RequestLog.About(jobId, "its request file could not be deleted. It does not run again.")); }
             }
         }
     }
@@ -301,6 +311,7 @@ internal sealed class ControlChannel
                 if (_current is null) return;
                 _currentJob = ControlJobParser.Parse(_current.Payload);
                 _currentStartedAt = DateTimeOffset.Now;
+                _currentModel = ModelTitle(application, _currentJob);
                 _fileProgressWrite.Reset();
                 _currentQueuedMs = Math.Max(0,
                     (long)(DateTimeOffset.UtcNow - _current.SubmittedUtc).TotalMilliseconds);
@@ -346,8 +357,7 @@ internal sealed class ControlChannel
             var cancelClientId = _current.ClientId;
             ResponseDelivery.CancellationRequested = () =>
             {
-                if (File.Exists(Path.Combine(_channelDirectory, "jobs", $"{cancelJobId}.cancel")))
-                    _scheduler.Cancel(cancelJobId, cancelClientId, true);
+                StopByFile(cancelJobId, cancelClientId, deliveredCommand);
                 return _scheduler.IsCancellationRequested(cancelJobId);
             };
             var dialogDelivery = ResponseDelivery.Current;
@@ -356,7 +366,7 @@ internal sealed class ControlChannel
             var dialogResponder = ReadCommandReader.ReadResponder(application);
             var dialogJob = _current;
             var dialogQueuedMs = _currentQueuedMs;
-            using var dialogs = new JobDialogScope(_saveReminderJobs.Contains(_current.JobId), dialog =>
+            using var dialogs = new JobDialogScope(_current.JobId, _saveReminderJobs.Contains(_current.JobId), dialog =>
             {
                 var progress = CommandResponse<JobDialogProgress>.PartialResult(dialogCommand,
                     new JobDialogProgress { Dialog = dialog }, $"waiting for dialog {dialog.DialogId}", 0);
@@ -430,13 +440,18 @@ internal sealed class ControlChannel
                     }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                     {
-                        PluginLog.Error("Final batch file response could not be written.", exception);
+                        PluginLog.Error(RequestLog.About(_current.JobId, "the final batch answer could not be written."), exception);
                     }
                 }
-                _scheduler.Complete(_current.JobId, response, IsSuccessfulOrPartial(response));
+                var result = RequestResult.Read(response, _currentJob is not null && ConsentSession.ContainsCode(_currentJob) ||
+                    _current.Command == "compile-code" || ControlExecutionPolicy.IsManagedRun(_current.Command)) with
+                {
+                    Preview = _currentJob?.Action is { } action && (action.DryRun || action.ProcessModels?.DryRun == true)
+                };
+                _scheduler.Complete(_current.JobId, response, result.Success || result.Partial);
                 Consent.Forget(_current.JobId);
-                PluginLog.Info($"Job processing finished. Command='{_current.Command}'. JobId='{_current.JobId}'. " +
-                    $"ExecutionPath='{(fromIdling ? "idling" : "externalEvent")}'.");
+                PluginLog.RequestFinished(new RequestRun(_current.JobId, _current.Command, _current.ClientName, _currentModel,
+                    Math.Max(0, (long)(DateTimeOffset.Now - _currentStartedAt).TotalMilliseconds), _currentQueuedMs), result);
                 _tabActivity.End(_current.JobId, HasHttpCompletion(_current.JobId)
                     ? DateTimeOffset.UtcNow : _responseDeliveredAt ?? DateTimeOffset.UtcNow);
                 lock (_httpCompletions)
@@ -456,11 +471,7 @@ internal sealed class ControlChannel
     {
         try
         {
-            var document = parsed.TargetDocument is null
-                ? application.ActiveUIDocument?.Document
-                : application.Application.Documents.Cast<Autodesk.Revit.DB.Document>().FirstOrDefault(candidate =>
-                    JobTargetMatcher.MatchesDocument(candidate.Title, candidate.PathName, parsed.TargetDocument,
-                        ReadCommandReader.DocumentId(candidate)));
+            var document = FindTarget(application, parsed.TargetDocument);
             if (document is null) return;
             var pointer = IntPtr.Zero;
             try
@@ -477,6 +488,33 @@ internal sealed class ControlChannel
         catch (Exception exception) { _tabActivity.ReportFailure(exception); }
     }
 
+    private static Autodesk.Revit.DB.Document? FindTarget(UIApplication application, string? reference) =>
+        reference is null
+            ? application.ActiveUIDocument?.Document
+            : application.Application.Documents.Cast<Autodesk.Revit.DB.Document>().FirstOrDefault(candidate =>
+                JobTargetMatcher.MatchesDocument(candidate.Title, candidate.PathName, reference,
+                    ReadCommandReader.DocumentId(candidate)));
+
+    /// <summary>The model name for the log, taken before the run because a command can close the model.</summary>
+    private static string? ModelTitle(UIApplication application, ControlJobParseResult parsed)
+    {
+        // These commands do not work on the model that is active when they start.
+        if (parsed.Command is "ping" or "jobs" or "open-document" or "new-document" or "process-models") return null;
+        // The parser keeps the document of a family audit only in the coordinator job.
+        var reference = parsed.Command == "family-audit" ? parsed.CoordinatorJob.TargetDocument?.Trim() : parsed.TargetDocument;
+        try { return FindTarget(application, reference is { Length: > 0 } ? reference : null)?.Title; }
+        catch (Autodesk.Revit.Exceptions.ApplicationException) { return null; }
+    }
+
+    private void StopByFile(string jobId, string clientId, string command)
+    {
+        if (!File.Exists(Path.Combine(_channelDirectory, "jobs", $"{jobId}.cancel"))) return;
+        var alreadyRequested = _scheduler.IsCancellationRequested(jobId);
+        _scheduler.Cancel(jobId, clientId, true);
+        if (!alreadyRequested && _scheduler.IsCancellationRequested(jobId))
+            PluginLog.Info(RequestLog.StopRequested(jobId, command));
+    }
+
     private bool HasHttpCompletion(string jobId)
     {
         lock (_httpCompletions) return _httpCompletions.ContainsKey(jobId);
@@ -491,9 +529,6 @@ internal sealed class ControlChannel
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    private static bool IsSuccessfulOrPartial(string json) =>
-        ResultEnvelope.TryReadFlags(json, out var success, out var partial) && (success || partial);
-
     public JobCancellation CancelJob(string jobId, string clientId) => CancelJob(jobId, clientId, true);
 
     private JobCancellation CancelJob(string jobId, string clientId, bool isAction)
@@ -501,8 +536,13 @@ internal sealed class ControlChannel
         var job = _scheduler.Status(jobId);
         if (job is not null && job.State != JobState.WaitingApproval && ReadOnlyGatePolicy.RefusesSubmission(job.Command) && ActionCommandExecutor.ReadOnlyMode)
             return new(false, job.State, PolicyProvider.ReadOnlyMessage);
+        var alreadyRequested = _scheduler.IsCancellationRequested(jobId);
         var cancellation = _scheduler.Cancel(jobId, clientId,
             isAction && job is not null && ActionJobParser.IsAction(job.Command));
+        if (cancellation.Cancelled && job is not null && !alreadyRequested && job.State != JobState.Cancelled)
+            PluginLog.Info(cancellation.State == JobState.Cancelled
+                ? RequestLog.Cancelled(jobId, job.Command, job.ClientName)
+                : RequestLog.StopRequested(jobId, job.Command));
         if (!cancellation.Cancelled || cancellation.State != JobState.Cancelled || job is null)
             return cancellation;
         Consent.Forget(jobId);
@@ -547,7 +587,6 @@ internal sealed class ControlChannel
             TryWriteError(application, parsed.Command, Loc.Source("read-only batch mode"), startedAt, parsed.CorrelationId);
             return;
         }
-        PluginLog.Info($"Job received. Command='{parsed.Command}'. Client='{parsed.ClientName}'. JobId='{_current?.JobId}'.");
         if (ConsentSession.Refusal(parsed.Command, ConsentSession.ContainsCode(parsed)) is { } policyRefusal)
         {
             TryWriteError(application, parsed.Command, policyRefusal, startedAt, parsed.CorrelationId);
@@ -625,8 +664,7 @@ internal sealed class ControlChannel
             using var cancellation = new CancellationTokenSource();
             using var timer = new Timer(_ =>
             {
-                if (File.Exists(Path.Combine(_channelDirectory, "jobs", $"{job.JobId}.cancel")))
-                    _scheduler.Cancel(job.JobId, job.ClientId, true);
+                StopByFile(job.JobId, job.ClientId, job.Command);
                 if (_stopped || _scheduler.IsCancellationRequested(job.JobId))
                 {
                     try { cancellation.Cancel(); }
@@ -661,7 +699,7 @@ internal sealed class ControlChannel
         try { _session!.ProcessTick(application); }
         catch (Exception exception)
         {
-            PluginLog.Error("Active session failed outside its handler.", exception);
+            PluginLog.Error(RequestLog.About(_current?.JobId, "unexpected error while reading elements."), exception);
             _session!.Abort(exception);
         }
         if (_session!.IsFinished) _session = null;
@@ -675,6 +713,8 @@ internal sealed class ControlChannel
         _tabActivity.Stop();
         lock (_httpCompletions)
         {
+            foreach (var job in _scheduler.ActiveJobs())
+                PluginLog.Warn(RequestLog.Unfinished(job.JobId, job.Command, job.ClientName, job.State));
             var abandoned = _scheduler.AbandonUnfinished(ShutdownResults.Running, ShutdownResults.Queued);
             foreach (var completion in _httpCompletions)
             {
@@ -686,18 +726,26 @@ internal sealed class ControlChannel
         if (_session is not null)
         {
             try { _session.Abort(new OperationCanceledException(Loc.Source("Revit is shutting down."))); }
-            catch (Exception exception) { PluginLog.Error("Active session shutdown failed.", exception); }
+            catch (Exception exception)
+            {
+                PluginLog.Warn(RequestLog.About(_current?.JobId, "the read could not be stopped cleanly while Revit was closing."), exception);
+            }
             _session = null;
         }
     }
 
     public void HandleUnhandledException(UIApplication application, Exception exception)
     {
-        PluginLog.Error("Unhandled control channel error in ExternalEvent.", exception);
+        PluginLog.Error(_current is null
+            ? "Unexpected error while taking a request."
+            : RequestLog.UnexpectedError(_current.JobId, _current.Command), exception);
         if (_session is not null)
         {
             try { _session.Abort(exception); }
-            catch (Exception abortException) { PluginLog.Error("Active session could not write its terminal response.", abortException); }
+            catch (Exception abortException)
+            {
+                PluginLog.Error(RequestLog.About(_current?.JobId, "the last answer could not be written."), abortException);
+            }
             _session = null;
             return;
         }
@@ -710,7 +758,10 @@ internal sealed class ControlChannel
         DateTimeOffset startedAt, string? correlationId = null)
     {
         try { ReadCommandExecutor.WriteError(application, command, message, startedAt, correlationId); }
-        catch (Exception exception) { PluginLog.Error($"Fallback response failed. Command='{command}'.", exception); }
+        catch (Exception exception)
+        {
+            PluginLog.Error(RequestLog.About(JobResponseMetadata.Current?.JobId, $"the error answer to {command} could not be sent."), exception);
+        }
     }
 
     private static bool MatchesCurrentInstance(UIApplication application, ControlJobParseResult job)

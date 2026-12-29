@@ -11,15 +11,22 @@ namespace RevitModelMcp.Activity;
 /// <summary>Builds one <see cref="ActivityEntry"/> per finished action job and files it in <see cref="ActivityLog"/>.</summary>
 internal static class ActivityRecorder
 {
-    public static void RecordSystemNotice(NoticeText notice, bool failed = false) =>
-        RecordSystemNotice(notice.English, failed: failed, shown: notice.Shown);
+    public static void RecordSystemNotice(NoticeText notice, bool failed = false, bool alreadyLogged = false) =>
+        RecordSystemNotice(notice.English, failed: failed, shown: notice.Shown, alreadyLogged: alreadyLogged);
 
     /// <param name="message">The English text for the log. The pane shows its translation.</param>
     /// <param name="releaseUrl">The page of the release notes.</param>
     /// <param name="failed">True for a notice about a failure.</param>
     /// <param name="shown">The text for the pane when the message is not one known text.</param>
-    public static void RecordSystemNotice(string message, string? releaseUrl = null, bool failed = false, string? shown = null)
+    /// <param name="alreadyLogged">True when the add-in log has the same text already.</param>
+    public static void RecordSystemNotice(string message, string? releaseUrl = null, bool failed = false, string? shown = null,
+        bool alreadyLogged = false)
     {
+        if (!alreadyLogged)
+        {
+            if (failed) PluginLog.Warn("Notice: " + message);
+            else PluginLog.Info("Notice: " + message);
+        }
         ActivityLog.Record(new ActivityEntry
         {
             DisplaySummary = shown ?? Loc.Message(message),

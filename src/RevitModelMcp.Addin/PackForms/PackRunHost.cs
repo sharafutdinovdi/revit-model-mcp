@@ -4,6 +4,7 @@ using Nice3point.Revit.Toolkit.Options;
 using RevitModelMcp.Capture;
 using RevitModelMcp.Control;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Diagnostics;
 using RevitModelMcp.Core.Localization;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Query;
@@ -100,9 +101,14 @@ internal sealed class PackRunHost(string documentId,
             {
                 if (_jobs.TakeNext() is null) throw new OperationCanceledException(Loc.Source("The queued run was stopped."));
                 var success = false;
+                var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+                string? modelTitle = null;
+                CommandResponse<ActionResultData>? result = null;
+                string? refusal = null;
                 try
                 {
                     var target = RequireActiveDocument(application);
+                    modelTitle = target.Document.Title;
                     foreach (var field in arguments.Form.Where(block => block.Kind == "elements"))
                         if (arguments.Elements.TryGetValue(field.Name, out var ids)) ValidateElements(target.Document, field, ids);
                     var job = ControlJobParseResult.FromContract(new ControlJobContract
@@ -117,7 +123,6 @@ internal sealed class PackRunHost(string documentId,
                         DryRun = preview,
                         Transaction = transaction
                     });
-                    CommandResponse<ActionResultData>? result = null;
                     void Completed(CommandResponse<ActionResultData> response) => result = response;
                     var hashes = arguments.Inputs.Hashes;
                     if (hashes.Count != 0 && makeApproval is null)
@@ -144,8 +149,17 @@ internal sealed class PackRunHost(string documentId,
                     success = result.Success;
                     return result;
                 }
+                catch (Exception exception)
+                {
+                    refusal = exception.Message;
+                    throw;
+                }
                 finally
                 {
+                    PluginLog.RequestFinished(new RequestRun(jobId, "run-tool", "Ribbon", modelTitle, stopwatch.ElapsedMilliseconds, 0),
+                        (result is null ? new RequestResult(false, false, refusal) : RequestResult.From(result, containsCode: true))
+                        with
+                        { Preview = preview });
                     _jobs.Complete(jobId, "{}", success);
                 }
             });

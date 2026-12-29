@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Diagnostics;
 using RevitModelMcp.Core.Models;
 using RevitModelMcp.Core.Serialization;
 using RevitModelMcp.Policy;
@@ -58,13 +59,12 @@ internal sealed class PipeChannel : IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
         {
-            PluginLog.Warn($"Pipe listener disabled: the first instance could not be created. " +
-                $"Type='{exception.GetType().Name}', HResult=0x{exception.HResult:X8}. The file channel remains available.");
+            PluginLog.Warn($"The pipe connection is off ({exception.GetType().Name}, 0x{exception.HResult:X8}). AI apps use the file channel.");
             return;
         }
         PipeName = _pipeName;
         _ = Task.Run(() => AcceptAsync(server));
-        PluginLog.Info($"Pipe listener started. Name='{_pipeName}'.");
+        PluginLog.Debug($"Pipe {_pipeName} is open.");
     }
 
     private NamedPipeServerStream CreateServer(bool firstInstance)
@@ -173,7 +173,7 @@ internal sealed class PipeChannel : IDisposable
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                PluginLog.Error("Pipe listener stopped: the next pipe instance could not be created.", exception);
+                PluginLog.Error("The pipe connection stopped. New AI apps use the file channel until Revit restarts.", exception);
             }
             finally
             {
@@ -229,13 +229,14 @@ internal sealed class PipeChannel : IDisposable
         }
         catch (Exception exception)
         {
-            PluginLog.Warn($"Pipe connection failed. Type='{exception.GetType().Name}'.");
+            PluginLog.Warn($"The connection to an AI app broke ({exception.GetType().Name}).");
         }
         finally
         {
             connection.Closed.Cancel();
             CancelQueuedJobs(connection);
             stream.Dispose();
+            if (connection.ClientId is { } clientId) PluginLog.Debug($"AI connection closed (pipe, client {ShortId(clientId)}).");
         }
     }
 
@@ -257,7 +258,7 @@ internal sealed class PipeChannel : IDisposable
         catch (Exception exception) when (exception is not IOException and not ObjectDisposedException)
         {
             // Job payloads may contain model data; log the type only.
-            PluginLog.Warn($"Pipe request failed. Type='{exception.GetType().Name}'.");
+            PluginLog.Warn($"Request {request.JobId ?? "unknown"}: the pipe message could not be handled ({exception.GetType().Name}).");
             reply = Error(request.Id, "internal_error", "The pipe request failed; check the add-in log.");
         }
         await connection.SendAsync(reply).ConfigureAwait(false);
@@ -274,6 +275,7 @@ internal sealed class PipeChannel : IDisposable
             return Error(request.Id, "client_id_required", "hello requires clientId.");
         if (connection.ClientId is not null && connection.ClientId != request.ClientId)
             return Error(request.Id, "client_id_changed", "A connection keeps the clientId of its first hello.");
+        if (connection.ClientId is null) PluginLog.Info($"AI connection opened (pipe, client {ShortId(request.ClientId!)}).");
         connection.ClientId = request.ClientId;
         return new PipeMessage
         {
@@ -294,21 +296,23 @@ internal sealed class PipeChannel : IDisposable
         };
     }
 
+    private static string ShortId(string clientId) => clientId.Length > 8 ? clientId[..8] : clientId;
+
     private PipeMessage Submit(Connection connection, PipeMessage request)
     {
         if (request.Job is null) return Error(request.Id, "job_required", "submit requires a job object.");
         var command = ControlJobParser.Parse(request.Job);
         if (command.ClientId != connection.ClientId)
             return command.Kind == ControlJobKind.Invalid
-                ? Error(request.Id, "invalid_job", command.Error ?? "Invalid job.")
-                : Error(request.Id, "client_mismatch", "The job clientId must match the hello clientId.");
+                ? Refuse("invalid_job", command.Error ?? "Invalid job.")
+                : Refuse("client_mismatch", "The job clientId must match the hello clientId.");
         if (_channel.AdmissionRefusal(command, JobOrigin.Pipe) is string refusal)
-            return Error(request.Id, ActionCommandExecutor.ReadOnlyMode && ReadOnlyGatePolicy.RefusesSubmission(command.Command)
+            return Refuse(ActionCommandExecutor.ReadOnlyMode && ReadOnlyGatePolicy.RefusesSubmission(command.Command)
                 ? "read_only" : "policy_blocked", refusal);
         var submitted = _channel.SubmitTransport(command, request.Job, JobOrigin.Pipe, out var completion);
         if (submitted.Job is null || completion is null)
         {
-            var error = Error(request.Id, submitted.Error ?? "submission_failed", JobScheduler.SubmissionMessage(submitted.Error) ?? "The job was not queued.");
+            var error = Refuse(submitted.Error ?? "submission_failed", JobScheduler.SubmissionMessage(submitted.Error) ?? "The job was not queued.");
             error.RetryAfterMs = submitted.RetryAfterMs;
             error.JobId = command.JobId;
             return error;
@@ -326,6 +330,12 @@ internal sealed class PipeChannel : IDisposable
             State = ControlChannel.StateName(submitted.Job.State),
             Position = submitted.Job.Position
         };
+
+        PipeMessage Refuse(string code, string reason)
+        {
+            ControlChannel.LogRefused(command, JobOrigin.Pipe, reason);
+            return Error(request.Id, code, reason);
+        }
     }
 
     private PipeMessage Status(Connection connection, PipeMessage request)
@@ -436,7 +446,7 @@ internal sealed class PipeChannel : IDisposable
             }
             catch (Exception exception)
             {
-                PluginLog.Warn($"Queued pipe job could not be cancelled on disconnect. Type='{exception.GetType().Name}'.");
+                PluginLog.Warn(RequestLog.About(jobId, $"it could not be cancelled after the AI app disconnected ({exception.GetType().Name}). It can still run."));
             }
         }
     }

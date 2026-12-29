@@ -248,7 +248,7 @@ internal static class CodeExecution
             result.Warning = Loc.Source("The script owns transactions and document lifecycle. Undo is not guaranteed.");
         if (!compileOnly) WriteAudit(code, clientName, document?.Title, document?.PathName, action.TransactionMode, jobId);
         if (!compileOnly && action.ToolName is not null)
-            PluginLog.Info(ToolSession.AuditText(action.ToolName, action.ToolRevision!, action.Args.Keys) + (ribbonSource ? "; source=ribbon" : "; source=mcp"));
+            PluginLog.Info(Core.Diagnostics.RequestLog.ToolRun(jobId, action.ToolName, action.ToolRevision!, action.Args.Keys, ribbonSource));
         var key = CodeSource.CacheKey(code, action.TransactionMode, RevitYear);
         result.CompilationHash = key;
         var source = CodeSource.BuildSource(code);
@@ -688,7 +688,7 @@ internal static class CodeExecution
         }
         catch (Exception exception)
         {
-            PluginLog.Warn("Semantic gotcha analysis failed; using the text scan. " + exception.Message);
+            PluginLog.Debug($"The full script check failed; the simple text check is used ({exception.GetType().Name}).");
             return ApiGotchas.ScanScript(code, transactionMode, revitYear);
         }
     }

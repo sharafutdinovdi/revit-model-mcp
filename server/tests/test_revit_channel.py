@@ -839,7 +839,7 @@ class SshHostErrorMappingTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertTrue(all("job_test.json" in script for script in scripts))
         self.assertEqual(len(scripts), 11)
-        self.assertIn("Revit window will be restored", " ".join(logs.output))
+        self.assertIn("Request test: Revit did not take the request", " ".join(logs.output))
 
     async def test_trigger_polling_retries_one_broken_poll(self) -> None:
         host = SshPowerShellHost()
@@ -3515,7 +3515,8 @@ def test_progress_reporter_optional_context_token_and_broken_session(caplog):
         await reporter.update(1, 1, "Done")
         await reporter._sender
 
-    asyncio.run(check())
+    with caplog.at_level("DEBUG"):
+        asyncio.run(check())
     assert "Could not send MCP progress" in caplog.text
 
 

@@ -170,7 +170,7 @@ internal static class BatchCommands
         {
             if (dialogHandler is not null) application.DialogBoxShowing -= dialogHandler.OnDialog;
             if (phase == "open") application.Application.FailuresProcessing -= SuppressOpenWarnings;
-            if (openAttempted) PluginLog.Info($"Dismissed {openWarningCount} warnings during model open.");
+            if (openAttempted && openWarningCount > 0) PluginLog.Info($"Closed {openWarningCount} Revit warnings while the model opened.");
         }
     }
 

@@ -160,8 +160,9 @@ internal sealed class ViewElementsSession : IControlSession
             {
                 PluginLog.Skipped($"view {_data.View} element {RevitValueReader.GetId(_pageIds[_nextElementIndex - 1])}", exception);
             }
-            PluginLog.Error("View-elements processing failed.", exception);
-            StopWithPartial($"Element reading stopped: {exception}");
+            PluginLog.Error(Core.Diagnostics.RequestLog.About(JobResponseMetadata.Current?.JobId,
+                $"reading elements stopped at {_data.Processed} of {_pageIds.Count}."), exception);
+            StopWithPartial($"Element reading stopped: {exception.Message}");
         }
         finally
         {
@@ -185,11 +186,10 @@ internal sealed class ViewElementsSession : IControlSession
 
     public void Abort(Exception exception)
     {
-        PluginLog.Error("View-elements session aborted.", exception);
         SkippedReadDiagnostics.Current = _diagnostics;
         try
         {
-            StopWithPartial($"Element reading aborted: {exception}");
+            StopWithPartial($"Element reading aborted: {exception.Message}");
         }
         finally
         {
@@ -216,14 +216,6 @@ internal sealed class ViewElementsSession : IControlSession
             _data,
             _stopwatch.ElapsedMilliseconds,
             messages.Count == 0 ? null : string.Join(" ", messages)));
-        _output.Log(
-            "view-elements",
-            "completed",
-            _data.Processed,
-            _data.Total,
-            _stopwatch.ElapsedMilliseconds,
-            _data.View);
-        LogFinished("success", null);
         IsFinished = true;
     }
 
@@ -234,14 +226,6 @@ internal sealed class ViewElementsSession : IControlSession
             "view-elements",
             message,
             _stopwatch.ElapsedMilliseconds));
-        _output.Log(
-            "view-elements",
-            "error",
-            _data.Processed,
-            _data.Total,
-            _stopwatch.ElapsedMilliseconds,
-            _data.View);
-        LogFinished("error", message);
         IsFinished = true;
     }
 
@@ -253,14 +237,6 @@ internal sealed class ViewElementsSession : IControlSession
             _data,
             message,
             _stopwatch.ElapsedMilliseconds));
-        _output.Log(
-            "view-elements",
-            "partial",
-            _data.Processed,
-            _data.Total,
-            _stopwatch.ElapsedMilliseconds,
-            _data.View);
-        LogFinished("partial", message);
         IsFinished = true;
     }
 
@@ -271,21 +247,6 @@ internal sealed class ViewElementsSession : IControlSession
             _data,
             message,
             _stopwatch.ElapsedMilliseconds));
-        _output.Log(
-            "view-elements",
-            "processing",
-            _data.Processed,
-            _data.Total,
-            _stopwatch.ElapsedMilliseconds,
-            _data.View);
-    }
-
-    private void LogFinished(string outcome, string? message)
-    {
-        PluginLog.Info(
-            $"Job processing finished. Command='view-elements'. Outcome='{outcome}'. " +
-            $"Processed={_data.Processed}. Total={_data.Total}. ElapsedMs={_stopwatch.ElapsedMilliseconds}. " +
-            $"ResponsePath='{_output.FilePath}'. Message='{message ?? string.Empty}'.");
     }
 
     private static List<ElementId> ResolveCategoryIds(

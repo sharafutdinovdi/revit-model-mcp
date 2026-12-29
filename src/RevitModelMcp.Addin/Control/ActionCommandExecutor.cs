@@ -15,6 +15,7 @@ using RevitModelMcp.Consent;
 using RevitModelMcp.Core.Activity;
 using RevitModelMcp.Core.Batch;
 using RevitModelMcp.Core.Control;
+using RevitModelMcp.Core.Diagnostics;
 using RevitModelMcp.Core.Export;
 using RevitModelMcp.Core.Formatting;
 using RevitModelMcp.Core.Localization;
@@ -272,18 +273,15 @@ internal static class ActionCommandExecutor
                     ElapsedMs = stopwatch.ElapsedMilliseconds,
                     Warning = exception.Data[WorksharingRollbackHelper.WarningDataKey] as string
                 };
-            if (job.Command is "export-nwc" or "load-family" or "place-families" or "export" or "link-cad" or "open-document" or "close-document" or "save-document" or "sync-document" or "activate-document" or "activate-view" or "close-views" or "new-document")
-                PluginLog.Warn($"Action failed. Command='{job.Command}'; path and exception details omitted from log.");
-            else if (job.Command is "execute-code" or "run-tool")
-                PluginLog.Warn("Code execution failed. Source and exception details omitted from log.");
-            else PluginLog.Error($"Action failed. Command='{job.Command}'.", exception);
+            // The text of a script error can hold script text or model content.
+            if (job.Command is not ("execute-code" or "run-tool")) PluginLog.RequestError(job.JobId, job.Command, exception);
         }
         finally
         {
             application.DialogBoxShowing -= SuppressDialog;
             changes?.Dispose();
             if (job.Command == "open-document") application.Application.FailuresProcessing -= SuppressOpenWarnings;
-            if (openAttempted) PluginLog.Info($"Dismissed {openWarningCount} warnings during model open.");
+            if (openAttempted && openWarningCount > 0) PluginLog.Info($"Closed {openWarningCount} Revit warnings while the model opened.");
         }
         response.DialogsSuppressed = dialogsSuppressed;
         if (job.Command == "show") response.ViewOpened = viewOpened;
@@ -453,7 +451,8 @@ internal static class ActionCommandExecutor
         {
             response = CommandResponse<ActionResultData>.Fail(job.Command, exception.Message, stopwatch.ElapsedMilliseconds);
             response.Error = exception.Message;
-            PluginLog.Warn("Model processing failed; paths and exception details omitted from log.");
+            // A script can run on each model, and its error text can hold script text.
+            if (!ConsentSession.ContainsCode(job)) PluginLog.RequestError(job.JobId, job.Command, exception);
         }
         if (data?.NeedsConfirmation != true)
             ActivityRecorder.RecordAction(job, null, data, response, null);
@@ -765,7 +764,7 @@ internal static class ActionCommandExecutor
             response.DialogsSuppressed = dialogsSuppressed;
             CommandResponseFileWriter.Create(startedAt.LocalDateTime, job.Command,
                 ReadCommandReader.ReadResponder(application, document), job.CorrelationId).Write(response);
-            PluginLog.Error($"Family command failed. Command='{job.Command}'.", exception);
+            PluginLog.RequestError(job.JobId, job.Command, exception);
         }
         finally
         {
@@ -859,7 +858,7 @@ internal static class ActionCommandExecutor
                 catch (OperationCanceledException) { }
                 catch (Exception exception)
                 {
-                    PluginLog.Info($"Dialog capture failed: {exception.GetType().Name}.");
+                    PluginLog.Debug($"The text of a Revit dialog could not be read ({exception.GetType().Name}).");
                 }
             }));
         }
@@ -1366,7 +1365,8 @@ internal static class ActionCommandExecutor
                     catch (Exception exception)
                     {
                         data.Verification.Error = "Post-commit verification failed: " + exception.Message;
-                        PluginLog.Error(data.Verification.Error, exception);
+                        PluginLog.Error(RequestLog.About(JobResponseMetadata.Current?.JobId,
+                            "the check after the change failed."), exception);
                     }
                     if (group is not null)
                     {
@@ -1846,11 +1846,11 @@ internal static class ActionCommandExecutor
                     }
                     catch (Autodesk.Revit.Exceptions.ArgumentException exception)
                     {
-                        PluginLog.Error("Action failure resolution was rejected; rolling back.", exception);
+                        PluginLog.Warn("Revit did not accept the automatic fix for a model error. The change is rolled back.", exception);
                     }
                     catch (Autodesk.Revit.Exceptions.InvalidOperationException exception)
                     {
-                        PluginLog.Error("Action failure resolution was unavailable; rolling back.", exception);
+                        PluginLog.Warn("Revit offers no automatic fix for a model error. The change is rolled back.", exception);
                     }
                 }
                 rollBack = true;

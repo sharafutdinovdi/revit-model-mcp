@@ -75,7 +75,7 @@ Downloaded PNG files are written to the client path specified by `output_path`, 
 It also reduces Windows drive and UNC paths in `confirmationText`, `summary`, `error`, `message`, `warning` and `warnings` strings at any depth to file names.
 The bundle enables this setting by default.
 Document names, parameter values, remaining message text and exported image `localPath` values remain visible.
-Redaction applies to outgoing Python responses, not workstation files or add-in logs.
+In the MCP client settings, redaction applies to answers and to the server log. The add-in log has its own switch: see [Read the log](#read-the-log).
 Boolean settings also accept `true/false`, `yes/no` and `on/off`, without regard to case or surrounding whitespace; `1/0` remains the canonical form.
 
 ## Third-party sharing
@@ -95,10 +95,9 @@ The file channel consumes the trigger during processing and attempts to remove r
 Pending files and files left after interrupted operations or failed cleanup can remain on disk; there is no age-based expiry for these files.
 Downloaded client PNG files have no project-managed expiry.
 
-Add-in logs are stored in the Windows Documents folder under `RevitModelMcp\Logs`, with `%TEMP%\RevitModelMcp\Logs` as a fallback.
-Logs rotate at 10 MiB, and startup cleanup keeps the 14 most recently modified log files.
-This is a file-count limit, not a retention period in days.
-Logs can contain model names, paths and exception details even when Python response redaction is enabled.
+Add-in logs rotate at 10 MiB, and startup cleanup keeps the 14 most recently modified log files.
+This is a file-count limit, not a retention period in days; an administrator can set days with the `LogRetentionDays` policy.
+Logs can contain model names. They can contain paths unless path redaction is on in Revit.
 Logs stay on the workstation. The project never uploads them; they leave the machine only if you attach them to a support request, so review and sanitize them first.
 Python diagnostics go to the MCP client's logging stream; client retention is controlled by that client.
 
@@ -108,6 +107,49 @@ Both ways also delete exported PDF, DWG and IFC files, images and reports saved 
 Also remove any overridden channel directory, the log directories above and downloaded PNG files on the client.
 Uninstalling alone leaves local settings intact.
 Client conversations, client logs and package caches require separate deletion through the client or package manager.
+
+## Read the log
+
+The add-in writes one line for each event. The file is `RevitModelMcp-<date>.log` in the Windows Documents folder, under `RevitModelMcp\Logs`.
+If that folder cannot be used, the file is in `%TEMP%\RevitModelMcp\Logs`. An administrator can set another folder with the `LogDir` policy.
+
+A request that is done has two lines. The first says that it came, the second says how it ended:
+
+```text
+2026-12-24 14:03:07.215 +02:00 [INF] R26 pid 13472 | Request 9f31c2d47a5b received: query-elements from Claude over pipe.
+2026-12-24 14:03:07.662 +02:00 [INF] R26 pid 13472 | Request 9f31c2d47a5b done: query-elements from Claude, model 'Tower A', 412 ms (waited 35 ms).
+```
+
+A request that failed gives the reason:
+
+```text
+2026-12-24 14:05:12.090 +02:00 [WRN] R26 pid 13472 | Request 41be07d9c3f2 failed: create-sheets from Claude, model 'Tower A', 88 ms (waited 12 ms). Reason: Title block 'A9' is not loaded.
+```
+
+A request that was refused did not start:
+
+```text
+2026-12-24 14:06:40.518 +02:00 [WRN] R26 pid 13472 | Request 7c20aa51e8d4 refused: delete from Claude over pipe. Reason: Read-only is on.
+```
+
+The parts of a line are the time, the level (`INF` information, `WRN` warning, `ERR` error, `DBG` debug), the Revit year, the process number of Revit and the text.
+The request id here is short to fit the page. In the file it is longer. It is the same id that the AI app gets, so you can find all lines of one request.
+Each time is in milliseconds. `waited` is the time in the queue before Revit started the work.
+
+The log has no script text, no input values of saved tools and no access keys. A failed script shows only the type of its error.
+A reason can name things in the model, for example a sheet or a family.
+
+To hide folders in the add-in log, set `REVIT_MCP_REDACT_PATHS=1` in the Windows environment of Revit, or use the `RedactPaths` policy. File names stay visible.
+
+To send a log to support:
+
+1. Repeat the problem and note the time.
+2. Open the file and copy the lines around that time. Lines with the same request id belong together.
+3. Remove model names and other private text, then attach the lines to your report.
+
+For more detail, set `REVIT_MCP_DEBUG_LOG=1` in the Windows environment, start Revit again and repeat the problem. The log then also has `DBG` lines with technical details of errors. Remove the variable after that.
+
+The Python server writes its own lines to the MCP client. Look for them in the logs of that client.
 
 ## International processing
 

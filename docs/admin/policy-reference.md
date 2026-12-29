@@ -120,7 +120,7 @@ The MultiUser MSI properties `READONLY` and `EXECUTECODE` write the matching reg
 
 ### Logging and Documents redirection
 
-The add-in log is in `%USERPROFILE%\Documents\RevitModelMcp\Logs` and `activity.log` is in `%LOCALAPPDATA%\RevitModelMcp`. Documents is often redirected to OneDrive: set `LogDir` to a local folder if logs must not sync. `RedactPaths=1` removes model paths from responses, logs and the stored code files.
+The add-in log is in `%USERPROFILE%\Documents\RevitModelMcp\Logs` and `activity.log` is in `%LOCALAPPDATA%\RevitModelMcp`. Documents is often redirected to OneDrive: set `LogDir` to a local folder if logs must not sync. `RedactPaths=1` removes model paths from responses, logs and the stored code files. [Read the log](../privacy.md#read-the-log) explains the lines.
 
 ## Precedence
 
@@ -164,6 +164,7 @@ These exist without a machine policy. They are per user or per process, so a use
 | `REVIT_MCP_TOKEN` | Override the HTTP token. |
 | `REVIT_MCP_CHANNEL_DIR` | Move the file channel folder. |
 | `REVIT_MCP_REDACT_PATHS` | Redact paths in add-in logs and audit files. Set it in the Revit environment: setting it only in the MCP client affects the Python responses, not these files. |
+| `REVIT_MCP_DEBUG_LOG` | `1` adds debug lines with technical details of errors to the add-in log. Restart Revit after a change. |
 | `REVIT_MCP_NO_UPDATE_CHECK` | `1` turns the add-in update check off. |
 | `REVIT_MCP_UPDATE_FEED` | HTTPS base URL of an internal release feed. |
 | `REVIT_MCP_RSN_REST_BASE` | Revit Server REST base for multi-model runs. |

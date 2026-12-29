@@ -232,7 +232,7 @@ internal static class PackRibbon
             try { state.Panel.Enabled = false; state.Panel.Visible = false; }
             catch (Autodesk.Revit.Exceptions.InvalidOperationException) { }
         }
-        if (!_needsRestart) PluginLog.Debug("Pack ribbon reconciliation failed.", exception);
+        if (!_needsRestart) PluginLog.Warn("The pack buttons could not be updated. Restart Revit.", exception);
         if (!_needsRestart) ActivityRecorder.RecordSystemNotice(RestartMessage, failed: true);
         _needsRestart = true;
         return RestartMessage;

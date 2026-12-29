@@ -14,6 +14,7 @@ namespace RevitModelMcp.Control;
 internal static class ReadCommandExecutor
 {
     private static readonly ToolsetSettingsStore ToolsetSettings = new(ToolsetSettingsStore.DefaultPath);
+    private static string? _loggedToolsetDiagnostic;
 
     public static void Execute(UIApplication application, ControlJobParseResult job, DateTimeOffset startedAt)
     {
@@ -28,7 +29,6 @@ internal static class ReadCommandExecutor
             "accepted",
             "Command accepted and running.",
             0));
-        output.Log(job.Command, "accepted", 0, 0, 0, null);
         var stopwatch = Stopwatch.StartNew();
         try
         {
@@ -39,9 +39,9 @@ internal static class ReadCommandExecutor
                 response.ReadOnly = ActionCommandExecutor.ReadOnlyLock.State;
                 var enabledToolsets = ToolsetSettings.Load(out var diagnostic);
                 if (diagnostic is null) response.EnabledToolsets = enabledToolsets;
-                if (diagnostic is not null) PluginLog.Warn(diagnostic);
+                if (diagnostic is not null && diagnostic != _loggedToolsetDiagnostic) PluginLog.Warn(diagnostic);
+                _loggedToolsetDiagnostic = diagnostic;
                 output.Write(response);
-                LogFinished(job.Command, "success", stopwatch.ElapsedMilliseconds, output.FilePath, null);
                 return;
             }
 
@@ -97,7 +97,6 @@ internal static class ReadCommandExecutor
                     ? CommandResponse<FamilyAuditData>.PartialResult(job.Command, audit, partialMessage, stopwatch.ElapsedMilliseconds)
                     : CommandResponse<FamilyAuditData>.Ok(job.Command, audit, stopwatch.ElapsedMilliseconds);
                 output.Write(auditResponse);
-                LogFinished(job.Command, auditResponse.Partial ? "partial" : "success", stopwatch.ElapsedMilliseconds, output.FilePath, null);
                 return;
             }
             if (job.Kind == ControlJobKind.Documents)
@@ -171,12 +170,6 @@ internal static class ReadCommandExecutor
                             views,
                             $"The 60-second limit was reached. Processed {views.Processed} of {views.Total} views.",
                             stopwatch.ElapsedMilliseconds));
-                        LogFinished(
-                            job.Command,
-                            "partial",
-                            stopwatch.ElapsedMilliseconds,
-                            output.FilePath,
-                            $"Processed={views.Processed}. Total={views.Total}.");
                     }
                     else
                     {
@@ -248,12 +241,11 @@ internal static class ReadCommandExecutor
         {
             stopwatch.Stop();
             SkippedReadDiagnostics.Current?.Add($"{job.Command} read", exception);
-            PluginLog.Error($"Job processing failed. Command='{job.Command}'.", exception);
+            if (job.Kind != ControlJobKind.CompileCode) PluginLog.RequestError(job.JobId, job.Command, exception);
             output.Write(CommandResponse<object>.Fail(
                 job.Command,
                 $"Failed to execute the command: {exception.Message}",
                 stopwatch.ElapsedMilliseconds));
-            LogFinished(job.Command, "error", stopwatch.ElapsedMilliseconds, output.FilePath, exception.Message);
         }
         finally
         {
@@ -349,7 +341,6 @@ internal static class ReadCommandExecutor
             ReadCommandReader.ReadResponder(application),
             correlationId);
         output.Write(CommandResponse<object>.Fail(command, message, 0));
-        LogFinished(command, "error", 0, output.FilePath, message);
     }
 
     private static void ExecuteForView<T>(
@@ -368,7 +359,6 @@ internal static class ReadCommandExecutor
                 job.Command,
                 job.View!,
                 stopwatch.ElapsedMilliseconds));
-            LogFinished(job.Command, "error", stopwatch.ElapsedMilliseconds, output.FilePath, $"View='{job.View}'.");
             return;
         }
 
@@ -389,14 +379,6 @@ internal static class ReadCommandExecutor
             return !timedOut;
         }
 
-        var state = currentView == "<collector-start>"
-            ? "collector-start"
-            : timedOut
-                ? "timeout"
-                : data.Processed >= data.Total
-                    ? "metadata-read"
-                    : "processing";
-        output.Log(command, state, data.Processed, data.Total, elapsedMs, currentView);
         var current = string.IsNullOrWhiteSpace(currentView) ? string.Empty : $" Current view: '{currentView}'.";
         output.Write(CommandResponse<ViewListData>.PartialResult(
             command,
@@ -426,7 +408,6 @@ internal static class ReadCommandExecutor
                 job.Command,
                 job.ElementId.Value,
                 stopwatch.ElapsedMilliseconds));
-            LogFinished(job.Command, "error", stopwatch.ElapsedMilliseconds, output.FilePath, $"ElementId={job.ElementId.Value}.");
             return;
         }
 
@@ -595,7 +576,6 @@ internal static class ReadCommandExecutor
                 job.Command,
                 job.View!,
                 stopwatch.ElapsedMilliseconds));
-            LogFinished(job.Command, "error", stopwatch.ElapsedMilliseconds, output.FilePath, $"View='{job.View}'.");
             return;
         }
 
@@ -652,7 +632,6 @@ internal static class ReadCommandExecutor
                 data,
                 timeoutMessage,
                 stopwatch.ElapsedMilliseconds));
-            LogFinished(command, "partial", stopwatch.ElapsedMilliseconds, output.FilePath, timeoutMessage);
             return;
         }
 
@@ -665,7 +644,6 @@ internal static class ReadCommandExecutor
 
         var response = CommandResponse<T>.Ok(command, data, stopwatch.ElapsedMilliseconds, message);
         output.Write(response);
-        LogFinished(command, response.Partial ? "partial" : "success", stopwatch.ElapsedMilliseconds, output.FilePath, message);
     }
 
     private static void WriteFailure<T>(
@@ -676,7 +654,6 @@ internal static class ReadCommandExecutor
     {
         stopwatch.Stop();
         output.Write(CommandResponse<T>.Fail(command, message, stopwatch.ElapsedMilliseconds));
-        LogFinished(command, "error", stopwatch.ElapsedMilliseconds, output.FilePath, message);
     }
 
     private static void LogFinished(
