@@ -96,6 +96,7 @@ internal static class ToolResultLayout
         if (detailText.Length > MaxDetails) detailText = detailText[..MaxDetails] + "\n" + Loc.T("[Display truncated.]");
 
         ScanIds(lead, state);
+        KeepOneRowCount(state);
         return new ToolResultDocument(
             lead,
             OrderBadges(state.Badges),
@@ -149,7 +150,7 @@ internal static class ToolResultLayout
                 var words = Humanize(count.Groups["w"].Value).ToLowerInvariant();
                 var tone = number > 0 && ErrorWords.IsMatch(words) ? "error" : number > 0 && WarningWords.IsMatch(words) ? "warning" : "neutral";
                 var amount = number.ToString("N0", CultureInfo.InvariantCulture);
-                state.Badges.Add(new ToolResultBadge(words.Length == 0 ? Loc.N("{1} items", "{1} items", number, amount) : $"{amount} {words}", tone));
+                state.Badges.Add(new ToolResultBadge(words.Length == 0 ? ItemsText(number) : $"{amount} {words}", tone));
                 continue;
             }
             var text = Scalar(value);
@@ -198,7 +199,7 @@ internal static class ToolResultLayout
         var rows = items.Cast<IDictionary>()
             .Select(item => keys.Select(key => item.Contains(key) && item[key] is { } value ? Flatten(value) : "").ToArray())
             .ToList();
-        SetTable(state, keys.Select(Humanize).ToArray(), rows);
+        SetTable(state, keys.Select(key => Humanize(key)).ToArray(), rows);
     }
 
     private static void SetTable(State state, string[] columns, List<string[]> rows, bool explicitHeaders = true, string? caption = null)
@@ -217,7 +218,26 @@ internal static class ToolResultLayout
                 else ScanIds(row[column], state);
             }
         }
-        state.Badges.Add(new ToolResultBadge(Loc.N("{1} row", "{1} rows", rows.Count, rows.Count.ToString("N0", CultureInfo.InvariantCulture)), "neutral"));
+        state.Badges.Add(new ToolResultBadge(RowsText(rows.Count), "neutral"));
+    }
+
+    private static string ItemsText(long count) => Loc.N("{1} items", "{1} items", count, count.ToString("N0", CultureInfo.InvariantCulture));
+
+    private static string RowsText(int count) => Loc.N("{1} row", "{1} rows", count, count.ToString("N0", CultureInfo.InvariantCulture));
+
+    /// <summary>
+    /// The same number is shown once: a neutral count with a name replaces the row count, and the row count replaces
+    /// "items". A warning or error count is about something else, so the row count stays.
+    /// </summary>
+    private static void KeepOneRowCount(State state)
+    {
+        if (state.Table is not { } table) return;
+        var items = ItemsText(table.Rows.Length);
+        var rows = RowsText(table.Rows.Length);
+        if (items != rows) state.Badges.RemoveAll(badge => badge.Text == items);
+        var amount = table.Rows.Length.ToString("N0", CultureInfo.InvariantCulture) + " ";
+        if (state.Badges.Any(badge => badge.Tone == "neutral" && badge.Text != rows && badge.Text.StartsWith(amount, StringComparison.Ordinal)))
+            state.Badges.RemoveAll(badge => badge.Text == rows);
     }
 
     private static void ParseText(string text, State state)
@@ -447,7 +467,7 @@ internal static class ToolResultLayout
     };
 
     /// <summary>"elementId" becomes "Element ID"; a trailing "name" word is dropped from multi-word keys ("viewName" becomes "View").</summary>
-    internal static string Humanize(string key)
+    internal static string Humanize(string key, bool keepName = false)
     {
         var words = new List<string>();
         var current = new StringBuilder();
@@ -467,7 +487,7 @@ internal static class ToolResultLayout
             current.Append(character);
         }
         Break();
-        if (words.Count > 1 && words[^1] == "name") words.RemoveAt(words.Count - 1);
+        if (!keepName && words.Count > 1 && words[^1] == "name") words.RemoveAt(words.Count - 1);
         for (var index = 0; index < words.Count; index++)
             words[index] = words[index] switch
             {

@@ -18,7 +18,6 @@ internal sealed class ReadOnlyRibbon : ICommand, IDisposable
         _button = new RibbonToggleButton
         {
             Id = "ModelMcpReadOnly",
-            Text = Loc.T("Read-only"),
             ShowText = true,
             ShowImage = true,
             ShowToolTipOnDisabled = true,
@@ -62,19 +61,20 @@ internal sealed class ReadOnlyRibbon : ICommand, IDisposable
     private void Update(ReadOnlyLockState state)
     {
         _button.IsChecked = state.IsLocked;
+        _button.Text = state.IsLocked ? Loc.T("Read-only:\non") : Loc.T("Read-only:\noff");
         _button.IsEnabled = state.Source is not ("policy" or "unavailable");
         var shortText = state.Source == "unavailable" ? Loc.Message(state.Refusal)
-            : state.Source == "policy" ? Loc.T("Read-only is enforced by workstation policy.")
+            : state.Source == "policy" ? Loc.T("Read-only is on. Your company locked it, so you cannot turn it off here.")
             : state.IsLocked ? Loc.T("Read-only is on. Click to allow changes.") : Loc.T("Read-only is off. Click to block changes.");
         var suffix = PaneTheme.IsDark ? "-dark" : string.Empty;
         _button.ToolTip = new RibbonToolTip
         {
             Title = Loc.T("Read-only"),
             Content = shortText,
-            ExpandedContent = Loc.T("One workstation lock applies to all running Revit versions for this Windows user. " +
-                                    "While locked, Model MCP can read models but cannot change them. " +
-                                    "Turning off read-only from chat requires your explicit confirmation. " +
-                                    "Workstation policy cannot be overridden from the ribbon or chat."),
+            ExpandedContent = Loc.T("Read-only blocks model changes by AI apps and saved tools in every open Revit of this Windows user. " +
+                                    "AI apps can still read models. " +
+                                    "If an AI app wants to turn off Read-only, it needs your confirmation. " +
+                                    "If your company locked it, only your administrator can turn it off."),
             // The picture contains English words.
             ExpandedImage = Loc.Language == "en"
                 ? new BitmapImage(new Uri($"pack://application:,,,/RevitModelMcp;component/Resources/Icons/ReadOnlyTooltip{suffix}.png")) : null

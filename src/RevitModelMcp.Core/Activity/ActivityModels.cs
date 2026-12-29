@@ -76,4 +76,10 @@ public sealed class ActivityEntry
     [DataMember(Name = "undoEntryName", EmitDefaultValue = false)] public string? UndoEntryName { get; set; }
     [DataMember(Name = "dryRun")] public bool DryRun { get; set; }
     [DataMember(Name = "undone")] public bool Undone { get; set; }
+
+    /// <summary>
+    /// The job returned a result, but a part of it failed or was cancelled. It is not saved: <c>activity.log</c>
+    /// keeps the state and the summary.
+    /// </summary>
+    public bool Incomplete { get; set; }
 }

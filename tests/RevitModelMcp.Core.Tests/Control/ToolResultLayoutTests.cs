@@ -72,6 +72,25 @@ public sealed class ToolResultLayoutTests
     }
 
     [Test]
+    [Arguments("count", 2L, "2 rows")]
+    [Arguments("roomCount", 2L, "2 room")]
+    [Arguments("count", 5L, "2 rows|5 items")]
+    [Arguments("warningCount", 2L, "2 rows|2 warning")]
+    public async Task RowCountIsShownOnce(string key, long count, string expected)
+    {
+        var value = new Dictionary<string, object?>
+        {
+            [key] = count,
+            ["columns"] = new List<object?> { "Name" },
+            ["rows"] = new List<object?> { new List<object?> { "Plan A" }, new List<object?> { "Plan B" } }
+        };
+
+        var document = ToolResultLayout.Parse(value, null, null);
+
+        await Assert.That(string.Join("|", document.Badges.Select(badge => badge.Text).OrderBy(text => text, StringComparer.Ordinal))).IsEqualTo(expected);
+    }
+
+    [Test]
     public async Task PlainStringKeepsLeadAndKeepsProseAsBody()
     {
         var single = ToolResultLayout.Parse("All rooms are named.", null, null);

@@ -14,9 +14,9 @@
         <StackPanel>
             <TextBlock Text="{loc:T 'Language'}" FontSize="20" FontWeight="ExtraBold" TextWrapping="Wrap"
                        FontFamily="{DynamicResource KitDisplayFont}" Foreground="{DynamicResource TextHeading}"/>
-            <TextBlock Text="{loc:T Text='Choose the language of the Model MCP buttons, windows and messages.'}" TextWrapping="Wrap" Margin="0,12,0,12"/>
+            <TextBlock Text="{loc:T 'Choose the language of Model MCP.'}" TextWrapping="Wrap" Margin="0,12,0,12"/>
             <ComboBox x:Name="Choice" MaxDropDownHeight="440" AutomationProperties.AutomationId="Language.Choice" AutomationProperties.Name="{loc:T 'Language'}"/>
-            <TextBlock Text="{loc:T 'The new language starts after you restart Revit.'}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+            <TextBlock Text="{loc:T 'Restart Revit to use the new language.'}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
             <TextBlock TextWrapping="Wrap" Margin="0,12,0,0">
                 <Hyperlink x:Name="SuggestLink" RequestNavigate="OpenLink"><Run Text="{loc:T 'Suggest a better translation'}"/></Hyperlink>
             </TextBlock>

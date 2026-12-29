@@ -65,9 +65,11 @@ internal static class ToolEditDialog
         Identify(load, "LoadIcon", Loc.T("Load PNG…")); Identify(reset, "DefaultIcon", Loc.T("Use default"));
         choices.Children.Add(load); choices.Children.Add(reset); content.Children.Add(choices);
         var hint = Caption(Loc.T("PNG up to 256 KB.")); hint.Margin = new Thickness(0, 4, 0, 12); content.Children.Add(hint);
-        var own = new CheckBox { Content = Loc.T("The tool manages its own transactions"), IsChecked = presentation.TransactionMode == "group", FontSize = 12.5 };
-        Identify(own, "OwnTransactions", Loc.T("The tool manages its own transactions")); content.Children.Add(own);
-        var transactionHint = Caption(Loc.T("Leave this off unless the tool was written to open its own transactions.")); transactionHint.Margin = new Thickness(0, 4, 0, 0); content.Children.Add(transactionHint);
+        var hairline = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 12) };
+        hairline.SetResourceReference(Border.BackgroundProperty, "Border"); content.Children.Add(hairline);
+        var own = new CheckBox { Content = Loc.T("This tool manages its own model changes"), IsChecked = presentation.TransactionMode == "group", FontSize = 12.5 };
+        Identify(own, "OwnTransactions", Loc.T("This tool manages its own model changes")); content.Children.Add(own);
+        var transactionHint = Caption(Loc.T("Leave this off unless the author of the tool asks for it.")); transactionHint.Margin = new Thickness(0, 4, 0, 0); content.Children.Add(transactionHint);
         var errorLine = new TextBlock { Text = error ?? "", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Visibility = string.IsNullOrEmpty(error) ? Visibility.Collapsed : Visibility.Visible };
         errorLine.SetResourceReference(TextBlock.ForegroundProperty, "Error"); Identify(errorLine, "Error", Loc.T("Error")); content.Children.Add(errorLine);
         box.TextChanged += (_, _) =>

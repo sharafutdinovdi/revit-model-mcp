@@ -49,7 +49,7 @@ public sealed class ActivityTitleTests
     public async Task Build_DryRun_UsesCompletedPreviewWording()
     {
         var entry = Entry("move", changed: 3, state: "dry_run");
-        await Assert.That(ActivityTitleBuilder.Build(entry)).IsEqualTo("Previewed move");
+        await Assert.That(ActivityTitleBuilder.Build(entry)).IsEqualTo("Preview: move elements");
     }
 
     [Test]
@@ -57,7 +57,7 @@ public sealed class ActivityTitleTests
     {
         var entry = Entry("align-link-datums", state: "failed");
         entry.Summary = "Link 'AR' is not loaded.";
-        await Assert.That(ActivityTitleBuilder.Build(entry)).IsEqualTo("Failed align-link-datums");
+        await Assert.That(ActivityTitleBuilder.Build(entry)).IsEqualTo("Failed: align levels and grids to a link");
     }
 
     [Test]
@@ -75,6 +75,42 @@ public sealed class ActivityTitleTests
     }
 
     [Test]
+    [Arguments("done", "Done: rotate elements")]
+    [Arguments("running", "Running: rotate elements")]
+    [Arguments("failed", "Failed: rotate elements")]
+    public async Task Build_CommandWithoutItsOwnTitle_UsesWords(string state, string expected)
+    {
+        await Assert.That(ActivityTitleBuilder.Build(Entry("rotate", state: state))).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments("done")]
+    [Arguments("dry_run")]
+    public async Task Build_IncompleteJob_DoesNotSayDone(string state)
+    {
+        var entry = Entry("process-models", state: state);
+        entry.Incomplete = true;
+        await Assert.That(ActivityTitleBuilder.Build(entry)).IsEqualTo("Not completed: process models");
+    }
+
+    [Test]
+    public async Task Build_ToolNamedLikeACommand_KeepsTheToolName()
+    {
+        var entry = Entry("run-tool", state: "failed");
+        entry.ToolName = "move";
+        await Assert.That(ActivityTitleBuilder.Build(entry)).IsEqualTo("Failed: move");
+        entry.State = "done";
+        await Assert.That(ActivityTitleBuilder.Build(entry)).IsEqualTo("Ran move");
+    }
+
+    [Test]
+    public async Task ClientLabel_NamesAnUnknownApp()
+    {
+        await Assert.That(ActivityTitleBuilder.ClientLabel("unknown")).IsEqualTo("Unknown app");
+        await Assert.That(ActivityTitleBuilder.ClientLabel("Codex")).IsEqualTo("Codex");
+    }
+
+    [Test]
     public async Task BuildRunning_EndsWithEllipsis()
     {
         await Assert.That(ActivityTitleBuilder.BuildRunning("align-link-datums")).IsEqualTo("Aligning datums to link…");
@@ -83,15 +119,15 @@ public sealed class ActivityTitleTests
 
     [Test]
     [Arguments("done", false, "Executed code")]
-    [Arguments("done", true, "Previewed execute-code")]
-    [Arguments("dry_run", true, "Previewed execute-code")]
-    [Arguments("dry_run", false, "Previewed execute-code")]
-    [Arguments("failed", false, "Failed execute-code")]
-    [Arguments("failed", true, "Failed execute-code")]
-    [Arguments("timeout", false, "Timed out execute-code")]
-    [Arguments("timed_out", true, "Timed out execute-code")]
-    [Arguments("cancelled", false, "Cancelled execute-code")]
-    [Arguments("canceled", true, "Cancelled execute-code")]
+    [Arguments("done", true, "Preview: run code")]
+    [Arguments("dry_run", true, "Preview: run code")]
+    [Arguments("dry_run", false, "Preview: run code")]
+    [Arguments("failed", false, "Failed: run code")]
+    [Arguments("failed", true, "Failed: run code")]
+    [Arguments("timeout", false, "Timed out: run code")]
+    [Arguments("timed_out", true, "Timed out: run code")]
+    [Arguments("cancelled", false, "Cancelled: run code")]
+    [Arguments("canceled", true, "Cancelled: run code")]
     public async Task Build_ExecuteCode_ReplacesRunningTitleOnCompletion(string state, bool dryRun, string expected)
     {
         var entry = Entry("execute-code", state: "running");

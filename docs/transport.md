@@ -79,13 +79,14 @@ The reader uses the Windows Documents folder, including redirected Documents, un
 The temporary log folder is the fallback when the configured folder is unavailable.
 The read is limited to the last 64 KiB of one file, and `REVIT_MCP_REDACT_PATHS` applies to the quoted reason.
 A missing log does not suppress the diagnostic.
-The message ends with: "Use Repair channel permissions on the Model MCP ribbon, or see docs/transport.md#channel-permissions."
+The message ends with: "Use Repair connection permissions on the Model MCP ribbon, or see docs/transport.md#channel-permissions."
 A heartbeat carrying an unsupported `fileChannelVersion` still reports a version mismatch.
 A missing heartbeat does not establish a version mismatch or prove a permissions failure.
 
-At startup, refusal adds one Activity notice and changes the connection button to **AI connection off**, with a permission-repair tooltip.
+At startup, refusal adds one Activity notice, and the extended tooltip of the connection button names the repair command.
+The button shows **AI connection off** only when the named pipe and the HTTP listener are not available either.
 The named pipe and configured HTTP listener can still run; heartbeat discovery remains unavailable until the file channel starts.
-**Model MCP → Repair channel permissions** is enabled only after an ACL refusal.
+**Model MCP → Repair connection permissions** is enabled only after an ACL refusal.
 The confirmation lists the channel folder, current owners, and every foreign SID removed from the folder and existing children, with account names where Windows can resolve them.
 After confirmation, the command turns inheritance off and replaces the DACL with Full Control for the current user, SYSTEM, and Administrators.
 It attempts to set the owner to the current user; an allowed existing owner can remain if Windows refuses the owner change.
@@ -267,7 +268,7 @@ Restart Revit after a change.
 | `httpBind` | string | `"127.0.0.1"` | IPv4 interface address to bind; `0.0.0.0` must be explicit. `REVIT_MCP_HTTP_BIND` overrides it. |
 | `httpPort` | integer | `53110` | Listener port, 1-65535. `REVIT_MCP_HTTP_PORT` overrides it. |
 | `token` | string | generated | Bearer token: nonempty, no control characters. The add-in writes a random 32-byte token on first start. `REVIT_MCP_TOKEN` overrides it and must be at least 32 characters. |
-| `showActivityPaneOnAction` | boolean | `true` | Shows the MCP activity pane when an action runs. |
+| `showActivityPaneOnAction` | boolean | `true` | Shows the Model MCP activity pane when an action runs. |
 | `trustedNetworkRoots` | array of strings | `[]` | UNC share roots such as `\\server\share` that file actions may use. See [security](security.md). |
 | `updateMode` | string | channel default | `off`, `notify` or `auto`. See [automatic updates](updates.md). |
 | `updateCheck` | boolean | `true` | `false` stops the add-in from checking for updates. A `false` in `%ProgramData%\RevitModelMcp\settings.json` applies to every user. See [automatic updates](updates.md). |
@@ -836,7 +837,7 @@ Use `-Uninstall -Year 2026` to remove that year's add-in; local settings remain 
 The script refuses to run while Revit is open unless `-Force` is supplied.
 Start Revit and open a model after installation, or restart it if it was already running.
 The add-in creates `%LOCALAPPDATA%\RevitModelMcp\instance_<processId>.json` and updates it every five seconds.
-It adds an "Activity" button (opens the MCP activity pane) and a "Connect AI app" button (registers the server in installed AI apps) in the **Model MCP** panel on the **Model MCP** tab.
+It adds an "Activity" button (opens the Model MCP activity pane) and a "Connect AI app" button (registers the server in installed AI apps) in the **Model MCP** panel on the **Model MCP** tab.
 
 ## Batch transport
 

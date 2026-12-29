@@ -1,3 +1,4 @@
+using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Maintenance;
@@ -42,8 +43,13 @@ public static class LocalDataCleanup
         return new LocalDataInspection { ExistingDirectories = existing, FileCount = files };
     }
 
-    public static LocalDataCleanupResult Clear(string? localAppDataPath = null)
+    /// <param name="localAppDataPath">The folder that holds the data folders; null for the one of the current user.</param>
+    /// <param name="readOnlyLock">The lock of the running add-in. It also knows the policy of the computer, which has no file here.</param>
+    public static LocalDataCleanupResult Clear(string? localAppDataPath = null, ReadOnlyLock? readOnlyLock = null)
     {
+        readOnlyLock?.Refresh();
+        if (readOnlyLock is { State: { IsLocked: true } state })
+            return new LocalDataCleanupResult { BlockedMessage = state.Refusal };
         var lockRoot = localAppDataPath ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (File.Exists(Path.Combine(lockRoot, "RevitModelMcp", "read-only")))
             return new LocalDataCleanupResult { BlockedMessage = LockMessage };

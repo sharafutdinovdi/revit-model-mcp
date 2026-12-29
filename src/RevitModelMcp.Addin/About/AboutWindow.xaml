@@ -14,11 +14,11 @@
         <TextBlock x:Name="ChannelText" Margin="0,0,0,16" />
         <TextBlock x:Name="ManifestWarningText" Margin="0,0,0,16" TextWrapping="Wrap" MaxWidth="420" Visibility="Collapsed" Foreground="{DynamicResource Warning}" />
         <TextBlock Margin="0,0,0,8"><Hyperlink x:Name="DocumentationLink" RequestNavigate="OnRequestNavigate"><Run Text="{loc:T 'Documentation'}"/></Hyperlink></TextBlock>
-        <TextBlock Margin="0,0,0,8"><Hyperlink x:Name="SourceLink" RequestNavigate="OnRequestNavigate"><Run Text="{loc:T 'Source', Context='source code link'}"/></Hyperlink></TextBlock>
+        <TextBlock Margin="0,0,0,8"><Hyperlink x:Name="SourceLink" RequestNavigate="OnRequestNavigate"><Run Text="{loc:T 'Source code'}"/></Hyperlink></TextBlock>
         <TextBlock Margin="0,0,0,8"><Hyperlink x:Name="PrivacyLink" RequestNavigate="OnRequestNavigate"><Run Text="{loc:T 'Privacy'}"/></Hyperlink></TextBlock>
-        <TextBlock Margin="0,0,0,16"><Hyperlink x:Name="SupportLink" RequestNavigate="OnRequestNavigate"><Run Text="{loc:T 'Support developer'}"/></Hyperlink></TextBlock>
+        <TextBlock Margin="0,0,0,16"><Hyperlink x:Name="SupportLink" RequestNavigate="OnRequestNavigate"><Run Text="{loc:T 'Support the project'}"/></Hyperlink></TextBlock>
         <DockPanel LastChildFill="False">
-            <Button Content="{loc:T 'Delete local data...'}" DockPanel.Dock="Left" Margin="0,0,12,0" Padding="12,4" Click="OnDeleteLocalData" />
+            <Button Content="{loc:T 'Delete Model MCP data…'}" DockPanel.Dock="Left" Margin="0,0,12,0" Padding="12,4" Style="{DynamicResource DangerButton}" Click="OnDeleteLocalData" />
             <Button Content="{loc:T 'Close'}" IsCancel="True" DockPanel.Dock="Right" MinWidth="80" Padding="12,4" />
         </DockPanel>
     </StackPanel>

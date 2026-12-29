@@ -48,7 +48,7 @@ public sealed class RibbonPlanTests
         await Assert.That(plan.Places.SelectMany(place => place.Tools).SequenceEqual(names)).IsTrue();
         await Assert.That(plan.ListOnly.Count).IsEqualTo(0);
         await Assert.That(plan.OverflowNotice).IsNull();
-        await Assert.That(plan.CounterText).IsEqualTo($"{count} of 188 on ribbon");
+        await Assert.That(plan.CounterText).IsEqualTo($"{count} of your tools on the ribbon (up to 188)");
     }
 
     [Test]

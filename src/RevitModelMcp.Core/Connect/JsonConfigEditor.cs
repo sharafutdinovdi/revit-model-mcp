@@ -12,7 +12,8 @@ public static class JsonConfigEditor
 {
     /// <summary>
     ///     Reads whether the entry exists. With a <paramref name="spec" />, an entry that starts another command than the
-    ///     spec is reported as <see cref="McpClientState.ConfiguredDifferentCommand" />.
+    ///     spec is reported as <see cref="McpClientState.ConfiguredDifferentCommand" />, and one that goes to another
+    ///     computer as <see cref="McpClientState.RemoteServer" />.
     /// </summary>
     public static McpClientStatus Inspect(McpClientTarget target, string text, McpServerSpec? spec = null)
     {
@@ -25,7 +26,18 @@ public static class JsonConfigEditor
         var entry = Find(servers.Value, McpServerSpec.Name);
         if (entry is null) return new McpClientStatus(target, McpClientState.NotConfigured);
         return new McpClientStatus(target,
-            spec is null || StartsSpec(target, text, entry.Value, spec) ? McpClientState.Configured : McpClientState.ConfiguredDifferentCommand);
+            spec is null ? McpClientState.Configured
+            : IsRemote(target, text, entry.Value) ? McpClientState.RemoteServer
+            : StartsSpec(target, text, entry.Value, spec) ? McpClientState.Configured : McpClientState.ConfiguredDifferentCommand);
+    }
+
+    private static bool IsRemote(McpClientTarget target, string text, Node entry)
+    {
+        if (entry.Kind != NodeKind.Object) return false;
+        if (Find(entry, "url") is not null) return true;
+        if (Find(entry, "type") is Node type && ReadString(text, type) is "http" or "sse" or "streamable-http" or "remote") return true;
+        return Find(entry, target.Format == McpConfigFormat.OpenCode ? "environment" : "env") is { Kind: NodeKind.Object } environment &&
+            Find(environment, "REVIT_MCP_HOST") is Node host && McpServerSpec.IsRemoteHost(ReadString(text, host));
     }
 
     internal static McpClientStatus CheckSettings(McpClientTarget target, string text, McpServerSpec spec)

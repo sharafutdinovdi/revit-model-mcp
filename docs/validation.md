@@ -241,7 +241,7 @@ Capture in a plan. Only the door leaves and swings are red.
 
 ![Element capture in a plan view with red door swings](screenshots/revit-model-mcp_capture-elements_plan.png)
 
-Highlighting a view and the MCP activity pane.
+Highlighting a view and the Model MCP activity pane.
 
 ![Revit floor plan with the activity pane after a highlight run](screenshots/revit-model-mcp_highlight.png)
 

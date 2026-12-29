@@ -30,7 +30,7 @@ public sealed class RepairChannelPermissionsCommand : ExternalCommand
                 target.Path == root.Path ? "." : target.Path[(root.Path.Length + 1)..]);
             var details = root.Plan.Confirmation(root.Path, PrincipalName(root.Plan.OwnerSid),
                 removed.Select(PrincipalName), changedPaths);
-            if (!AppDialog.Show(Loc.T("Repair channel permissions"),
+            if (!AppDialog.Show(Loc.T("Repair connection permissions"),
                     Loc.T("Replace channel folder permissions?") + "\n\n" + details,
                     confirm: true)) return;
             PluginLog.Info("Channel permission repair confirmed from the ribbon.");
@@ -46,7 +46,7 @@ public sealed class RepairChannelPermissionsCommand : ExternalCommand
                     .With(ChannelAclRepairPolicy.ManualInstructions);
             PluginLog.Info(notice.English);
             ActivityRecorder.RecordSystemNotice(notice, failed: !enabled);
-            AppDialog.Show(Loc.T("Repair channel permissions"), notice.Shown + (enabled && !ownerChangeDenied ? string.Empty
+            AppDialog.Show(Loc.T("Repair connection permissions"), notice.Shown + (enabled && !ownerChangeDenied ? string.Empty
                 : "\n\n" + manualCommands));
         }
         catch (Exception exception)
@@ -54,7 +54,7 @@ public sealed class RepairChannelPermissionsCommand : ExternalCommand
             PluginLog.Error("Channel permission repair failed or was incomplete.", exception);
             var message = ChannelAclRepairPolicy.ManualInstructions;
             ActivityRecorder.RecordSystemNotice(message, failed: true);
-            AppDialog.Show(Loc.T("Repair channel permissions"), Loc.Message(message) + "\n\n" +
+            AppDialog.Show(Loc.T("Repair connection permissions"), Loc.Message(message) + "\n\n" +
                 manualCommands);
         }
     }

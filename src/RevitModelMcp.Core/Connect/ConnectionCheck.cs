@@ -25,7 +25,7 @@ public static class ConnectionCheck
 {
     public static ConnectionCheckResult LocalChannel(bool listening) => listening
         ? new(Loc.T("This Revit"), ConnectionCheckLevel.Ok, Loc.T("The add-in is loaded and its local channel is available."))
-        : new(Loc.T("This Revit"), ConnectionCheckLevel.Problem, Loc.T("The add-in is loaded but its local channel is unavailable; use Repair channel permissions or restart Revit."));
+        : new(Loc.T("This Revit"), ConnectionCheckLevel.Problem, Loc.T("The add-in is loaded but its local channel is unavailable; use Repair connection permissions or restart Revit."));
 
     public static ConnectionCheckResult Server(McpServerSpec? spec, bool exists) => spec is null
         ? new(Loc.T("Server"), ConnectionCheckLevel.Problem, Loc.T("The bundled server is missing; reinstall Model MCP."))
@@ -74,13 +74,18 @@ public static class ConnectionCheck
             (_, null) => JsonConfigEditor.Inspect(target, text),
             _ => JsonConfigEditor.CheckSettings(target, text, spec)
         };
+        // The row of an app compares only the command, so its button is offered only for another command.
+        var sameCommand = spec is not null && (target.Format == McpConfigFormat.Toml
+            ? TomlConfigEditor.Inspect(target, text, spec) : JsonConfigEditor.Inspect(target, text, spec)).State == McpClientState.Configured;
         return status.State switch
         {
             McpClientState.Configured when spec is null => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("Reinstall the missing bundled server before comparing this entry.")),
             McpClientState.Configured => new(target.DisplayName, ConnectionCheckLevel.Ok, Loc.T("The configuration parses and its server, local host and redaction settings match.")),
             McpClientState.NotConfigured => new(target.DisplayName, ConnectionCheckLevel.NotConnected, Loc.T("Choose Connect if you want to use this app.")),
             McpClientState.Unreadable => new(target.DisplayName, ConnectionCheckLevel.Problem, Loc.T("The configuration cannot be parsed safely; fix it manually before connecting.")),
-            _ => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("The entry has stale or different settings; review it before choosing Update."))
+            McpClientState.RemoteServer => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("Connected to a remote server. This check covers only this computer.")),
+            _ when sameCommand => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("Some settings of this entry are different. To check them, open the ⋯ menu of the app and choose Open settings file.")),
+            _ => new(target.DisplayName, ConnectionCheckLevel.Warning, Loc.T("The entry uses other Model MCP settings. Check it before you choose Update connection."))
         };
     }
 
@@ -102,6 +107,6 @@ public static class ConnectionCheck
             return new(Loc.T("Server starts"), ConnectionCheckLevel.Problem, Loc.T("The server version does not match this add-in; reinstall the matching release."));
         if (tools.Element("id")?.Value != "2" || tools.Element("result")?.Element("tools")?.Elements().Any() != true)
             return new(Loc.T("Server starts"), ConnectionCheckLevel.Problem, Loc.T("The server did not advertise tools; reinstall Model MCP."));
-        return new(Loc.T("Server starts"), ConnectionCheckLevel.Ok, Loc.T("The matching server initializes and advertises tools; close this window and ask your AI app to call revit_ping to check Revit access."));
+        return new(Loc.T("Server starts"), ConnectionCheckLevel.Ok, Loc.T("The server starts and offers its tools."));
     }
 }

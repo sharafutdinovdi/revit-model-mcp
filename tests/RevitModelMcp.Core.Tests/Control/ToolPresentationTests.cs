@@ -434,6 +434,32 @@ public sealed class ToolPresentationTests
     }
 
     [Test]
+    public async Task Form_KeyWithoutTitleGetsAReadableCaption()
+    {
+        var form = new ToolParameterForm("""
+            {"type":"object","properties":{"max_count":{"type":"integer"},"view_name":{"type":"string"},"level":{"type":"string","title":"base level"},"IFC":{"type":"string","title":"IFC"}},"required":["max_count"]}
+            """);
+        await Assert.That(form.Fields.Select(field => field.Caption).SequenceEqual(["Max count", "View name", "base level", "IFC"])).IsTrue();
+        await Assert.That(form.DisplayError("args.max_count: expected integer.")).IsEqualTo("Max count: expected integer.");
+        await Assert.That(form.DisplayError("The file is missing.")).IsEqualTo("The file is missing.");
+    }
+
+    [Test]
+    [Arguments("Not set", null)]
+    [Arguments("Yes", true)]
+    [Arguments("No", false)]
+    public async Task Form_OptionalYesNoSendsTheAnswerThatTheListShows(string label, bool? expected)
+    {
+        const string schema = """{"type":"object","properties":{"visible":{"type":"boolean"}}}""";
+        var index = Array.IndexOf(OptionalAnswer.Labels, label);
+        var arguments = ToolArguments.Validate(schema,
+            new ToolParameterForm(schema).Validate(new Dictionary<string, string?> { ["visible"] = OptionalAnswer.Value(index) }));
+        var sent = arguments.TryGetValue("visible", out var value) ? value : null;
+        await Assert.That(sent as bool?).IsEqualTo(expected);
+        await Assert.That(OptionalAnswer.IndexOf(sent)).IsEqualTo(index);
+    }
+
+    [Test]
     [Arguments("")]
     [Arguments(" \t ")]
     public async Task Form_BlankOptionalTextFieldsAreOmitted(string text)

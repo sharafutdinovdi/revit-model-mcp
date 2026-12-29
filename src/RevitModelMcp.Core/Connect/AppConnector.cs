@@ -146,8 +146,8 @@ public sealed class AppConnector(McpServerSpec spec, string? claudeExecutable = 
     private static bool IsDone(ConnectChange change, McpClientState state) => change switch
     {
         ConnectChange.Disconnect => state == McpClientState.NotConfigured,
-        ConnectChange.Connect => state is McpClientState.Configured or McpClientState.ConfiguredDifferentCommand,
-        _ => state == McpClientState.Configured
+        ConnectChange.Connect => state is McpClientState.Configured or McpClientState.ConfiguredDifferentCommand or McpClientState.RemoteServer,
+        _ => state is McpClientState.Configured or McpClientState.RemoteServer
     };
 
     // The claude command cannot overwrite an entry, so it is removed and added again. An entry with the user's own settings

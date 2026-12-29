@@ -24,7 +24,7 @@ public partial class AboutWindow : Window
         var version = FileVersionInfo.GetVersionInfo(typeof(AboutWindow).Assembly.Location).ProductVersion ?? "0.0.0";
         VersionText.Text = Loc.F("Version: {0}", Core.Help.VersionText.Format(version));
         RevitText.Text = $"Revit: {revitYear}";
-        ChannelText.Text = Loc.F("Update channel: {0}", ChannelName(PolicyProvider.Channel));
+        Loaded += async (_, _) => await ShowUpdatesAsync();
         Loaded += async (_, _) => await ShowManifestWarningAsync();
         DocumentationLink.NavigateUri = new Uri(HelpLinks.Documentation);
         SourceLink.NavigateUri = new Uri(HelpLinks.Source);
@@ -32,13 +32,28 @@ public partial class AboutWindow : Window
         SupportLink.NavigateUri = new Uri(HelpLinks.Support);
     }
 
-    private static string ChannelName(UpdateChannel channel) => channel switch
+    private async Task ShowUpdatesAsync() => ChannelText.Text = PolicyProvider.Channel switch
     {
-        UpdateChannel.Release => Loc.T("release", "update channel"),
-        UpdateChannel.Managed => Loc.T("managed", "update channel"),
-        UpdateChannel.Store => Loc.T("store", "update channel"),
-        _ => channel.ToString().ToLowerInvariant()
+        UpdateChannel.Store => Loc.T("Updates: from the Autodesk App Store"),
+        UpdateChannel.Managed => Loc.T("Updates: installed by your organization"),
+        // The settings files can be on a slow network share.
+        _ => await Task.Run(ChecksForUpdates) ? Loc.T("Updates: automatic check") : Loc.T("Updates: automatic check is off")
     };
+
+    private static bool ChecksForUpdates()
+    {
+#if STORE_CHANNEL
+        return false;
+#else
+        try { return Updates.UpdateService.Mode() != UpdateMode.Off; }
+        catch (Exception exception)
+        {
+            // The update check stops on the same unreadable settings file.
+            PluginLog.Warn($"The update mode could not be read. {exception.GetType().Name}.");
+            return false;
+        }
+#endif
+    }
 
     private async Task ShowManifestWarningAsync()
     {
@@ -63,32 +78,36 @@ public partial class AboutWindow : Window
 
     private void OnDeleteLocalData(object sender, RoutedEventArgs args)
     {
-        var caption = Loc.T("Delete local data");
+        var caption = Loc.T("Delete Model MCP data");
+        var readOnlyLock = ActionCommandExecutor.ReadOnlyLock;
+        readOnlyLock.Refresh();
+        if (readOnlyLock.IsLocked)
+        {
+            AppDialog.Show(caption, Loc.Message(PolicyProvider.ReadOnlyMessage), owner: this);
+            return;
+        }
         var inspection = LocalDataCleanup.Inspect();
         if (inspection.ExistingDirectories.Count == 0)
         {
             AppDialog.Show(caption, Loc.T("No local Model MCP data folders are present."), owner: this);
             return;
         }
-        var folders = string.Join(Environment.NewLine, inspection.ExistingDirectories.Select(path => "  " + path));
+        var warning = Loc.T("Exported files in these folders will be deleted too (PDF, DWG, IFC, images, reports):") +
+            string.Concat(inspection.ExistingDirectories.Select(path => Environment.NewLine + path));
         var question =
-            Loc.T("This deletes the following folders and everything in them:") + Environment.NewLine + Environment.NewLine +
-            folders + Environment.NewLine + Environment.NewLine +
-            Loc.T("They hold activity logs, settings and the HTTP access key, saved tools and packs, and audit history.") + " " +
-            // The English texts with a file count have one form. The plural call lets other languages have more.
-            Loc.N("{0} files will be removed. This cannot be undone.", "{0} files will be removed. This cannot be undone.",
-                inspection.FileCount) + Environment.NewLine + Environment.NewLine +
-            Loc.T("While Revit is open, a few active lock, key and instance files are recreated until Revit closes. " +
-                  "To remove both folders completely, close Revit and run \"revit-model-mcp clear-data --yes\".") + Environment.NewLine + Environment.NewLine +
-            Loc.T("Delete local data?");
-        if (!AppDialog.Show(caption, question, confirm: true, owner: this)) return;
-        var result = LocalDataCleanup.Clear();
+            Loc.T("This deletes your saved tools, packs, settings, access key and history from this computer.") + " " +
+            Loc.N("{0} file will be deleted. You cannot undo this.", "{0} files will be deleted. You cannot undo this.", inspection.FileCount) +
+            Environment.NewLine + Environment.NewLine +
+            Loc.T("While Revit is open, Model MCP creates a few small files again.");
+        if (!KitDialog.Show(Loc.T("Delete Model MCP data?"), question, Loc.T("Delete data"), this, danger: true, warning: warning)) return;
+        var result = LocalDataCleanup.Clear(readOnlyLock: readOnlyLock);
         if (result.BlockedMessage is not null)
         {
             AppDialog.Show(caption, Loc.Message(result.BlockedMessage), owner: this);
             return;
         }
         ActivityLog.SuppressFileWrites();
+        // The English texts with a file count have one form. The plural call lets other languages have more.
         var summary = Loc.N("Removed {0} files and {1} folders.", "Removed {0} files and {1} folders.",
             result.DeletedFiles, result.DeletedDirectories);
         if (result.FailedPaths.Count > 0)
