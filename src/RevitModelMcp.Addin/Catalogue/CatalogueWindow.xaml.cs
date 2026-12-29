@@ -47,7 +47,7 @@ public partial class CatalogueWindow : Window
     private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private readonly int _revitYear;
     private bool _closed;
-    private static string BuildRefusal => Loc.T("Does not build on this Revit version");
+    private static string BuildRefusal => Loc.T("Does not work in this Revit version");
     private sealed record ToolRow(string Name, ToolDefinition? Tool, ToolPresentation Presentation, string? Reason = null, PackManifest? Pack = null)
     {
         internal string Label => Tool is null ? Name : Presentation.Label;
@@ -319,7 +319,7 @@ public partial class CatalogueWindow : Window
         string? error = null;
         while (true)
         {
-            var edited = ToolEditDialog.Show(this, row.Label, current, error);
+            var edited = ToolEditDialog.Show(this, row.Name, row.Label, current, error);
             if (edited is null) return;
             EditGate();
             try

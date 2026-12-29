@@ -281,7 +281,7 @@ public partial class CatalogueWindow
 
         var error = BuildError(row);
         _shownErrors[row.Name] = error;
-        var refusal = row.Tool is null ? row.ShownReason : _runRefusal ?? (error is null ? null : Loc.F("Does not build on this Revit version. {0}", error));
+        var refusal = row.Tool is null ? row.ShownReason : _runRefusal ?? (error is null ? null : Loc.F("Does not work in this Revit version. {0}", error));
         var run = Button(Loc.T("Run"), () => LaunchTool(row.Name), $"Tool.{row.Name}.Run");
         AutomationProperties.SetName(run, Loc.F("Run {0}", row.Label));
         run.MinHeight = 28;
@@ -302,10 +302,14 @@ public partial class CatalogueWindow
             heading.FontWeight = FontWeights.SemiBold;
             heading.Margin = new Thickness(36, 0, 0, 0);
             heading.SetResourceReference(TextBlock.ForegroundProperty, "Error");
+            heading.ToolTip = error;
             body.Children.Add(heading);
-            var diagnostic = CatalogueChrome.Name(this, error, "Caption");
-            diagnostic.Margin = new Thickness(36, 0, 0, 8);
-            body.Children.Add(diagnostic);
+            if (expanded)
+            {
+                var diagnostic = CatalogueChrome.Text(this, error, "Caption");
+                diagnostic.Margin = new Thickness(36, 0, 0, 0);
+                body.Children.Add(diagnostic);
+            }
         }
         if (expanded) body.Children.Add(BuildDetails(row));
         var rail = new Border { Style = (Style)FindResource("RowHover"), Child = body, Padding = new Thickness(0, 0, 0, expanded ? 8 : 0) };

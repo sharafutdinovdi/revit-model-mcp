@@ -156,6 +156,7 @@ internal static class PackCatalogueActions
         var result = CodeExecution.Execute(application, null, null, action, new ActionCommandExecutor.ActionFailures(), "pack review", null, compileOnly: true);
         if (result.CodeError is null) return;
         var diagnostics = result.Diagnostics?.Select(diagnostic => Loc.Source("Line {0}, column {1}: {2}: {3}", diagnostic.Line, diagnostic.Column, diagnostic.Id, diagnostic.Message)) ?? [];
-        throw new ArgumentException(Loc.Source("{0} could not be compiled. No pack changes were applied.", member.Label) + $"\n{result.CodeError}\n" + string.Join("\n", diagnostics));
+        throw new ArgumentException(Loc.Source("{0} does not work in this Revit version. No pack changes were applied.", member.Label),
+            new InvalidOperationException($"{result.CodeError}\n" + string.Join("\n", diagnostics)));
     }
 }

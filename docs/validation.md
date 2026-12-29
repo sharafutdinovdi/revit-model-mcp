@@ -48,6 +48,8 @@ If the check is stopped (closed window, sign-out, power loss), your files keep t
 
 The next release check does the same before it starts and adds a `Recovery` row.
 If the installer of the checked MSI is still running, `-Restore` returns only your logs and connector data, because the installer can still change the settings and add-ins; wait until it ends and run it again.
+The row names what is not back yet.
+The restore uses the paths written at the start of the check, so it also works if your Documents folder moved.
 If Windows has an unfinished installation, your settings, tools and add-ins return only after you start the checked MSI again to finish it or roll it back, and then repeat `-Restore`.
 If a step fails, the row names it; fix the cause and run the command again, and it repeats only the steps that are not done.
 Files that appeared after the check stopped are not deleted: they are renamed with `.release-check-kept-` and listed in the row.

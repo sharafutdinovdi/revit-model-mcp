@@ -165,7 +165,7 @@ The window does not install the apps or change their configuration until you cho
 Each line starts with **ok**, **not connected**, **warning** or **problem** and gives advice; the startup check stops after about 20 seconds and closes its process.
 **not connected** means the app is installed but has no `revit-model-mcp` entry; it is not an error.
 The `uvx` version cannot be checked offline.
-To check Revit too, close the window and ask your AI app: **What model is open in Revit?** Revit cannot answer while the window is open.
+To check Revit too, close the window and ask your AI app: **Call `revit_ping`, then tell me which model is open.** The connection works when the app reports a successful `revit_ping`. Revit cannot answer while the window is open.
 **Advanced** also has **Add Revit instructions to the AI app** (the agent skill), the Claude Code command for pasting into a terminal yourself, and **Open backup folder**.
 
 ![Connect AI app window with one row for each AI app](assets/v4/connect-ai-app.png)
@@ -175,7 +175,7 @@ All boxes start unchecked; only selected apps receive an entry, through the same
 Claude Code is offered only when `claude.exe` is on PATH; registration uses the shared command with `--scope user`, has a 30-second timeout, and reports failure in the window.
 Silent installs (`/qn`, WinGet and updater auto mode), upgrades, repairs and uninstalls never open this window or change client settings.
 MultiUser installs skip this step entirely to avoid writing an administrator's profile; each user connects later from Revit.
-Restart the connected apps, open a model in Revit and ask your AI app: **What model is open in Revit?** Registration alone does not prove connectivity.
+Restart the connected apps, open a model in Revit and ask your AI app: **Call `revit_ping`, then tell me which model is open.** The connection works when the app reports a successful `revit_ping`. Registration alone does not prove connectivity.
 
 ![Connect AI apps window at the end of the installer, with no app selected](assets/gallery/installer-connect.png)
 
@@ -194,7 +194,7 @@ Each app shows one state:
 - **Connect** button: at least one installed part of the app has no `revit-model-mcp` entry, and no part has an entry that starts another command. **Connect** creates the missing entry and never replaces an existing one.
 - **Connected**: every installed part has the entry, and it starts the server the window would write (same command and arguments; the environment is not compared).
 - **Uses other Model MCP settings.**: the entry starts another command, for example `uvx revit-model-mcp==0.6.0` while the bundled executable is installed. **Update connection** replaces only that entry with the one the window would write and keeps the environment variables you added to it. When a part of the app has no entry yet, or the Claude Code settings cannot be read, the button is **Connect and update**, and the row says that it connects that part too. Nothing is changed until you press the button.
-- **Connected to a remote server.**: the entry goes to another computer: it has a URL, or `REVIT_MCP_HOST` is not `local`. The window never replaces it. To use the Revit on this computer, choose **Disconnect** in the **⋯** menu, then **Connect**.
+- **Set to use a remote server.**: the entry goes to another computer: it has a URL, or `REVIT_MCP_HOST` is not `local`. The window does not test that server and never replaces the entry. To use the Revit on this computer, choose **Disconnect** in the **⋯** menu, then **Connect**.
 - **Claude Code has its own settings for Model MCP. They were not changed.**: the Claude Code entry has environment variables, headers or other keys of your own, so **Update connection** leaves it alone. To replace it, run `claude mcp remove revit-model-mcp --scope user`, then the command from **Advanced > Copy the Claude Code command**.
 - **The change ... could not be confirmed.**: the settings read after the change do not show it. **Show details** says what was found.
 - **Could not connect.** or **The settings file cannot be read.**: the file cannot be read or is not valid JSON or TOML, or the entry uses a layout the add-in does not edit (for example an inline TOML table). The file is left untouched; fix it by hand and press **Try again**. **Show details** has the path and the reason. When only one part of Claude fails, **Try again** repeats only that part.

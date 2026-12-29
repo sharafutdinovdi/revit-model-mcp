@@ -38,6 +38,12 @@ public sealed class ActivityEntry
     [DataMember(Name = "summary")] public string Summary { get; set; } = string.Empty;
 
     /// <summary>
+    /// Why the job failed or did not do all of its work, in English. Set only when <see cref="Summary"/> does not say
+    /// it: the summary of a script is its code.
+    /// </summary>
+    [DataMember(Name = "reason", EmitDefaultValue = false)] public string? Reason { get; set; }
+
+    /// <summary>
     /// The summary in the interface language. It is not saved: <c>activity.log</c> and AI clients get the English
     /// <see cref="Summary"/>. Set it only for a summary that is not one known message.
     /// </summary>
@@ -78,8 +84,16 @@ public sealed class ActivityEntry
     [DataMember(Name = "undone")] public bool Undone { get; set; }
 
     /// <summary>
-    /// The job returned a result, but a part of it failed or was cancelled. It is not saved: <c>activity.log</c>
-    /// keeps the state and the summary.
+    /// The job returned a result, but a part of it failed, was cancelled or had nothing to change. It is not saved:
+    /// <c>activity.log</c> keeps the state, the summary and the reason.
     /// </summary>
     public bool Incomplete { get; set; }
+
+    /// <summary>What went wrong, in the interface language; empty for a job that did all of its work.</summary>
+    public string Problem => State == "failed" || Incomplete
+        ? Reason is null ? DisplaySummary : Loc.Message(Reason)
+        : string.Empty;
+
+    /// <summary><see cref="Problem"/> with the summary below it when they differ.</summary>
+    public string ProblemDetails => Problem.Length == 0 || Reason is null ? Problem : Problem + "\n\n" + DisplaySummary;
 }
