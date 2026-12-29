@@ -42,6 +42,8 @@ internal sealed partial class PackRunWindow : Window
     private string? _error;
     private string? _phase;
     private bool _selecting;
+    // Kept until the window closes: a later run does not confirm what happened to the changes of an earlier one.
+    private bool _changesMayRemain;
 
     internal PackRunWindow(ToolDefinition tool, ToolPresentation presentation, string documentId, string documentTitle, string? refusal,
         Func<ToolDefinition, string, string, IReadOnlyDictionary<string, string>, Window?, bool>? approveManagedInputs = null,
@@ -280,6 +282,8 @@ internal sealed partial class PackRunWindow : Window
                 SetPhase(preview ? Loc.T("Previewing changes in Revit") : Loc.T("Running the saved tool in Revit"));
                 Dispatcher.Invoke(DispatcherPriority.Render, new Action(() => { }));
             });
+            _changesMayRemain |= preview && response.Success && RibbonToolRunner.ChangesMayRemain(response.Data) ||
+                response.Data?.DocumentReceipts?.Any(receipt => receipt.Outcome == "unknown") == true;
             if (!response.Success || response.Data is null)
             {
                 var diagnostics = response.Data?.Diagnostics?.Select(diagnostic => diagnostic.Message).Take(3) ?? [];
@@ -291,12 +295,12 @@ internal sealed partial class PackRunWindow : Window
             if (preview)
             {
                 token.ThrowIfCancellationRequested();
-                _preview = receipt with { ChangesMayRemain = RibbonToolRunner.ChangesMayRemain(response.Data) };
+                _preview = receipt;
                 _previewArguments = arguments;
             }
             else _receipt = receipt;
         }
-        catch (OperationCanceledException) { _error = RunError(Loc.Source("The run stopped before completion."), response?.Data); }
+        catch (OperationCanceledException) { _error = Loc.Source("The run stopped before completion."); }
         catch (PackChangedInputException exception)
         {
             var field = exception.Field;
@@ -315,16 +319,10 @@ internal sealed partial class PackRunWindow : Window
                 _receipt = new PackRunReceipt(0, 0, 0, "", response.Data.Committed == true ? Loc.T("Model changes applied") : Loc.T("Tool finished"),
                     [], [], Loc.Source("Details or files could not be produced."), Loc.T("Row counts are unavailable."), response.Data.Committed == true,
                     response.Data.Committed == true && response.Data.UndoName is not null, CountsAvailable: false);
-            else _error = RunError(exception.Message, response?.Data);
+            else _error = exception.Message;
         }
         finally { End(); }
     }
-
-    /// <summary>Adds a warning to the error when Revit did not confirm what happened to the changes of the run.</summary>
-    private static string RunError(string error, ActionResultData? data) =>
-        data?.DocumentReceipts?.Any(receipt => receipt.Outcome == "unknown") == true
-            ? Loc.Message(error) + Environment.NewLine + Loc.T("Changes may remain in the model. Check the model before you save it.")
-            : error;
 
     private void Begin(string phase)
     {
