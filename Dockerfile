@@ -4,7 +4,7 @@
 # WITHOUT a live Revit connection — only tool *calls* need Revit, introspection
 # does not. Glama builds this image, runs it, and reads the tool list to score
 # the server. Build context is the repository root.
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
 WORKDIR /app
 COPY server/ /app/
