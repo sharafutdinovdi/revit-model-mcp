@@ -22,7 +22,7 @@ public sealed class UpdateSettingsTests : RevitApiUiTest
             var settings = service.GetMethod("ReadJson", BindingFlags.NonPublic | BindingFlags.Static)!
                 .MakeGenericMethod(type).Invoke(null, new object[] { path });
             await Assert.That(type.GetProperty("UpdateMode")!.GetValue(settings)).IsEqualTo((object)"notify");
-            await Assert.That(type.GetProperty("UpdateCheck")!.GetValue(settings)).IsEqualTo((object)false);
+            await Assert.That(type.GetProperty("UpdateCheck")!.GetValue(settings) is false).IsTrue();
         }
         finally
         {
