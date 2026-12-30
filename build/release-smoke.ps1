@@ -601,8 +601,9 @@ try {
             $ready = $false
             while ((Get-Date) -lt $deadline) {
                 if (Test-Path $heartbeatPath) {
-                    $heartbeat = Get-Content $heartbeatPath -Raw | ConvertFrom-Json
-                    if ($heartbeat.documentPath -eq $model -and (Get-Date $heartbeat.updatedUtc) -gt (Get-Date).AddSeconds(-60)) { $ready = $true; break }
+                    # Revit replaces this file every few seconds. A busy file is read again on the next pass.
+                    $heartbeat = Get-Content $heartbeatPath -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+                    if ($heartbeat -and $heartbeat.documentPath -eq $model -and (Get-Date $heartbeat.updatedUtc) -gt (Get-Date).AddSeconds(-60)) { $ready = $true; break }
                 }
                 Start-Sleep 2
             }
