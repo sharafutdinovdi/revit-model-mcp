@@ -15,6 +15,7 @@ namespace RevitModelMcp.Addin.Tests;
 public sealed class RevitTests : RevitApiUiTest
 {
     private static readonly string SessionDirectory = Path.Combine(Path.GetTempPath(), "rmm-addin-tests", "session");
+    private static readonly string SessionModel = Path.Combine(SessionDirectory, "rmm-session.rvt");
     private static string? _sessionFailure = "The class setup did not run.";
     private static Autodesk.Revit.ApplicationServices.Application Application => UiApplication.Application;
     private Document? _document;
@@ -37,7 +38,6 @@ public sealed class RevitTests : RevitApiUiTest
             var copy = Path.Combine(SessionDirectory, "source.rvt");
             File.Copy(SourceModel, copy);
             File.SetAttributes(copy, FileAttributes.Normal);
-            var saved = Path.Combine(SessionDirectory, "rmm-session.rvt");
             using var options = new OpenOptions();
             // A model without worksets opens later without questions about a copied central model.
             if (BasicFileInfo.Extract(copy).IsWorkshared)
@@ -45,9 +45,9 @@ public sealed class RevitTests : RevitApiUiTest
             AnswerDialogs(() =>
             {
                 var document = Application.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(copy), options);
-                try { document.SaveAs(saved); }
+                try { document.SaveAs(SessionModel); }
                 finally { document.Close(false); }
-                return UiApplication.OpenAndActivateDocument(saved);
+                return UiApplication.OpenAndActivateDocument(SessionModel);
             });
             _sessionFailure = null;
         }
@@ -114,7 +114,8 @@ public sealed class RevitTests : RevitApiUiTest
         if (_directory is not null) DeleteDirectory(_directory);
     }
 
-    // Revit refuses to close a model while it calculates color fills in the background.
+    // Revit refuses to close a model while it calculates color fills in the background, and then makes this model active.
+    // The API cannot close the active model, so the session model becomes active first.
     private static void CloseDocument(Document document)
     {
         const int attempts = 60;
@@ -122,7 +123,11 @@ public sealed class RevitTests : RevitApiUiTest
         {
             try
             {
-                AnswerDialogs(() => document.Close(false) ? true : throw new InvalidOperationException("Revit did not close the test model."));
+                AnswerDialogs(() =>
+                {
+                    if (document.Equals(UiApplication.ActiveUIDocument?.Document)) UiApplication.OpenAndActivateDocument(SessionModel);
+                    return document.Close(false) ? true : throw new InvalidOperationException("Revit did not close the test model.");
+                });
                 return;
             }
             // AnswerDialogs adds the names of the dialogs and keeps the first exception inside.
