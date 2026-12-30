@@ -49,6 +49,25 @@ public sealed class ToolsetSettingsStoreTests
     }
 
     [Test]
+    public async Task FileWithByteOrderMarkKeepsTheSelection()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "toolsets.json");
+            File.WriteAllText(path, "[\"read\"]", new System.Text.UTF8Encoding(true));
+
+            await Assert.That(string.Join(",", new ToolsetSettingsStore(path).Load(out var diagnostic))).IsEqualTo("read");
+            await Assert.That(diagnostic).IsNull();
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Test]
+    [Arguments("")]
     [Arguments("[")]
     [Arguments("{}")]
     [Arguments("null")]

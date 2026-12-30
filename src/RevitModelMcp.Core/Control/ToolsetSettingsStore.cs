@@ -37,7 +37,9 @@ internal sealed class ToolsetSettingsStore(string path)
         try
         {
             using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            using var reader = JsonReaderWriterFactory.CreateJsonReader(stream, new XmlDictionaryReaderQuotas());
+            using var content = new MemoryStream();
+            stream.CopyTo(content);
+            using var reader = JsonReaderWriterFactory.CreateJsonReader(Utf8Bom.Strip(content.ToArray()), new XmlDictionaryReaderQuotas());
             var root = System.Xml.Linq.XElement.Load(reader);
             if ((string?)root.Attribute("type") != "array")
                 throw new FormatException(Loc.Source("Expected a JSON array of toolset names."));
@@ -55,7 +57,8 @@ internal sealed class ToolsetSettingsStore(string path)
         {
             return (string[])ToolsetNames.Clone();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException or SerializationException or FormatException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException or SerializationException or FormatException
+            or InvalidOperationException) // An empty file has no root element.
         {
             diagnostic = Loc.Source("Could not read toolsets.json; all toolsets are enabled. {0}", exception.Message);
             return (string[])ToolsetNames.Clone();

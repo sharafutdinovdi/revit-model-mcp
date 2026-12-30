@@ -120,6 +120,9 @@ function Save-Workstation([int[]]$AddinYears, [bool]$Package) {
     Write-Host "If this check is stopped, put your files back with: $PSCommandPath -Restore"
     foreach ($item in $state.Items) { if ($item.Existed) { Rename-Path $item.Path "$($item.Path)$savedSuffix" } }
     New-Item -ItemType Directory $dataDirectory | Out-Null
+    # Elevated PowerShell makes Administrators the owner. The add-in sets private permissions only on a folder of the user.
+    & icacls $dataDirectory /setowner "$env:USERDOMAIN\$env:USERNAME" /q | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Could not set the owner of $dataDirectory." }
 }
 function Set-Installed {
     foreach ($item in $state.Items) { if ($item.Installed) { $item.Fingerprint = Get-Fingerprint $item.Path } }
@@ -598,12 +601,18 @@ try {
             $ready = $false
             while ((Get-Date) -lt $deadline) {
                 if (Test-Path $heartbeatPath) {
-                    $heartbeat = Get-Content $heartbeatPath -Raw | ConvertFrom-Json
-                    if ($heartbeat.documentPath -eq $model -and (Get-Date $heartbeat.updatedUtc) -gt (Get-Date).AddSeconds(-60)) { $ready = $true; break }
+                    # Revit replaces this file every few seconds. A busy file is read again on the next pass.
+                    $heartbeat = Get-Content $heartbeatPath -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+                    if ($heartbeat -and $heartbeat.documentPath -eq $model -and (Get-Date $heartbeat.updatedUtc) -gt (Get-Date).AddSeconds(-60)) { $ready = $true; break }
                 }
                 Start-Sleep 2
             }
-            if (!$ready) { throw 'Timed out waiting for the test model heartbeat. Look for an open dialog in dialogs.txt.' }
+            if (!$ready) {
+                $logs = Get-ChildItem -LiteralPath $logDirectory -Filter '*.log' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime
+                $reason = $logs | ForEach-Object { Get-Content -LiteralPath $_.FullName -Encoding UTF8 -ErrorAction SilentlyContinue } |
+                    Where-Object { $_ -like "*pid $ownedId |*File channel disabled*" } | Select-Object -Last 1
+                throw "Timed out waiting for the test model heartbeat. Look for an open dialog in dialogs.txt.$(if ($reason) { " Add-in log: $reason" })"
+            }
             Result $year 'Install/start' $true "Fresh test model heartbeat; add-in $($heartbeat.addinVersion)"
             $driver = Join-Path $yearDirectory 'checks.py'
             $driverSource | Set-Content $driver -Encoding UTF8

@@ -83,6 +83,7 @@ function netsh {
     else { Set-Content $reservations @($lines | Where-Object { $_ -notlike "$url *" }) }
     $global:LASTEXITCODE = 0
 }
+function icacls { Step; $global:LASTEXITCODE = 0 }
 function New-ScheduledTaskAction { 'action' }
 function New-ScheduledTaskPrincipal { 'principal' }
 function Register-ScheduledTask { Step }

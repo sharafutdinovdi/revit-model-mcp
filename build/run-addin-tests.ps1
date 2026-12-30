@@ -64,6 +64,8 @@ $expectedTests = @(
     'FamilyEditKeepsPreExistingFamilyDocumentOpenAsync'
     'SaveReminder_CancelsQueuedOrRunningJobAndReportsWithoutSaving(False)'
     'SaveReminder_CancelsQueuedOrRunningJobAndReportsWithoutSaving(True)'
+    'UpdateSettingsAreReadWithAndWithoutByteOrderMarkAsync(False)'
+    'UpdateSettingsAreReadWithAndWithoutByteOrderMarkAsync(True)'
     'SaveReminder_WithoutPendingJobDoesNotAnswer'
 )
 # A skipped test fails the run unless its name, year and reason are listed here.
