@@ -199,8 +199,8 @@ static class InstallerScripts
     /// </summary>
     public static string CheckServerInUseArguments(bool showMessage, string serverFolder, string powerShell = PowerShellPath) =>
         $"/d /v:off /s /c \"\"{powerShell}\" " +
-        // [\[] is how formatted text writes a literal opening bracket.
-        $"-NoProfile -NonInteractive -Command \"$env:{CommandLineVariable} = [\\[]Environment]::CommandLine; " +
+        // No brackets of its own: the command is formatted text twice, in the MSI table and again in WixQuietExec.
+        $"-NoProfile -NonInteractive -Command \"$env:{CommandLineVariable} = ('System.Environment' -as 'type')::CommandLine; " +
         $"& $PSHOME\\powershell.exe -NoProfile -NonInteractive -EncodedCommand {Encode(CheckServerInUseScript(showMessage))}; " +
         $"exit $LASTEXITCODE #<{serverFolder}>\" & (if errorlevel {ServerInUse} if not errorlevel {ServerInUse + 1} exit {ServerInUse}) & exit 0\"";
 }

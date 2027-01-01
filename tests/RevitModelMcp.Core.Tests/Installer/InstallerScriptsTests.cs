@@ -148,8 +148,8 @@ public sealed class InstallerScriptsTests
         var arguments = InstallerScripts.CheckServerInUseArguments(showMessage, folder);
         await Assert.That(arguments).Contains($" #<{folder}>\" & ");
         await Assert.That(arguments).Contains(InstallerScripts.Encode(InstallerScripts.CheckServerInUseScript(showMessage)));
-        // The folder and the Windows folder are the only properties Windows Installer may resolve.
-        await Assert.That(arguments.Replace("[\\[]", string.Empty).Count(character => character == '[')).IsEqualTo(2);
+        // The folder and the Windows folder are the only brackets: Windows Installer resolves the text twice, so even an escaped bracket would be lost.
+        await Assert.That(arguments.Count(character => character == '[')).IsEqualTo(2);
         // A percent sign of its own could pair with one in the folder name.
         await Assert.That(arguments).DoesNotContain("%");
         // cmd.exe accepts 8191 characters; the rest is room for a folder of 260 characters and the resolved paths.
@@ -250,8 +250,7 @@ public sealed class InstallerScriptsTests
         string folder, string? powerShell = null, bool pathReadable = true)
     {
         powerShell ??= Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-        // Windows Installer turns [\[] into an opening bracket before it starts the command.
-        var arguments = InstallerScripts.CheckServerInUseArguments(false, folder, powerShell).Replace("[\\[]", "[");
+        var arguments = InstallerScripts.CheckServerInUseArguments(false, folder, powerShell);
         if (!pathReadable)
         {
             // The same failure as for a process of another user.
