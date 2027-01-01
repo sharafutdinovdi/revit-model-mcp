@@ -228,7 +228,7 @@ The store build is the same add-in with the update channel `store`, packaged wit
 
 - No updater and no update check; updates arrive through the Autodesk App Manager. See [the store channel](updates.md#the-store-channel).
 - No online pack catalog: packs install from a file only. See [My tools](my-tools.md#pack-catalog).
-- The server and the add-in make no automatic update or telemetry requests. User-opened help links, configured workstation transports, and administrator-enabled C# can use the network.
+- The server and the add-in make no automatic update or telemetry requests. User-opened help links, configured workstation transports, and C# that you or an administrator turned on can use the network.
 - In the store channel, C# execution is off by default. The **Code** switch on the Model MCP tab turns it on for the current Revit session, and each run still needs an approval click in Revit. An administrator can enable it for the computer with the ExecuteCode machine policy set to confirm; C# steps in `revit_process_models` need that policy. The user executeCode value in settings.json is ignored. revit_ping reports executeCodeSource as policy, session or store-default. GitHub builds keep their existing behavior. See the [policy reference](admin/policy-reference.md#enable-code-in-the-store-channel).
 - The releases are not code-signed yet; see [code signing](code-signing.md).
 

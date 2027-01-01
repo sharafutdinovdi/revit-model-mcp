@@ -51,7 +51,7 @@ These in-memory transport tests do not establish compatibility with a released c
 
 ## External endpoints
 
-All requests are HTTPS and carry no model data. Update checks can be turned off; the pack catalog is read only on request. The Autodesk Marketplace build uses the update channel `store` and the bundled server executable: updates come from the store, the add-in does not check GitHub or download an installer, and the server makes no PyPI request. The store build makes no automatic update or telemetry requests. User-opened help links, configured HTTP or SSH workstation connections, and administrator-enabled C# can use the network. Its tool manifest declares no external endpoints.
+All requests are HTTPS and carry no model data. Update checks can be turned off; the pack catalog is read only on request. The Autodesk Marketplace build uses the update channel `store` and the bundled server executable: updates come from the store, the add-in does not check GitHub or download an installer, and the server makes no PyPI request. The store build makes no automatic update or telemetry requests. User-opened help links, configured HTTP or SSH workstation connections, and C# that you or an administrator turned on can use the network. Its tool manifest declares no external endpoints.
 
 | Domain | Component | Purpose | Present in the store build |
 | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ Each tool in the store export includes the server's advertised `inputSchema` and
 
 ## Code execution in the store build
 
-In the store channel, C# execution is off by default. The **Code** switch on the Model MCP tab turns it on for the current Revit session, and each run still needs an approval click in Revit. An administrator can enable it for the computer with the ExecuteCode machine policy set to confirm; C# steps in `revit_process_models` need that policy. The user executeCode value in settings.json is ignored. revit_ping reports executeCodeSource as policy, session or store-default. GitHub builds keep their existing behavior. A dry run of C# is refused by the same gate. Saved C# through `revit_run_tool`, including read mode, and process-model code steps use this gate too. confirm_token is a two-step handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog. The token does not prove human approval.
+In the store channel, C# execution is off by default. The **Code** switch on the Model MCP tab turns it on for the current Revit session, and each run still needs an approval click in Revit. An administrator can enable it for the computer with the ExecuteCode machine policy set to confirm; C# steps in `revit_process_models` need that policy. The user executeCode value in settings.json is ignored. revit_ping reports executeCodeSource as policy, session or store-default. GitHub builds keep their existing behavior. A dry run of C# is refused by the same gate. Saved C# through `revit_run_tool`, including read mode, and process-model code steps use this gate too. confirm_token is a separate two-step handshake with the AI app for other risky actions. The AI app is expected to show the action to you; Model MCP does not show its own dialog for it. The token does not prove human approval.
 
 ## Autodesk data access
 
