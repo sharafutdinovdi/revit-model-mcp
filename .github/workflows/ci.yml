@@ -569,6 +569,42 @@ jobs:
               if ($process.ExitCode -ne 0) { throw "$scope MSI A install failed: $($process.ExitCode)" }
               $installedProductCode = $productA
               Write-Host "ASSERT: $scope MSI A install exit code 0"
+
+              # An AI app keeps the bundled server running. Reinstall and upgrade must stop with a reason and change nothing.
+              $serverRoot = if ($scope -eq 'SingleUser') { "$env:LOCALAPPDATA/Programs" } else { $env:ProgramFiles }
+              $server = (Get-Item "$serverRoot/Model MCP/server/revit-model-mcp.exe").FullName
+              $startInfo = New-Object System.Diagnostics.ProcessStartInfo $server
+              $startInfo.UseShellExecute = $false
+              $startInfo.RedirectStandardInput = $true
+              $startInfo.Environment['REVIT_MCP_HOST'] = 'local'
+              $startInfo.Environment['REVIT_MCP_NO_UPDATE_CHECK'] = '1'
+              $running = [System.Diagnostics.Process]::Start($startInfo)
+              try {
+                Start-Sleep -Seconds 3
+                if ($running.HasExited) { throw "$scope bundled server stopped by itself: $($running.ExitCode)" }
+                foreach ($blocked in @(@('reinstall', $msiA), @('upgrade', $msiB))) {
+                  $log = Join-Path $env:RUNNER_TEMP "mcp-upgrade-$scope-$($blocked[0])-blocked.log"
+                  $process = Start-Process msiexec.exe -ArgumentList "/i `"$($blocked[1])`" /qn /norestart /l*v `"$log`"" -Wait -PassThru
+                  if ($process.ExitCode -ne 1603) { throw "$scope $($blocked[0]) over a running server returned $($process.ExitCode), expected 1603" }
+                  if (!(Select-String -Path $log -SimpleMatch 'the Model MCP server is running' -Quiet)) { throw "$scope $($blocked[0]) refusal text missing from log" }
+                  if (Select-String -Path $log -SimpleMatch 'RESTART MANAGER: Will attempt to shut down' -Quiet) { throw "$scope $($blocked[0]) tried to close the server" }
+                  Write-Host "ASSERT: $scope $($blocked[0]) over a running server refused with a reason"
+                }
+                if ($running.HasExited) { throw "$scope refused install stopped the running server" }
+                $related = $installer.RelatedProducts($upgradeA)
+                if ($related.Count -ne 1 -or $related.Item(0) -ne $productA) { throw "$scope refused upgrade changed the registered product" }
+                $serverVersion = & $server --version
+                if ($LASTEXITCODE -ne 0) { throw "$scope installed server does not answer --version after the refusal" }
+                Write-Host "ASSERT: $scope installed version intact, server answers $serverVersion"
+              } finally {
+                if (!$running.HasExited) { $running.Kill() }
+                $running.WaitForExit()
+              }
+              $log = Join-Path $env:RUNNER_TEMP "mcp-upgrade-$scope-reinstall.log"
+              $process = Start-Process msiexec.exe -ArgumentList "/i `"$msiA`" /qn /norestart /l*v `"$log`"" -Wait -PassThru
+              if ($process.ExitCode -ne 0) { throw "$scope reinstall after the server stopped failed: $($process.ExitCode)" }
+              Write-Host "ASSERT: $scope reinstall after the server stopped exit code 0"
+
               $log = Join-Path $env:RUNNER_TEMP "mcp-upgrade-$scope-b-install.log"
               $process = Start-Process msiexec.exe -ArgumentList "/i `"$msiB`" /qn /norestart /l*v `"$log`"" -Wait -PassThru
               if ($process.ExitCode -ne 0) { throw "$scope MSI B upgrade failed: $($process.ExitCode)" }

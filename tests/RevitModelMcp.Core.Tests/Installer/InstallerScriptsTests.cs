@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using global::Installer;
+using TUnit.Core.Enums;
 
 namespace RevitModelMcp.Core.Tests.InstallerLogic;
 
@@ -97,5 +99,178 @@ public sealed class InstallerScriptsTests
         await Assert.That(script).Contains("ReparsePoint");
         await Assert.That(script).DoesNotContain("-Recurse");
         await Assert.That(script).DoesNotContain("policy.json");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ServerCheckPrintsTheReasonAndNeverStopsAProcess(bool showMessage)
+    {
+        var script = InstallerScripts.CheckServerInUseScript(showMessage);
+        await Assert.That(script).Contains($"exit {InstallerScripts.ServerInUse}");
+        await Assert.That(script).Contains("Write-Output ('Model MCP: ' + $reason");
+        await Assert.That(script).Contains("Close Revit and the AI apps that use Model MCP (Claude, ChatGPT, Cursor and so on)");
+        await Assert.That(script).Contains("The installed version was not changed.");
+        await Assert.That(script).DoesNotContain("Stop-Process");
+        await Assert.That(script).DoesNotContain("Kill");
+        await Assert.That(script).DoesNotContain("taskkill");
+        await Assert.That(script).DoesNotContain("Remove-Item");
+    }
+
+    [Test]
+    public async Task OnlyTheFullUiServerCheckShowsAMessageBoxWithRetry()
+    {
+        var message = InstallerScripts.CheckServerInUseScript(true);
+        await Assert.That(message).Contains("MessageBox]::Show(");
+        await Assert.That(message).Contains("'RetryCancel'");
+        await Assert.That(message).Contains($"if ($answer -ne 'Retry') {{ exit {InstallerScripts.ServerInUse} }}");
+        await Assert.That(InstallerScripts.CheckServerInUseScript(false)).DoesNotContain("MessageBox");
+        await Assert.That(InstallerScripts.ServerInUseMessageCondition).Contains("UILevel=5");
+        await Assert.That(InstallerScripts.ServerInUseQuietCondition).Contains("UILevel<5");
+    }
+
+    [Test]
+    [Arguments(InstallerScripts.ServerInUseMessageCondition)]
+    [Arguments(InstallerScripts.ServerInUseQuietCondition)]
+    public async Task ServerCheckCoversInstallAndRepairButNotUninstall(string condition)
+    {
+        await Assert.That(condition).Contains("NOT REMOVE~=\"ALL\"");
+        await Assert.That(condition).DoesNotContain("Installed");
+        await Assert.That(condition).Contains("RMM_DISABLE_CMD=\"\" OR RMM_DISABLE_CMD=\"#0\"");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ServerCheckPassesTheFolderAsACommentAndFitsTheCommandLine(bool showMessage)
+    {
+        const string folder = @"[LocalAppDataFolder]Programs\Model MCP\server";
+        var arguments = InstallerScripts.CheckServerInUseArguments(showMessage, folder);
+        await Assert.That(arguments).Contains($" #<{folder}>\" & ");
+        await Assert.That(arguments).Contains(InstallerScripts.Encode(InstallerScripts.CheckServerInUseScript(showMessage)));
+        // The folder and the Windows folder are the only brackets: Windows Installer resolves the text twice, so even an escaped bracket would be lost.
+        await Assert.That(arguments.Count(character => character == '[')).IsEqualTo(2);
+        // A percent sign of its own could pair with one in the folder name.
+        await Assert.That(arguments).DoesNotContain("%");
+        // cmd.exe accepts 8191 characters; the rest is room for a folder of 260 characters and the resolved paths.
+        await Assert.That(arguments.Length).IsLessThan(8191 - 400);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task OnlyTheServerInUseCodeStopsTheInstall(bool showMessage)
+    {
+        var arguments = InstallerScripts.CheckServerInUseArguments(showMessage, @"C:\server");
+        await Assert.That(arguments).EndsWith(" & (if errorlevel 23 if not errorlevel 24 exit 23) & exit 0\"");
+    }
+
+    [Test]
+    [RunOn(OS.Windows)]
+    public async Task ServerCheckBlocksOnlyAServerThatRunsFromTheTargetFolder()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "O'Brien $HOME \u0418\u043c\u044f  x 100% & 50% ^(y)!");
+        var target = Path.Combine(root, "Model MCP", "server");
+        var other = Path.Combine(root, "Model MCP", "server-other");
+        foreach (var folder in new[] { target, other })
+        {
+            Directory.CreateDirectory(folder);
+            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Path.Combine(folder, "revit-model-mcp.exe"));
+        }
+
+        try
+        {
+            using (var elsewhere = StartFakeServer(other))
+            {
+                try
+                {
+                    await Assert.That((await RunServerCheck(target)).ExitCode).IsEqualTo(0);
+                    await Assert.That((await RunServerCheck(target, pathReadable: false)).ExitCode).IsEqualTo(0);
+
+                    // No write access, as in Program Files without elevation: the server of another user must not block.
+                    var server = Path.Combine(target, "revit-model-mcp.exe");
+                    var icacls = Path.Combine(Environment.SystemDirectory, "icacls.exe");
+                    await Assert.That((await Run(icacls, $"\"{server}\" /deny *S-1-1-0:(WD)")).ExitCode).IsEqualTo(0);
+                    var (exitCode, output) = await RunServerCheck(target, pathReadable: false);
+                    await Assert.That(exitCode).IsEqualTo(0);
+                    await Assert.That(output).Contains("(UnauthorizedAccessException), so it is ignored.");
+                    await Assert.That((await Run(icacls, $"\"{server}\" /remove:d *S-1-1-0")).ExitCode).IsEqualTo(0);
+                }
+                finally { Stop(elsewhere); }
+            }
+
+            using (var running = StartFakeServer(target))
+            {
+                try
+                {
+                    var (exitCode, output) = await RunServerCheck(target);
+                    await Assert.That(exitCode).IsEqualTo(InstallerScripts.ServerInUse);
+                    await Assert.That(output).Contains("Model MCP: the Model MCP server is running");
+                    await Assert.That(running.HasExited).IsFalse();
+
+                    // The path is not readable, so the sharing violation of the running executable decides.
+                    (exitCode, output) = await RunServerCheck(target, pathReadable: false);
+                    await Assert.That(exitCode).IsEqualTo(InstallerScripts.ServerInUse);
+                    await Assert.That(output).Contains("belong to another signed-in user");
+
+                    // A PowerShell that is missing or fails must not stop the install, even with the server running.
+                    await Assert.That((await RunServerCheck(target, Path.Combine(root, "missing.exe"))).ExitCode).IsEqualTo(0);
+                    // whoami.exe rejects the PowerShell arguments and returns 1.
+                    var failing = Path.Combine(Environment.SystemDirectory, "whoami.exe");
+                    await Assert.That((await Run(failing, "-NoProfile")).ExitCode).IsEqualTo(1);
+                    await Assert.That((await RunServerCheck(target, failing)).ExitCode).IsEqualTo(0);
+                }
+                finally { Stop(running); }
+            }
+
+            await Assert.That((await RunServerCheck(target)).ExitCode).IsEqualTo(0);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(root)!, recursive: true);
+        }
+    }
+
+    // cmd.exe waits for input while its standard input stays open, as the stdio server does.
+    private static Process StartFakeServer(string folder) => Process.Start(
+        new ProcessStartInfo(Path.Combine(folder, "revit-model-mcp.exe"), "/d /k")
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true
+        })!;
+
+    private static void Stop(Process process)
+    {
+        process.Kill();
+        process.WaitForExit();
+    }
+
+    private static Task<(int ExitCode, string Output)> RunServerCheck(
+        string folder, string? powerShell = null, bool pathReadable = true)
+    {
+        powerShell ??= Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        var arguments = InstallerScripts.CheckServerInUseArguments(false, folder, powerShell);
+        if (!pathReadable)
+        {
+            // The same failure as for a process of another user.
+            var script = InstallerScripts.CheckServerInUseScript(false);
+            arguments = arguments.Replace(InstallerScripts.Encode(script),
+                InstallerScripts.Encode(script.Replace("$process.MainModule.FileName", "throw 'Access is denied'")));
+        }
+
+        return Run(Path.Combine(Environment.SystemDirectory, "cmd.exe"), arguments);
+    }
+
+    private static async Task<(int ExitCode, string Output)> Run(string program, string arguments)
+    {
+        using var process = Process.Start(new ProcessStartInfo(program, arguments)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true
+        })!;
+        var output = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return (process.ExitCode, output);
     }
 }

@@ -46,6 +46,7 @@ Project CreateProject(InstallScope scope)
     project.WixSourceGenerated += Replacement.AddInstallTimeFileRemoval;
     project.WixSourceGenerated += document => Replacement.AddServerFolderRemoval(document, productName);
     project.RemoveDialogsBetween(NativeDialogs.WelcomeDlg, NativeDialogs.CustomizeDlg);
+    project.Include(WixExtension.Util);
     return project;
 }
 
@@ -59,6 +60,7 @@ void BuildSingleUserMsi()
             new Property("UPDATECHECK", "1") { Secure = true },
             new Property("UPDATEMODE", "") { Secure = true }
         },
+        CommandPromptPolicyProperty(),
         .. OtherScopeProperties("Machine", year => $@"{MachineAddinsRoot(year).Search}\{year}")
     ];
     project.LaunchConditions =
@@ -80,6 +82,8 @@ void BuildSingleUserMsi()
             new Condition("RMM_APPDATA<>\"\"")),
         new SetPropertyAction("LocalAppDataFolder", "[RMM_LOCALAPPDATA]", Return.check, When.Before, Step.CostFinalize,
             new Condition("RMM_LOCALAPPDATA<>\"\"")),
+        CheckServerInUseAction(@"[LocalAppDataFolder]Programs\", true),
+        CheckServerInUseAction(@"[LocalAppDataFolder]Programs\", false),
         .. store ? Array.Empty<PathFileAction>() : UpdateSettingActions("LOCALAPPDATA", false)
     ];
     project.OutFileName = $"{outputName}-{versioning.Version}-SingleUser{(store ? "-store" : "")}";
@@ -104,6 +108,7 @@ void BuildMultiUserMsi()
     ];
     project.Properties =
     [
+        CommandPromptPolicyProperty(),
         .. OtherScopeProperties("User", year => $@"[AppDataFolder]Autodesk\Revit\Addins\{year}"),
         new Property("HTTP_ENABLED", "0") { Secure = true },
         .. MachinePolicyValues.Properties(),
@@ -122,7 +127,6 @@ void BuildMultiUserMsi()
         },
         .. MachinePolicyValues.RegValues()
     ];
-    project.Include(WixExtension.Util);
     project.WixSourceGenerated += MachinePolicyValues.MarkReadOnlyAsDword;
     project.Actions =
     [
@@ -148,6 +152,8 @@ void BuildMultiUserMsi()
             Impersonate = false
         },
         .. MachinePolicyValues.RememberActions(),
+        CheckServerInUseAction("[ProgramFiles64Folder]", true),
+        CheckServerInUseAction("[ProgramFiles64Folder]", false),
         CheckProgramDataFolderMessageAction(),
         CheckProgramDataFolderAction(),
         EnsureProgramDataFolderAction(),
@@ -255,6 +261,27 @@ PathFileAction CheckProgramDataFolderMessageAction() =>
         $"-NoProfile -NonInteractive -EncodedCommand {InstallerScripts.Encode(InstallerScripts.CheckProgramDataFolderScript(true))}",
         "SystemFolder", Return.check, When.Before, Step.InstallInitialize,
         new Condition("UILevel>=4 AND NOT REMOVE~=\"ALL\""));
+
+// WixSharp writes Secure of a registry property only as a raw attribute; the install sequence needs the value the UI sequence found.
+Property CommandPromptPolicyProperty() =>
+    new RegValueProperty(InstallerScripts.CommandPromptPolicyProperty, RegistryHive.CurrentUser,
+        @"Software\Policies\Microsoft\Windows\System", "DisableCMD", "")
+    {
+        AttributesDefinition = "Secure=yes"
+    };
+
+// Stops an install, upgrade or repair while an AI app runs the bundled server from the folder this package writes to.
+// It sits between CostFinalize, which resolves the folder, and InstallValidate, so it comes before the Windows Installer
+// files in use dialog, before the Restart Manager closes anything in a silent run, and before RemoveExistingProducts.
+// Both variants are immediate, so they run in the user's session. WixQuietExec logs the reason, and a refusal gives no
+// extra 1722 error box. It is a 32-bit library: Sysnative gives it the 64-bit cmd.exe and so the 64-bit PowerShell, which can
+// read the path of a 64-bit server. cmd.exe lets only the "server is running" exit code stop the install.
+WixQuietExecAction CheckServerInUseAction(string root, bool showMessage) =>
+    new(new Id(showMessage ? "CheckServerInUseMessage" : "CheckServerInUse"),
+        @"[WindowsFolder]Sysnative\cmd.exe",
+        InstallerScripts.CheckServerInUseArguments(showMessage, $@"{root}{productName}\server"),
+        Return.check, When.Before, Step.InstallValidate,
+        new Condition(showMessage ? InstallerScripts.ServerInUseMessageCondition : InstallerScripts.ServerInUseQuietCondition));
 
 // READONLY=0 on a maintenance run (REINSTALL=ALL): the ReadOnly component condition turns false, but Windows Installer
 // keeps a value of an installed component, so this removes the value the installer wrote, as an upgrade does.

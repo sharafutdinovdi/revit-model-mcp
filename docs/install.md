@@ -239,7 +239,16 @@ The two installers are alternatives: install only one.
 Each refuses to install while the other is present, so uninstall the other first (**Apps > Installed apps**), then install.
 Upgrade within the same scope works in place.
 Before an upgrade, close Revit and every AI app that uses Model MCP: they keep its files open.
-If the installer reports locked files, close these programs and run the installer again.
+Before an install, upgrade or repair changes anything, the installer checks whether its bundled server is running from the folder it will update:
+
+- With the full interface, a message asks you to close Revit and the AI apps. **Retry** checks again. **Cancel** stops the installation.
+- A silent or reduced install (`/qn`, `/passive`) shows no message. It stops with exit code 1603 and writes the reason to the MSI log as a line with `Model MCP: the Model MCP server is running`. Add `/l*v <file>` to keep the log.
+
+In both cases the installed version stays as it was, and the installer never closes an app or the server.
+Quit the AI app completely: it may stay in the notification area after you close its window.
+A server started from another place, such as uvx, does not block the installer.
+If the check cannot run, for example because policy blocks PowerShell, the installation continues without it.
+Without elevation, the MultiUser installer may not see where a server of another signed-in user runs from. It then writes a line to the MSI log and continues. Close the AI apps of all signed-in users first.
 A MultiUser upgrade removes the HTTP URL reservation that the installer made, so pass `HTTP_ENABLED=1` and `HTTP_URL_PREFIX` again on every upgrade, unless you manage the reservation yourself; see the [command](admin/deployment.md#silent-install).
 
 Machines that had both 0.9.0 installer scopes need leftover cleanup with Revit and the MCP server closed:

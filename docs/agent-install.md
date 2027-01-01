@@ -9,7 +9,10 @@ Use the SingleUser MSI from the latest stable release.
 For the manual path and the Windows and Revit trust prompts, see [Install in five minutes](install.md#install-in-five-minutes).
 Close Revit before installation.
 Before an upgrade, also close every AI app that uses Model MCP: the apps keep its server files open.
-If the installer reports locked files, ask the user to close these programs, then run the installer again.
+If the bundled server is still running, the silent installer changes nothing and stops with exit code 1603.
+The MSI log (`/l*v <file>`) then has a line with `Model MCP: the Model MCP server is running`.
+Ask the user to quit these programs completely, then run the installer again. Do not stop the processes yourself.
+With the full interface, the installer shows the same request with **Retry** and **Cancel**.
 
 ## For agents
 
