@@ -5,6 +5,7 @@ PackageLocale: en-US
 Publisher: Dinar Sharafutdinov
 PublisherUrl: https://github.com/sharafutdinovdi
 PublisherSupportUrl: https://github.com/sharafutdinovdi/revit-model-mcp/issues
+PrivacyUrl: https://sharafutdinovdi.github.io/revit-model-mcp/privacy/
 PackageName: Model MCP
 Moniker: revit-model-mcp
 PackageUrl: https://github.com/sharafutdinovdi/revit-model-mcp
@@ -12,9 +13,9 @@ License: MIT
 LicenseUrl: https://github.com/sharafutdinovdi/revit-model-mcp/blob/main/LICENSE
 ShortDescription: MCP access to live Autodesk Revit models with actions enabled by default.
 Description: |-
-  Windows add-in for Autodesk Revit 2022-2027.
-  Requires a supported Revit installation and the revit-model-mcp Python server.
-  The Python server is installed separately through uvx.
+  Add-in and MCP server for Autodesk Revit 2022-2027.
+  Requires a supported Revit installation.
+  The installer includes the server, so Python is not needed.
 Tags:
   - autodesk
   - bim
