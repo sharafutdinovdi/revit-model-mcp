@@ -34,6 +34,9 @@ LOGGER = logging.getLogger(__name__)
 DEFAULT_HOST = "local"
 DEFAULT_TIMEOUT_SECONDS = 120
 DEFAULT_PICKUP_TIMEOUT_SECONDS = 300
+STATUS_CHECK_SECONDS = 2
+JOB_RECORD_SECONDS = 86400
+IMAGE_COMMANDS = frozenset({"export-view", "capture-elements"})
 ACTIVATION_TASK = os.environ.get("REVIT_MCP_ACTIVATE_TASK", "")
 CHANNEL_DIRECTORY = "RevitModelMcp"
 CLIENT_ID = uuid.uuid4().hex
@@ -510,6 +513,7 @@ def running_job(
             responder.update(reported)
         else:
             responder.update({key: value for key, value in reported.items() if value})
+    is_action = command is None or Job(command, {}).is_action
     return {
         **waiting,
         "status": "running",
@@ -520,11 +524,30 @@ def running_job(
         "revitVersion": identity.get("revitVersion"),
         "responder": responder,
         "message": waiting_message
-        + "The action may already have changed the model. Poll revit_jobs with "
-        + f"job_id='{job_id}'"
+        + ("The action may already have changed the model. " if is_action else "")
+        + f"Poll revit_jobs with job_id='{job_id}'"
         + (f", process_id={process_id}" if process_id is not None else "")
-        + " until it finishes; inspect the final result before retrying.",
+        + " until it finishes; inspect the final result before retrying."
+        + (
+            " The final result can be a confirmation request (confirmToken); "
+            "handle it like one returned by a direct call."
+            if is_action or command in PACK_COMMANDS
+            else ""
+        ),
     }
+
+
+def still_running_message(result: dict[str, Any]) -> str | None:
+    """Why a caller that needs a finished response cannot use this one, or None when it can."""
+    if result.get("status") != "running" or not result.get("jobId"):
+        return None
+    process_id = result.get("processId")
+    return (
+        f"The request is still running in Revit as jobId={result['jobId']}, so there is no data yet. "
+        f"Check it with revit_jobs(job_id='{result['jobId']}'"
+        + (f", process_id={process_id}" if process_id is not None else "")
+        + "), then repeat this call."
+    )
 
 
 def validate_job_identity(response: dict[str, Any], identity: dict[str, Any]) -> None:
@@ -540,6 +563,10 @@ def validate_job_identity(response: dict[str, Any], identity: dict[str, Any]) ->
 
 class RevitChannelError(RuntimeError):
     """User-facing Revit read channel error."""
+
+
+class ImageUnavailableError(RevitChannelError):
+    """The job finished, but this server can no longer get its image."""
 
 
 class ReadOnlyRefusedError(RevitChannelError):
@@ -1173,6 +1200,8 @@ class RevitChannel:
         self._selection_failure: Exception | None = None
         self._selection_generation = 0
         self._job_routes: dict[str, tuple[dict[str, Any], Job, float]] = {}
+        self._job_images: dict[str, tuple[str, float]] = {}
+        self._image_lock = asyncio.Lock()
 
     async def execute(
         self,
@@ -1221,7 +1250,7 @@ class RevitChannel:
         if job.command == "jobs" and job.payload.get("fetchJobId"):
             job_id = job.payload["fetchJobId"]
             if not isinstance(job_id, str) or not re.fullmatch(r"[0-9a-fA-F]{32}", job_id):
-                raise RevitChannelError("job_id must be a job id returned by an action.")
+                raise RevitChannelError("job_id must be a job id returned by a tool.")
             wait_seconds = job.payload.get("waitSeconds", 40)
             if not isinstance(wait_seconds, (int, float)) or not 0 <= wait_seconds <= 50:
                 raise RevitChannelError("wait_seconds must be between 0 and 50.")
@@ -1287,11 +1316,15 @@ class RevitChannel:
                     if not isinstance(client, dict) or client.get("id") != current_client_id():
                         raise RevitChannelError("The pack job is not available for this caller.")
                 await current_progress_reporter().observe(response)
-                waiting_approval = (
-                    response.get("partial") is True and response.get("data") == "waiting_approval"
-                )
-                if not waiting_approval and not _is_intermediate_response(response):
-                    result = parse_response(json.dumps(response), response.get("command", ""))
+                if not _is_unfinished(response):
+                    command = response.get("command", "")
+                    result = _complete_image_result(
+                        parse_response(json.dumps(response), command), command
+                    )
+                    if command in IMAGE_COMMANDS and result.get("success") is True:
+                        await self._deliver_image(
+                            remote, job_id, result, original_job.output_path if route else None
+                        )
                     if route is not None:
                         _clarify_required_document(original_job, result)
                     if Job(response.get("command", ""), {}).is_action:
@@ -1348,6 +1381,8 @@ class RevitChannel:
             check_addin_compatibility(job.command, instance)
             channel = RevitChannel(remote)
             channel._job_routes = self._job_routes
+            channel._job_images = self._job_images
+            channel._image_lock = self._image_lock
             try:
                 result = await channel._execute_serial(job, timeout_seconds, pickup_timeout_seconds)
             except ReadOnlyRefusedError as error:
@@ -1369,10 +1404,54 @@ class RevitChannel:
         finally:
             self._lock.release()
 
+    def _remember_image(self, job_id: str, local_path: str) -> None:
+        now = time.monotonic()
+        for expired in [
+            key for key, image in self._job_images.items() if now - image[1] >= JOB_RECORD_SECONDS
+        ]:
+            del self._job_images[expired]
+        self._job_images[job_id] = (local_path, now)
+
+    async def _deliver_image(
+        self, remote: RemoteHost, job_id: str, result: dict[str, Any], output_path: str | None
+    ) -> None:
+        """Move the image of a fetched job to this computer once; a repeated call returns the same path."""
+        from revit_model_mcp.artifact_download import preflight_artifact_target
+
+        async with self._image_lock:
+            try:
+                if (saved := self._job_images.get(job_id)) is not None:
+                    local_path: str | None = saved[0]
+                    if not Path(saved[0]).is_file():
+                        raise ImageUnavailableError(
+                            f"The image was already saved to {local_path}, but that file is gone."
+                        )
+                else:
+                    try:
+                        # A failed move deletes the source image, so check the target first.
+                        preflight_artifact_target(output_path)
+                    except ValueError as error:
+                        raise RevitChannelError(
+                            f"{error} The image stays in Revit. Free that path, then call "
+                            f"revit_jobs(job_id='{job_id}') again."
+                        ) from error
+                    _, local_path = await remote.finish_job(job_id, [], True, output_path)
+                    if local_path is not None:
+                        self._remember_image(job_id, local_path)
+            except ImageUnavailableError as error:
+                result["partial"] = True
+                result["skipped"] = [
+                    *(result.get("skipped") or []),
+                    {"what": "image", "reason": str(error)},
+                ]
+                return
+        if local_path is not None:
+            result["data"]["localPath"] = local_path
+
     async def _execute_serial(
         self, job: Job, timeout_seconds: int, pickup_timeout_seconds: int
     ) -> dict[str, Any]:
-        if job.command in ("export-view", "capture-elements"):
+        if job.command in IMAGE_COMMANDS:
             from revit_model_mcp.artifact_download import preflight_artifact_target
 
             try:
@@ -1398,7 +1477,9 @@ class RevitChannel:
         job_id = job.payload.get("jobId") or uuid.uuid4().hex
         correlation_id = job.payload.get("correlationId") or job_id
         now = loop.time()
-        for expired in [key for key, route in self._job_routes.items() if now - route[2] >= 86400]:
+        for expired in [
+            key for key, route in self._job_routes.items() if now - route[2] >= JOB_RECORD_SECONDS
+        ]:
             del self._job_routes[expired]
         job = job.for_process(instance.get("processId"))
         self._job_routes[job_id] = (dict(instance), job, now)
@@ -1421,6 +1502,8 @@ class RevitChannel:
         result: dict[str, Any] | None = None
         latest_response: dict[str, Any] | None = None
         failure: BaseException | None = None
+        wait_error: Exception | None = None
+        status_checked = False
 
         if job.command in ACTION_COMMANDS:
             try:
@@ -1490,9 +1573,10 @@ class RevitChannel:
                 )
             except (ResultExpiredError, ReadOnlyRefusedError):
                 raise
-            except (RevitChannelError, TimeoutError):
-                if not background:
+            except (RevitChannelError, TimeoutError) as error:
+                if not background and not _is_wait_timeout(error):
                     raise
+                wait_error = error
                 response_name = None
             while response_name is not None:
                 # Progress writes reuse this file; cleanup must wait for a real result.
@@ -1503,9 +1587,10 @@ class RevitChannel:
                     )
                 except (ResultExpiredError, ReadOnlyRefusedError):
                     raise
-                except (RevitChannelError, TimeoutError):
-                    if not background:
+                except (RevitChannelError, TimeoutError) as error:
+                    if not background and not _is_wait_timeout(error):
                         raise
+                    wait_error = error
                     break
                 try:
                     envelope = load_answer(content)
@@ -1548,40 +1633,48 @@ class RevitChannel:
                     )
                 except (ResultExpiredError, ReadOnlyRefusedError):
                     raise
-                except (RevitChannelError, TimeoutError):
-                    if not background:
+                except (RevitChannelError, TimeoutError) as error:
+                    if not background and not _is_wait_timeout(error):
                         raise
+                    wait_error = error
                     response_name = None
 
-            if result is None and background:
-                # Recheck at the boundary: a completed result wins over the budget.
+            if result is None:
+                # Ask once by the exact ID: the job can be finished, or still running.
+                status_checked = True
+                response: dict[str, Any] | None = None
                 try:
-                    response = await asyncio.wait_for(self.remote.fetch_job(job_id), 1)
-                except (ResultExpiredError, ReadOnlyRefusedError):
-                    raise
-                except (RevitChannelError, TimeoutError):
+                    response = await asyncio.wait_for(
+                        self.remote.fetch_job(job_id), STATUS_CHECK_SECONDS
+                    )
+                except Exception as error:
+                    if background and isinstance(error, (ResultExpiredError, ReadOnlyRefusedError)):
+                        raise
+                    LOGGER.debug("Request %s: no job status after the wait: %s", job_id, error)
+                if response is not None:
+                    await current_progress_reporter().observe(response)
+                    validate_job_identity(response, instance)
+                unfinished = response is not None and _is_unfinished(response)
+                if unfinished or (response is None and background):
                     return running_job(
                         job_id,
-                        latest_response,
+                        latest_response if response is None else response,
                         job.payload.get("targetProcessId"),
                         instance,
                         job.payload.get("targetDocument"),
                         command=job.command,
                     )
-                await current_progress_reporter().observe(response)
-                validate_job_identity(response, instance)
-                if _is_intermediate_response(response):
-                    return running_job(
-                        job_id,
-                        response,
-                        job.payload.get("targetProcessId"),
-                        instance,
-                        job.payload.get("targetDocument"),
-                        command=job.command,
+                if response is not None and (background or response.get("command") == job.command):
+                    late = _complete_image_result(
+                        parse_response(json.dumps(response), job.command), job.command
                     )
-                return parse_response(json.dumps(response), job.command)
+                    if job.command in IMAGE_COMMANDS and late.get("success") is True:
+                        await self._deliver_image(self.remote, job_id, late, job.output_path)
+                    return late
 
             if result is None:
+                if wait_error is not None:
+                    raise wait_error
                 raise ResponseTimeoutError(
                     f"The add-in picked up jobId={job_id}, but no result for {job.command} appeared within {timeout_seconds} s. "
                     + (
@@ -1592,7 +1685,7 @@ class RevitChannel:
                     + f" Poll revit_jobs with job_id='{job_id}', process_id={job.payload.get('targetProcessId')}."
                 )
 
-            if job.command in ("export-view", "capture-elements") and result.get("success") is True:
+            if job.command in IMAGE_COMMANDS and result.get("success") is True:
                 content, local_path = await self.remote.finish_job(
                     response_name,
                     [temporary_name, response_name],
@@ -1603,6 +1696,7 @@ class RevitChannel:
                 result = _complete_image_result(parse_response(content, job.command), job.command)
                 if local_path is not None:
                     result["data"]["localPath"] = local_path
+                    self._remember_image(job_id, local_path)
         except (Exception, asyncio.CancelledError) as error:
             # Preserve the original failure until temporary-file cleanup finishes.
             failure = error
@@ -1645,13 +1739,16 @@ class RevitChannel:
             )
             and not (not job_prepared and getattr(failure, "before_send", False))
         ):
-            try:
-                recovered = await asyncio.wait_for(self.remote.fetch_job(job_id), 2)
-                validate_job_identity(recovered, instance)
-                if not _is_intermediate_response(recovered):
-                    return parse_response(json.dumps(recovered), job.command)
-            except Exception:
-                pass
+            if not status_checked:
+                try:
+                    recovered = await asyncio.wait_for(
+                        self.remote.fetch_job(job_id), STATUS_CHECK_SECONDS
+                    )
+                    validate_job_identity(recovered, instance)
+                    if not _is_intermediate_response(recovered):
+                        return parse_response(json.dumps(recovered), job.command)
+                except Exception:
+                    pass
             return {
                 "success": False,
                 "command": job.command,
@@ -1677,11 +1774,17 @@ class RevitChannel:
         return result
 
 
+def _is_wait_timeout(error: Exception) -> bool:
+    from revit_model_mcp.ssh_host import RemoteCommandTimeoutError
+
+    return isinstance(error, (TimeoutError, ResponseTimeoutError, RemoteCommandTimeoutError))
+
+
 def _complete_image_result(result: dict[str, Any], command: str) -> dict[str, Any]:
     data = result.get("data")
     elapsed_ms = result.get("elapsedMs")
     if (
-        command in ("export-view", "capture-elements")
+        command in IMAGE_COMMANDS
         and result.get("partial") is True
         and result.get("success") is False
         and isinstance(data, dict)
@@ -1694,6 +1797,12 @@ def _complete_image_result(result: dict[str, Any], command: str) -> dict[str, An
         result["success"] = True
         result.pop("partial")
     return result
+
+
+def _is_unfinished(response: dict[str, Any]) -> bool:
+    return _is_intermediate_response(response) or (
+        response.get("partial") is True and response.get("data") == "waiting_approval"
+    )
 
 
 def _is_intermediate_response(response: dict[str, Any]) -> bool:

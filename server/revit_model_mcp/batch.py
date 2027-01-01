@@ -283,6 +283,13 @@ def register_batch(mcp, host_provider, channel_provider) -> None:
             )
             if result.get("success") is False:
                 return redact_model_paths(with_error_code({**result, "command": "batch-start"}))
+            if result.get("status") == "running" and result.get("jobId"):
+                raise ToolError(
+                    f"The launch of batch {run_id} is still running in Revit as "
+                    f"jobId={result['jobId']}. Check it with revit_jobs(job_id='{result['jobId']}', "
+                    f"process_id={selected['processId']}), then call revit_batch_status. "
+                    "Do not start the batch again before that."
+                )
             if result.get("success") is not True:
                 raise ToolError("Supervisor launch failed.")
             return {

@@ -149,22 +149,36 @@ A request may carry `id`; its reply echoes it.
 | --- | --- |
 | `{"type":"hello","protocol":"pipe/1","clientId":"…","clientName":"…"}` | `{"type":"hello","instanceId","pid","revitVersion","addinVersion","protocolVersion","commands","documents"}` |
 | `{"type":"submit","job":{…}}` | `{"type":"submitted","jobId","state","position"}` |
-| `{"type":"status","jobId":"…"}` | `{"type":"status","jobId","state","position","result"}`; `result` only when finished |
+| `{"type":"status","jobId":"…","keep":true}` | `{"type":"status","jobId","state","position","result"}`; an unfinished job has no `result`, or a partial one |
 | `{"type":"cancel","jobId":"…"}` | `{"type":"cancel","jobId","cancelled","state","message"}` |
 
 `job` is the same JSON object as a file job, and its `clientId` must equal the `hello` client ID.
 For every job it submitted, a connection receives `{"type":"job","jobId","state","position"}` when the state changes.
 It then receives one final `{"type":"job","jobId","state","result"}` with `state` `done`, `failed` or `cancelled` and the command response in `result`.
 Failures return `{"type":"error","id","error","message"}`.
-Codes include `client_id_changed`, `client_id_required`, `client_mismatch`, `duplicate_job_id`, `hello_required`, `internal_error`, `invalid_job`, `invalid_message`, `job_id_required`, `job_required`, `message_rejected`, `not_found`, `queue_full`, `read_only`, `submission_failed`, `unknown_type` and `unsupported_protocol`. `queue_full` includes `retryAfterMs`.
+Codes include `client_id_changed`, `client_id_required`, `client_mismatch`, `duplicate_job_id`, `expired`, `hello_required`, `internal_error`, `invalid_job`, `invalid_message`, `job_id_required`, `job_required`, `message_rejected`, `not_found`, `queue_full`, `read_only`, `submission_failed`, `unknown_type` and `unsupported_protocol`. `queue_full` includes `retryAfterMs`.
 
 Pipe, HTTP and file jobs share one per-Revit scheduler.
-A disconnect cancels that connection's queued jobs; a running job, and above all a running action, always finishes.
-A client that reconnects with the same `clientId` can send `status` for its unfinished job to get the result and resume its pushes.
+A disconnect cancels the queued reads that this client submitted, unless their job ID was handed out in a running response; a running job, and above all a running action, always finishes.
+`keep` is optional. The server sends it when it can answer with a running response, and the add-in then keeps the queued job after a disconnect, so any server process can fetch the result later. An explicit `cancel` still works.
+An add-in without support for `keep` ignores it and cancels the queued read on disconnect.
+Any pipe client of the same Windows user can send `status` with the exact `jobId` to get the result and resume the pushes, even after an MCP server restart.
+The same rule applies to `cancel` for a queued read. Listing jobs does not show more than before.
+Pack jobs are different: only the client that submitted them can read or cancel them.
+`expired` means that Revit had the job but no longer keeps its result; `not_found` means that the ID is unknown.
 Completed read results expire ten minutes after completion, action results after 24 hours; see [result retention](#result-retention).
 `capture-elements` downloads one PNG through the same `data.fileName` artifact mechanism as `export-view` over local, pipe and SSH transports.
 It is unavailable over HTTP and returns `element snapshots need the local or SSH transport`; `/views/{name}/image` is unchanged.
 `revit_export_view` over the pipe moves the PNG from `ROOT\instances\<pid>\` to `output_path` or a new temporary directory.
+
+### Images of finished jobs
+
+When an `export-view` or `capture-elements` job outlives its wait, `revit_jobs` returns its result with the image in `data.localPath`, like a direct call.
+The image goes to the original `output_path` when the same server process started the job, and to a new temporary directory otherwise.
+It is moved once. A repeated call in the same server process returns the same path; another server process reports in `skipped` that the image was already taken.
+If `output_path` is occupied by then, the call fails and the image stays in Revit until the path is free.
+Over HTTP, only the server process that started the export can download the image.
+The file channel, including SSH, keeps results by ID only for actions, so a read or an image that outlives its wait there still ends with a timeout error.
 
 ## HTTP configuration
 
@@ -229,7 +243,7 @@ The limits apply to results of every transport, because all transports share one
 ### Result retention
 
 Two different stores hold results, so two different times apply.
-The scheduler keeps completed read results in memory for ten minutes after completion; they also disappear when Revit exits.
+The scheduler keeps completed read results in memory for ten minutes after completion, however long the job ran; they also disappear when Revit exits.
 Action results stay in memory for 24 hours and are also written to `jobs/<jobId>.json` in the instance directory, so `revit_jobs` can fetch them after an MCP server restart.
 Request journals (`jobs/<jobId>.journal`) and cancellation markers expire with action results.
 The same cleanup pass removes expired files left by earlier add-in sessions; a journal without a result expires 24 hours after its last write.
@@ -242,6 +256,7 @@ A retry with an unknown or expired ID fails with `outcome_unknown` and the messa
 It does not execute the action.
 After journal removal and an add-in restart, the ID is unknown; clients must not label a repeated request as initial.
 The limits above can evict a result earlier.
+Over the pipe, an unavailable result returns the error `expired` in the same cases.
 Over HTTP, an unavailable result returns status 410 with `"error":"expired"` while its eviction remains in the bounded in-memory cache; otherwise status 404 means the ID is unknown, including after journal expiry and restart.
 
 `revit_jobs` without `job_id` returns at most 100 recent entries, newest first by completion or submission time.

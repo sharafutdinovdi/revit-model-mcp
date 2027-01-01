@@ -946,3 +946,12 @@ async def test_redacted_fetch_preserves_distinct_live_history_keys(boundary, tmp
         assert len(list((history / key).glob("*.json"))) == 2
     assert r"C:\one" not in json.dumps(result)
     assert r"C:\two" not in json.dumps(result)
+
+
+@pytest.mark.anyio
+async def test_start_names_the_job_of_an_unfinished_launch(boundary):
+    tools, host, channel = boundary
+    channel.execute = AsyncMock(return_value={"status": "running", "jobId": "a" * 32})
+    with pytest.raises(ToolError, match="still running in Revit as jobId=a") as error:
+        await tools["revit_batch_start"](paths=[r"C:\models\A.rvt"])
+    assert next(iter(host.runs)) in str(error.value)

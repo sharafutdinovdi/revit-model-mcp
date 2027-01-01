@@ -139,7 +139,10 @@ public sealed class CommandResponse<T>
 
     public static CommandResponse<T> ViewNotFound(string command, string view, long elapsedMs)
     {
-        return Fail(command, $"View '{view}' was not found. Use list-views to see available views.", elapsedMs);
+        var pendingHint = command == "export-view"
+            ? " The view may come from a job that is still running or waiting for confirmation; check it with revit_jobs."
+            : string.Empty;
+        return Fail(command, $"View '{view}' was not found. Use list-views to see available views.{pendingHint}", elapsedMs);
     }
 
     public static CommandResponse<T> ElementNotFound(string command, long id, long elapsedMs)

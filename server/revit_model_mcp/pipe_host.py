@@ -24,12 +24,14 @@ from revit_model_mcp.revit_channel import (
     ACTION_COMMANDS,
     CHANNEL_DIRECTORY,
     PACK_COMMANDS,
+    ImageUnavailableError,
     Job,
     JobPickupStatus,
     PolicyRefusedError,
     ReadOnlyRefusedError,
     RemoteHost,
     ResponseParseError,
+    ResultExpiredError,
     RevitChannelError,
     SubmissionRefusedError,
     TransportUnavailableError,
@@ -559,11 +561,18 @@ class PipeJobHost:
 
     async def fetch_job(self, job_id: str) -> dict[str, Any]:
         connection = await self._parent.connection(self._instance)
-        reply = await connection.request({"type": "status", "jobId": job_id})
+        # The caller can hand out a running receipt, so the job must outlive this connection.
+        reply = await connection.request({"type": "status", "jobId": job_id, "keep": True})
         if reply.get("type") == "error":
+            if reply.get("error") == "expired":
+                raise ResultExpiredError(str(reply.get("message")))
             raise _refusal_error(reply)
         result = reply.get("result")
         if isinstance(result, dict):
+            if reply.get("state") in FINISHED_STATES:
+                # finish_job takes the image of a fetched result from here.
+                self._job_id = job_id
+                self._result = json.dumps(result, ensure_ascii=False)
             await current_progress_reporter().observe({**reply, "data": result.get("data")})
             return result
         return {
@@ -703,6 +712,11 @@ class PipeJobHost:
         if root is None:
             raise RevitChannelError("The local channel directory is unknown; set LOCALAPPDATA.")
         source = root / "instances" / str(self._instance["processId"]) / name
+        if not source.is_file():
+            raise ImageUnavailableError(
+                "The image of this job was already taken from the Revit computer. "
+                "Export the view again if you do not have the file."
+            )
         try:
             target = (
                 confine_output(output_path)

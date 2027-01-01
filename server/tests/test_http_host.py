@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
@@ -170,7 +171,7 @@ def endpoint():
                 assert unquote(route.path) == "/views/Plan 東京 Δ / A #1/image"
                 assert parse_qs(route.query) == {
                     "pixel": ["1600"],
-                    "jobId": ["job-1"],
+                    "jobId": [state.get("image_job_id", "job-1")],
                     "document": ["Model"],
                 }
                 return self.reply(200, PNG, "image/png")
@@ -362,9 +363,41 @@ def test_pending_job_polls_without_resubmitting(endpoint):
 def test_timeout_keeps_late_job_id(endpoint):
     host, state = endpoint
     state.update(status=202, forever=True)
-    with pytest.raises(ResponseTimeoutError, match="/jobs/job-1"):
-        asyncio.run(RevitChannel(host).execute(Job.ping(), timeout_seconds=0.1))
+    with patch.object(HttpHost, "fetch_job", side_effect=RevitChannelError("Unknown.")):
+        with pytest.raises(ResponseTimeoutError, match="/jobs/job-1"):
+            asyncio.run(RevitChannel(host).execute(Job.ping(), timeout_seconds=0.1))
     assert sum(method == "POST" for method, _, _ in state["requests"]) == 1
+
+
+def test_timeout_of_a_running_job_returns_a_receipt(endpoint):
+    host, state = endpoint
+    state.update(status=202, forever=True)
+    result = asyncio.run(RevitChannel(host).execute(Job.ping(), timeout_seconds=0.1))
+    assert result["status"] == "running"
+    assert result["jobId"] == state["payload"]["jobId"]
+    assert sum(method == "POST" for method, _, _ in state["requests"]) == 1
+
+
+def test_image_of_a_late_export_is_downloaded_only_by_the_server_that_asked(endpoint, tmp_path):
+    host, state = endpoint
+    target = tmp_path / "late.png"
+    state.update(status=202, forever=True)
+    channel = RevitChannel(host)
+    job = Job.export_view("Plan 東京 Δ / A #1", output_path=str(target)).for_document("Model")
+    receipt = asyncio.run(channel.execute(job, timeout_seconds=0.1))
+    job_id = receipt["jobId"]
+    state["image_job_id"] = job_id
+    state["forever"] = False
+    fetch = Job("jobs", {"command": "jobs", "fetchJobId": job_id, "waitSeconds": 0})
+
+    result = asyncio.run(channel.execute(fetch))
+    assert result["data"]["localPath"] == str(target)
+    assert target.read_bytes() == PNG
+
+    other = HttpHost(host.host, "test-token")
+    result = asyncio.run(RevitChannel(other).execute(fetch))
+    assert "localPath" not in result["data"]
+    assert "Export the view again" in result["skipped"][0]["reason"]
 
 
 def test_image_download_round_trips_non_ascii_mixed_scripts_and_preserves_metadata(

@@ -37,7 +37,7 @@ flowchart LR
 2. If the heartbeat lists `pipe/1`, it opens `\\.\pipe\RevitModelMcp.<pid>` and sends `hello`; the reply must match the heartbeat `pid` and `instanceId`.
 3. The server sends `submit` with the job; the add-in queues it in the shared scheduler and requests an ExternalEvent.
 4. The add-in pushes state changes and one final message with the command response. Pipe threads never call the Revit API.
-5. On disconnect the add-in cancels that connection's queued jobs; a running job finishes, and a reconnected client can ask for its `status`.
+5. On disconnect the add-in cancels the queued reads that this client submitted, except those whose job ID was handed out in a running response; a running job finishes. Any client of the same Windows user can ask for the `status` of a job by its exact ID, except a pack job, which only its own client can read.
 
 ## File request lifecycle
 
@@ -110,6 +110,7 @@ A seventeenth queued job from one client returns `queue_full` with `retryAfterMs
 A pickup timeout leaves the pending job file in place.
 The job can execute after the caller receives that timeout.
 A response timeout means pickup occurred but no new response was found within the response budget.
+The server then asks for the job once by its ID. An unfinished job returns a running response with `jobId`; an unknown job keeps the timeout error, or `outcome_unknown` for an action.
 Network polling retries transient SSH and command timeout failures.
 Read-command failures become MCP tool errors.
 Action failures returned by the executor preserve their response object, including `error` and available action metadata.

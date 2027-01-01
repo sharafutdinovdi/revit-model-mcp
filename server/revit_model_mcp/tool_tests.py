@@ -20,7 +20,12 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError,
 
 from revit_model_mcp.atomic_write import write_new_file
 from revit_model_mcp.policy import POLICY_BLOCKED
-from revit_model_mcp.revit_channel import JobPickupTimeoutError, ResponseTimeoutError, load_answer
+from revit_model_mcp.revit_channel import (
+    JobPickupTimeoutError,
+    ResponseTimeoutError,
+    load_answer,
+    still_running_message,
+)
 
 MAX_CASES = 50
 MAX_STORED_BYTES = 65536
@@ -449,6 +454,8 @@ class ToolTestRunner:
             run = _Run(request, code, parse_cases(cases), document=document, process_id=process_id)
             return await self._target(run)
         response, originals = await self._capture("get-tool", name=name, process_id=process_id)
+        if (running := still_running_message(response)) is not None:
+            raise ToolError(running)
         if response.get("success") is not True:
             return response
         data = response.get("data") or {}

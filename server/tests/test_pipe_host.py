@@ -20,7 +20,14 @@ from revit_model_mcp.pipe_host import (
     PipeDisconnectedError,
     PipeJobHost,
 )
-from revit_model_mcp.revit_channel import CLIENT_ID, Job, RevitChannel
+from revit_model_mcp.revit_channel import (
+    CLIENT_ID,
+    Job,
+    ResultExpiredError,
+    RevitChannel,
+    RevitChannelError,
+    _client_id,
+)
 
 PID = 4242
 INSTANCE_ID = "0f8fad5bd9cb469fa16570867728950e"
@@ -136,6 +143,9 @@ class FakeRevit:
         self.drop_before_submitted_reply = drop_before_submitted_reply
         self.received: list[tuple[int, dict[str, Any]]] = []
         self.jobs: dict[str, dict[str, Any]] = {}
+        self.hold = False
+        self.data: dict[str, Any] | None = None
+        self.expired: set[str] = set()
         self.connections = 0
         self.port = 0
         self._server: asyncio.Server | None = None
@@ -213,6 +223,8 @@ class FakeRevit:
                         self.drop_after_submit -= 1
                         return
                     await send({"type": "job", "jobId": job["jobId"], "state": "running"})
+                    if self.hold:
+                        continue
                     await send(
                         {
                             "type": "job",
@@ -224,6 +236,16 @@ class FakeRevit:
                     if self.close_after_result:
                         return
                 elif kind == "status":
+                    if message["jobId"] in self.expired:
+                        await send(
+                            {
+                                "type": "error",
+                                "id": message["id"],
+                                "error": "expired",
+                                "message": "The result of this job expired.",
+                            }
+                        )
+                        continue
                     job = self.jobs.get(message["jobId"])
                     if job is None:
                         await send(
@@ -236,6 +258,16 @@ class FakeRevit:
                             }
                         )
                         continue
+                    if self.hold:
+                        await send(
+                            {
+                                "type": "status",
+                                "id": message["id"],
+                                "jobId": job["jobId"],
+                                "state": "running",
+                            }
+                        )
+                        continue
                     await send(
                         {
                             "type": "status",
@@ -243,7 +275,10 @@ class FakeRevit:
                             "jobId": job["jobId"],
                             "state": "done",
                             "position": 0,
-                            "result": self.result(job),
+                            "result": {
+                                **self.result(job),
+                                **({"data": self.data} if self.data is not None else {}),
+                            },
                         }
                     )
         finally:
@@ -416,6 +451,8 @@ def test_running_job_resumes_through_status_after_disconnect(tmp_path: Path) -> 
 
     assert result["success"] is True
     assert revit.messages(2) == ["hello", "status"]
+    # A status inside a normal wait hands out no receipt.
+    assert "keep" not in revit.received[-1][1]
     submitted = revit.received[1][1]["job"]["jobId"]
     assert revit.received[-1][1]["jobId"] == submitted
 
@@ -714,5 +751,151 @@ def test_action_pipe_disconnect_before_send_does_not_claim_acceptance():
         parent.connection.assert_not_awaited()
         connection.request.assert_awaited_once()
         connection.forget.assert_called_once_with(job_id)
+
+    asyncio.run(scenario())
+
+
+def _save_job() -> Job:
+    return Job(
+        "save-document",
+        {"command": "save-document", "targetDocument": "SampleModel"},
+    )
+
+
+def _jobs(job_id: str) -> Job:
+    return Job("jobs", {"command": "jobs", "fetchJobId": job_id, "waitSeconds": 0})
+
+
+def _reconnected(revit: FakeRevit, root: Path) -> RevitChannel:
+    """A new server process: no routes, no connections and its own client ID."""
+    host = LocalPipeHost(AsyncMock(), revit.connect, root)
+    host.fallback._discover_instances.side_effect = host.heartbeats
+    return RevitChannel(host)
+
+
+@pytest.mark.parametrize("has_output_path", [False, True])
+def test_export_view_that_outlives_its_wait_is_finished_by_revit_jobs(tmp_path, has_output_path):
+    write_heartbeat(tmp_path, [PIPE_PROTOCOL, "file/2"])
+    source = tmp_path / "instances" / str(PID) / "view.png"
+    target = tmp_path / "out" / "plan.png"
+
+    async def scenario():
+        async with FakeRevit() as revit:
+            revit.commands = ["export-view", "jobs/persisted"]
+            revit.hold = True
+            first = _reconnected(revit, tmp_path)
+            receipt = await first.execute(
+                Job.export_view("Plan", output_path=str(target) if has_output_path else None),
+                timeout_seconds=1,
+            )
+            assert receipt["status"] == "running"
+            assert "may already have changed" not in receipt["message"]
+            assert "confirmToken" not in receipt["message"]
+            job_id = receipt["jobId"]
+
+            revit.hold = False
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"png")
+            revit.data = {"fileName": "view.png", "width": 1600}
+            second = _reconnected(revit, tmp_path)
+            # The server that started the export still knows the requested path.
+            reader = first if has_output_path else second
+            token = _client_id.set("b" * 32)
+            try:
+                result = await reader.execute(_jobs(job_id))
+                repeated = await reader.execute(_jobs(job_id))
+                other = await _reconnected(revit, tmp_path).execute(_jobs(job_id))
+            finally:
+                _client_id.reset(token)
+            return result, repeated, other, revit
+
+    result, repeated, other, revit = asyncio.run(scenario())
+
+    saved = Path(result["data"]["localPath"])
+    assert saved.read_bytes() == b"png"
+    if has_output_path:
+        assert saved == target
+    assert not source.exists()
+    assert repeated["data"]["localPath"] == str(saved)
+    assert "localPath" not in other["data"]
+    assert other["partial"] is True
+    assert "already taken" in other["skipped"][0]["reason"]
+    assert [message["type"] for _, message in revit.received].count("submit") == 1
+
+
+def test_occupied_output_path_keeps_the_image_for_a_later_poll(tmp_path):
+    write_heartbeat(tmp_path, [PIPE_PROTOCOL, "file/2"])
+    source = tmp_path / "instances" / str(PID) / "view.png"
+    target = tmp_path / "plan.png"
+
+    async def scenario():
+        async with FakeRevit() as revit:
+            revit.commands = ["export-view"]
+            revit.hold = True
+            channel = _reconnected(revit, tmp_path)
+            receipt = await channel.execute(
+                Job.export_view("Plan", output_path=str(target)), timeout_seconds=1
+            )
+            revit.hold = False
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"png")
+            revit.data = {"fileName": "view.png"}
+            target.write_bytes(b"other")
+            with pytest.raises(RevitChannelError, match="stays in Revit"):
+                await channel.execute(_jobs(receipt["jobId"]))
+            assert source.read_bytes() == b"png"
+            target.unlink()
+            return await channel.execute(_jobs(receipt["jobId"]))
+
+    assert asyncio.run(scenario())["data"]["localPath"] == str(target)
+    assert target.read_bytes() == b"png"
+
+
+def test_save_that_outlives_its_wait_returns_a_running_receipt(tmp_path):
+    write_heartbeat(tmp_path, [PIPE_PROTOCOL, "file/2"])
+
+    async def scenario():
+        async with FakeRevit() as revit:
+            revit.commands = ["save-document"]
+            revit.hold = True
+            result = await _reconnected(revit, tmp_path).execute(_save_job(), timeout_seconds=1)
+            return result, revit
+
+    result, revit = asyncio.run(scenario())
+    assert result["status"] == "running"
+    assert result["jobId"] == revit.received[1][1]["job"]["jobId"]
+    assert "may already have changed the model" in result["message"]
+    assert "confirmToken" in result["message"]
+    assert revit.messages(1) == ["hello", "submit", "status"]
+    # Without this the add-in cancels a queued read when this server process exits.
+    assert revit.received[-1][1]["keep"] is True
+
+
+def test_confirmation_request_is_fetched_through_revit_jobs(tmp_path):
+    write_heartbeat(tmp_path, [PIPE_PROTOCOL, "file/2"])
+
+    async def scenario():
+        async with FakeRevit() as revit:
+            revit.commands = ["save-document"]
+            revit.hold = True
+            channel = _reconnected(revit, tmp_path)
+            receipt = await channel.execute(_save_job(), timeout_seconds=1)
+            revit.hold = False
+            revit.data = {"needsConfirmation": True, "confirmToken": "token-1"}
+            return await _reconnected(revit, tmp_path).execute(_jobs(receipt["jobId"]))
+
+    result = asyncio.run(scenario())
+    assert result["command"] == "save-document"
+    assert result["data"]["confirmToken"] == "token-1"
+
+
+def test_expired_pipe_job_is_reported_as_expired(tmp_path):
+    write_heartbeat(tmp_path, [PIPE_PROTOCOL, "file/2"])
+
+    async def scenario():
+        async with FakeRevit() as revit:
+            revit.expired.add("a" * 32)
+            with pytest.raises(ResultExpiredError, match="expired"):
+                await _reconnected(revit, tmp_path).execute(_jobs("a" * 32))
 
     asyncio.run(scenario())

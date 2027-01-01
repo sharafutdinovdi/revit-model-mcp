@@ -58,6 +58,7 @@ from revit_model_mcp.revit_channel import (
     RevitChannelError,
     current_client_id,
     select_instance,
+    still_running_message,
     with_client_identity,
 )
 
@@ -193,6 +194,8 @@ class PackTools:
 
     async def transfer_command(self, target: Target, route: str, **payload) -> Result:
         result = await self.send(target, route, **payload)
+        if (running := still_running_message(result)) is not None:
+            raise ToolError(running)
         if result.get("success") is not True:
             raise ToolError(result.get("message") or "The managed transfer was refused.")
         return response_data(result)

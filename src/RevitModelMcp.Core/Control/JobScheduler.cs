@@ -342,7 +342,7 @@ public sealed class JobScheduler
                 return new(true, entry.State, "Cancellation requested; cooperating operations stop at their next cancellation point. Scripts and tagging roll back at that point or on return. Process-models stops before the next model; completed models stay committed.");
             }
             return new(false, entry.State, entry.State == JobState.Running
-                ? "A running command cannot be interrupted; it will finish."
+                ? "A running command cannot be interrupted from outside Revit. It will finish, and its result stays available through revit_jobs."
                 : "Job has already finished.");
         }
     }
@@ -370,6 +370,38 @@ public sealed class JobScheduler
             return _jobs.TryGetValue(jobId, out var entry) ? Snapshot(entry) : null;
         }
     }
+
+    /// <summary>
+    /// The job as one caller may read it. The exact ID is enough, but a pack job is visible only to its own client.
+    /// With <paramref name="keep"/> the caller may hand out the ID as a receipt, so a later disconnect no longer cancels the job.
+    /// </summary>
+    public ScheduledJob? StatusFor(string jobId, string? clientId, bool keep = false)
+    {
+        lock (_sync)
+        {
+            if (Status(jobId) is not { } job || job.ClientId != clientId && ControlExecutionPolicy.IsPackCommand(job.Command)) return null;
+            if (keep) _jobs[jobId].Kept = true;
+            return job;
+        }
+    }
+
+    /// <summary>True for a queued read of this client whose ID was never handed out as a receipt.</summary>
+    public bool CancelsOnDisconnect(string jobId, string clientId)
+    {
+        lock (_sync)
+            return _jobs.TryGetValue(jobId, out var entry) && entry.ClientId == clientId && !entry.Kept &&
+                   entry.State is (JobState.Queued or JobState.WaitingRevit) &&
+                   !IsDurable(entry.Command) && !ControlExecutionPolicy.IsPackCommand(entry.Command);
+    }
+
+    /// <summary>
+    /// The client to cancel a job as. The exact ID is enough to cancel another client's read.
+    /// Actions and pack jobs keep their own rules in <see cref="Cancel"/>.
+    /// </summary>
+    public string CancellingClient(string jobId, string clientId) =>
+        Status(jobId) is { } job && !IsDurable(job.Command) && !ControlExecutionPolicy.IsPackCommand(job.Command)
+            ? job.ClientId
+            : clientId;
 
     public IReadOnlyList<ScheduledJob> ActiveJobs()
     {
@@ -667,5 +699,6 @@ public sealed class JobScheduler
         public string? Result { get; set; }
         public bool CancelRequested { get; set; }
         public bool CanCancel { get; set; }
+        public bool Kept { get; set; }
     }
 }

@@ -52,6 +52,16 @@ public sealed class PipeProtocolTests
     }
 
     [Test]
+    [Arguments("{\"type\":\"status\",\"jobId\":\"j1\"}", null)]
+    [Arguments("{\"type\":\"status\",\"jobId\":\"j1\",\"keep\":true,\"later\":1}", true)]
+    public async Task StatusKeepIsOptionalAndUnknownFieldsAreIgnored(string line, bool? keep)
+    {
+        var parsed = PipeProtocol.Parse(line);
+        await Assert.That(parsed.Keep).IsEqualTo(keep);
+        await Assert.That(PipeProtocol.Parse(PipeProtocol.Serialize(parsed)).Keep).IsEqualTo(keep);
+    }
+
+    [Test]
     [Arguments(null)]
     [Arguments("{\"steps\":{\"completed\":1,\"total\":3,\"current\":\"move\"}}")]
     public async Task JobProgressRoundTrips(string? progress)

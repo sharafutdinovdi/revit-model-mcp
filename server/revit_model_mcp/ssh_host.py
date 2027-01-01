@@ -39,6 +39,7 @@ from revit_model_mcp.revit_channel import (
     matching_instances,
     resolve_document_selector,
     select_instance,
+    still_running_message,
 )
 
 RELAY_CONNECTION_LIMIT = 5
@@ -493,7 +494,11 @@ class SshPowerShellHost:
 
         async def confirm() -> None:
             job = Job("ping", {"command": "ping", "targetProcessId": self._instance["processId"]})
-            await RevitChannel(self)._execute_serial(job, resolved_timeout, resolved_timeout)
+            result = await RevitChannel(self)._execute_serial(
+                job, resolved_timeout, resolved_timeout
+            )
+            if (running := still_running_message(result)) is not None:
+                raise RevitChannelError(running)
             await self._verify_identity()
 
         try:
@@ -544,7 +549,10 @@ class SshPowerShellHost:
         ):
             return {
                 "cancelled": False,
-                "message": "The command cannot be interrupted or has already finished.",
+                "message": "This command cannot be interrupted from outside Revit. It will finish, "
+                "and its result stays available through revit_jobs."
+                if response.get("partial") is True
+                else "Job has already finished.",
             }
         await self._run(
             _READ_ONLY_GATE_SCRIPT + f"$jobs = Join-Path ({self._directory}) 'jobs'; "
