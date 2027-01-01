@@ -265,7 +265,10 @@ PathFileAction CheckProgramDataFolderMessageAction() =>
 // WixSharp writes Secure of a registry property only as a raw attribute; the install sequence needs the value the UI sequence found.
 Property CommandPromptPolicyProperty() =>
     new RegValueProperty(InstallerScripts.CommandPromptPolicyProperty, RegistryHive.CurrentUser,
-        @"Software\Policies\Microsoft\Windows\System", "DisableCMD", "") { AttributesDefinition = "Secure=yes" };
+        @"Software\Policies\Microsoft\Windows\System", "DisableCMD", "")
+    {
+        AttributesDefinition = "Secure=yes"
+    };
 
 // Stops an install, upgrade or repair while an AI app runs the bundled server from the folder this package writes to.
 // It sits between CostFinalize, which resolves the folder, and InstallValidate, so it comes before the Windows Installer
