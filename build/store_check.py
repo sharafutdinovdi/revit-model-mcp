@@ -44,7 +44,10 @@ FORBIDDEN = (
     b"api.github.com",
     b"github.com/sharafutdinovdi/revit-model-mcp/releases",
     b"pypi.org",
+    b"raw.githubusercontent.com/sharafutdinovdi/revit-model-mcp-packs",
+    b"REVIT_MCP_PACK_CATALOG_URL",
 )
+STORE_EXCLUDED_MODULES = ("updates", "pack_catalog")
 
 
 def store_source(text: str, store: bool = True) -> str:
@@ -171,6 +174,10 @@ def check_manifest(manifest: dict, registry: list[dict]) -> list[str]:
     live = {tool["name"]: tool for tool in registry}
     if not names or len(names) != len(set(names)) or set(names) != set(live):
         errors.append("Manifest tools differ from live registry")
+    text = json.dumps(manifest)
+    for name in ("revit_catalog_packs", "catalog_pack_id"):
+        if name in text:
+            errors.append(f"Manifest offers the online pack catalog: {name}")
     for tool in tools:
         name = tool["name"]
         annotations = tool.get("annotations", {})
@@ -205,6 +212,8 @@ def check_bytes(data: bytes, name: str) -> list[str]:
         rb"(?<![a-z0-9_.-])api\.github\.com(?![a-z0-9_.-])",
         rb"(?<![a-z0-9_.-])pypi\.org(?![a-z0-9_.-])",
         rb"(?<![a-z0-9_.-])github\.com/[a-z0-9_.-]+/[a-z0-9_.-]+/releases(?=[/?#\s\x00]|$)",
+        rb"(?<![a-z0-9_.-])revit-model-mcp-packs(?![a-z0-9_.-])",
+        rb"revit_mcp_pack_catalog_url",
     )
     texts = [data.lower()]
     for offset in (0, 1):
@@ -245,8 +254,8 @@ def check_archive(path: Path) -> list[str]:
         if name.startswith("PYZ"):
             pyz = archive.open_embedded_archive(name)
             for module in pyz.toc:
-                if module == "revit_model_mcp.updates":
-                    errors.append("Packaged server update module")
+                if module.removeprefix("revit_model_mcp.") in STORE_EXCLUDED_MODULES:
+                    errors.append(f"Packaged server module: {module}")
                 code = pyz.extract(module)
                 if isinstance(code, types.CodeType):
                     errors.extend(check_bytes(code_bytes(code), module))
@@ -278,9 +287,10 @@ def check_folder(folder: Path) -> list[str]:
     for path in folder.rglob("settings.json"):
         if "updateCheck" in json.loads(path.read_text(encoding="utf-8")):
             errors.append(f"Store settings contains updateCheck: {path}")
-    for path in folder.rglob("updates.py*"):
-        if "revit_model_mcp" in path.parts:
-            errors.append(f"Packaged update module: {path}")
+    for module in STORE_EXCLUDED_MODULES:
+        for path in folder.rglob(f"{module}.py*"):
+            if "revit_model_mcp" in path.parts:
+                errors.append(f"Packaged server module: {path}")
     return errors
 
 
@@ -304,6 +314,9 @@ def main() -> None:
         errors = check_folder(folder) + check_sources(args.source_root)
         if args.registry_source:
             sys.path.insert(0, str(args.source_root / "server"))
+            import revit_model_mcp
+
+            revit_model_mcp.CHANNEL = "store"
             from revit_model_mcp.server import mcp
 
             registry = [

@@ -47,6 +47,27 @@ public sealed class LocalDataCleanupTests
     }
 
     [Test]
+    public async Task Inspect_CountsRevitFilesOnlyInTheLocalsAndNewFolders()
+    {
+        var root = NewRoot();
+        try
+        {
+            Populate(root);
+            await Assert.That(LocalDataCleanup.Inspect(root).RevitFileCount).IsEqualTo(0);
+            foreach (var file in new[] { "locals/Tower_user.rvt", "locals/Tower_backup/Tower.RVT", "locals/readme.txt", "new/Project.rvt", "new/Door.rfa", "other/Sample.rvt" })
+            {
+                var path = Path.Combine(root, "RevitModelMcp", file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "x");
+            }
+            var inspection = LocalDataCleanup.Inspect(root);
+            await Assert.That(inspection.RevitFileCount).IsEqualTo(4);
+            await Assert.That(inspection.FileCount).IsEqualTo(10);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Test]
     public async Task Clear_RemovesBothFoldersWithNestedContent()
     {
         var root = NewRoot();

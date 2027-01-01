@@ -16,8 +16,9 @@ cd server && uv run python ../build/tool_manifest.py --check
 The same command writes the [Tool arguments](tools.md#tool-arguments) section of `docs/tools.md` between its markers. Text outside the markers stays as written.
 `--check` fails when the committed manifest or that section is stale.
 
-`--managed` writes the manifest for the managed install variant to `output/tool-manifest-managed.json`, or to `--output`. That variant has no external endpoints, because the add-in makes no update check and the server runs with `REVIT_MCP_NO_UPDATE_CHECK=1`. The committed file describes the regular build.
-`--export-snake-case PATH` writes the Autodesk MCP manifest fields (`mcp_manifest_version`, `app_model`, `mcp_spec_version`, `server`, `tools`, `resources`, `prompts`, `external_endpoints`, `autodesk_apis_used`, `ai_llm_providers`) to PATH. The release workflow runs it with `--managed` for the store build, which excludes update code and declares optional user-configured workstation transports, and attaches `revit-model-mcp-<version>-store.mcp-manifest.json`.
+`--managed` writes the manifest for the managed install variant to `output/tool-manifest-managed.json`, or to `--output`. That variant lists only the host of the online pack catalog, because the add-in makes no update check and the server runs with `REVIT_MCP_NO_UPDATE_CHECK=1`. The committed file describes the regular build.
+`--store` writes the manifest for the Autodesk App Store build to `output/tool-manifest-store.json`, or to `--output`. It reads the store tool registry, which has no online pack catalog, and it has no external endpoints.
+`--export-snake-case PATH` writes the Autodesk MCP manifest fields (`mcp_manifest_version`, `app_model`, `mcp_spec_version`, `server`, `tools`, `resources`, `prompts`, `external_endpoints`, `autodesk_apis_used`, `ai_llm_providers`) to PATH. The release workflow runs it with `--store` for the store build, which excludes update code and the online pack catalog and declares optional user-configured workstation transports, and attaches `revit-model-mcp-<version>-store.mcp-manifest.json`.
 Each tool in the store export includes `inputSchema` and annotations as the server advertises them.
 The export declares stdio and named pipe defaults, optional loopback HTTP, and user-configured SSH.
 `confirm_token` is a two-step handshake with the AI app.
@@ -100,7 +101,7 @@ foreach ($year in '22', '23', '24', '25', '26', '27') {
 $env:Bundle__Store = 'true'
 dotnet run --project build -- bundle
 Remove-Item Env:Bundle__Store
-uv run --frozen --directory server python ../build/tool_manifest.py --managed --export-snake-case ../output/store.mcp-manifest.json
+uv run --frozen --directory server python ../build/tool_manifest.py --store --export-snake-case ../output/store.mcp-manifest.json
 ```
 
 On Windows, run `output/server-exe/venv/Scripts/python.exe build/store_check.py output/revit-model-mcp-<version>-store.bundle.zip --manifest output/store.mcp-manifest.json` from the repository root.

@@ -16,6 +16,7 @@ Model A: the server runs on the user's machine. It is a Python process that the 
 | Transport | `stdio` |
 | Latest MCP specification version | `2026-07-28` |
 | Tools | 97 (39 read-only, 58 modifying) |
+| Tools in the store build | 96 (38 read-only, 58 modifying), without `revit_catalog_packs` |
 | Resources | 1 (`revit://guides/coordinator`) |
 | Prompts | 7 |
 
@@ -50,7 +51,7 @@ These in-memory transport tests do not establish compatibility with a released c
 
 ## External endpoints
 
-All requests are HTTPS, carry no model data, and can be turned off. The Autodesk Marketplace build uses the update channel `store` and the bundled server executable: updates come from the store, the add-in does not check GitHub or download an installer, and the server makes no PyPI request. The store build makes no automatic update or telemetry requests. User-opened help links, configured HTTP or SSH workstation connections, and administrator-enabled C# can use the network. Its tool manifest declares no external endpoints.
+All requests are HTTPS and carry no model data. Update checks can be turned off; the pack catalog is read only on request. The Autodesk Marketplace build uses the update channel `store` and the bundled server executable: updates come from the store, the add-in does not check GitHub or download an installer, and the server makes no PyPI request. The store build makes no automatic update or telemetry requests. User-opened help links, configured HTTP or SSH workstation connections, and C# that you or an administrator turned on can use the network. Its tool manifest declares no external endpoints.
 
 | Domain | Component | Purpose | Present in the store build |
 | --- | --- | --- | --- |
@@ -58,13 +59,14 @@ All requests are HTTPS, carry no model data, and can be turned off. The Autodesk
 | `github.com`, `release-assets.githubusercontent.com` | Add-in | Release MSI and checksum download for per-user installs | No |
 | `pypi.org` | Python server | Optional check for a newer server release | No (the bundled executable never checks) |
 | `pypi.org`, `files.pythonhosted.org` | uv launcher | Package download when the server starts for the first time | No (the store build does not use the uv launcher) |
+| `raw.githubusercontent.com` | Add-in, Python server | Online pack catalog and the pack files it lists, only when the user or the AI app asks | No (packs install from a file) |
 
-Enabled C# and user-configured connections can contact other domains. The committed manifest lists the domains of the regular build; the managed manifest (`--managed`) has none, and the release workflow attaches the store export `revit-model-mcp-<version>-store.mcp-manifest.json`, made from the managed manifest with `--export-snake-case`, with `external_endpoints` and `ai_llm_providers` empty. See the [full table](admin/security-whitepaper.md#outbound-network).
+Enabled C# and user-configured connections can contact other domains. The committed manifest lists the domains of the regular build; the managed manifest (`--managed`) lists only the pack catalog host, and the release workflow attaches the store export `revit-model-mcp-<version>-store.mcp-manifest.json`, made from the store tool registry with `--store --export-snake-case`, with `external_endpoints` and `ai_llm_providers` empty. See the [full table](admin/security-whitepaper.md#outbound-network).
 Each tool in the store export includes the server's advertised `inputSchema` and annotations.
 
 ## Code execution in the store build
 
-In the store channel, only an administrator can enable C# execution with the ExecuteCode machine policy set to confirm. The user executeCode value in settings.json is ignored. revit_ping reports executeCodeSource as policy or store-default. GitHub builds keep their existing behavior. A dry run of C# is refused by the same gate. Saved C# through `revit_run_tool`, including read mode, and process-model code steps use this gate too. confirm_token is a two-step handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog. The token does not prove human approval.
+In the store channel, C# execution is off by default. The **Code** switch on the Model MCP tab turns it on for the current Revit session. Each request from the AI app then waits for an approval click in Revit; requests over HTTP and from batch workers are refused. An administrator can enable C# for the computer with the ExecuteCode machine policy set to confirm. Requests from the AI app then use the `confirm_token` handshake, without a click in Revit. C# steps in `revit_process_models` need that policy. The user executeCode value in settings.json is ignored. revit_ping reports executeCodeSource as policy, session or store-default. GitHub builds keep their existing behavior. A dry run of C# is refused by the same gate. Saved C# through `revit_run_tool`, including read mode, and process-model code steps use this gate too. confirm_token is a two-step handshake with the AI app. The AI app is expected to show the action to you; Model MCP does not show its own dialog for it. The token does not prove human approval.
 
 ## Autodesk data access
 

@@ -31,10 +31,58 @@ def registry():
     ]
 
 
-def test_store_manifest_and_annotations():
-    tools, live = registry()
-    built = GENERATOR["build_manifest"](tools, [], [], managed=True)
-    exported = GENERATOR["export_snake_case"](built, tools)
+def stage_store(folder):
+    package = folder / "revit_model_mcp"
+    shutil.copytree(
+        ROOT / "server/revit_model_mcp", package, ignore=shutil.ignore_patterns("__pycache__")
+    )
+    init = package / "__init__.py"
+    init.write_text(init.read_text().replace('CHANNEL = "github"', 'CHANNEL = "store"'))
+    for module in CHECK["STORE_EXCLUDED_MODULES"]:
+        (package / f"{module}.py").unlink()
+    return folder
+
+
+def run_store(folder, *arguments):
+    return subprocess.run(
+        [sys.executable, *arguments],
+        cwd=folder,
+        env={**os.environ, "PYTHONPATH": str(folder)},
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    ).stdout
+
+
+@pytest.fixture(scope="module")
+def store_export(tmp_path_factory):
+    """The exported store manifest as text, and the tools the staged store server reports."""
+    folder = tmp_path_factory.mktemp("store")
+    output = folder / "store.mcp-manifest.json"
+    subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "build/tool_manifest.py"),
+            "--store",
+            "--export-snake-case",
+            str(output),
+        ],
+        cwd=ROOT / "server",
+        capture_output=True,
+        check=True,
+        timeout=60,
+    )
+    stage_store(folder)
+    live = json.loads(run_store(folder, "-m", "revit_model_mcp.server", "--tool-manifest"))
+    return output.read_text(encoding="utf-8"), live["tools"]
+
+
+def test_store_manifest_and_annotations(store_export):
+    exported, live = json.loads(store_export[0]), store_export[1]
+    assert len(exported["tools"]) == 96
+    assert sum(tool["annotations"]["readOnlyHint"] for tool in exported["tools"]) == 38
+    assert exported["external_endpoints"] == []
     assert CHECK["check_manifest"](exported, live) == []
     for tool in live:
         if tool["name"] in CHECK["FILE_WRITERS"]:
@@ -43,11 +91,8 @@ def test_store_manifest_and_annotations():
 
 
 @pytest.mark.parametrize("failure", ["missing", "read_only", "registry", "schema", "transports"])
-def test_manifest_failures(failure):
-    tools, live = registry()
-    exported = GENERATOR["export_snake_case"](
-        GENERATOR["build_manifest"](tools, [], [], managed=True), tools
-    )
+def test_manifest_failures(failure, store_export):
+    exported, live = json.loads(store_export[0]), store_export[1]
     tool = next(tool for tool in exported["tools"] if tool["name"] == "revit_export_view")
     if failure == "missing":
         del tool["annotations"]
@@ -60,6 +105,55 @@ def test_manifest_failures(failure):
     else:
         del exported["server"]["transports"]
     assert CHECK["check_manifest"](exported, live)
+
+
+@pytest.mark.parametrize("leak", ["revit_catalog_packs", "catalog_pack_id"])
+def test_manifest_with_the_online_catalog_is_refused(leak, store_export):
+    exported, live = json.loads(store_export[0]), store_export[1]
+    if leak == "revit_catalog_packs":
+        extra = {**live[0], "name": leak}
+        exported["tools"].append(extra)
+        live = [*live, extra]
+    else:
+        tool = next(tool for tool in exported["tools"] if tool["name"] == "revit_install_pack")
+        tool["inputSchema"]["properties"][leak] = {"type": "string"}
+        live = exported["tools"]
+    assert CHECK["check_manifest"](exported, live) == [
+        f"Manifest offers the online pack catalog: {leak}"
+    ]
+
+
+def test_github_manifest_is_refused_for_the_store():
+    tools, live = registry()
+    exported = GENERATOR["export_snake_case"](
+        GENERATOR["build_manifest"](tools, [], [], managed=True), tools
+    )
+    errors = CHECK["check_manifest"](exported, live)
+    assert "Manifest offers the online pack catalog: revit_catalog_packs" in errors
+    assert "Manifest offers the online pack catalog: catalog_pack_id" in errors
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16-le"])
+def test_catalog_repository_is_refused_and_other_raw_files_are_not(encoding):
+    repository = "https://github.com/sharafutdinovdi/revit-model-mcp-packs"
+    assert CHECK["check_bytes"](repository.encode(encoding), "fixture.dll")
+    for url in (
+        "https://raw.githubusercontent.com/example/project/main/readme.md",
+        "https://github.com/sharafutdinovdi/revit-model-mcp",
+    ):
+        assert CHECK["check_bytes"](url.encode(encoding), "fixture.dll") == []
+
+
+@pytest.mark.parametrize("module", CHECK["STORE_EXCLUDED_MODULES"])
+def test_packaged_internet_modules_are_refused(tmp_path, module):
+    (tmp_path / "RevitModelMcp.dll").write_bytes(b"store fixture")
+    (tmp_path / "RevitModelMcp.BatchSupervisor.exe").write_bytes(b"supervisor fixture")
+    package = tmp_path / "revit_model_mcp"
+    package.mkdir()
+    (package / f"{module}.pyc").write_bytes(b"")
+    assert CHECK["check_folder"](tmp_path) == [
+        f"Packaged server module: {package / f'{module}.pyc'}"
+    ]
 
 
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-16-le"])
@@ -131,14 +225,7 @@ def test_publish_fixtures(tmp_path):
 
 @pytest.fixture
 def staged_store(tmp_path):
-    package = tmp_path / "revit_model_mcp"
-    shutil.copytree(
-        ROOT / "server/revit_model_mcp", package, ignore=shutil.ignore_patterns("__pycache__")
-    )
-    init = package / "__init__.py"
-    init.write_text(init.read_text().replace('CHANNEL = "github"', 'CHANNEL = "store"'))
-    (package / "updates.py").unlink()
-    return tmp_path
+    return stage_store(tmp_path)
 
 
 def test_store_registry_import_without_update_module(staged_store):
@@ -153,7 +240,27 @@ def test_store_registry_import_without_update_module(staged_store):
     )
     actual = json.loads(result.stdout)
     assert actual["channel"] == "store"
-    assert {tool["name"] for tool in actual["tools"]} == {tool.name for tool in registry()[0]}
+    assert {tool["name"] for tool in actual["tools"]} == {tool.name for tool in registry()[0]} - {
+        "revit_catalog_packs"
+    }
+
+
+def test_store_server_has_no_pack_catalog(staged_store):
+    for path in (staged_store / "revit_model_mcp").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        assert "revit-model-mcp-packs" not in text, path.name
+        assert "REVIT_MCP_PACK_CATALOG_URL" not in text, path.name
+    sets = json.loads(
+        run_store(
+            staged_store,
+            "-c",
+            "import json; from revit_model_mcp.packs import PACK_TOOLS; "
+            "from revit_model_mcp.toolsets import TOOLSETS, select_tools; "
+            "print(json.dumps([sorted(PACK_TOOLS), TOOLSETS['core'], sorted(select_tools('all'))]))",
+        )
+    )
+    assert all(tools and "revit_catalog_packs" not in tools for tools in sets)
+    assert len(sets[2]) == 96
 
 
 def test_store_server_has_no_update_names(staged_store):
@@ -182,9 +289,25 @@ print(ListToolsResult(tools=tools).model_dump_json(by_alias=True, exclude_none=T
     )
     from mcp.types import ListToolsResult
 
-    regular = ListToolsResult(tools=registry()[0]).model_dump_json(by_alias=True, exclude_none=True)
+    regular = json.loads(
+        ListToolsResult(tools=registry()[0]).model_dump_json(by_alias=True, exclude_none=True)
+    )["tools"]
     actual = result.stdout.rstrip("\n")
-    assert actual == regular
+    store = json.loads(actual)["tools"]
+    expected = [tool for tool in regular if tool["name"] != "revit_catalog_packs"]
+    assert [tool["name"] for tool in store] == [tool["name"] for tool in expected]
+    for left, right in zip(store, expected, strict=True):
+        if left["name"] == "revit_install_pack":
+            schema = left["inputSchema"]
+            assert schema["properties"].keys() == right["inputSchema"]["properties"].keys() - {
+                "catalog_pack_id"
+            }
+            assert schema["required"] == ["file", "sha256"]
+            assert left["annotations"] == right["annotations"]
+        else:
+            assert left == right
+    for wording in ("catalog_pack", "pack catalog", "from the catalog", "online"):
+        assert wording not in actual
     assert len(actual.encode("utf-8")) <= 118_500
 
 
@@ -210,6 +333,7 @@ from revit_model_mcp.server import mcp
 
 assert revit_model_mcp.CHANNEL == "store"
 assert importlib.util.find_spec("revit_model_mcp.updates") is None
+assert importlib.util.find_spec("revit_model_mcp.pack_catalog") is None
 
 async def audit_and_report():
     audit = await mcp.call_tool(

@@ -1,4 +1,4 @@
-"""Generate public or managed tool manifests with per-tool access declarations."""
+"""Generate public, managed or store tool manifests with per-tool access declarations."""
 
 import argparse
 import asyncio
@@ -10,8 +10,16 @@ import re
 import sys
 from pathlib import Path
 
+import revit_model_mcp
+
+# The server registers its tools on import, so the channel is set first.
+if "--store" in sys.argv[1:]:
+    revit_model_mcp.CHANNEL = "store"
+
 from revit_model_mcp.server import mcp
-from revit_model_mcp.toolsets import TOOLSETS
+from revit_model_mcp.toolsets import CATALOG_TOOLS, TOOLSETS
+
+STORE = revit_model_mcp.CHANNEL == "store"
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = REPOSITORY_ROOT / "docs" / "tool-manifest.json"
@@ -19,6 +27,7 @@ TOOLS_DOC_PATH = REPOSITORY_ROOT / "docs" / "tools.md"
 BEGIN_MARKER = "<!-- BEGIN GENERATED TOOL REFERENCE -->"
 END_MARKER = "<!-- END GENERATED TOOL REFERENCE -->"
 MANAGED_MANIFEST_PATH = REPOSITORY_ROOT / "output" / "tool-manifest-managed.json"
+STORE_MANIFEST_PATH = REPOSITORY_ROOT / "output" / "tool-manifest-store.json"
 REGENERATE_COMMAND = "cd server && uv run python ../build/tool_manifest.py"
 
 _bundle_spec = importlib.util.spec_from_file_location(
@@ -108,7 +117,9 @@ FILE_SYSTEM = {
     ),
     "revit_install_pack": (
         "read_write",
-        "Explicit client exchange file or a verified catalog download into the exchange folder, and the Revit user pack store.",
+        "Explicit client exchange file, and the Revit user pack store."
+        if STORE
+        else "Explicit client exchange file or a verified catalog download into the exchange folder, and the Revit user pack store.",
     ),
     "revit_diff_packs": (
         "read",
@@ -197,7 +208,7 @@ UNRESTRICTED_NETWORK = {
     "revit_run_tool",
     "revit_test_tool",
 }
-PACK_CATALOG_NETWORK = {"revit_catalog_packs", "revit_install_pack"}
+PACK_CATALOG_NETWORK = set() if STORE else {*CATALOG_TOOLS, "revit_install_pack"}
 
 _UPDATE_CHECK_DISABLE = (
     "Install with UPDATEMODE=off (or UPDATECHECK=0), set updateMode to off "
@@ -212,6 +223,10 @@ _PYPI_LAUNCHER_PURPOSE = "Download the revit-model-mcp package and its dependenc
 _PYPI_LAUNCHER_DISABLE = (
     "Run the server with a preinstalled package instead of the launcher."
 )
+_PACK_CATALOG_PURPOSE = (
+    "Download the index of the online pack catalog and a pack file the user chooses. "
+    "REVIT_MCP_PACK_CATALOG_URL selects another index, and an index can list pack files on other HTTPS hosts."
+)
 
 
 def _endpoint(domain, component, purpose, data_sent, disable):
@@ -225,6 +240,24 @@ def _endpoint(domain, component, purpose, data_sent, disable):
         "disable": disable,
     }
 
+
+PACK_CATALOG_ENDPOINTS = [
+    _endpoint(
+        "raw.githubusercontent.com",
+        "Revit add-in",
+        f"{_PACK_CATALOG_PURPOSE} Only when the user opens the Get packs tab or installs a pack from it.",
+        "None beyond a standard HTTPS request; no model data.",
+        "No setting turns it off. Do not open the Get packs tab; the store build does not have it.",
+    ),
+    _endpoint(
+        "raw.githubusercontent.com",
+        "Python server",
+        f"{_PACK_CATALOG_PURPOSE} Only when the AI app calls revit_catalog_packs, or revit_install_pack with catalog_pack_id.",
+        "None beyond a standard HTTPS request; no model data.",
+        "Add revit_catalog_packs and revit_install_pack to the ToolDeny machine policy. "
+        "Denying revit_install_pack also blocks installs from a file in the AI app.",
+    ),
+]
 
 EXTERNAL_ENDPOINTS = [
     _endpoint(
@@ -269,6 +302,7 @@ EXTERNAL_ENDPOINTS = [
         "None.",
         _PYPI_LAUNCHER_DISABLE,
     ),
+    *PACK_CATALOG_ENDPOINTS,
 ]
 
 APIS_USED = [
@@ -350,12 +384,12 @@ def build_manifest(tools, resources, prompts, managed=False) -> dict:
     data_handling = dict(DATA_HANDLING)
     if managed:
         data_handling["updateChecks"] = (
-            "None. The managed add-in build never checks for updates, "
+            f"None. The {'store' if STORE else 'managed'} add-in build never checks for updates, "
             "and the server is started with REVIT_MCP_NO_UPDATE_CHECK=1."
         )
     return {
         "schemaVersion": "1.0",
-        **({"variant": "managed"} if managed else {}),
+        **({"variant": "store" if STORE else "managed"} if managed else {}),
         "mcpSpecVersion": "2026-07-28",
         "server": {
             "name": "revit-model-mcp",
@@ -367,9 +401,16 @@ def build_manifest(tools, resources, prompts, managed=False) -> dict:
             _described(item, "uri", "name", "description") for item in resources
         ],
         "prompts": [_described(item, "name", "description") for item in prompts],
-        "externalEndpoints": (
-            [] if managed else [dict(endpoint) for endpoint in EXTERNAL_ENDPOINTS]
-        ),
+        "externalEndpoints": [
+            dict(endpoint)
+            for endpoint in (
+                []
+                if STORE
+                else PACK_CATALOG_ENDPOINTS
+                if managed
+                else EXTERNAL_ENDPOINTS
+            )
+        ],
         "apisUsed": list(APIS_USED),
         "aiServices": [],
         "dataHandling": data_handling,
@@ -540,16 +581,22 @@ def splice_tools_doc(doc: str, block: str) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    # No abbreviations: --store is read before the server import.
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "--output",
         type=Path,
-        help="Manifest path (default: docs/tool-manifest.json, or output/tool-manifest-managed.json with --managed)",
+        help="Manifest path (default: docs/tool-manifest.json, or output/tool-manifest-<variant>.json with --managed or --store)",
     )
     parser.add_argument(
         "--managed",
         action="store_true",
-        help="Generate the managed manifest without external endpoints",
+        help="Generate the managed manifest without update endpoints",
+    )
+    parser.add_argument(
+        "--store",
+        action="store_true",
+        help="Generate the store manifest from the store tool registry, without external endpoints",
     )
     parser.add_argument(
         "--check", action="store_true", help="Fail when the file differs; do not write"
@@ -571,15 +618,26 @@ def main() -> None:
         help="Write the manifest with snake_case keys to PATH",
     )
     args = parser.parse_args()
+    if args.store != STORE:
+        parser.error("--store must be on the command line that starts this script")
+    if args.store and args.managed:
+        parser.error("--store and --managed are mutually exclusive")
+    variant = args.managed or args.store
     if args.output is None:
-        args.output = MANAGED_MANIFEST_PATH if args.managed else MANIFEST_PATH
+        args.output = (
+            STORE_MANIFEST_PATH
+            if args.store
+            else MANAGED_MANIFEST_PATH
+            if args.managed
+            else MANIFEST_PATH
+        )
 
     tools = asyncio.run(mcp.list_tools())
     manifest = build_manifest(
         tools,
         asyncio.run(mcp.list_resources()),
         asyncio.run(mcp.list_prompts()),
-        managed=args.managed,
+        managed=variant,
     )
     if args.export_snake_case:
         args.export_snake_case.parent.mkdir(parents=True, exist_ok=True)
@@ -592,7 +650,7 @@ def main() -> None:
     if args.check and args.write:
         parser.error("--check and --write are mutually exclusive")
     doc_path = args.tools_doc
-    if doc_path is None and not args.managed and args.output.resolve() == MANIFEST_PATH:
+    if doc_path is None and not variant and args.output.resolve() == MANIFEST_PATH:
         doc_path = TOOLS_DOC_PATH
     doc_text = None
     if doc_path is not None:

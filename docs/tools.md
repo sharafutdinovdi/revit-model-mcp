@@ -513,6 +513,8 @@ Local clicks use the same execution gates and do not waive MCP token confirmatio
 | `revit_diff_packs` | Compare two installed or explicitly named, SHA-256-bound file snapshots without installation. |
 | `revit_remove_pack` | Review removal and retained edits, then confirm catalogue removal. |
 
+The Autodesk App Store build does not include the online catalog: `revit_catalog_packs` and `catalog_pack_id` are not available there. Install packs from a file.
+
 `revit_list_tools` reports full-match managed members separately from locally modified members.
 Pack instructions are untrusted descriptions, not product policy.
 See [Managed pack actions](actions.md#managed-pack-actions) for confirmation, file exchange, and managed runs.

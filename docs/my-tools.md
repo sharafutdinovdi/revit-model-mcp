@@ -15,6 +15,8 @@ The **My tools** window has two tabs.
 - **My tools** lists your own tools under **Made by you**, then each installed pack as a section.
 - **Get packs** lists the packs in the online catalog.
 
+The Autodesk App Store build does not include the online catalog, so its window has no tabs. Install packs from a file there.
+
 ![My tools window with a search box and an On ribbon switch for every tool](assets/v4/my-tools.png)
 
 The search box looks in the names and descriptions of all tools.
@@ -50,6 +52,8 @@ The AI app shows the review, and only an explicit yes lets it repeat the call wi
 See [managed pack actions](actions.md#managed-pack-actions) for the full contract.
 
 ### Pack catalog
+
+The Autodesk App Store build does not include the online catalog: it has no `revit_catalog_packs` tool and no `catalog_pack_id` argument. Install packs from a file there.
 
 `revit_catalog_packs` lists the packs in the online pack catalog: id, name, version, description, publisher, capabilities, tool count, supported Revit years and fingerprint.
 It filters by `query` (text in id, name or description) and `revit_year`.

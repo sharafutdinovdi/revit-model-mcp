@@ -11,6 +11,9 @@ from pathlib import Path
 from revit_model_mcp.policy import policy_read_only_refusal
 
 DIRECTORY_NAMES = ("RevitModelMcp", "revit-model-mcp")
+# The add-in saves local copies of central models and new documents here.
+DOCUMENT_FOLDERS = ("locals", "new")
+REVIT_SUFFIXES = {".rvt", ".rfa"}
 
 
 @dataclass
@@ -19,6 +22,7 @@ class CleanupResult:
     existing: list[str] = field(default_factory=list)
     files: int = 0
     folders: int = 0
+    revit_files: int = 0
     deleted_files: int = 0
     deleted_directories: int = 0
     cleared_directories: list[str] = field(default_factory=list)
@@ -73,6 +77,16 @@ def _count(directory: Path) -> tuple[int, int]:
     return files, folders
 
 
+def _count_revit_files(directory: Path) -> int:
+    if _is_link(directory):
+        return 0
+    return sum(
+        Path(name).suffix.lower() in REVIT_SUFFIXES
+        for _, _, names in os.walk(directory)
+        for name in names
+    )
+
+
 def _scan(local_app_data: Path | None, dry_run: bool) -> CleanupResult:
     result = CleanupResult(dry_run=dry_run)
     for directory in data_directories(local_app_data):
@@ -88,6 +102,9 @@ def _scan(local_app_data: Path | None, dry_run: bool) -> CleanupResult:
         files, folders = _count(directory)
         result.files += files
         result.folders += folders
+        result.revit_files += sum(
+            _count_revit_files(directory / folder) for folder in DOCUMENT_FOLDERS
+        )
     return result
 
 
@@ -166,6 +183,7 @@ def main(argv: list[str]) -> int:
     preview = inspect_local_data()
     if not args.dry_run and not args.yes:
         if not sys.stdin.isatty():
+            _warn_revit_files(preview, sys.stderr)
             print(
                 "Refusing to delete local data without confirmation. "
                 "Pass --yes to delete or --dry-run to preview.",
@@ -174,6 +192,7 @@ def main(argv: list[str]) -> int:
             return 2
         for name in preview.existing:
             print(name)
+        _warn_revit_files(preview)
         if preview.existing:
             try:
                 answer = input("Remove these local Model MCP data folders? [y/N] ")
@@ -207,6 +226,21 @@ def main(argv: list[str]) -> int:
     return 0
 
 
+def _warn_revit_files(result: CleanupResult, file=None) -> None:
+    if result.revit_files == 1:
+        print(
+            "1 Revit file in the locals and new folders will be deleted. Changes in it "
+            "that you did not synchronize or save elsewhere will be lost.",
+            file=file,
+        )
+    elif result.revit_files:
+        print(
+            f"{result.revit_files} Revit files in the locals and new folders will be deleted. "
+            "Changes in them that you did not synchronize or save elsewhere will be lost.",
+            file=file,
+        )
+
+
 def _print(result: CleanupResult) -> None:
     if not result.existing:
         print("No local Model MCP data folders found.")
@@ -215,6 +249,7 @@ def _print(result: CleanupResult) -> None:
         print(f"Would remove {result.files} files and {result.folders} folders from:")
         for name in result.existing:
             print(f"  {name}")
+        _warn_revit_files(result)
         return
     print(f"Removed {result.deleted_files} files and {result.deleted_directories} folders.")
     for entry in result.failed:

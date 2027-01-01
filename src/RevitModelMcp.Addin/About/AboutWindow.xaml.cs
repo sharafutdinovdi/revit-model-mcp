@@ -94,6 +94,11 @@ public partial class AboutWindow : Window
         }
         var warning = Loc.T("Exported files in these folders will be deleted too (PDF, DWG, IFC, images, reports):") +
             string.Concat(inspection.ExistingDirectories.Select(path => Environment.NewLine + path));
+        if (inspection.RevitFileCount > 0)
+            warning = Loc.N(
+                "{0} Revit file in the locals and new folders will be deleted. Changes in it that you did not synchronize or save elsewhere will be lost.",
+                "{0} Revit files in the locals and new folders will be deleted. Changes in them that you did not synchronize or save elsewhere will be lost.",
+                inspection.RevitFileCount) + Environment.NewLine + Environment.NewLine + warning;
         var question =
             Loc.T("This deletes your saved tools, packs, settings, access key and history from this computer.") + " " +
             Loc.N("{0} file will be deleted. You cannot undo this.", "{0} files will be deleted. You cannot undo this.", inspection.FileCount) +

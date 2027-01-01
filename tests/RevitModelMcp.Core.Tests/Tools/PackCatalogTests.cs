@@ -13,6 +13,19 @@ public sealed class PackCatalogTests
     private static readonly string Digest = new('a', 64);
     private const string Commit = "0123456789abcdef0123456789abcdef01234567";
 
+#if STORE_CHANNEL
+    [Test]
+    public async Task StoreBuildHasNoOnlineCatalog()
+    {
+        var core = typeof(ToolShare).Assembly;
+        foreach (var type in new[] { "PackCatalog", "PackCatalogIndexEntry", "PackCatalogStatus" })
+            await Assert.That(core.GetType("RevitModelMcp.Core.Tools." + type)).IsNull();
+        var file = File.ReadAllBytes(core.Location);
+        foreach (var text in new[] { "revit-model-mcp-packs", "REVIT_MCP_PACK_CATALOG_URL" })
+            foreach (var encoding in new[] { Encoding.UTF8, Encoding.Unicode })
+                await Assert.That(file.AsSpan().IndexOf(encoding.GetBytes(text))).IsEqualTo(-1);
+    }
+#else
     private static JsonObject Entry() => new()
     {
         ["id"] = "studio.schedules",
@@ -208,6 +221,18 @@ public sealed class PackCatalogTests
     }
 
     [Test]
+    public async Task VerifyPackRequiresTheAdvertisedIdentity()
+    {
+        var file = File.ReadAllBytes(Vector("valid-v2.mcptools.json"));
+        var exchange = ToolShare.ParsePack(file);
+        var entry = Listed(file) with { Id = exchange.Pack.Id, Version = exchange.Pack.Version, Fingerprint = exchange.Fingerprint };
+        await Assert.That(PackCatalog.VerifyPack(entry, file).Fingerprint).IsEqualTo(exchange.Fingerprint);
+        Assert.Throws<ArgumentException>(() => PackCatalog.VerifyPack(entry with { Fingerprint = Digest }, file));
+        Assert.Throws<ArgumentException>(() => PackCatalog.VerifyPack(entry with { Version = "9.9.9" }, file));
+    }
+#endif
+
+    [Test]
     public async Task CapabilitiesAndSourceRoundTripAndChangeTheFingerprint()
     {
         var original = ToolShare.ParsePack(File.ReadAllBytes(Vector("valid-v2.mcptools.json")));
@@ -252,16 +277,5 @@ public sealed class PackCatalogTests
             _ => original.Pack with { Source = source with { Commit = Commit.ToUpperInvariant() } }
         };
         Assert.Throws<ArgumentException>(() => ToolShare.CreatePack(manifest, original.Tools.Select(member => ToolShare.FromMember(member)).ToArray()));
-    }
-
-    [Test]
-    public async Task VerifyPackRequiresTheAdvertisedIdentity()
-    {
-        var file = File.ReadAllBytes(Vector("valid-v2.mcptools.json"));
-        var exchange = ToolShare.ParsePack(file);
-        var entry = Listed(file) with { Id = exchange.Pack.Id, Version = exchange.Pack.Version, Fingerprint = exchange.Fingerprint };
-        await Assert.That(PackCatalog.VerifyPack(entry, file).Fingerprint).IsEqualTo(exchange.Fingerprint);
-        Assert.Throws<ArgumentException>(() => PackCatalog.VerifyPack(entry with { Fingerprint = Digest }, file));
-        Assert.Throws<ArgumentException>(() => PackCatalog.VerifyPack(entry with { Version = "9.9.9" }, file));
     }
 }

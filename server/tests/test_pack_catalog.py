@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from test_pack_tools import IDENTITY, TRANSFER, Bridge, artifact, digest, ok, review
+from test_pack_tools import IDENTITY, TRANSFER, artifact, digest, ok, review
+from test_pack_tools import Bridge as PackBridge
 
 from revit_model_mcp import pack_catalog, pack_contract
 from revit_model_mcp import server as revit_server
@@ -24,6 +25,12 @@ CATALOG_URL = "https://catalog.example.org/index.json"
 PACK_URL = "https://catalog.example.org/studio.mcptools.json"
 PACK_FILE = "studio.schedules-2.0.0-rc.1+build.007.mcptools.json"
 PACK_FINGERPRINT = json.loads(VALID)["fingerprint"]
+
+
+class Bridge(PackBridge):
+    def __init__(self, handler):
+        super().__init__(handler)
+        self.service = pack_catalog.CatalogPackTools(self.execute, lambda: self)
 
 
 def entry(**changes):

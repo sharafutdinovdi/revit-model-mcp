@@ -1808,6 +1808,9 @@
     "{0:N0} skipped": [
       "{0:N0} 件をスキップ"
     ],
+    "{0} Revit files in the locals and new folders will be deleted. Changes in them that you did not synchronize or save elsewhere will be lost.": [
+      "locals フォルダと new フォルダにある {0} 個の Revit ファイルが削除されます。同期も別の場所への保存もしていない変更は失われます。"
+    ],
     "{0} added": [
       "追加 {0}"
     ],

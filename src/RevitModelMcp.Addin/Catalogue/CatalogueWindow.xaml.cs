@@ -26,11 +26,6 @@ public partial class CatalogueWindow : Window
     private readonly UIApplication _application;
     private readonly bool _hasActiveDocument;
     private IReadOnlyList<PackCatalogEntry> _packs = [];
-    private IReadOnlyList<PackCatalogIndexEntry>? _catalog;
-    private CatalogState _catalogState;
-    private string? _catalogError;
-    private string? _downloadingId;
-    private enum CatalogState { Idle, Loading, Loaded, Failed }
     private List<ToolRow> _rows = [];
     private Dictionary<string, ToolRow> _rowsByName = new(StringComparer.Ordinal);
     private RibbonPlan _plan = RibbonPlan.Create(null, []);
@@ -70,6 +65,11 @@ public partial class CatalogueWindow : Window
         Title = Loc.T("My tools");
         HouseTheme.Attach(this);
         FontSize = 13;
+#if STORE_CHANNEL
+        // The store build has no online catalog, so the window is one page without tabs.
+        ToolsTab.Visibility = CatalogTab.Visibility = WpfVisibility.Collapsed;
+        SlotHeader.Margin = new Thickness(0, 0, 0, 7);
+#endif
         InitializeCatalogue();
         Loaded += (_, _) => Refresh();
         Closed += (_, _) =>
@@ -126,7 +126,7 @@ public partial class CatalogueWindow : Window
         try
         {
             CancelCompile();
-            if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Idle) _ = LoadCatalogAsync();
+            StartCatalog();
             if (ConsentSession.Refusal("list-tools", true) is string refusal) throw new InvalidOperationException(refusal);
             var snapshot = ToolStoreSnapshot.Read(MyTools.Store);
             // The ribbon shares this read when the action also changed its buttons.
@@ -227,6 +227,10 @@ public partial class CatalogueWindow : Window
         button.Click += (_, _) => Execute(action);
         return button;
     }
+
+    // The online catalog page. The store build has no implementation, so the compiler drops these calls.
+    partial void StartCatalog();
+    partial void RenderCatalog();
 
     /// <summary>Shows the selected page and applies the search.</summary>
     /// <param name="focus">The tool whose row takes the keyboard focus.</param>
@@ -480,9 +484,8 @@ public partial class CatalogueWindow : Window
         if (!IsLoaded) return;
         Execute(() =>
         {
-            if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Idle) _catalogState = CatalogState.Loading;
             Render();
-            if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Loading && _catalog is null && _catalogError is null) _ = LoadCatalogAsync();
+            StartCatalog();
         });
     }
     private void ClearSearchClick(object sender, RoutedEventArgs args) { Search.Clear(); Search.Focus(); }

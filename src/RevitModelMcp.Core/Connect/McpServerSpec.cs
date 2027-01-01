@@ -40,7 +40,9 @@ public sealed record McpServerSpec(string Command, IReadOnlyList<string> Args)
         "REVIT_MCP_EXCHANGE_ROOT",
         "REVIT_MCP_NO_UPDATE_CHECK",
         "REVIT_MCP_OUTPUT_ROOT",
+#if !STORE_CHANNEL
         "REVIT_MCP_PACK_CATALOG_URL",
+#endif
         "REVIT_MCP_PICKUP_TIMEOUT_SECONDS",
         "REVIT_MCP_TOOL_BUDGET_S",
         "REVIT_MCP_TOOLSETS"
