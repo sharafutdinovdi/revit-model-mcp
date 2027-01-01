@@ -30,6 +30,7 @@ internal sealed class PipeChannel : IDisposable
     private readonly string _revitVersion;
     private readonly Func<IReadOnlyList<InstanceDocument>> _documents;
     private readonly ConcurrentDictionary<string, Task<string>> _completions = new();
+    private readonly object _keepSync = new();
     private readonly CancellationTokenSource _shutdown = new();
     private volatile NamedPipeServerStream? _listening;
     private readonly int _processId = Process.GetCurrentProcess().Id;
@@ -340,11 +341,14 @@ internal sealed class PipeChannel : IDisposable
 
     private PipeMessage Status(Connection connection, PipeMessage request)
     {
-        var status = request.JobId is null ? null : _channel.Scheduler.Status(request.JobId);
-        if (status is null || (status.ClientId != connection.ClientId &&
-            (ControlExecutionPolicy.IsPackCommand(status.Command) || !ActionJobParser.IsAction(status.Command))))
+        ScheduledJob? status = null;
+        if (request.JobId is not null)
+            lock (_keepSync) status = _channel.Scheduler.StatusFor(request.JobId, connection.ClientId, request.Keep == true);
+        if (status is null)
         {
-            var error = Error(request.Id, "not_found", "Job not found or expired.");
+            var error = request.JobId is not null && _channel.Scheduler.WasExpired(request.JobId)
+                ? Error(request.Id, "expired", "The result of this job expired. The job may have run; check the model before repeating it.")
+                : Error(request.Id, "not_found", "Job not found.");
             error.JobId = request.JobId;
             return error;
         }
@@ -366,7 +370,7 @@ internal sealed class PipeChannel : IDisposable
     private PipeMessage Cancel(Connection connection, PipeMessage request)
     {
         if (request.JobId is null) return Error(request.Id, "job_id_required", "cancel requires jobId.");
-        var cancellation = _channel.CancelJob(request.JobId, connection.ClientId!);
+        var cancellation = _channel.CancelJobById(request.JobId, connection.ClientId!);
         return new PipeMessage
         {
             Type = "cancel",
@@ -436,13 +440,11 @@ internal sealed class PipeChannel : IDisposable
         if (connection.ClientId is null) return;
         foreach (var jobId in connection.Jobs.Keys)
         {
-            // A running job, and above all a running action, always finishes.
-            var job = _channel.Scheduler.Status(jobId);
-            if (job is null || ActionJobParser.IsAction(job.Command) || ControlExecutionPolicy.IsPackCommand(job.Command) ||
-                job.State is not (JobState.Queued or JobState.WaitingRevit)) continue;
             try
             {
-                _channel.CancelJob(jobId, connection.ClientId);
+                // Another connection can hand out a receipt for this job at the same moment; it then sees the job kept or cancelled.
+                lock (_keepSync)
+                    if (_channel.Scheduler.CancelsOnDisconnect(jobId, connection.ClientId)) _channel.CancelJob(jobId, connection.ClientId);
             }
             catch (Exception exception)
             {

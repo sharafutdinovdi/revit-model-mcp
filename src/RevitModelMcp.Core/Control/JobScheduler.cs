@@ -163,6 +163,9 @@ public sealed class JobScheduler
     private static bool IsDurable(string command) => ActionJobParser.IsAction(command) ||
         command is PackBridgeRoutes.Review or PackBridgeRoutes.Apply or PackBridgeRoutes.Export or PackBridgeRoutes.PrepareFileRun or PackBridgeRoutes.QueueFileRun;
 
+    private static bool IsPlainRead(string command) => !IsDurable(command) &&
+        !ControlExecutionPolicy.IsPackCommand(command) && !command.StartsWith("batch-", StringComparison.Ordinal);
+
     private void Enqueue(Entry entry)
     {
         if (!_clients.TryGetValue(entry.ClientId, out var queue))
@@ -301,15 +304,23 @@ public sealed class JobScheduler
         }
     }
 
-    public JobCancellation Cancel(string jobId, string clientId, bool isAction = false)
+    /// <summary>
+    /// Cancels a job of this client. With <paramref name="byId"/> the exact ID is also enough to cancel
+    /// a read of another client while it waits in the queue, but never once it runs.
+    /// </summary>
+    public JobCancellation Cancel(string jobId, string clientId, bool isAction = false, bool byId = false)
     {
         lock (_sync)
         {
             EvictExpired();
-            if (!_jobs.TryGetValue(jobId, out var entry) ||
-                (entry.ClientId != clientId && !(isAction && IsDurable(entry.Command) &&
-                    !ControlExecutionPolicy.IsPackCommand(entry.Command) && !entry.AwaitedApproval)))
-                return new(false, null, "Job not found for this client.");
+            if (!_jobs.TryGetValue(jobId, out var entry)) return new(false, null, "Job not found for this client.");
+            if (entry.ClientId != clientId && !(isAction && IsDurable(entry.Command) &&
+                    !ControlExecutionPolicy.IsPackCommand(entry.Command) && !entry.AwaitedApproval))
+            {
+                if (!byId || !IsPlainRead(entry.Command)) return new(false, null, "Job not found for this client.");
+                if (entry.State == JobState.Running)
+                    return new(false, entry.State, "This job of another client is already running and was not interrupted. It will finish, and its result stays available through revit_jobs.");
+            }
             if (entry.State == JobState.WaitingApproval)
             {
                 _waitingApproval--;
@@ -342,7 +353,7 @@ public sealed class JobScheduler
                 return new(true, entry.State, "Cancellation requested; cooperating operations stop at their next cancellation point. Scripts and tagging roll back at that point or on return. Process-models stops before the next model; completed models stay committed.");
             }
             return new(false, entry.State, entry.State == JobState.Running
-                ? "A running command cannot be interrupted; it will finish."
+                ? "A running command cannot be interrupted from outside Revit. It will finish, and its result stays available through revit_jobs."
                 : "Job has already finished.");
         }
     }
@@ -369,6 +380,29 @@ public sealed class JobScheduler
             Restore(jobId);
             return _jobs.TryGetValue(jobId, out var entry) ? Snapshot(entry) : null;
         }
+    }
+
+    /// <summary>
+    /// The job as one caller may read it. The exact ID is enough, but a pack job is visible only to its own client.
+    /// With <paramref name="keep"/> the caller may hand out the ID as a receipt, so a later disconnect no longer cancels the job.
+    /// </summary>
+    public ScheduledJob? StatusFor(string jobId, string? clientId, bool keep = false)
+    {
+        lock (_sync)
+        {
+            if (Status(jobId) is not { } job || job.ClientId != clientId && ControlExecutionPolicy.IsPackCommand(job.Command)) return null;
+            if (keep) _jobs[jobId].Kept = true;
+            return job;
+        }
+    }
+
+    /// <summary>True for a queued read of this client whose ID was never handed out as a receipt.</summary>
+    public bool CancelsOnDisconnect(string jobId, string clientId)
+    {
+        lock (_sync)
+            return _jobs.TryGetValue(jobId, out var entry) && entry.ClientId == clientId && !entry.Kept &&
+                   entry.State is (JobState.Queued or JobState.WaitingRevit) &&
+                   !IsDurable(entry.Command) && !ControlExecutionPolicy.IsPackCommand(entry.Command);
     }
 
     public IReadOnlyList<ScheduledJob> ActiveJobs()
@@ -667,5 +701,6 @@ public sealed class JobScheduler
         public string? Result { get; set; }
         public bool CancelRequested { get; set; }
         public bool CanCancel { get; set; }
+        public bool Kept { get; set; }
     }
 }

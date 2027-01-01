@@ -12,6 +12,7 @@ import shutil
 import sys
 import tempfile
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from ctypes import wintypes
 from datetime import datetime, timedelta, timezone
@@ -19,20 +20,24 @@ from pathlib import Path
 from typing import Any
 
 from revit_model_mcp.artifact_download import confine_output
+from revit_model_mcp.atomic_write import write_new_file
 from revit_model_mcp.policy import POLICY_REFUSAL_PREFIX
 from revit_model_mcp.revit_channel import (
     ACTION_COMMANDS,
     CHANNEL_DIRECTORY,
     PACK_COMMANDS,
+    ImageUnavailableError,
     Job,
     JobPickupStatus,
     PolicyRefusedError,
     ReadOnlyRefusedError,
     RemoteHost,
     ResponseParseError,
+    ResultExpiredError,
     RevitChannelError,
     SubmissionRefusedError,
     TransportUnavailableError,
+    _is_unfinished,
     current_client_id,
     current_progress_reporter,
     load_answer,
@@ -55,6 +60,7 @@ SECURITY_SQOS_PRESENT = 0x00100000
 SECURITY_IDENTIFICATION = 0x00010000
 FILE_FLAG_OVERLAPPED = 0x40000000
 FINISHED_STATES = frozenset({"done", "failed", "cancelled", "abandoned"})
+PENDING_STATES = frozenset({"queued", "waiting_revit", "running"})
 
 StreamPair = tuple[asyncio.StreamReader, asyncio.StreamWriter]
 Connector = Callable[[int], Awaitable[StreamPair]]
@@ -559,13 +565,29 @@ class PipeJobHost:
 
     async def fetch_job(self, job_id: str) -> dict[str, Any]:
         connection = await self._parent.connection(self._instance)
-        reply = await connection.request({"type": "status", "jobId": job_id})
+        # The caller can hand out a running receipt, so the job must outlive this connection.
+        reply = await connection.request({"type": "status", "jobId": job_id, "keep": True})
         if reply.get("type") == "error":
+            if reply.get("error") == "expired":
+                raise ResultExpiredError(str(reply.get("message")))
             raise _refusal_error(reply)
         result = reply.get("result")
         if isinstance(result, dict):
+            if reply.get("state") in FINISHED_STATES:
+                # finish_job takes the image of a fetched result from here.
+                self._job_id = job_id
+                self._result = json.dumps(result, ensure_ascii=False)
             await current_progress_reporter().observe({**reply, "data": result.get("data")})
-            return result
+            if reply.get("state") not in PENDING_STATES or _is_unfinished(result):
+                return result
+            # Revit published the result but has not finished the job yet; the next poll gets it.
+            return {
+                **result,
+                "success": True,
+                "partial": True,
+                "message": "Command accepted and running.",
+                "data": {"state": reply.get("state")},
+            }
         return {
             "command": "jobs",
             "success": True,
@@ -703,6 +725,17 @@ class PipeJobHost:
         if root is None:
             raise RevitChannelError("The local channel directory is unknown; set LOCALAPPDATA.")
         source = root / "instances" / str(self._instance["processId"]) / name
+        # Claim the image first: another server process can fetch the same job at this moment.
+        claimed = source.with_name(f"{name}.{uuid.uuid4().hex}.claimed")
+        try:
+            source.rename(claimed)
+        except FileNotFoundError:
+            raise ImageUnavailableError(
+                "The image of this job was already taken from the Revit computer. "
+                "Export the view again if you do not have the file."
+            ) from None
+        except OSError as error:
+            raise RevitChannelError(f"Could not take the exported image: {error}") from error
         try:
             target = (
                 confine_output(output_path)
@@ -710,18 +743,20 @@ class PipeJobHost:
                 else Path(tempfile.mkdtemp(prefix="revit-view-")) / name
             )
             target.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                with source.open("rb") as image, target.open("xb") as output:
-                    shutil.copyfileobj(image, output)
-            except FileExistsError as error:
-                raise RevitChannelError(f"Local file already exists: {target}") from error
-            except OSError as error:
+            with claimed.open("rb") as image:
+                write_new_file(target, lambda output: shutil.copyfileobj(image, output))
+        except Exception as error:
+            # Give the image back, so revit_jobs can fetch it once the target is usable.
+            claimed.rename(source)
+            if isinstance(error, OSError):
                 raise RevitChannelError(f"Could not copy the exported image: {error}") from error
-        except Exception:
-            # The exported image is only useful once copied; do not leave it in the channel directory.
-            source.unlink(missing_ok=True)
+            if isinstance(error, ValueError):
+                raise RevitChannelError(str(error)) from error
             raise
-        source.unlink(missing_ok=True)
+        try:
+            claimed.unlink()
+        except OSError as error:
+            LOGGER.warning("The image was saved, but its channel copy remains: %s", error)
         return str(target)
 
     async def delete_files(self, names: list[str]) -> None:

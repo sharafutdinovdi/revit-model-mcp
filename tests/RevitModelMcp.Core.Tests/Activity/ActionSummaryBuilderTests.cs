@@ -1,4 +1,5 @@
 using RevitModelMcp.Core.Activity;
+using RevitModelMcp.Core.Control;
 
 namespace RevitModelMcp.Core.Tests.Activity;
 
@@ -16,6 +17,26 @@ public sealed class ActionSummaryBuilderTests
         });
         await Assert.That(summary).IsEqualTo("Created 4 segments of cable tray in Model.rvt.");
         await Assert.That(ActionSummaryBuilder.BuildGroupName("client", summary)).StartsWith("MCP (client): Created");
+    }
+
+    [Test]
+    [Arguments("detached", true, true, "detached", "Opened 'Model.rvt' (detached).")]
+    [Arguments("detached", true, false, "detached", "Opened 'Model.rvt' (detached).")]
+    [Arguments("detached", false, false, "normal", "Opened 'Model.rvt'.")]
+    [Arguments("detached_discard_worksets", false, true, "detached_discard_worksets", "Opened 'Model.rvt' (detached_discard_worksets).")]
+    [Arguments("detached_discard_worksets", false, false, "normal", "Opened 'Model.rvt'.")]
+    [Arguments("local_copy", false, false, "local_copy", "Opened 'Model.rvt' (local_copy).")]
+    [Arguments("read_only_local", false, false, "read_only_local", "Opened 'Model.rvt' (read_only_local).")]
+    public async Task OpenDocument_ReportsWhatHappened(string requested, bool isDetached, bool detachedFromCentral, string openedAs, string summary)
+    {
+        var described = OpenedDocumentMode.Describe(requested, isDetached, detachedFromCentral);
+        await Assert.That(described).IsEqualTo(openedAs);
+        await Assert.That(ActionSummaryBuilder.BuildSummary(new ActionSummaryContext
+        {
+            Command = "open-document",
+            DocumentTitle = "Model.rvt",
+            OpenedAs = described
+        })).IsEqualTo(summary);
     }
 
     [Test]

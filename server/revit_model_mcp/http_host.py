@@ -21,6 +21,7 @@ from typing import Any
 from revit_model_mcp.artifact_download import confine_output
 from revit_model_mcp.policy import POLICY_REFUSAL_PREFIX
 from revit_model_mcp.revit_channel import (
+    ImageUnavailableError,
     Job,
     JobPickupStatus,
     PolicyRefusedError,
@@ -39,6 +40,7 @@ from revit_model_mcp.revit_channel import (
     matches_document,
     resolve_document_selector,
     select_instance,
+    still_running_message,
 )
 
 
@@ -114,6 +116,8 @@ class HttpHost:
         self._job_id: str | None = None
         self._response: str | None = None
         self._payload: dict[str, Any] = {}
+        # Shared with the copies made by select_job: the image URL needs the original request.
+        self._image_requests: dict[str, dict[str, Any]] = {}
         self._identity: dict[str, Any] | None = None
         self._verified_token: str | None = None
 
@@ -192,6 +196,8 @@ class HttpHost:
                 )
             finally:
                 _progress_reporter.reset(progress_token)
+            if (running := still_running_message(documents)) is not None:
+                raise RevitChannelError(running)
             if not isinstance(documents.get("data"), list) or documents.get("partial"):
                 raise ResponseParseError("Could not resolve the selector against open documents.")
             instance = {**instance, "documentTitle": "", "documents": documents["data"]}
@@ -208,6 +214,11 @@ class HttpHost:
         if isinstance(result, str):
             result = load_answer(result)
         if isinstance(result, dict):
+            if result.get("command") == "export-view":
+                # finish_job downloads the image of a fetched result from here.
+                self._job_id = job_id
+                self._response = json.dumps(result)
+                self._payload = self._image_requests.get(job_id, {})
             return result
         return {
             "command": "jobs",
@@ -238,6 +249,12 @@ class HttpHost:
         self._job_id = None
         self._response = None
         self._payload = json.loads(content)
+        if command == "export-view":
+            self._image_requests[self._payload["jobId"]] = {
+                key: self._payload[key]
+                for key in ("view", "pixelSize", "targetDocument")
+                if key in self._payload
+            }
         status, body, headers = await self._request(
             "POST", "/jobs?timeout=0", content.encode("utf-8")
         )
@@ -301,6 +318,11 @@ class HttpHost:
         if download_artifact and response.get("success") is True:
             if self._job_id is None:
                 raise ResponseParseError("The image response did not contain X-Revit-Job-Id.")
+            if "view" not in self._payload:
+                raise ImageUnavailableError(
+                    "Over HTTP, only the server process that started the export can download its "
+                    "image. Export the view again."
+                )
             view = urllib.parse.quote(self._payload["view"], safe="")
             query = {"pixel": self._payload.get("pixelSize", 1600), "jobId": self._job_id}
             if "targetDocument" in self._payload:
@@ -485,7 +507,9 @@ class HttpHost:
                 if isinstance(error, TimeoutError) or isinstance(
                     getattr(error, "reason", None), TimeoutError
                 ):
-                    raise RevitChannelError(
+                    # A job that is being polled was accepted, so its wait ended like any other.
+                    polling = method == "GET" and path.startswith("/jobs/")
+                    raise (ResponseTimeoutError if polling else RevitChannelError)(
                         f"Revit HTTP request timed out at {self.host}; "
                         f"jobId={self._job_id or self._payload.get('jobId', 'unknown')}. "
                         "A submitted job may still execute; "

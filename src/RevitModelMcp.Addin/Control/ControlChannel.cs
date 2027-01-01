@@ -531,14 +531,16 @@ internal sealed class ControlChannel
 
     public JobCancellation CancelJob(string jobId, string clientId) => CancelJob(jobId, clientId, true);
 
-    private JobCancellation CancelJob(string jobId, string clientId, bool isAction)
+    public JobCancellation CancelJobById(string jobId, string clientId) => CancelJob(jobId, clientId, true, byId: true);
+
+    private JobCancellation CancelJob(string jobId, string clientId, bool isAction, bool byId = false)
     {
         var job = _scheduler.Status(jobId);
         if (job is not null && job.State != JobState.WaitingApproval && ReadOnlyGatePolicy.RefusesSubmission(job.Command) && ActionCommandExecutor.ReadOnlyMode)
             return new(false, job.State, PolicyProvider.ReadOnlyMessage);
         var alreadyRequested = _scheduler.IsCancellationRequested(jobId);
         var cancellation = _scheduler.Cancel(jobId, clientId,
-            isAction && job is not null && ActionJobParser.IsAction(job.Command));
+            isAction && job is not null && ActionJobParser.IsAction(job.Command), byId);
         if (cancellation.Cancelled && job is not null && !alreadyRequested && job.State != JobState.Cancelled)
             PluginLog.Info(cancellation.State == JobState.Cancelled
                 ? RequestLog.Cancelled(jobId, job.Command, job.ClientName)

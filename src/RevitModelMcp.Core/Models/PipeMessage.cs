@@ -21,6 +21,10 @@ public sealed class PipeMessage
     public string? State { get; set; }
     public int? Position { get; set; }
     public bool? Cancelled { get; set; }
+
+    /// <summary>Set in a status request whose job ID can be handed out as a receipt: a disconnect then keeps the queued job.</summary>
+    public bool? Keep { get; set; }
+
     public string? Error { get; set; }
     public string? Message { get; set; }
     public int? RetryAfterMs { get; set; }

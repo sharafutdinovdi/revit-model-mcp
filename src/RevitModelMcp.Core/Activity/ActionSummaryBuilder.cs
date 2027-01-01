@@ -1,3 +1,4 @@
+using RevitModelMcp.Core.Control;
 using RevitModelMcp.Core.Localization;
 
 namespace RevitModelMcp.Core.Activity;
@@ -161,7 +162,7 @@ public static class ActionSummaryBuilder
                 ? Loc.Source("Would align link datums in {0}.", doc)
                 : Loc.Source("Aligned link datums in {0}.", doc),
             "undo-last" => Loc.Source("Requested undo of the last MCP action in {0}.", doc),
-            "open-document" => string.IsNullOrWhiteSpace(context.OpenedAs)
+            "open-document" => string.IsNullOrWhiteSpace(context.OpenedAs) || context.OpenedAs == OpenedDocumentMode.Normal
                 ? Loc.Source("Opened '{0}'.", doc)
                 : Loc.Source("Opened '{0}' ({1}).", doc, context.OpenedAs),
             "close-document" => context.Saved ? Loc.Source("Saved and closed '{0}'.", doc) : Loc.Source("Closed '{0}'.", doc),

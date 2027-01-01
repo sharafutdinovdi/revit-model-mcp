@@ -686,6 +686,158 @@ public sealed class JobSchedulerTests
     }
 
     [Test]
+    [Arguments("ping", true)]
+    [Arguments("export-view", true)]
+    [Arguments("save-document", true)]
+    [Arguments(PackBridgeRoutes.Apply, false)]
+    [Arguments(PackBridgeRoutes.Describe, false)]
+    public async Task ExactIdIsEnoughToReadAnyJobExceptAPackJob(string command, bool visible)
+    {
+        var scheduler = new JobScheduler();
+        scheduler.Submit("job", "owner", "Alice", command, "{}");
+        scheduler.TakeNext();
+        scheduler.Complete("job", "result", true);
+        await Assert.That(scheduler.StatusFor("job", "owner")?.Result).IsEqualTo("result");
+        await Assert.That(scheduler.StatusFor("job", "reconnected")?.Result).IsEqualTo(visible ? "result" : null);
+        await Assert.That(scheduler.StatusFor("job", null) is not null).IsEqualTo(visible);
+        await Assert.That(scheduler.StatusFor("unknown", "owner")).IsNull();
+        await Assert.That(scheduler.WasExpired("job")).IsFalse();
+    }
+
+    [Test]
+    public async Task LateReadResultIsKeptTenMinutesFromCompletionForAnotherClient()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var scheduler = new JobScheduler(() => now);
+        scheduler.Submit("read", "old-client", "Alice", "export-view", "{}");
+        scheduler.TakeNext();
+        now += TimeSpan.FromMinutes(20);
+        scheduler.Complete("read", "image", true);
+        now += TimeSpan.FromMinutes(9);
+        await Assert.That(scheduler.StatusFor("read", "new-client")?.Result).IsEqualTo("image");
+        now += TimeSpan.FromMinutes(2);
+        await Assert.That(scheduler.StatusFor("read", "new-client")).IsNull();
+        await Assert.That(scheduler.WasExpired("read")).IsTrue();
+    }
+
+    [Test]
+    public async Task QueuedReadCanBeCancelledByItsIdFromAnotherClient()
+    {
+        var scheduler = new JobScheduler();
+        scheduler.Submit("read", "old-client", "Alice", "export-view", "{}");
+        await Assert.That(scheduler.Cancel("read", "new-client", byId: true).Cancelled).IsTrue();
+        await Assert.That(scheduler.TakeNext()).IsNull();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task DisconnectCancelsAQueuedReadOnlyBeforeItsReceipt(bool waitingRevit)
+    {
+        var scheduler = new JobScheduler();
+        scheduler.Submit("read", "owner", "Alice", "export-view", "{}");
+        if (waitingRevit) scheduler.MarkWaiting();
+        // A plain status is part of a normal wait and hands out no receipt.
+        scheduler.StatusFor("read", "owner");
+        await Assert.That(scheduler.CancelsOnDisconnect("read", "owner")).IsTrue();
+        scheduler.StatusFor("read", "owner", keep: true);
+        await Assert.That(scheduler.CancelsOnDisconnect("read", "owner")).IsFalse();
+
+        await Assert.That(scheduler.TakeNext()?.JobId).IsEqualTo("read");
+        scheduler.Complete("read", "image", true);
+        await Assert.That(scheduler.StatusFor("read", "new-client")?.Result).IsEqualTo("image");
+    }
+
+    [Test]
+    public async Task JobKeptByAReceiptCanStillBeCancelledByItsId()
+    {
+        var scheduler = new JobScheduler();
+        scheduler.Submit("read", "owner", "Alice", "export-view", "{}");
+        scheduler.StatusFor("read", "owner", keep: true);
+        await Assert.That(scheduler.Cancel("read", "new-client", byId: true).Cancelled).IsTrue();
+        await Assert.That(scheduler.TakeNext()).IsNull();
+    }
+
+    [Test]
+    public async Task StatusFromAnotherClientLeavesTheJobToItsOwner()
+    {
+        var scheduler = new JobScheduler();
+        scheduler.Submit("read", "owner", "Alice", "export-view", "{}");
+        scheduler.StatusFor("read", "other");
+        await Assert.That(scheduler.CancelsOnDisconnect("read", "other")).IsFalse();
+        await Assert.That(scheduler.CancelsOnDisconnect("read", "owner")).IsTrue();
+        // The other client now holds a receipt too, and the owner keeps control of the job.
+        await Assert.That(scheduler.StatusFor("read", "other", keep: true)?.ClientId).IsEqualTo("owner");
+        await Assert.That(scheduler.CancelsOnDisconnect("read", "owner")).IsFalse();
+        await Assert.That(scheduler.Cancel("read", "owner").Cancelled).IsTrue();
+    }
+
+    [Test]
+    [Arguments("save-document")]
+    [Arguments(PackBridgeRoutes.Apply)]
+    [Arguments(PackBridgeRoutes.Describe)]
+    public async Task DisconnectNeverCancelsActionsPackJobsOrRunningReads(string command)
+    {
+        var scheduler = new JobScheduler();
+        scheduler.Submit("read", "owner", "Alice", "export-view", "{}");
+        scheduler.TakeNext();
+        scheduler.Submit("job", "owner", "Alice", command, "{}");
+        await Assert.That(scheduler.CancelsOnDisconnect("read", "owner")).IsFalse();
+        await Assert.That(scheduler.CancelsOnDisconnect("job", "owner")).IsFalse();
+        await Assert.That(scheduler.CancelsOnDisconnect("unknown", "owner")).IsFalse();
+    }
+
+    [Test]
+    [Arguments("save-document")]
+    [Arguments("batch-supervisor-start")]
+    [Arguments("batch-snapshot")]
+    [Arguments(PackBridgeRoutes.Apply)]
+    [Arguments(PackBridgeRoutes.Describe)]
+    public async Task ExactIdDoesNotCancelOtherKindsOfJobsOfAnotherClient(string command)
+    {
+        var scheduler = new JobScheduler();
+        scheduler.Submit("job", "owner", "Alice", command, "{}");
+        await Assert.That(scheduler.Cancel("job", "other", byId: true).State).IsNull();
+        await Assert.That(scheduler.Cancel("unknown", "other", byId: true).State).IsNull();
+        await Assert.That(scheduler.TakeNext()?.JobId).IsEqualTo("job");
+        scheduler.MarkCancellable("job");
+        await Assert.That(scheduler.Cancel("job", "other", byId: true).Cancelled).IsFalse();
+        await Assert.That(scheduler.IsCancellationRequested("job")).IsFalse();
+    }
+
+    [Test]
+    public async Task ExactIdDoesNotInterruptARunningReadOfAnotherClient()
+    {
+        var scheduler = new JobScheduler();
+        scheduler.Submit("read", "owner", "Alice", "view-elements", "{}");
+        scheduler.TakeNext();
+        scheduler.MarkCancellable("read");
+        var refused = scheduler.Cancel("read", "other", byId: true);
+        await Assert.That(refused.Cancelled).IsFalse();
+        await Assert.That(refused.State).IsEqualTo(JobState.Running);
+        await Assert.That(refused.Message).Contains("was not interrupted");
+        await Assert.That(scheduler.IsCancellationRequested("read")).IsFalse();
+        // The owner can still stop it between batches.
+        await Assert.That(scheduler.Cancel("read", "owner", byId: true).Cancelled).IsTrue();
+    }
+
+    [Test]
+    [Arguments("export")]
+    [Arguments("export-view")]
+    public async Task CancellingARunningExportSaysItWillFinish(string command)
+    {
+        var scheduler = new JobScheduler();
+        scheduler.Submit("export", "client", "Alice", command, "{}");
+        scheduler.TakeNext();
+        var cancellation = scheduler.Cancel("export", "client", isAction: command == "export");
+        await Assert.That(cancellation.Cancelled).IsFalse();
+        await Assert.That(cancellation.State).IsEqualTo(JobState.Running);
+        await Assert.That(cancellation.Message).Contains("cannot be interrupted from outside Revit");
+        await Assert.That(cancellation.Message).Contains("revit_jobs");
+        await Assert.That(scheduler.IsCancellationRequested("export")).IsFalse();
+    }
+
+    [Test]
     public async Task ConcurrentSubmissionsKeepCountConsistent()
     {
         var scheduler = new JobScheduler();

@@ -2843,3 +2843,32 @@ def test_code_rejects_unknown_transaction_mode(tool):
     with pytest.raises(ToolError):
         asyncio.run(server.call_tool(tool, {**arguments, "transaction": "invalid"}))
     execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("reported_by", ["processId", "responder"])
+def test_delete_tool_confirmation_from_revit_jobs_stays_on_issuing_process(
+    monkeypatch, reported_by
+):
+    import asyncio
+
+    from revit_model_mcp import server as revit_server
+
+    token = f"token-{reported_by}"
+    process = {"processId": 42} if reported_by == "processId" else {"responder": {"processId": 42}}
+    execute = AsyncMock(
+        return_value={
+            "command": "delete-tool",
+            "success": True,
+            "data": {"needsConfirmation": True, "confirmToken": token},
+            **process,
+        }
+    )
+    host = AsyncMock()
+    host.list_revit_instances.return_value = [{"processId": 21}, {"processId": 42}]
+    monkeypatch.setattr(revit_server.channel, "execute", execute)
+    monkeypatch.setattr(revit_server, "host", host)
+    asyncio.run(revit_server.revit_jobs(job_id="a" * 32))
+    asyncio.run(
+        revit_server.mcp.call_tool("revit_delete_tool", {"name": "my_tool", "confirm_token": token})
+    )
+    assert execute.await_args.args[0].payload["targetProcessId"] == 42

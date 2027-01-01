@@ -51,6 +51,7 @@ public static class PipeProtocol
             State = Text(root, "state"),
             Position = Number(root, "position"),
             Cancelled = Boolean(root, "cancelled"),
+            Keep = Boolean(root, "keep"),
             Error = Text(root, "error"),
             Message = Text(root, "message"),
             RetryAfterMs = Number(root, "retryAfterMs"),
@@ -108,6 +109,7 @@ public static class PipeProtocol
         String(builder, "state", message.State);
         Literal(builder, "position", message.Position?.ToString(CultureInfo.InvariantCulture));
         Literal(builder, "cancelled", message.Cancelled is null ? null : message.Cancelled.Value ? "true" : "false");
+        Literal(builder, "keep", message.Keep is null ? null : message.Keep.Value ? "true" : "false");
         String(builder, "error", message.Error);
         String(builder, "message", message.Message);
         Literal(builder, "retryAfterMs", message.RetryAfterMs?.ToString(CultureInfo.InvariantCulture));

@@ -1671,6 +1671,15 @@ public sealed class CommandResponseJsonSerializerTests
     }
 
     [Test]
+    [Arguments("export-view", true)]
+    [Arguments("view-summary", false)]
+    public async Task MissingViewOfAnExportPointsToUnfinishedJobs(string command, bool expected)
+    {
+        var response = CommandResponse<ViewExportData>.ViewNotFound(command, "New View", 2);
+        await Assert.That(response.Message!.Contains("still running or waiting for confirmation")).IsEqualTo(expected);
+    }
+
+    [Test]
     public async Task Serialize_InvalidElementId_ReturnsReadableFailureWithoutData()
     {
         var response = CommandResponse<ElementDetailsData>.ElementNotFound("element-details", 999, 1);

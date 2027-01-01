@@ -153,7 +153,7 @@ Neither section opens worksets, checks out elements, synchronizes, nor starts a 
 | --- | --- | --- |
 | `revit_ping` | None | Check connectivity; returns `data:"pong"` and `readOnly: { enabled, source, setBy, setAtUtc }`. |
 | `revit_set_read_only` | `enabled`, `confirm_token=null` | Control the shared workstation lock. Lock immediately. Unlock only after an explicit user request and confirmation with the returned token. Policy locks cannot be changed. See [read-only mode](actions.md#read-only-mode). |
-| `revit_jobs` | `job_id=null`, `wait_seconds=40` | List jobs, or wait up to 50 seconds for an action job (0 through 50, default 40; poll again for longer jobs). Returns progress or the original final action response. |
+| `revit_jobs` | `job_id=null`, `wait_seconds=40` | List jobs, or wait up to 50 seconds for a job (0 through 50, default 40; poll again for longer jobs). Returns progress or the original final response. |
 | `revit_nwc_settings_check` | `settings_xml` | Parse exporter XML on the Revit workstation without exporting; return values, mapping, notApplied and ignored. |
 | `revit_document_info` | None | Read document, levels, area schemes and worksets. |
 | `revit_documents` | `include_linked=false` | List every open document in one Revit process, including background documents; linked documents are excluded by default. |
@@ -315,9 +315,9 @@ Long actions and `revit_jobs` waits send [progress notifications](transport.md#p
 `revit_run_actions` publishes `data.progress.steps` with `completed`, `total`, and `current` (the last attempted action kind) after each step, including a failed step.
 The existing `data.steps` array retains per-step results.
 Completed steps count attempted steps; the final `committed` and `rolledBack` fields determine whether changes remain in the model.
-Long actions may return `status:"running"`, `jobId`, progress, and partial per-model results.
-Call `revit_jobs(job_id=jobId, wait_seconds=40)` until the original final action response is returned.
-The action may already have changed the model; do not resubmit it while it runs.
+Any tool may return `status:"running"`, `jobId`, progress, and partial per-model results when its job outlives the wait.
+Call `revit_jobs(job_id=jobId, wait_seconds=40)` until the original final response is returned.
+An action may already have changed the model; do not resubmit it while it runs.
 Action results remain available for 24 hours across MCP server restarts; see [result retention](transport.md#result-retention).
 See [long action jobs](actions.md#long-action-jobs) for cancellation and retention.
 
@@ -530,7 +530,7 @@ Regenerate with `cd server && uv run python ../build/tool_manifest.py --write`.
 
 #### `revit_jobs`
 
-List recent jobs, or wait up to wait_seconds (0 to 50, default 40) for the result of an action jobId.
+List recent jobs, or wait up to wait_seconds (0 to 50, default 40) for the result of a jobId.
 
 Access: `read_only`. Annotations: readOnlyHint=true, destructiveHint=false, idempotentHint=true. Confirmation: `never`.
 

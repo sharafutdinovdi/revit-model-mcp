@@ -149,10 +149,11 @@ internal static class DocumentActions
             openPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(local);
             WorksharingUtils.CreateNewLocal(sourcePath, openPath);
         }
+        var detachFromCentral = isCentral && OpenedDocumentMode.IsDetachedMode(action.Mode);
         var options = new OpenOptions
         {
             Audit = action.Audit,
-            DetachFromCentralOption = batch ? DetachFromCentralOption.DetachAndPreserveWorksets : isCentral && action.Mode.StartsWith("detached", StringComparison.Ordinal)
+            DetachFromCentralOption = batch ? DetachFromCentralOption.DetachAndPreserveWorksets : detachFromCentral
                 ? action.Mode == "detached_discard_worksets"
                     ? DetachFromCentralOption.DetachAndDiscardWorksets
                     : DetachFromCentralOption.DetachAndPreserveWorksets
@@ -185,7 +186,7 @@ internal static class DocumentActions
             IsWorkshared = document.IsWorkshared,
             IsDetached = document.IsDetached,
             IsCentral = IsCentral(document),
-            OpenedAs = action.Mode,
+            OpenedAs = OpenedDocumentMode.Describe(action.Mode, document.IsDetached, detachFromCentral),
             Active = document.Equals(application.ActiveUIDocument?.Document),
             WorksetsOpen = WorksetNames(document),
             WorksetPatternsUnmatched = unmatched,

@@ -4335,3 +4335,89 @@ def test_ssh_options_reject_command_execution(monkeypatch, options):
     monkeypatch.setenv("REVIT_MCP_SSH_OPTIONS", options)
     with pytest.raises(RevitChannelError, match="must not set"):
         SshPowerShellHost("revit-host")._build_command("'ok'")
+
+
+_READ = Job("compile-code", {"command": "compile-code"})
+_ACTION = Job("open-document", {"command": "open-document"})
+
+
+@pytest.mark.parametrize("job", [_READ, _ACTION], ids=["read", "action"])
+@pytest.mark.parametrize("wait", ["none", "error"])
+def test_result_that_arrives_after_the_wait_is_returned_once_fetched(job, wait):
+    host = FakeRemoteHost()
+    host.response_name = None
+    if wait == "error":
+        host.wait_for_new_response = AsyncMock(side_effect=ResponseTimeoutError("No result."))
+    answer = {"command": job.command, "success": True, "data": {"late": True}}
+    host.fetch_job = AsyncMock(return_value=answer)
+    result = asyncio.run(RevitChannel(host).execute(job, 1))
+    assert result["data"] == {"late": True}
+    host.fetch_job.assert_awaited_once()
+    assert host.events.count("prepare") == 1
+
+
+@pytest.mark.parametrize("state", ["queued", "waiting_revit", "running"])
+@pytest.mark.parametrize("job", [_READ, _ACTION], ids=["read", "action"])
+def test_wait_timeout_of_an_unfinished_job_returns_a_receipt(job, state):
+    host = FakeRemoteHost()
+    host.response_name = None
+    host.fetch_job = AsyncMock(
+        return_value={"command": "jobs", "success": True, "partial": True, "data": {"state": state}}
+    )
+    result = asyncio.run(RevitChannel(host).execute(job, 1))
+    assert result["status"] == "running"
+    assert result["jobId"] == json.loads(host.written_content)["jobId"]
+    assert ("may already have changed" in result["message"]) is (job is _ACTION)
+    # The running job still needs its files.
+    assert host.deleted_names == []
+
+
+def test_wait_timeout_with_a_lost_connection_keeps_the_previous_answers():
+    lost = AsyncMock(side_effect=TransportUnavailableError("Connection lost."))
+    host = FakeRemoteHost()
+    host.response_name = None
+    host.fetch_job = lost
+    result = asyncio.run(RevitChannel(host).execute(_ACTION, 1))
+    assert result["errorCode"] == "outcome_unknown"
+    lost.assert_awaited_once()
+
+    host = FakeRemoteHost()
+    host.response_name = None
+    host.fetch_job = lost
+    with pytest.raises(ResponseTimeoutError, match="picked up jobId"):
+        asyncio.run(RevitChannel(host).execute(_READ, 1))
+
+
+def test_wait_timeout_still_checks_the_process_of_the_answer():
+    host = FakeRemoteHost()
+    host.instance_info = {
+        "addinVersion": package_version(),
+        "commands": ["open-document"],
+        "processId": 12,
+        "instanceId": "original",
+    }
+    host.response_name = None
+    host.fetch_job = AsyncMock(
+        return_value={
+            "command": "open-document",
+            "success": True,
+            "responder": {"processId": 12, "instanceId": "other"},
+        }
+    )
+    result = asyncio.run(RevitChannel(host).execute(_ACTION, 1))
+    assert result["errorCode"] == "outcome_unknown"
+    assert "different Revit process generation" in result["warnings"][0]
+
+
+def test_handshake_does_not_take_a_running_receipt_for_an_answer(monkeypatch):
+    host = SshPowerShellHost("local", local=True)
+    host._instance = {"processId": 12}
+    host._verify_identity = AsyncMock()
+    monkeypatch.setattr(
+        RevitChannel,
+        "_execute_serial",
+        AsyncMock(return_value={"status": "running", "jobId": "a" * 32}),
+    )
+    with pytest.raises(RevitChannelError, match="still running in Revit as jobId=a"):
+        asyncio.run(host._handshake(1))
+    host._verify_identity.assert_not_awaited()

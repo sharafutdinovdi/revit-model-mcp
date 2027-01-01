@@ -78,9 +78,17 @@ Client copies never replace an existing file.
 `revit_process_models`, `revit_export`, `revit_export_nwc`, `revit_edit_families`, audited `revit_open_document`, and `revit_execute_code` can outlive the tool wait.
 `REVIT_MCP_TOOL_BUDGET_S` defaults to 40 seconds, so that the first response arrives within a 60-second client limit even over SSH, and accepts 10 through 200.
 `revit_execute_code` with a `timeout_seconds` below the budget waits for that timeout, then returns the same running response instead of an error.
-Short actions return their existing response shape.
-An unfinished long action returns `status:"running"`, `jobId`, `progress`, `partial`, and a warning that the action may already have changed the model.
-Call `revit_jobs(job_id=jobId, wait_seconds=40)` until the original action response is returned.
+Actions that finish in time return their existing response shape.
+Any other tool can return the same running response when its own wait ends while Revit is still busy, for example `revit_save_document`, `revit_open_document`, `revit_compile_code` or `revit_export_view`.
+The server then asks Revit once for the exact job: a finished result is returned normally, and a queued, waiting or running job returns the running response.
+When Revit cannot be reached or does not know the job, an action returns `outcome_unknown` and a read returns a timeout error.
+
+An unfinished job returns `status:"running"`, `jobId`, `progress`, `partial`, and a message with the next step.
+For an action, the message also warns that the action may already have changed the model.
+The final result of an action can be a confirmation request with `confirmToken`, because the first call waited for a busy Revit. Handle it like one returned by a direct call.
+Call `revit_jobs(job_id=jobId, wait_seconds=40)` until the original response is returned.
+Over the pipe, a job that returned a running response stays in the queue when the MCP server exits; another server process can fetch its result or cancel it by `jobId`.
+Tools that combine several reads, such as audits, workbooks and registers, fail or mark the missing part with the `jobId` instead of using a running response as data.
 `wait_seconds` accepts 0 through 50 seconds.
 A running poll returns progress and completed per-model results in `partial`.
 A final poll preserves the original response, summary, timeout warnings, and verification warnings.
@@ -89,11 +97,13 @@ Do not resubmit a running action.
 The add-in retains action results for 24 hours in the selected instance's `jobs/<jobId>.json` directory; other results are kept for ten minutes (see [result retention](transport.md#result-retention)).
 Request journals expire with the results; a retry after journal expiry is refused as an unknown outcome and never re-executes the action.
 Local pipe, SSH file, and authenticated HTTP clients can fetch the result after an MCP server restart.
+A finished `export-view` or `capture-elements` job gives its image through `revit_jobs` as well; see [images of finished jobs](transport.md#images-of-finished-jobs).
 Path redaction applies to stored responses and to every answer of script and saved tool commands when `REVIT_MCP_REDACT_PATHS=1` on the workstation, and to returned responses when enabled on the server.
 Script responses list redacted `error`, `errors` and `returnValue` fields in `redactedFields`.
 `revit_cancel_job(job_id)` requests cancellation.
 `revit_process_models` stops before the next model, lists every unstarted model in `data.models` with status `cancelled`, and returns `data.cancelled:true` with completed results.
 Cancellation does not undo completed models or interrupt an export, document open, family edit, or script already running in Revit.
+Revit cannot stop such a command from outside: it finishes, and its result stays available through `revit_jobs`.
 Cancellation is refused while the workstation read-only lock is on.
 
 | Tool | Arguments | Action and units |
@@ -772,7 +782,7 @@ After a timeout, inspect the model before retrying an action; the previous call 
 | `revit_save_document` | `document`, `save_as=null`, `overwrite=false`, `compact=false`, `confirm_token=null` | Save an open document. |
 | `revit_sync_document` | `document`, `comment`, `relinquish="all"`, `compact=false`, `save_local_before=true`, `save_local_after=true`, `confirm_token=null` | Synchronize a workshared document. |
 
-`revit_open_document` opens a local or UNC `.rvt`/`.rfa`/`.rte` file, or `RSN://server/folder/model.rvt`. It defaults to `mode="detached"` and opens in the background. `activate=true` opens it in the Revit UI. The other modes are `detached_discard_worksets`, `local_copy` and `read_only_local`. A local copy is created under `%LOCALAPPDATA%\RevitModelMcp\locals`; an existing destination is refused. `read_only_local` accepts only a non-central file with the read-only file attribute. Cloud paths are outside this contract. `worksets` accepts `"all"`, `"none"`, `{"open":["Arch*", "Shared Levels and Grids"]}` or `{"close":["*Link*"]}`. Wildcards `*` and `?` are case insensitive. Unknown exact names fail; unmatched patterns appear in `worksetPatternsUnmatched`. `audit=true` reports `audited:true`; audit may take minutes, uses a 30 minute response timeout, and its dialogs use the existing dismissal handler.
+`revit_open_document` opens a local or UNC `.rvt`/`.rfa`/`.rte` file, or `RSN://server/folder/model.rvt`. It defaults to `mode="detached"` and opens in the background. `activate=true` opens it in the Revit UI. The other modes are `detached_discard_worksets`, `local_copy` and `read_only_local`. A local copy is created under `%LOCALAPPDATA%\RevitModelMcp\locals`; an existing destination is refused. `read_only_local` accepts only a non-central file with the read-only file attribute. Cloud paths are outside this contract. `worksets` accepts `"all"`, `"none"`, `{"open":["Arch*", "Shared Levels and Grids"]}` or `{"close":["*Link*"]}`. Wildcards `*` and `?` are case insensitive. Unknown exact names fail; unmatched patterns appear in `worksetPatternsUnmatched`. `openedAs` reports what happened, not what was requested: when Revit does not detach the model, for example because it is not workshared, a detached mode returns `openedAs: normal`. After `detached_discard_worksets`, `openedAs` keeps that mode even if Revit reports `isDetached: false`. `revit_process_models` reports the same value in `opened.mode`. `audit=true` reports `audited:true`; audit may take minutes, uses a 30 minute response timeout, and its dialogs use the existing dismissal handler.
 If the file is already loaded as a Revit link in an open model, the action refuses it and names the host model. Unload the link or open the file in another Revit session.
 On a non-workshared model, `none` and workset patterns are ignored with `warning: "Worksets ignored: the model is not workshared."`. A list containing only exact workset names still fails.
 Its `path` accepts local UNC central files when their share is in `trustedNetworkRoots`; device paths and `..` segments are rejected.

@@ -1141,3 +1141,20 @@ def test_pathless_live_audit_only_requires_path_for_history(save, compare_with):
             assert result["model"]["title"] == "Unsaved"
             assert result["findings"] == []
             assert result["savedTo"] is None
+
+
+def test_running_receipt_is_not_taken_for_audit_data():
+    receipt = {"status": "running", "jobId": "a" * 32}
+    running = "still running in Revit as jobId=" + "a" * 32
+    rules = file([rule("model_health", metric="warnings_total")])
+    channel = AsyncMock()
+    channel.execute.return_value = receipt
+    with patch.object(server, "channel", channel), pytest.raises(Exception, match=running):
+        run(server.revit_model_audit(rules_inline=rules, save=False))
+
+    identity = read({"document": {"title": "Tower"}, "source": {"path": "Tower.rvt"}})
+    channel.execute.side_effect = [identity, receipt]
+    with patch.object(server, "channel", channel):
+        result = run(server.revit_model_audit(rules_inline=rules, compare_with="none", save=False))
+    assert result["findings"][0]["status"] == "not_assessed"
+    assert running in json.dumps(result["findings"][0])

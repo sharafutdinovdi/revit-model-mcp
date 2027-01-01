@@ -9,7 +9,7 @@
   "tools": [
     {
       "name": "revit_jobs",
-      "description": "List recent jobs, or wait up to wait_seconds (0 to 50, default 40) for the result of an action jobId. Results stay on the workstation for 24 hours, across server restarts. skippedCount counts omissions.",
+      "description": "List recent jobs, or wait up to wait_seconds (0 to 50, default 40) for the result of a jobId. Action results stay 24 hours across server restarts; read results 10 minutes. skippedCount counts omissions.",
       "toolset": "core",
       "access": "read_only",
       "annotations": {

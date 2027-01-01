@@ -24,7 +24,12 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from revit_model_mcp import CHANNEL, api_versions, package_version
-from revit_model_mcp.actions import env_flag, redact_model_paths, register_actions
+from revit_model_mcp.actions import (
+    env_flag,
+    redact_model_paths,
+    register_actions,
+    remember_confirmation,
+)
 from revit_model_mcp.batch import register_batch
 from revit_model_mcp.errors import unavailable
 from revit_model_mcp.http_host import HttpHost
@@ -42,6 +47,7 @@ from revit_model_mcp.revit_channel import (
     TransportUnavailableError,
     configured_pickup_timeout_seconds,
     revit_client_identity,
+    still_running_message,
     with_client_identity,
 )
 from revit_model_mcp.ssh_host import SshPowerShellHost
@@ -851,6 +857,7 @@ async def _execute(
             **limits,
         )
         if validator := _audit_response_validator.get():
+            _finished(result)
             validator(result)
         if job.command == "ping":
             result["serverVersion"] = package_version()
@@ -863,6 +870,13 @@ async def _execute(
         return redact_model_paths(unavailable(job.command, str(error)))
     except RevitChannelError as error:
         raise ToolError(redact_model_paths({"error": str(error)})["error"]) from error
+
+
+def _finished(result: dict[str, Any]) -> dict[str, Any]:
+    """Refuse a running receipt where a tool needs the finished response."""
+    if (running := still_running_message(result)) is not None:
+        raise ToolError(running)
+    return result
 
 
 def addressed_tool(function):
@@ -963,7 +977,7 @@ async def revit_jobs(
     timeout_seconds: TimeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
     document: Document = None,
 ) -> dict[str, Any]:
-    """List recent jobs, or wait up to wait_seconds (0 to 50, default 40) for the result of an action jobId. Results stay on the workstation for 24 hours, across server restarts."""
+    """List recent jobs, or wait up to wait_seconds (0 to 50, default 40) for the result of a jobId. Action results stay 24 hours across server restarts; read results 10 minutes."""
     # Recover uncertain outcomes with the original jobId. Identical requests return the
     # retained receipt; changed payloads are refused. Results expire after 24 hours
     # or budget eviction. Request fingerprints remain and prevent re-execution.
@@ -981,6 +995,10 @@ async def revit_jobs(
             target.process
         )
     result = await _execute(job, timeout_seconds, document)
+    if result.get("command") == "delete-tool":
+        process_id = result.get("processId") or (result.get("responder") or {}).get("processId")
+        if process_id is not None:
+            remember_confirmation(confirmation_processes, result, process_id)
     return await pack_tools.finish_job(job_id, result)
 
 
@@ -1211,11 +1229,10 @@ async def revit_model_health(
 
     if target is None or health.get("success") is False:
         return health
+    _finished(health)
     try:
-        warning_result = await _execute(
-            Job.list_warnings(None, True),
-            timeout_seconds,
-            document,
+        warning_result = _finished(
+            await _execute(Job.list_warnings(None, True), timeout_seconds, document)
         )
     except ToolError as error:
         warning_result = {"success": False, "error": _redact_error_text(str(error))}
@@ -1277,7 +1294,7 @@ async def revit_model_health(
                             min(120, max(1, int(remaining))),
                             document,
                         )
-                    snapshots[index] = result["data"]["localPath"]
+                    snapshots[index] = _finished(result)["data"]["localPath"]
                     missing = result["data"].get("missingIds", [])
                     if missing:
                         warnings.append(
@@ -1598,6 +1615,11 @@ async def revit_capture_elements(
             DEFAULT_TIMEOUT_SECONDS,
             document,
         )
+        if still_running_message(result) is not None:
+            return CallToolResult(
+                content=[TextContent(type="text", text=json.dumps(result))],
+                structuredContent=result,
+            )
         encoded = base64.b64encode(Path(result["data"]["localPath"]).read_bytes()).decode("ascii")
         return CallToolResult(
             content=[
@@ -1802,8 +1824,9 @@ async def revit_family_audit(
     return result
 
 
+confirmation_processes: dict[str, int] = {}
 pack_tools = register_packs(mcp, _execute, lambda: host)
-register_actions(mcp, _execute, lambda: host, pack_tools)
+register_actions(mcp, _execute, lambda: host, pack_tools, confirmation_processes)
 register_batch(mcp, lambda: host, lambda: channel)
 
 
@@ -1855,6 +1878,7 @@ async def revit_model_audit(
             ),
             timeout=600,
         )
+        _finished(identity)
         if not isinstance(identity.get("data"), dict):
             raise ValueError("Model identity is unavailable; audit history cannot be addressed.")
         source = LiveReadSource(document, timeout_seconds, identity=identity)
@@ -2055,7 +2079,7 @@ async def revit_issue_register(
                             min(120, max(1, int(remaining))),
                             document,
                         )
-                    snapshots[index] = result["data"]["localPath"]
+                    snapshots[index] = _finished(result)["data"]["localPath"]
                     missing = result["data"].get("missingIds", [])
                     if missing:
                         warnings.append(f"{issue['id']}: snapshot missing element IDs {missing}")

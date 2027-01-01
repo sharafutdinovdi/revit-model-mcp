@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 from openpyxl import load_workbook
 from PIL import Image
 
@@ -311,3 +312,37 @@ def test_chart_is_limited_to_top_ten_and_text_is_literal(tmp_path, health):
     for cell in (book["Health"]["B6"], sheet["B2"], sheet["F2"]):
         assert cell.value.startswith("=")
         assert cell.data_type == "s"
+
+
+def test_running_receipt_is_not_taken_for_data(tmp_path, health):
+    receipt = {"status": "running", "jobId": "a" * 32, "processId": 42}
+    running = "still running in Revit as jobId=" + "a" * 32
+    output = str(tmp_path / "health.xlsx")
+
+    def call(receipt_command):
+        async def execute(job, *_):
+            if job.command == receipt_command:
+                return dict(receipt)
+            return health if job.command == "model-health" else {"data": {"groups": groups()}}
+
+        with patch.object(server.channel, "execute", side_effect=execute):
+            return asyncio.run(server.revit_model_health(output_path=output))
+
+    with pytest.raises(ToolError, match=running):
+        call("model-health")
+    skipped = call("list-warnings")["skipped"]
+    assert skipped[-1]["what"] == "list-warnings"
+    assert running in skipped[-1]["reason"]
+    assert not Path(output).exists()
+    warnings = call("capture-elements")["workbook"]["warnings"]
+    assert all(running in warning for warning in warnings)
+
+
+@pytest.mark.parametrize("tool", ["revit_capture_elements", "revit_export_view"])
+def test_image_tools_pass_the_running_receipt_through(tool):
+    receipt = {"status": "running", "jobId": "a" * 32}
+    arguments = {"element_ids": [1]} if tool == "revit_capture_elements" else {"view": "Plan"}
+    with patch.object(server.channel, "execute", AsyncMock(return_value=receipt)):
+        result = asyncio.run(getattr(server, tool)(**arguments))
+    assert result.structured_content["jobId"] == "a" * 32
+    assert [item.type for item in result.content] == ["text"]
