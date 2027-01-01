@@ -1899,6 +1899,10 @@
       "{0:N0} übersprungen",
       "{0:N0} übersprungen"
     ],
+    "{0} Revit files in the locals and new folders will be deleted. Changes in them that you did not synchronize or save elsewhere will be lost.": [
+      "{0} Revit-Datei in den Ordnern locals und new wird gelöscht. Änderungen, die Sie nicht synchronisiert oder an anderer Stelle gespeichert haben, gehen verloren.",
+      "{0} Revit-Dateien in den Ordnern locals und new werden gelöscht. Änderungen, die Sie nicht synchronisiert oder an anderer Stelle gespeichert haben, gehen verloren."
+    ],
     "{0} added": [
       "{0} hinzugefügt",
       "{0} hinzugefügt"

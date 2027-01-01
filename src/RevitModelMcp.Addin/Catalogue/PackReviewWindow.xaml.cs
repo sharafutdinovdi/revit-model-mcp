@@ -109,7 +109,7 @@ public partial class PackReviewWindow : Window
                 facts.Children.Add(CatalogueChrome.Text(this, $"Revit {DisplayText.Years(supported)}", "Caption"));
             Summary.Content = facts;
             var pinned = review.Identity is not null && FirstPartyPacks.IsPinned(review.Identity);
-            TrustBadge.Content = CatalogueChrome.Badge(CatalogueChrome.Text(this, pinned ? Loc.T("From the Model MCP catalog") : Loc.T("Publisher not verified"), "Caption"),
+            TrustBadge.Content = CatalogueChrome.Badge(CatalogueChrome.Text(this, pinned ? CodeReviews.PinnedText : Loc.T("Publisher not verified"), "Caption"),
                 pinned ? "Success" : "Warning", pinned ? "SuccessBg" : "WarningBg");
             AddDetail(Loc.T("Pack ID"), pack.Id);
             AddDetail(Loc.T("Version"), pack.Version);

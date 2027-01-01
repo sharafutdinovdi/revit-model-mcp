@@ -183,7 +183,7 @@ jobs:
         run: |
           python build/server-exe/build.py --channel store
           if ($LASTEXITCODE -ne 0) { throw 'Store server build failed' }
-          python build/server-exe/smoke.py
+          python build/server-exe/smoke.py --store
           if ($LASTEXITCODE -ne 0) { throw 'Store server smoke test failed' }
           # The Autodesk App Store build: Channel=store, so no RevitModelMcp.Updater.exe and no update check.
           foreach ($year in '22', '23', '24', '25', '26', '27') {
@@ -408,9 +408,9 @@ jobs:
         shell: pwsh
         working-directory: server
         run: |
-          # Store updates are excluded; workstation transports are declared in the manifest.
+          # Store updates and the online pack catalog are excluded; workstation transports are declared in the manifest.
           $manifest = "../artifacts/release/revit-model-mcp-$env:RELEASE_VERSION-store.mcp-manifest.json"
-          uv run --frozen python ../build/tool_manifest.py --managed --export-snake-case $manifest
+          uv run --frozen python ../build/tool_manifest.py --store --export-snake-case $manifest
           if ($LASTEXITCODE -ne 0) { throw 'Tool manifest export failed' }
           ../output/server-exe/venv/Scripts/python.exe ../build/store_check.py "../output/revit-model-mcp-$env:RELEASE_VERSION-store.bundle.zip" --manifest $manifest
           if ($LASTEXITCODE -ne 0) { throw 'Store checks failed' }

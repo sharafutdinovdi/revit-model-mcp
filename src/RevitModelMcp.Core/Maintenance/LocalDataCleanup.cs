@@ -16,11 +16,17 @@ public sealed class LocalDataInspection
 {
     public IReadOnlyList<string> ExistingDirectories { get; init; } = Array.Empty<string>();
     public int FileCount { get; init; }
+
+    /// <summary>Models and families in the folders of local copies and new documents. They can hold work that exists nowhere else.</summary>
+    public int RevitFileCount { get; init; }
 }
 
 /// <summary>Finds and removes the per-user Model MCP data folders under LocalApplicationData.</summary>
 public static class LocalDataCleanup
 {
+    /// <summary>The add-in saves local copies of central models and new documents here.</summary>
+    private static readonly string[] DocumentFolders = ["locals", "new"];
+
     public static string LockMessage => Loc.Source(
         "Workstation read-only lock is active. Turn off read-only mode from the Model MCP ribbon first, then run cleanup again.");
 
@@ -34,14 +40,20 @@ public static class LocalDataCleanup
     {
         var existing = new List<string>();
         var files = 0;
+        var revitFiles = 0;
         foreach (var directory in GetDataDirectories(localAppDataPath))
         {
             if (!Directory.Exists(directory) || IsLink(directory)) continue;
             existing.Add(directory);
             files += Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Count();
+            revitFiles += DocumentFolders.Sum(name => CountRevitFiles(Path.Combine(directory, name)));
         }
-        return new LocalDataInspection { ExistingDirectories = existing, FileCount = files };
+        return new LocalDataInspection { ExistingDirectories = existing, FileCount = files, RevitFileCount = revitFiles };
     }
+
+    private static int CountRevitFiles(string directory) => !Directory.Exists(directory) || IsLink(directory) ? 0 :
+        Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Count(path =>
+            Path.GetExtension(path).ToLowerInvariant() is ".rvt" or ".rfa");
 
     /// <param name="localAppDataPath">The folder that holds the data folders; null for the one of the current user.</param>
     /// <param name="readOnlyLock">The lock of the running add-in. It also knows the policy of the computer, which has no file here.</param>

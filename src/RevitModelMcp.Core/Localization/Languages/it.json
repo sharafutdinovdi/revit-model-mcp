@@ -1899,6 +1899,10 @@
       "{0:N0} ignorato",
       "{0:N0} ignorati"
     ],
+    "{0} Revit files in the locals and new folders will be deleted. Changes in them that you did not synchronize or save elsewhere will be lost.": [
+      "Verrà eliminato {0} file di Revit dalle cartelle locals e new. Le modifiche non sincronizzate né salvate altrove andranno perse.",
+      "Verranno eliminati {0} file di Revit dalle cartelle locals e new. Le modifiche non sincronizzate né salvate altrove andranno perse."
+    ],
     "{0} added": [
       "{0} aggiunto",
       "{0} aggiunti"

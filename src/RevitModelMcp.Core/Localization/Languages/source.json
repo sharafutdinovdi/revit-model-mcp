@@ -1350,8 +1350,7 @@
       "AddinManifestDiagnostic.cs"
     ],
     "From the Model MCP catalog": [
-      "CodeReviews.cs",
-      "PackReviewWindow.xaml.cs"
+      "CodeReviews.cs"
     ],
     "Get packs": [
       "CatalogueWindow.xaml"
@@ -1959,7 +1958,8 @@
       "PackRunWindow.Cards.cs"
     ],
     "Official": [
-      "CatalogueWindow.Catalog.cs"
+      "CatalogueWindow.Catalog.cs",
+      "CodeReviews.cs"
     ],
     "Older product versions use a separate tool store. Later changes in that store are not imported.": [
       "PackLifecycle.cs"
@@ -5009,6 +5009,9 @@
     ],
     "{0:N0} skipped": [
       "PackRunWindow.Cards.cs"
+    ],
+    "{0} Revit files in the locals and new folders will be deleted. Changes in them that you did not synchronize or save elsewhere will be lost.": [
+      "AboutWindow.xaml.cs"
     ],
     "{0} added": [
       "PaneText.cs"

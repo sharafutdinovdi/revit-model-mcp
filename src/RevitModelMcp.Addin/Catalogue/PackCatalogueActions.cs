@@ -36,14 +36,11 @@ internal static class PackCatalogueActions
         return Review(application, owner, Path.GetFileName(picker.FileName), () => ReadPackFile(picker.FileName));
     }
 
+#if !STORE_CHANNEL
     /// <summary>Opens the review window for a pack that was downloaded from the catalog and verified. Nothing installs without approval.</summary>
     internal static string? ReviewDownloaded(UIApplication application, Window owner, string fileName, byte[] bytes)
     {
         if (InstallRefusal() is string refusal) throw new InvalidOperationException(refusal);
-#if STORE_CHANNEL
-        if (application.Application.IsJournalPlaying())
-            throw new InvalidOperationException(Loc.Source("Pack approval is unavailable during journal playback."));
-#endif
         return Review(application, owner, fileName, () => bytes);
     }
 
@@ -68,6 +65,7 @@ internal static class PackCatalogueActions
         }
         throw new IOException(Loc.Source("A free file name for the downloaded pack could not be found."));
     }
+#endif
 
     private static byte[] ReadPackFile(string path)
     {

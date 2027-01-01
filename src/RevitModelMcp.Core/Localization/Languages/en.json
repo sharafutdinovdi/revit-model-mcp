@@ -367,6 +367,10 @@
       "{0:N0} skipped",
       "{0:N0} skipped"
     ],
+    "{0} Revit files in the locals and new folders will be deleted. Changes in them that you did not synchronize or save elsewhere will be lost.": [
+      "{0} Revit file in the locals and new folders will be deleted. Changes in it that you did not synchronize or save elsewhere will be lost.",
+      "{0} Revit files in the locals and new folders will be deleted. Changes in them that you did not synchronize or save elsewhere will be lost."
+    ],
     "{0} added": [
       "{0} added",
       "{0} added"

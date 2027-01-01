@@ -1990,6 +1990,11 @@
       "Pominięto: {0:N0}",
       "Pominięto: {0:N0}"
     ],
+    "{0} Revit files in the locals and new folders will be deleted. Changes in them that you did not synchronize or save elsewhere will be lost.": [
+      "Zostanie usunięty {0} plik programu Revit z folderów locals i new. Zmiany, które nie zostały zsynchronizowane ani zapisane w innym miejscu, zostaną utracone.",
+      "Zostaną usunięte {0} pliki programu Revit z folderów locals i new. Zmiany, które nie zostały zsynchronizowane ani zapisane w innym miejscu, zostaną utracone.",
+      "Zostanie usuniętych {0} plików programu Revit z folderów locals i new. Zmiany, które nie zostały zsynchronizowane ani zapisane w innym miejscu, zostaną utracone."
+    ],
     "{0} added": [
       "{0} dodany",
       "{0} dodane",

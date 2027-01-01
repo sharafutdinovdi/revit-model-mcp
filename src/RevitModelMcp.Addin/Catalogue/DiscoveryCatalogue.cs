@@ -15,7 +15,7 @@ internal sealed class DiscoveryCatalogue
     {
         [DataMember(Name = "name")] public string Name { get; private set; } = "";
         [DataMember(Name = "access")] public string Access { get; private set; } = "";
-        [DataMember(Name = "tools")] public string[] Tools { get; private set; } = [];
+        [DataMember(Name = "tools")] public string[] Tools { get; internal set; } = [];
         public bool IsReadOnly => Access == "read_only";
         public string Label => Name switch
         {
@@ -59,7 +59,14 @@ internal sealed class DiscoveryCatalogue
         using var stream = typeof(DiscoveryCatalogue).Assembly.GetManifestResourceStream("RevitModelMcp.Catalogue.Toolsets.json")
             ?? throw new InvalidOperationException(Loc.Source("The built-in tool inventory is missing."));
         using var reader = new StreamReader(stream);
-        return ToolJson.Deserialize<DiscoveryCatalogue>(reader.ReadToEnd());
+        var catalogue = ToolJson.Deserialize<DiscoveryCatalogue>(reader.ReadToEnd());
+#if STORE_CHANNEL
+        // The inventory lists the tools of the regular server. The store server has no online catalog tool.
+        const string catalogTool = "revit_catalog_packs";
+        foreach (var set in catalogue.Sets) set.Tools = set.Tools.Where(tool => tool != catalogTool).ToArray();
+        catalogue.Controls = catalogue.Controls.Where(tool => tool != catalogTool).ToArray();
+#endif
+        return catalogue;
     }
 
     internal HashSet<string> ResolveEnvironment(string? selector)

@@ -8,6 +8,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from revit_model_mcp import CHANNEL
+
+# The Store build has no online pack catalog.
+CATALOG_TOOLS = () if CHANNEL == "store" else ("revit_catalog_packs",)
+
 TOOLSETS: dict[str, tuple[str, ...]] = {
     "core": (
         "revit_ping",
@@ -21,7 +26,7 @@ TOOLSETS: dict[str, tuple[str, ...]] = {
         "revit_undo_last",
         "revit_list_tools",
         "revit_export_pack",
-        "revit_catalog_packs",
+        *CATALOG_TOOLS,
         "revit_install_pack",
         "revit_diff_packs",
         "revit_remove_pack",

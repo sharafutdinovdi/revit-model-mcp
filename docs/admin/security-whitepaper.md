@@ -51,7 +51,7 @@ Trust boundaries:
 1. MCP client to server: the client is trusted by the user. Whatever the client is told, it can ask for.
 2. Server to add-in: protected by the transport, see below.
 3. Add-in to Revit: the add-in runs with the Revit user's rights. It can do whatever that user can do in Revit.
-4. Workstation to the internet: only the optional update and package requests in [Outbound network](#outbound-network).
+4. Workstation to the internet: only the optional update, package and pack catalog requests in [Outbound network](#outbound-network).
 
 Model data classes returned to the client depend on the tool: model and document names, file paths, element parameters, geometry summaries, warnings and exported view images. Exports can also write PDF, DWG, IFC, NWC and CSV files to disk.
 
@@ -102,6 +102,7 @@ Every network call in the shipped code is in this table. The project has no tele
 | Add-in update download (per-user installs only) | `github.com` and `release-assets.githubusercontent.com` | When a newer stable release exists | A plain HTTPS request for the MSI and `SHA256SUMS.txt` | Same as above |
 | Server update check | `pypi.org` | At most every 24 hours at server start | A plain HTTPS request | `REVIT_MCP_NO_UPDATE_CHECK=1` |
 | Server package download | `pypi.org`, `files.pythonhosted.org` | When uv installs or refreshes the package, and at first launcher start | A plain HTTPS request | Pin the version and install from a wheelhouse |
+| Online pack catalog (add-in and server, not in the store build) | `raw.githubusercontent.com`, or the host in `REVIT_MCP_PACK_CATALOG_URL`, and the download hosts that catalog lists | When a user opens the **Get packs** tab or installs from it, and when the AI app calls `revit_catalog_packs`, or `revit_install_pack` with `catalog_pack_id` | A plain HTTPS request | Server: `ToolDeny` for both tools. Add-in: no setting; it runs only from the tab |
 | Install script | `api.github.com`, `github.com` | When `install.ps1` is run | A plain HTTPS request | Do not run it |
 | User-configured | The HTTP(S) host in `REVIT_MCP_HOST`, an SSH host, the Revit Server REST base | Per use | MCP requests and results | Do not configure |
 | Local only | Loopback `/health` self-probe | When HTTP is on | None leaves the machine | `httpEnabled=false` |

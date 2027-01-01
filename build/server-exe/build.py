@@ -18,6 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 NAME = "revit-model-mcp"
+# Server modules that reach the internet. The store build ships without them.
+STORE_EXCLUDED_MODULES = ("updates", "pack_catalog")
 LICENSE_NAMES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "AUTHORS")
 
 
@@ -157,7 +159,8 @@ def main() -> None:
             ),
             encoding="utf-8",
         )
-        (package.parent / "updates.py").unlink()
+        for module in STORE_EXCLUDED_MODULES:
+            (package.parent / f"{module}.py").unlink()
         shutil.rmtree(package.parent / "__pycache__", ignore_errors=True)
         for module in (
             "jsonschema/validators.py",
@@ -195,8 +198,11 @@ def main() -> None:
         "jsonschema",
         *(
             [
-                "--exclude-module",
-                "revit_model_mcp.updates",
+                *(
+                    option
+                    for module in STORE_EXCLUDED_MODULES
+                    for option in ("--exclude-module", f"revit_model_mcp.{module}")
+                ),
                 "--exclude-module",
                 "setuptools",
             ]

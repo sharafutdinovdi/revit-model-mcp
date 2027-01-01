@@ -75,8 +75,15 @@ internal static class CodeReviews
     internal static ConsentFact[] PublisherFacts(string? publisher, bool pinned) =>
     [
         new(Loc.T("Publisher named in the pack"), DisplayText.Line(publisher, DisplayText.NameLength)),
-        new(pinned ? Loc.T("From the Model MCP catalog") : Loc.T("Publisher not verified"))
+        new(pinned ? PinnedText : Loc.T("Publisher not verified"))
     ];
+
+    /// <summary>The label of a pack whose fingerprint is built into this version. The store build has no pack catalog to name.</summary>
+#if STORE_CHANNEL
+    internal static string PinnedText => Loc.T("Official");
+#else
+    internal static string PinnedText => Loc.T("From the Model MCP catalog");
+#endif
 
     internal static ConsentFact ClientFact(string clientName) =>
         new(Loc.F("Client: {0} (reported by the AI app, not verified)", DisplayText.Line(clientName, DisplayText.NameLength)));

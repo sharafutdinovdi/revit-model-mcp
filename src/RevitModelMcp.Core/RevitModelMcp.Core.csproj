@@ -33,5 +33,6 @@
 
   <ItemGroup Condition="'$(Channel)' == 'store'">
     <Compile Remove="Updates/UpdatePolicy.cs"/>
+    <Compile Remove="Tools/PackCatalog.cs"/>
   </ItemGroup>
 </Project>

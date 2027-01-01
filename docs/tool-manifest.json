@@ -2019,6 +2019,24 @@
       "dataSent": "None.",
       "optional": true,
       "disable": "Run the server with a preinstalled package instead of the launcher."
+    },
+    {
+      "domain": "raw.githubusercontent.com",
+      "protocol": "https",
+      "component": "Revit add-in",
+      "purpose": "Download the index of the online pack catalog and a pack file the user chooses. REVIT_MCP_PACK_CATALOG_URL selects another index, and an index can list pack files on other HTTPS hosts. Only when the user opens the Get packs tab or installs a pack from it.",
+      "dataSent": "None beyond a standard HTTPS request; no model data.",
+      "optional": true,
+      "disable": "No setting turns it off. Do not open the Get packs tab; the store build does not have it."
+    },
+    {
+      "domain": "raw.githubusercontent.com",
+      "protocol": "https",
+      "component": "Python server",
+      "purpose": "Download the index of the online pack catalog and a pack file the user chooses. REVIT_MCP_PACK_CATALOG_URL selects another index, and an index can list pack files on other HTTPS hosts. Only when the AI app calls revit_catalog_packs, or revit_install_pack with catalog_pack_id.",
+      "dataSent": "None beyond a standard HTTPS request; no model data.",
+      "optional": true,
+      "disable": "Add revit_catalog_packs and revit_install_pack to the ToolDeny machine policy. Denying revit_install_pack also blocks installs from a file in the AI app."
     }
   ],
   "apisUsed": [

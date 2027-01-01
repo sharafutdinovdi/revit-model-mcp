@@ -1990,6 +1990,11 @@
       "Přeskočeno: {0:N0}",
       "Přeskočeno: {0:N0}"
     ],
+    "{0} Revit files in the locals and new folders will be deleted. Changes in them that you did not synchronize or save elsewhere will be lost.": [
+      "Odstraní se {0} soubor Revitu ze složek locals a new. Změny, které jste nesynchronizovali ani neuložili jinam, budou ztraceny.",
+      "Odstraní se {0} soubory Revitu ze složek locals a new. Změny, které jste nesynchronizovali ani neuložili jinam, budou ztraceny.",
+      "Odstraní se {0} souborů Revitu ze složek locals a new. Změny, které jste nesynchronizovali ani neuložili jinam, budou ztraceny."
+    ],
     "{0} added": [
       "{0} přidán",
       "{0} přidány",

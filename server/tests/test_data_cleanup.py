@@ -116,6 +116,68 @@ def test_cli_dry_run_json(tmp_path, monkeypatch, capsys):
     assert (tmp_path / "RevitModelMcp").exists()
 
 
+def _add_revit_files(root, *names):
+    for name in names:
+        path = root / "RevitModelMcp" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x")
+
+
+def test_revit_files_are_counted_only_in_the_document_folders(tmp_path):
+    _populate(tmp_path)
+    assert inspect_local_data(tmp_path).revit_files == 0
+    _add_revit_files(
+        tmp_path,
+        "locals/Tower_user.rvt",
+        "locals/Tower_backup/Tower.RVT",
+        "locals/readme.txt",
+        "new/Project.rvt",
+        "new/Door.rfa",
+        "other/Sample.rvt",
+    )
+    assert inspect_local_data(tmp_path).revit_files == 4
+
+
+@pytest.mark.parametrize(
+    ("names", "warning"),
+    [
+        ([], None),
+        (["locals/a.rvt"], "1 Revit file in the locals and new folders will be deleted."),
+        (
+            ["locals/a.rvt", "new/b.rvt"],
+            "2 Revit files in the locals and new folders will be deleted.",
+        ),
+    ],
+)
+def test_cli_names_the_revit_files_before_deletion(tmp_path, monkeypatch, capsys, names, warning):
+    _populate(tmp_path)
+    _add_revit_files(tmp_path, *names)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+
+    def check(text):
+        assert (warning in text and "synchronize" in text) if warning else "Revit file" not in text
+
+    assert data_cleanup.main(["--dry-run"]) == 0
+    check(capsys.readouterr().out)
+    assert data_cleanup.main(["--dry-run", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["revit_files"] == len(names)
+    shown = []
+
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+
+    def refuse(*_):
+        shown.append(capsys.readouterr().out)
+        return "n"
+
+    monkeypatch.setattr("sys.stdin", Tty(""))
+    monkeypatch.setattr("builtins.input", refuse)
+    assert data_cleanup.main([]) == 1
+    check(shown[0])
+    assert all((tmp_path / "RevitModelMcp" / name).exists() for name in names)
+
+
 def test_cli_failure_advises_closing_revit(tmp_path, monkeypatch, capsys):
     _populate(tmp_path)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))

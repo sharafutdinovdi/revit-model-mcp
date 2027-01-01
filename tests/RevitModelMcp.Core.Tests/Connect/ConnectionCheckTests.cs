@@ -134,6 +134,11 @@ public sealed class ConnectionCheckTests
     [Arguments("REVIT_MCP_NO_UPDATE_CHECK", ConnectionCheckLevel.Ok)]
     [Arguments("REVIT_MCP_TOOLSETS", ConnectionCheckLevel.Ok)]
     [Arguments("REVIT_MCP_OUTPUT_ROOT", ConnectionCheckLevel.Ok)]
+#if STORE_CHANNEL
+    [Arguments("REVIT_MCP_PACK_CATALOG_URL", ConnectionCheckLevel.Warning)]
+#else
+    [Arguments("REVIT_MCP_PACK_CATALOG_URL", ConnectionCheckLevel.Ok)]
+#endif
     [Arguments("REVIT_MCP_SSH_OPTIONS", ConnectionCheckLevel.Warning)]
     [Arguments("REVIT_MCP_READ_ONLY", ConnectionCheckLevel.Warning)]
     public async Task SupportedUserOptionsAreNotStaleInAnyFormat(string option, ConnectionCheckLevel expected)

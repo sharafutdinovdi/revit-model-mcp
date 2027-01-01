@@ -1,3 +1,4 @@
+#if !STORE_CHANNEL
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -14,6 +15,18 @@ namespace RevitModelMcp.Catalogue;
 
 public partial class CatalogueWindow
 {
+    private IReadOnlyList<PackCatalogIndexEntry>? _catalog;
+    private CatalogState _catalogState;
+    private string? _catalogError;
+    private string? _downloadingId;
+    private enum CatalogState { Idle, Loading, Loaded, Failed }
+
+    /// <summary>Loads the catalog when its page is open for the first time.</summary>
+    partial void StartCatalog()
+    {
+        if (CatalogTab.IsChecked == true && _catalogState == CatalogState.Idle) _ = LoadCatalogAsync();
+    }
+
     private static string FailureText(Exception exception) => exception switch
     {
         HttpRequestException or IOException or TimeoutException or TaskCanceledException =>
@@ -46,7 +59,7 @@ public partial class CatalogueWindow
     private string? InstalledVersion(string id) =>
         _packs.FirstOrDefault(pack => pack.Exchange.Pack.Id == id)?.Exchange.Pack.Version;
 
-    private void RenderCatalog()
+    partial void RenderCatalog()
     {
         CatalogList.Children.Clear();
         if (_catalogState is CatalogState.Idle or CatalogState.Loading)
@@ -205,3 +218,4 @@ public partial class CatalogueWindow
         }
     }
 }
+#endif

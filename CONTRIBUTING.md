@@ -256,7 +256,7 @@ Attach the table and TRX counters to release validation before publication.
 The same release checkout produces the GitHub assets and the Autodesk store bundle.
 GitHub builds use the default `Channel=github`; `ManagedInstall` controls deployment separately.
 After staging the GitHub assets, the workflow rebuilds the frozen server with `python build/server-exe/build.py --channel store` and all Revit years with `-p:Channel=store`.
-It packs `revit-model-mcp-<version>-store.bundle.zip` with `Bundle__Store=true`, exports the store MCP manifest, and checks both against the bundled executable with `build/store_check.py`.
+It packs `revit-model-mcp-<version>-store.bundle.zip` with `Bundle__Store=true`, exports the store MCP manifest with `build/tool_manifest.py --store --export-snake-case`, and checks both against the bundled executable with `build/store_check.py`.
 The release uploads the checked store ZIP and manifest as a separate artifact and includes them in its release assets and checksums.
 The Store workflow also produces the ZIP and manifest for relevant pull requests or a manual run without publishing a release.
 

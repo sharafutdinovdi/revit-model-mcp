@@ -44,7 +44,9 @@ def test_committed_manifest_matches_registry(generator, built):
 
 def test_managed_manifest(generator, registry, built):
     managed = generator["build_manifest"](*registry, managed=True)
-    assert managed["externalEndpoints"] == []
+    catalog = [e for e in built["externalEndpoints"] if e["domain"] == "raw.githubusercontent.com"]
+    assert [endpoint["component"] for endpoint in catalog] == ["Revit add-in", "Python server"]
+    assert managed["externalEndpoints"] == catalog
     assert managed["variant"] == "managed"
     assert list(managed)[:2] == ["schemaVersion", "variant"]
     assert managed["tools"] == built["tools"]
@@ -154,7 +156,9 @@ def test_snake_case_export(generator, built, registry, tmp_path, managed):
     assert "mcp_manifest_version" in exported
     assert "app_model" in exported
     assert [e["domain"] for e in exported["external_endpoints"]] == (
-        [] if managed else [e["domain"] for e in built["externalEndpoints"]]
+        ["raw.githubusercontent.com"] * 2
+        if managed
+        else [e["domain"] for e in built["externalEndpoints"]]
     )
 
 

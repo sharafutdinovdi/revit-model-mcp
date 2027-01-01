@@ -60,7 +60,7 @@ jobs:
         run: |
           python build/server-exe/build.py --channel store
           if ($LASTEXITCODE -ne 0) { throw 'Store server build failed' }
-          python build/server-exe/smoke.py
+          python build/server-exe/smoke.py --store
           if ($LASTEXITCODE -ne 0) { throw 'Store server smoke failed' }
       - name: Build store bundle for Revit 2022-2027
         shell: pwsh
@@ -85,7 +85,7 @@ jobs:
         shell: pwsh
         run: |
           $manifest = "output/revit-model-mcp-$env:STORE_VERSION-store.mcp-manifest.json"
-          uv run --frozen --directory server python ../build/tool_manifest.py --managed --export-snake-case "../$manifest"
+          uv run --frozen --directory server python ../build/tool_manifest.py --store --export-snake-case "../$manifest"
           if ($LASTEXITCODE -ne 0) { throw 'Store manifest export failed' }
           output/server-exe/venv/Scripts/python.exe build/store_check.py "output/revit-model-mcp-$env:STORE_VERSION-store.bundle.zip" --manifest $manifest
           if ($LASTEXITCODE -ne 0) { throw 'Store checks failed' }

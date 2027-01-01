@@ -27,11 +27,15 @@ DEFAULT_EXE = (
 )
 
 
-def expected_tool_count() -> int:
+def expected_tool_count(store: bool) -> int:
     manifest = json.loads(
         (ROOT / "docs" / "tool-manifest.json").read_text(encoding="utf-8")
     )
-    return len(manifest["tools"])
+    # The store server has no online pack catalog.
+    return sum(
+        not (store and tool["name"] == "revit_catalog_packs")
+        for tool in manifest["tools"]
+    )
 
 
 def _pump_stdout(
@@ -47,6 +51,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", nargs="?", type=Path, default=DEFAULT_EXE)
     parser.add_argument("--tools", type=int, default=None, help="expected tool count")
+    parser.add_argument("--store", action="store_true", help="expect the store tools")
     parser.add_argument(
         "--command",
         action="append",
@@ -55,7 +60,7 @@ def main() -> None:
         help="one server argument; repeat to launch this command instead of exe (local testing)",
     )
     args = parser.parse_args()
-    expected = args.tools if args.tools is not None else expected_tool_count()
+    expected = args.tools if args.tools is not None else expected_tool_count(args.store)
     command = args.command if args.command is not None else [str(args.exe)]
 
     version = subprocess.run(

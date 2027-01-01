@@ -227,8 +227,9 @@ In a JSON configuration, use `"args": ["revit-model-mcp==<version>"]` and set `R
 The store build is the same add-in with the update channel `store`, packaged with a bundled server executable (`revit-model-mcp.exe`), so no Python or uv is needed. It is free, and the releases carry `RevitModelMcp-<version>-SingleUser-store.msi` and `revit-model-mcp-<version>-store.bundle.zip` next to the other assets. Differences from the regular build:
 
 - No updater and no update check; updates arrive through the Autodesk App Manager. See [the store channel](updates.md#the-store-channel).
+- No online pack catalog: packs install from a file only. See [My tools](my-tools.md#pack-catalog).
 - The server and the add-in make no automatic update or telemetry requests. User-opened help links, configured workstation transports, and administrator-enabled C# can use the network.
-- In the store channel, only an administrator can enable C# execution with the ExecuteCode machine policy set to confirm. The user executeCode value in settings.json is ignored. revit_ping reports executeCodeSource as policy or store-default. GitHub builds keep their existing behavior. See the [policy reference](admin/policy-reference.md#enable-code-in-the-store-channel).
+- In the store channel, C# execution is off by default. The **Code** switch on the Model MCP tab turns it on for the current Revit session, and each run still needs an approval click in Revit. An administrator can enable it for the computer with the ExecuteCode machine policy set to confirm; C# steps in `revit_process_models` need that policy. The user executeCode value in settings.json is ignored. revit_ping reports executeCodeSource as policy, session or store-default. GitHub builds keep their existing behavior. See the [policy reference](admin/policy-reference.md#enable-code-in-the-store-channel).
 - The releases are not code-signed yet; see [code signing](code-signing.md).
 
 ## Install from the MSI or WinGet
@@ -291,8 +292,8 @@ Close Revit, then remove the add-in from **Apps > Installed apps** (or delete th
 
 Model MCP keeps activity logs, settings and the HTTP access key, saved tools and packs, and audit history in `%LOCALAPPDATA%\RevitModelMcp` and `%LOCALAPPDATA%\revit-model-mcp`. Remove them in either way:
 
-- Open **About** in the Model MCP ribbon tab, choose **Delete Model MCP data…** and confirm. Exported PDF, DWG and IFC files, images and reports saved in these folders are deleted too, so copy the ones you need first. While Revit stays open, Model MCP recreates a few active lock, key and instance files until Revit closes, so this does not leave the folders empty.
-- Close Revit and run `revit-model-mcp clear-data --yes`. This removes both folders completely. Add `--dry-run` to preview or `--json` for machine-readable output. If some files are still in use, close Revit and run the command again.
+- Open **About** in the Model MCP ribbon tab, choose **Delete Model MCP data…** and confirm. Exported PDF, DWG and IFC files, images and reports saved in these folders are deleted too, so copy the ones you need first. Revit files in the `locals` and `new` folders are deleted as well: synchronize or copy them first, because changes that exist only there are lost. While Revit stays open, Model MCP recreates a few active lock, key and instance files until Revit closes, so this does not leave the folders empty.
+- Close Revit and run `revit-model-mcp clear-data --yes`. This removes both folders completely. Add `--dry-run` to preview, including the number of those Revit files, or `--json` for machine-readable output. If some files are still in use, close Revit and run the command again.
 
 If read-only mode is on, turn it off first: cleanup refuses to delete anything while the workstation lock is active.
 

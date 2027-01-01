@@ -12,7 +12,7 @@ Changes to this policy are recorded in the repository history.
 - Your model data stays on your machines. The project has no server that receives it.
 - There is no analytics, telemetry, crash reporting or advertising code in the add-in or the Python server.
 - Revit model data leaves the workstation only as responses to the MCP client you chose. That client may send it to an AI model service under its own policy.
-- The Autodesk App Store build and its bundled server contain no update implementation or telemetry. User-requested workstation traffic still uses the configured transport. Other builds make only update checks to `api.github.com` (add-in) and `pypi.org` (server). They carry no model data and you can switch them off.
+- The Autodesk App Store build and its bundled server contain no update implementation or telemetry. User-requested workstation traffic still uses the configured transport. Other builds make update checks to `api.github.com` (add-in) and `pypi.org` (server), which you can switch off. They also read the online pack catalog when you or your AI app ask for it. These requests carry no model data.
 
 ## Data collection
 
@@ -51,6 +51,14 @@ To turn the checks off:
 
 Any one of these is enough. Without them the default behavior stays on.
 See [automatic updates](updates.md) for details.
+
+## Online pack catalog
+
+The **Get packs** tab and the `revit_catalog_packs` tool download the pack list from `raw.githubusercontent.com`.
+A pack you choose to install is downloaded from the address in that list.
+These are plain HTTPS requests without model data. They run only when you open the tab or when the AI app calls `revit_catalog_packs`, or `revit_install_pack` with `catalog_pack_id`.
+GitHub sees the network address of the request.
+The Autodesk App Store build does not include the online catalog. Install packs from a file there.
 
 ## AI client data flow
 
@@ -103,7 +111,8 @@ Python diagnostics go to the MCP client's logging stream; client retention is co
 
 To remove project data, close Revit and the MCP server, uninstall the add-in and desktop extension, and remove both local data folders, `%LOCALAPPDATA%\RevitModelMcp` and `%LOCALAPPDATA%\revit-model-mcp`.
 Closing Revit first and running `revit-model-mcp clear-data --yes` removes both completely; **Delete Model MCP data…** in the add-in About window cannot, because Model MCP recreates a few active lock, key and instance files while Revit is open.
-Both ways also delete exported PDF, DWG and IFC files, images and reports saved in these folders.
+Both ways also delete exported PDF, DWG and IFC files, images and reports saved in these folders, and the Revit files in `locals` (local copies of central models) and `new` (new models and families).
+Synchronize or copy those Revit files first: changes that exist only there are lost. The confirmation shows how many there are.
 Also remove any overridden channel directory, the log directories above and downloaded PNG files on the client.
 Uninstalling alone leaves local settings intact.
 Client conversations, client logs and package caches require separate deletion through the client or package manager.

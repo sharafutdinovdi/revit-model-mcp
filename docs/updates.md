@@ -47,7 +47,7 @@ Release builds include `RevitModelMcp/RevitModelMcp.Updater.exe` in the publish 
 
 The release workflow builds the store variant with `-p:Channel=store` and attaches `RevitModelMcp-<version>-SingleUser-store.msi` and `revit-model-mcp-<version>-store.bundle.zip`. Neither contains `RevitModelMcp.Updater.exe`; the workflow and `build/validate_bundle.py --store` fail the release if one does. The add-in makes no update request, and no setting, policy or environment variable changes that.
 
-In the store channel, only an administrator can enable C# execution with the ExecuteCode machine policy set to confirm. The user executeCode value in settings.json is ignored. revit_ping reports executeCodeSource as policy or store-default. GitHub builds keep their existing behavior.
+In the store channel, C# execution is off by default. The **Code** switch on the Model MCP tab turns it on for the current Revit session, and each run still needs an approval click in Revit. An administrator can enable it for the computer with the ExecuteCode machine policy set to confirm; C# steps in `revit_process_models` need that policy. The user executeCode value in settings.json is ignored. revit_ping reports executeCodeSource as policy, session or store-default. GitHub builds keep their existing behavior.
 
 ## Dev and prerelease builds
 
