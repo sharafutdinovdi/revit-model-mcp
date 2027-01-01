@@ -248,7 +248,7 @@ In both cases the installed version stays as it was, and the installer never clo
 Quit the AI app completely: it may stay in the notification area after you close its window.
 A server started from another place, such as uvx, does not block the installer.
 If the check cannot run, for example because policy blocks PowerShell, the installation continues without it.
-If another signed-in user runs the server, the MultiUser installer may not see its path and also stops. Ask that user to close the app, or run the installer from an elevated prompt.
+Without elevation, the MultiUser installer may not see where a server of another signed-in user runs from. It then writes a line to the MSI log and continues. Close the AI apps of all signed-in users first.
 A MultiUser upgrade removes the HTTP URL reservation that the installer made, so pass `HTTP_ENABLED=1` and `HTTP_URL_PREFIX` again on every upgrade, unless you manage the reservation yourself; see the [command](admin/deployment.md#silent-install).
 
 Machines that had both 0.9.0 installer scopes need leftover cleanup with Revit and the MCP server closed:

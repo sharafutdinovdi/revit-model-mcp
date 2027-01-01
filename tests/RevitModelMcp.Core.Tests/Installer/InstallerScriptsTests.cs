@@ -182,7 +182,20 @@ public sealed class InstallerScriptsTests
         {
             using (var elsewhere = StartFakeServer(other))
             {
-                try { await Assert.That((await RunServerCheck(target)).ExitCode).IsEqualTo(0); }
+                try
+                {
+                    await Assert.That((await RunServerCheck(target)).ExitCode).IsEqualTo(0);
+                    await Assert.That((await RunServerCheck(target, pathReadable: false)).ExitCode).IsEqualTo(0);
+
+                    // No write access, as in Program Files without elevation: the server of another user must not block.
+                    var server = Path.Combine(target, "revit-model-mcp.exe");
+                    var icacls = Path.Combine(Environment.SystemDirectory, "icacls.exe");
+                    await Assert.That((await Run(icacls, $"\"{server}\" /deny *S-1-1-0:(WD)")).ExitCode).IsEqualTo(0);
+                    var (exitCode, output) = await RunServerCheck(target, pathReadable: false);
+                    await Assert.That(exitCode).IsEqualTo(0);
+                    await Assert.That(output).Contains("(UnauthorizedAccessException), so it is ignored.");
+                    await Assert.That((await Run(icacls, $"\"{server}\" /remove:d *S-1-1-0")).ExitCode).IsEqualTo(0);
+                }
                 finally { Stop(elsewhere); }
             }
 
@@ -194,6 +207,11 @@ public sealed class InstallerScriptsTests
                     await Assert.That(exitCode).IsEqualTo(InstallerScripts.ServerInUse);
                     await Assert.That(output).Contains("Model MCP: the Model MCP server is running");
                     await Assert.That(running.HasExited).IsFalse();
+
+                    // The path is not readable, so the sharing violation of the running executable decides.
+                    (exitCode, output) = await RunServerCheck(target, pathReadable: false);
+                    await Assert.That(exitCode).IsEqualTo(InstallerScripts.ServerInUse);
+                    await Assert.That(output).Contains("belong to another signed-in user");
 
                     // A PowerShell that is missing or fails must not stop the install, even with the server running.
                     await Assert.That((await RunServerCheck(target, Path.Combine(root, "missing.exe"))).ExitCode).IsEqualTo(0);
@@ -228,11 +246,20 @@ public sealed class InstallerScriptsTests
         process.WaitForExit();
     }
 
-    private static Task<(int ExitCode, string Output)> RunServerCheck(string folder, string? powerShell = null)
+    private static Task<(int ExitCode, string Output)> RunServerCheck(
+        string folder, string? powerShell = null, bool pathReadable = true)
     {
         powerShell ??= Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
         // Windows Installer turns [\[] into an opening bracket before it starts the command.
         var arguments = InstallerScripts.CheckServerInUseArguments(false, folder, powerShell).Replace("[\\[]", "[");
+        if (!pathReadable)
+        {
+            // The same failure as for a process of another user.
+            var script = InstallerScripts.CheckServerInUseScript(false);
+            arguments = arguments.Replace(InstallerScripts.Encode(script),
+                InstallerScripts.Encode(script.Replace("$process.MainModule.FileName", "throw 'Access is denied'")));
+        }
+
         return Run(Path.Combine(Environment.SystemDirectory, "cmd.exe"), arguments);
     }
 

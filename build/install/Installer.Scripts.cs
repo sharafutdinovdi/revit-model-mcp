@@ -128,7 +128,7 @@ static class InstallerScripts
         "Then click Retry. Click Cancel to stop the installation and keep the installed version.";
 
     const string ServerInUseOtherUser =
-        " The server may belong to another signed-in user. Ask that user to close the apps, or run the installer from an elevated prompt.";
+        " The server may run as administrator or belong to another signed-in user. Close it there.";
 
     /// <summary>
     ///     Check only, no change: is a revit-model-mcp.exe running from the target server folder? The folder comes from
@@ -138,7 +138,9 @@ static class InstallerScripts
     ///     <para>
     ///         A server whose path is readable counts only when it runs from the target folder. When the path is not
     ///         readable (another user, or a process with higher rights), the target executable decides: Windows refuses to
-    ///         open a running executable for writing. Without write access to it the answer stays unknown and counts as in use.
+    ///         open a running executable for writing and reports a sharing or lock violation, which counts as in use. Any other
+    ///         error, such as no write access to Program Files without elevation, proves nothing: a line goes to the log and
+    ///         the process is ignored.
     ///     </para>
     ///     A check that fails by itself never blocks the install: Windows Installer still has its own files in use step.
     /// </summary>
@@ -159,7 +161,10 @@ static class InstallerScripts
         "if ($path.StartsWith($folder, [System.StringComparison]::OrdinalIgnoreCase)) { $busy += $process.Id } " +
         "} elseif (Get-Process -Id $process.Id -ErrorAction SilentlyContinue) { " +
         "try { [System.IO.File]::Open($server, 'Open', 'Write', 'ReadWrite, Delete').Dispose() } " +
-        "catch { $busy += $process.Id; $unknown = $true } " +
+        // ERROR_SHARING_VIOLATION (32) and ERROR_LOCK_VIOLATION (33). PowerShell wraps the exception of a .NET call.
+        "catch { $failure = $_.Exception.GetBaseException(); " +
+        "if ($failure.HResult -in -2147024864, -2147024863) { $busy += $process.Id; $unknown = $true } " +
+        "else { Write-Output ('Model MCP: could not check server process ' + $process.Id + ' (' + $failure.GetType().Name + '), so it is ignored.') } } " +
         "} } }; " +
         "if (-not $busy.Count) { exit 0 }; " +
         $"$reason = {Quoted(ServerInUseReason)}; $note = if ($unknown) {{ {Quoted(ServerInUseOtherUser)} }}; " +
