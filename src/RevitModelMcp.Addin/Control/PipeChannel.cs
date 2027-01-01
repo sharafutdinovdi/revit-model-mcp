@@ -370,8 +370,7 @@ internal sealed class PipeChannel : IDisposable
     private PipeMessage Cancel(Connection connection, PipeMessage request)
     {
         if (request.JobId is null) return Error(request.Id, "job_id_required", "cancel requires jobId.");
-        var cancellation = _channel.CancelJob(request.JobId,
-            _channel.Scheduler.CancellingClient(request.JobId, connection.ClientId!));
+        var cancellation = _channel.CancelJobById(request.JobId, connection.ClientId!);
         return new PipeMessage
         {
             Type = "cancel",

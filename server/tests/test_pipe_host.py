@@ -4,6 +4,7 @@ import asyncio
 import ctypes
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,11 +23,13 @@ from revit_model_mcp.pipe_host import (
 )
 from revit_model_mcp.revit_channel import (
     CLIENT_ID,
+    ImageUnavailableError,
     Job,
     ResultExpiredError,
     RevitChannel,
     RevitChannelError,
     _client_id,
+    _is_unfinished,
 )
 
 PID = 4242
@@ -621,7 +624,7 @@ def test_pipe_read_only_cancel_returns_refusal():
     asyncio.run(check())
 
 
-def test_pipe_move_failure_deletes_source_image(tmp_path):
+def test_pipe_move_failure_keeps_source_image(tmp_path):
     async def scenario():
         parent = MagicMock()
         parent.root = tmp_path
@@ -639,7 +642,8 @@ def test_pipe_move_failure_deletes_source_image(tmp_path):
             assert "already exists" in str(error)
         else:
             raise AssertionError("finish_job must fail for an existing destination")
-        assert not source.exists()
+        assert [path.name for path in directory.iterdir()] == ["view.png"]
+        assert source.read_bytes() == b"png"
         assert target.read_bytes() == b"original"
 
     asyncio.run(scenario())
@@ -899,3 +903,80 @@ def test_expired_pipe_job_is_reported_as_expired(tmp_path):
                 await _reconnected(revit, tmp_path).execute(_jobs("a" * 32))
 
     asyncio.run(scenario())
+
+
+def _image_host(root: Path) -> PipeJobHost:
+    parent = MagicMock()
+    parent.root = root
+    host = PipeJobHost(parent, {"processId": PID}, AsyncMock())
+    host._result = json.dumps({"success": True, "data": {"fileName": "view.png"}})
+    return host
+
+
+def test_only_one_process_takes_the_image_of_a_job(tmp_path, monkeypatch):
+    directory = tmp_path / "instances" / str(PID)
+    directory.mkdir(parents=True)
+    (directory / "view.png").write_bytes(b"png")
+    write = pipe_host.write_new_file
+
+    def write_while_another_process_fetches(target, content):
+        with pytest.raises(ImageUnavailableError, match="already taken"):
+            asyncio.run(_image_host(tmp_path).finish_job("", [], True, str(tmp_path / "b.png")))
+        write(target, content)
+
+    monkeypatch.setattr(pipe_host, "write_new_file", write_while_another_process_fetches)
+    host = _image_host(tmp_path)
+    first = tmp_path / "a.png"
+    # A worker thread stands in for the first server process.
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(lambda: host._move_artifact(json.loads(host._result), str(first))).result()
+    assert first.read_bytes() == b"png"
+    assert not (tmp_path / "b.png").exists()
+    assert not list(directory.iterdir())
+
+
+def test_output_path_taken_during_the_move_does_not_lose_the_image(tmp_path, monkeypatch):
+    directory = tmp_path / "instances" / str(PID)
+    directory.mkdir(parents=True)
+    (directory / "view.png").write_bytes(b"png")
+    target = tmp_path / "plan.png"
+    write = pipe_host.write_new_file
+
+    def write_after_another_file_appears(path, content):
+        path.write_bytes(b"other")
+        write(path, content)
+
+    monkeypatch.setattr(pipe_host, "write_new_file", write_after_another_file_appears)
+    host = _image_host(tmp_path)
+    with pytest.raises(RevitChannelError, match="already exists"):
+        asyncio.run(host.finish_job("", [], True, str(target)))
+    assert target.read_bytes() == b"other"
+    assert [path.name for path in directory.iterdir()] == ["view.png"]
+
+    monkeypatch.setattr(pipe_host, "write_new_file", write)
+    target.unlink()
+    asyncio.run(host.finish_job("", [], True, str(target)))
+    assert target.read_bytes() == b"png"
+
+
+@pytest.mark.parametrize("command", ["export-view", "process-models"])
+def test_result_published_before_the_job_finishes_is_still_running(command):
+    final = {"command": command, "success": True, "data": {"fileName": "view.png"}}
+    connection = AsyncMock()
+    parent = AsyncMock()
+    parent.connection.return_value = connection
+    host = PipeJobHost(parent, {"processId": PID}, connection)
+
+    connection.request.return_value = {"type": "status", "state": "running", "result": final}
+    early = asyncio.run(host.fetch_job("a" * 32))
+    assert _is_unfinished(early)
+    assert early["command"] == command
+    assert host._result is None
+
+    progress = {"command": command, "success": True, "partial": True, "data": {"progress": {}}}
+    connection.request.return_value = {"type": "status", "state": "running", "result": progress}
+    assert asyncio.run(host.fetch_job("a" * 32)) == progress
+
+    connection.request.return_value = {"type": "status", "state": "done", "result": final}
+    assert asyncio.run(host.fetch_job("a" * 32)) == final
+    assert json.loads(host._result) == final

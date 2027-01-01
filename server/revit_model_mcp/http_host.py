@@ -507,7 +507,9 @@ class HttpHost:
                 if isinstance(error, TimeoutError) or isinstance(
                     getattr(error, "reason", None), TimeoutError
                 ):
-                    raise RevitChannelError(
+                    # A job that is being polled was accepted, so its wait ended like any other.
+                    polling = method == "GET" and path.startswith("/jobs/")
+                    raise (ResponseTimeoutError if polling else RevitChannelError)(
                         f"Revit HTTP request timed out at {self.host}; "
                         f"jobId={self._job_id or self._payload.get('jobId', 'unknown')}. "
                         "A submitted job may still execute; "

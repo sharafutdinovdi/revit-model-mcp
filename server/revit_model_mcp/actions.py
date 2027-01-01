@@ -838,17 +838,31 @@ async def _send_action(
             if key in selected:
                 result.setdefault(key, selected[key])
     if command == "delete-tool" and confirmation_processes is not None:
-        data = result.get("data")
-        token = data.get("confirmToken") if isinstance(data, dict) else None
-        if isinstance(token, str):
-            confirmation_processes[token] = selected["processId"]
-            if len(confirmation_processes) > 100:
-                confirmation_processes.pop(next(iter(confirmation_processes)))
+        remember_confirmation(confirmation_processes, result, selected["processId"])
     return result
 
 
-def register_actions(mcp, execute, host_provider, pack_tools=None) -> None:
-    confirmation_processes: dict[str, int] = {}
+def remember_confirmation(
+    confirmation_processes: dict[str, int], result: dict[str, Any], process_id: int
+) -> None:
+    """Send the confirmed request to the process that issued its token."""
+    data = result.get("data")
+    token = data.get("confirmToken") if isinstance(data, dict) else None
+    if isinstance(token, str):
+        confirmation_processes[token] = process_id
+        if len(confirmation_processes) > 100:
+            confirmation_processes.pop(next(iter(confirmation_processes)))
+
+
+def register_actions(
+    mcp,
+    execute,
+    host_provider,
+    pack_tools=None,
+    confirmation_processes: dict[str, int] | None = None,
+) -> None:
+    if confirmation_processes is None:
+        confirmation_processes = {}
 
     async def send(
         command: str,

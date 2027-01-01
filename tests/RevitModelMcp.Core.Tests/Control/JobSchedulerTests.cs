@@ -725,8 +725,7 @@ public sealed class JobSchedulerTests
     {
         var scheduler = new JobScheduler();
         scheduler.Submit("read", "old-client", "Alice", "export-view", "{}");
-        var caller = scheduler.CancellingClient("read", "new-client");
-        await Assert.That(scheduler.Cancel("read", caller).Cancelled).IsTrue();
+        await Assert.That(scheduler.Cancel("read", "new-client", byId: true).Cancelled).IsTrue();
         await Assert.That(scheduler.TakeNext()).IsNull();
     }
 
@@ -755,8 +754,7 @@ public sealed class JobSchedulerTests
         var scheduler = new JobScheduler();
         scheduler.Submit("read", "owner", "Alice", "export-view", "{}");
         scheduler.StatusFor("read", "owner", keep: true);
-        var caller = scheduler.CancellingClient("read", "new-client");
-        await Assert.That(scheduler.Cancel("read", caller).Cancelled).IsTrue();
+        await Assert.That(scheduler.Cancel("read", "new-client", byId: true).Cancelled).IsTrue();
         await Assert.That(scheduler.TakeNext()).IsNull();
     }
 
@@ -791,14 +789,36 @@ public sealed class JobSchedulerTests
 
     [Test]
     [Arguments("save-document")]
+    [Arguments("batch-supervisor-start")]
+    [Arguments("batch-snapshot")]
     [Arguments(PackBridgeRoutes.Apply)]
     [Arguments(PackBridgeRoutes.Describe)]
-    public async Task ActionsAndPackJobsKeepTheirOwnCancellationRules(string command)
+    public async Task ExactIdDoesNotCancelOtherKindsOfJobsOfAnotherClient(string command)
     {
         var scheduler = new JobScheduler();
         scheduler.Submit("job", "owner", "Alice", command, "{}");
-        await Assert.That(scheduler.CancellingClient("job", "other")).IsEqualTo("other");
-        await Assert.That(scheduler.CancellingClient("unknown", "other")).IsEqualTo("other");
+        await Assert.That(scheduler.Cancel("job", "other", byId: true).State).IsNull();
+        await Assert.That(scheduler.Cancel("unknown", "other", byId: true).State).IsNull();
+        await Assert.That(scheduler.TakeNext()?.JobId).IsEqualTo("job");
+        scheduler.MarkCancellable("job");
+        await Assert.That(scheduler.Cancel("job", "other", byId: true).Cancelled).IsFalse();
+        await Assert.That(scheduler.IsCancellationRequested("job")).IsFalse();
+    }
+
+    [Test]
+    public async Task ExactIdDoesNotInterruptARunningReadOfAnotherClient()
+    {
+        var scheduler = new JobScheduler();
+        scheduler.Submit("read", "owner", "Alice", "view-elements", "{}");
+        scheduler.TakeNext();
+        scheduler.MarkCancellable("read");
+        var refused = scheduler.Cancel("read", "other", byId: true);
+        await Assert.That(refused.Cancelled).IsFalse();
+        await Assert.That(refused.State).IsEqualTo(JobState.Running);
+        await Assert.That(refused.Message).Contains("was not interrupted");
+        await Assert.That(scheduler.IsCancellationRequested("read")).IsFalse();
+        // The owner can still stop it between batches.
+        await Assert.That(scheduler.Cancel("read", "owner", byId: true).Cancelled).IsTrue();
     }
 
     [Test]

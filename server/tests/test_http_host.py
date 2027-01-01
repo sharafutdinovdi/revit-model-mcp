@@ -1430,3 +1430,39 @@ def test_oversized_http_response_is_refused(monkeypatch):
     monkeypatch.setattr(host._opener, "open", lambda request, timeout: Response(b"x" * 9))
     with pytest.raises(RevitChannelError, match="exceeds"):
         asyncio.run(host._request("GET", "/health", authenticated=False))
+
+
+@pytest.mark.parametrize("running", [True, False], ids=["running", "unknown"])
+@pytest.mark.parametrize(
+    "error", [TimeoutError("timed out"), urllib.error.URLError(TimeoutError("timed out"))]
+)
+def test_socket_timeout_of_a_result_poll_still_checks_the_job(endpoint, error, running):
+    host, state = endpoint
+    state.update(status=202, forever=True)
+    open_url = host._opener.open
+    polls = []
+
+    def open_or_time_out(request, timeout):
+        if request.get_method() == "GET" and "/jobs/" in request.full_url:
+            polls.append(request.full_url)
+            if len(polls) == 1 or not running:
+                raise error
+        return open_url(request, timeout=timeout)
+
+    with patch.object(host._opener, "open", side_effect=open_or_time_out):
+        if running:
+            result = asyncio.run(RevitChannel(host).execute(Job.ping()))
+            assert result["status"] == "running"
+        else:
+            with pytest.raises(ResponseTimeoutError, match="timed out"):
+                asyncio.run(RevitChannel(host).execute(Job.ping()))
+    assert len(polls) == 2
+    assert sum(method == "POST" for method, _, _ in state["requests"]) == 1
+
+
+def test_socket_timeout_of_a_submission_is_not_a_result_timeout(endpoint):
+    host, _ = endpoint
+    with patch.object(host._opener, "open", side_effect=TimeoutError("timed out")):
+        with pytest.raises(RevitChannelError, match="timed out") as failure:
+            asyncio.run(host._request("POST", "/jobs?timeout=0", b"{}", authenticated=False))
+    assert not isinstance(failure.value, ResponseTimeoutError)

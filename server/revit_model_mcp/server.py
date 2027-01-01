@@ -24,7 +24,12 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from revit_model_mcp import CHANNEL, api_versions, package_version
-from revit_model_mcp.actions import env_flag, redact_model_paths, register_actions
+from revit_model_mcp.actions import (
+    env_flag,
+    redact_model_paths,
+    register_actions,
+    remember_confirmation,
+)
 from revit_model_mcp.batch import register_batch
 from revit_model_mcp.errors import unavailable
 from revit_model_mcp.http_host import HttpHost
@@ -990,6 +995,10 @@ async def revit_jobs(
             target.process
         )
     result = await _execute(job, timeout_seconds, document)
+    if result.get("command") == "delete-tool":
+        process_id = result.get("processId") or (result.get("responder") or {}).get("processId")
+        if process_id is not None:
+            remember_confirmation(confirmation_processes, result, process_id)
     return await pack_tools.finish_job(job_id, result)
 
 
@@ -1815,8 +1824,9 @@ async def revit_family_audit(
     return result
 
 
+confirmation_processes: dict[str, int] = {}
 pack_tools = register_packs(mcp, _execute, lambda: host)
-register_actions(mcp, _execute, lambda: host, pack_tools)
+register_actions(mcp, _execute, lambda: host, pack_tools, confirmation_processes)
 register_batch(mcp, lambda: host, lambda: channel)
 
 

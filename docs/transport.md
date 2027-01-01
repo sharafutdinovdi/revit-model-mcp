@@ -163,7 +163,7 @@ A disconnect cancels the queued reads that this client submitted, unless their j
 `keep` is optional. The server sends it when it can answer with a running response, and the add-in then keeps the queued job after a disconnect, so any server process can fetch the result later. An explicit `cancel` still works.
 An add-in without support for `keep` ignores it and cancels the queued read on disconnect.
 Any pipe client of the same Windows user can send `status` with the exact `jobId` to get the result and resume the pushes, even after an MCP server restart.
-The same rule applies to `cancel` for a queued read. Listing jobs does not show more than before.
+The same rule applies to `cancel` for a read that is still queued; a running read of another client is not interrupted, and batch collection jobs are refused. Listing jobs does not show more than before.
 Pack jobs are different: only the client that submitted them can read or cancel them.
 `expired` means that Revit had the job but no longer keeps its result; `not_found` means that the ID is unknown.
 Completed read results expire ten minutes after completion, action results after 24 hours; see [result retention](#result-retention).
@@ -175,8 +175,8 @@ It is unavailable over HTTP and returns `element snapshots need the local or SSH
 
 When an `export-view` or `capture-elements` job outlives its wait, `revit_jobs` returns its result with the image in `data.localPath`, like a direct call.
 The image goes to the original `output_path` when the same server process started the job, and to a new temporary directory otherwise.
-It is moved once. A repeated call in the same server process returns the same path; another server process reports in `skipped` that the image was already taken.
-If `output_path` is occupied by then, the call fails and the image stays in Revit until the path is free.
+It is moved once, even when two server processes ask at the same time. A repeated call in the same server process returns the same path; another server process reports in `skipped` that the image was already taken.
+If the image cannot be saved, for example because `output_path` is occupied by then, the call fails and the image stays in Revit for the next call.
 Over HTTP, only the server process that started the export can download the image.
 The file channel, including SSH, keeps results by ID only for actions, so a read or an image that outlives its wait there still ends with a timeout error.
 

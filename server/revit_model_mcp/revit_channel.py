@@ -1428,7 +1428,7 @@ class RevitChannel:
                         )
                 else:
                     try:
-                        # A failed move deletes the source image, so check the target first.
+                        # Name the next step while the image is still in Revit.
                         preflight_artifact_target(output_path)
                     except ValueError as error:
                         raise RevitChannelError(
