@@ -6,6 +6,13 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.1](https://github.com/sharafutdinovdi/revit-model-mcp/compare/v4.0.0...v4.0.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **store:** keep the online pack catalog out of the Autodesk App Store build ([#617](https://github.com/sharafutdinovdi/revit-model-mcp/issues/617)) ([3f5a676](https://github.com/sharafutdinovdi/revit-model-mcp/commit/3f5a67699bef8d70db93074aa88068f8bfb5f495))
+
 ## [4.0.0](https://github.com/sharafutdinovdi/revit-model-mcp/compare/v3.2.0...v4.0.0) (2027-01-01)
 
 
