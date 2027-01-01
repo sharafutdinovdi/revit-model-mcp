@@ -3,8 +3,9 @@ using System.Text;
 namespace Installer;
 
 /// <summary>
-///     Script text the MultiUser installer runs for the maintenance and uninstall paths of the policy values and of
-///     %ProgramData%\RevitModelMcp. It has no WixSharp dependency so the Core tests can compile and check it.
+///     Script text the installers run: the MultiUser maintenance and uninstall paths of the policy values and of
+///     %ProgramData%\RevitModelMcp, and the running server check of both packages. It has no WixSharp dependency so
+///     the Core tests can compile and check it.
 /// </summary>
 static class InstallerScripts
 {
@@ -49,6 +50,8 @@ static class InstallerScripts
         "if (-not @(Get-ChildItem -LiteralPath $directory -Force).Count) { [System.IO.Directory]::Delete($directory) } " +
         "}; exit 0";
 
+    static string Quoted(string text) => "'" + text.Replace("'", "''") + "'";
+
     public static string Encode(string script) => Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
 
     /// <summary>The reason shown for a folder check exit code, or null when the folder is fine.</summary>
@@ -72,7 +75,6 @@ static class InstallerScripts
     /// </summary>
     public static string CheckProgramDataFolderScript(bool showMessage)
     {
-        static string Quoted(string text) => "'" + text.Replace("'", "''") + "'";
         string Refuse(string reasonExpression, int exitCode) =>
             $"$reason = {reasonExpression}; Write-Output ('Model MCP: ' + $reason); " +
             (showMessage
@@ -96,4 +98,104 @@ static class InstallerScripts
             "} catch { " +
             Refuse($"{Quoted(UncheckedPrefix)} + $_.Exception.GetType().Name + {Quoted(UncheckedSuffix)}", FolderUnchecked) + " }";
     }
+
+    /// <summary>PowerShell exit code of <see cref="CheckServerInUseScript"/> when the server to replace is running.</summary>
+    public const int ServerInUse = 23;
+
+    /// <summary>Property with the "Prevent access to the command prompt" policy value. It is empty or #0 when cmd.exe is allowed.</summary>
+    public const string CommandPromptPolicyProperty = "RMM_DISABLE_CMD";
+
+    /// <summary>
+    ///     Install, upgrade and repair. Uninstall keeps the standard Windows Installer handling of files in use.
+    ///     Where policy disables cmd.exe the check is skipped: it would wait for a key press that never comes.
+    /// </summary>
+    const string ServerCheckApplies =
+        "NOT REMOVE~=\"ALL\" AND (" + CommandPromptPolicyProperty + "=\"\" OR " + CommandPromptPolicyProperty + "=\"#0\")";
+
+    /// <summary>The MSI conditions of the two variants. They never overlap, and only full UI (level 5) can show a message box.</summary>
+    public const string ServerInUseMessageCondition = "UILevel=5 AND " + ServerCheckApplies;
+    public const string ServerInUseQuietCondition = "UILevel<5 AND " + ServerCheckApplies;
+
+    const string ServerInUseReason =
+        "the Model MCP server is running from the folder this installer updates, so its files are in use. " +
+        "Close Revit and the AI apps that use Model MCP (Claude, ChatGPT, Cursor and so on), then run the installer again. " +
+        "The installed version was not changed.";
+
+    const string ServerInUseMessage =
+        "Close Revit and the AI apps that use Model MCP (Claude, ChatGPT, Cursor and so on).\n\n" +
+        "They keep the Model MCP server running, so the installer cannot replace its files. " +
+        "Quit the apps completely: some stay in the notification area after you close the window.\n\n" +
+        "Then click Retry. Click Cancel to stop the installation and keep the installed version.";
+
+    const string ServerInUseOtherUser =
+        " The server may belong to another signed-in user. Ask that user to close the apps, or run the installer from an elevated prompt.";
+
+    /// <summary>
+    ///     Check only, no change: is a revit-model-mcp.exe running from the target server folder? The folder comes from
+    ///     the command line that <see cref="CheckServerInUseArguments"/> builds. A free folder exits 0, a busy one prints
+    ///     "Model MCP: &lt;reason&gt;" for the MSI log and exits 23. With <paramref name="showMessage"/> a message box asks
+    ///     to close the apps: Retry checks again, Cancel exits 23.
+    ///     <para>
+    ///         A server whose path is readable counts only when it runs from the target folder. When the path is not
+    ///         readable (another user, or a process with higher rights), the target executable decides: Windows refuses to
+    ///         open a running executable for writing. Without write access to it the answer stays unknown and counts as in use.
+    ///     </para>
+    ///     A check that fails by itself never blocks the install: Windows Installer still has its own files in use step.
+    /// </summary>
+    public static string CheckServerInUseScript(bool showMessage) =>
+        "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; " +
+        "try { " +
+        $"if ($env:{CommandLineVariable} -notmatch '#<([^<>]+)>') {{ throw 'The server folder is missing.' }}; " +
+        "$separator = [System.IO.Path]::DirectorySeparatorChar; " +
+        "$folder = [System.IO.Path]::GetFullPath($Matches[1]).TrimEnd($separator) + $separator; " +
+        "$server = $folder + 'revit-model-mcp.exe'; " +
+        "while ($true) { " +
+        "$busy = @(); $unknown = $false; " +
+        "if (Test-Path -LiteralPath $server) { " +
+        "foreach ($process in @(Get-Process -Name 'revit-model-mcp' -ErrorAction SilentlyContinue)) { " +
+        "$path = $null; try { $path = $process.MainModule.FileName } catch { }; " +
+        "if ($path) { " +
+        "$path = [System.IO.Path]::GetFullPath(($path -replace '^\\\\\\\\\\?\\\\', '')); " +
+        "if ($path.StartsWith($folder, [System.StringComparison]::OrdinalIgnoreCase)) { $busy += $process.Id } " +
+        "} elseif (Get-Process -Id $process.Id -ErrorAction SilentlyContinue) { " +
+        "try { [System.IO.File]::Open($server, 'Open', 'Write', 'ReadWrite, Delete').Dispose() } " +
+        "catch { $busy += $process.Id; $unknown = $true } " +
+        "} } }; " +
+        "if (-not $busy.Count) { exit 0 }; " +
+        $"$reason = {Quoted(ServerInUseReason)}; $note = if ($unknown) {{ {Quoted(ServerInUseOtherUser)} }}; " +
+        "Write-Output ('Model MCP: ' + $reason + $note + ' Process: ' + ($busy -join ', ')); " +
+        (showMessage
+            ? "Add-Type -AssemblyName System.Windows.Forms; " +
+              "$owner = New-Object System.Windows.Forms.Form; $owner.TopMost = $true; " +
+              $"$answer = [System.Windows.Forms.MessageBox]::Show($owner, {Quoted(ServerInUseMessage)} + $note, 'Model MCP installer', 'RetryCancel', 'Warning'); " +
+              "$owner.Dispose(); " +
+              $"if ($answer -ne 'Retry') {{ exit {ServerInUse} }} "
+            : $"exit {ServerInUse} ") +
+        "} } catch { " +
+        "Write-Output ('Model MCP: could not check whether the server is running (' + $_.Exception.GetType().Name + '). The installation continues.'); " +
+        "exit 0 }";
+
+    const string CommandLineVariable = "RMM_INSTALLER_COMMAND";
+
+    const string PowerShellPath = @"[WindowsFolder]System32\WindowsPowerShell\v1.0\powershell.exe";
+
+    /// <summary>
+    ///     cmd.exe arguments, as Windows Installer formatted text, that run the check for <paramref name="serverFolder"/>,
+    ///     a path with a directory property. cmd.exe returns 23 only when PowerShell returned exactly 23, and 0 otherwise,
+    ///     so a missing, blocked or constrained PowerShell never stops the install. The parentheses keep the last exit
+    ///     out of the if body.
+    ///     <para>
+    ///         An encoded command takes no arguments, and a folder name can hold an apostrophe or a dollar sign, so the
+    ///         path is never parsed as script: it sits in a trailing comment, between two characters no Windows path can
+    ///         contain, and the check reads it from the raw command line. The quotes around it also stop cmd.exe from
+    ///         reading &amp;, ^ and parentheses, and /v:off does the same for an exclamation mark. Only a folder name with
+    ///         an existing variable between two percent signs, such as %TEMP%, would change, and then the check finds no server.
+    ///     </para>
+    /// </summary>
+    public static string CheckServerInUseArguments(bool showMessage, string serverFolder, string powerShell = PowerShellPath) =>
+        $"/d /v:off /s /c \"\"{powerShell}\" " +
+        // [\[] is how formatted text writes a literal opening bracket.
+        $"-NoProfile -NonInteractive -Command \"$env:{CommandLineVariable} = [\\[]Environment]::CommandLine; " +
+        $"& $PSHOME\\powershell.exe -NoProfile -NonInteractive -EncodedCommand {Encode(CheckServerInUseScript(showMessage))}; " +
+        $"exit $LASTEXITCODE #<{serverFolder}>\" & (if errorlevel {ServerInUse} if not errorlevel {ServerInUse + 1} exit {ServerInUse}) & exit 0\"";
 }
